@@ -86,6 +86,27 @@ _CATALOG: tuple[ModelEntry, ...] = (
     ModelEntry("moonshotai/kimi-k2.6", "Kimi K2.6", "moonshot", 262_144, "flagship", False),
 )
 
+# Groq's tool-capable chat models (checked against GET /openai/v1/models, 2026-11-28).
+GROQ_MODELS: tuple[ModelEntry, ...] = (
+    ModelEntry("groq/openai/gpt-oss-120b", "GPT-OSS 120B (Groq)", "groq", 131_072, "flagship", True,
+               ("completion", "tools"), "compatible"),
+    ModelEntry("groq/qwen/qwen3.8-27b", "Qwen 3.8 27B (Groq)", "groq", 131_072, "flagship", True,
+               ("completion", "tools"), "compatible"),
+    ModelEntry("groq/openai/gpt-oss-20b", "GPT-OSS 20B (Groq)", "groq", 131_072, "fast", True,
+               ("completion", "tools"), "compatible"),
+)
+
+# Model sources the picker can switch to.
+# "google" is the Gemini connection (GOOGLE_API_KEY); its models are gemini/<id>.
+PICKER_PROVIDERS: tuple[str, ...] = ("ollama", "openrouter", "openai", "groq", "google")
+
+
+def groq_ready(settings: Any = None) -> bool:
+    """Groq has a key and the user confirmed Zero Data Retention in the Groq console."""
+    settings = settings if settings is not None else get_settings()
+    return bool(getattr(settings, "groq_api_key", None)) and bool(getattr(settings, "groq_zdr_enabled", False))
+
+
 _GROUPS: tuple[ProviderGroup, ...] = (
     ProviderGroup("ollama", "Local (Ollama)", ""),
     ProviderGroup("google", "Google", "google/gemma-4-31b-it"),
@@ -302,13 +323,22 @@ class ProviderRegistry:
             return []
         if source == 'openai':
             return [entry for entry in _CATALOG if entry.provider == 'openai']
+        if source == 'groq':
+            return list(GROQ_MODELS) if groq_ready() else []
+        if source == 'google':
+            from agent.llm.gemini_catalog import live_gemini_models
+
+            return live_gemini_models(ModelEntry)
         if source == 'openrouter':
             return [entry for entry in available_models(self._local_models) if entry.provider != 'ollama']
         return []
 
     def select_picker_provider(self, provider: str) -> ModelEntry:
-        if provider not in {'ollama', 'openrouter', 'openai'}:
-            raise ValueError('Choose Local, OpenRouter, or OpenAI.')
+        if provider not in PICKER_PROVIDERS:
+            raise ValueError('Choose Local, OpenRouter, OpenAI, Groq or Gemini.')
+        if provider == 'groq' and not groq_ready():
+            raise ValueError('Turn on Zero Data Retention in the Groq console (Settings > Data Controls), '
+                             'then set GROQ_ZDR_ENABLED=true, before choosing Groq models.')
         models = self.list_picker_models(provider)
         if not models:
             raise ValueError('No local chat model is installed in Ollama.' if provider == 'ollama' else f'Connect {provider} before choosing its models.')
@@ -325,7 +355,10 @@ class ProviderRegistry:
     def _catalog(self) -> tuple[ModelEntry, ...]:
         from agent.llm.openrouter_catalog import cached_live_models
 
-        return (*self._local_models, *cached_live_models(), *_CATALOG)
+        from agent.llm.gemini_catalog import live_gemini_models
+
+        return (*self._local_models, *cached_live_models(), *(GROQ_MODELS if groq_ready() else ()),
+                *live_gemini_models(ModelEntry), *_CATALOG)
 
     def _find_by_id(self, model_id: str) -> ModelEntry | None:
         model_id = canonical_model_id(model_id)
@@ -471,6 +504,10 @@ class ProviderRegistry:
         self._active = entry
         if entry.provider == 'ollama':
             self._picker_provider = 'ollama'
+        elif entry.provider == 'groq':
+            self._picker_provider = 'groq'
+        elif entry.provider == 'gemini':
+            self._picker_provider = 'google'
         elif self._picker_provider != 'openai' or entry.provider != 'openai':
             self._picker_provider = 'openrouter' if configured_provider_keys().get('openrouter') else 'openai'
         return entry
@@ -559,7 +596,7 @@ def provider_connections() -> list[ProviderConnection]:
         'id':key, 'name':name, 'description':description,
         'icon':f'provider-icons/{icon}.svg', 'key_url':url,
         'requires_key':key != 'ollama', 'configured':configured.get(key,False),
-        'model_selection_supported':key in {'ollama','openrouter','openai'},
+        'model_selection_supported':key in PICKER_PROVIDERS,
     }) for key,name,description,icon,url in definitions]
 
 
@@ -585,6 +622,12 @@ def available_models(local_models: tuple[ModelEntry, ...] = ()) -> list[ModelEnt
         if value and value.strip()
     }
     visible: list[ModelEntry] = [entry for entry in local_models if _is_chat_model(entry)]
+    if groq_ready():
+        visible.extend(GROQ_MODELS)
+    if getattr(settings, 'google_api_key', None):
+        from agent.llm.gemini_catalog import live_gemini_models
+
+        visible.extend(live_gemini_models(ModelEntry))
     if has_openrouter:
         # OpenRouter's own live list (tool-capable, zero-data-retention models);
         # the reviewed static catalog only until the first fetch succeeds.

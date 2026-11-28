@@ -97,6 +97,9 @@ class DestinationPolicy:
     zdr: bool
     prompt_logging: bool
     response_caching: bool
+    # The user chose this destination knowing it may keep, review and train on what
+    # it receives (Gemini's free tier). Receipts record it; nothing else relaxes.
+    training_accepted: bool = False
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -105,6 +108,8 @@ class DestinationPolicy:
             raise ValueError("external model destinations must use TLS")
         if not self.approved_models:
             raise ValueError("approved model allowlist cannot be empty")
+        if self.training_accepted:
+            return
         if self.data_collection != "deny":
             raise ValueError("external model destinations must deny data collection")
         if self.zdr is not True:
@@ -118,6 +123,10 @@ class DestinationPolicy:
 def _live_approved(destination: DestinationPolicy, model: str) -> bool:
     """OpenRouter models from its live list, which keeps only zero-data-retention,
     tool-capable models; every request still carries zdr and data_collection deny."""
+    if destination.name.casefold() == "gemini":
+        from agent.llm.gemini_catalog import live_model_ids as gemini_ids
+
+        return model in gemini_ids()
     if destination.name.casefold() != "openrouter":
         return False
     from agent.llm.openrouter_catalog import live_model_ids
@@ -598,6 +607,7 @@ class DisclosureBroker:
             "zdr": destination.zdr,
             "prompt_logging": destination.prompt_logging,
             "response_caching": destination.response_caching,
+            "training_accepted": destination.training_accepted,
         }
 
     def _grant_permits(

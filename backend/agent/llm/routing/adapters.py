@@ -103,6 +103,12 @@ def classify_provider_exception(exc: BaseException) -> ProviderFailure:
             kind = FailureKind.plan_exhausted
         elif status == 429:
             kind = FailureKind.rate_limit
+        elif status == 413 and "tokens per minute" in message:
+            # Groq's free tier caps tokens per minute below one Vellum turn; waiting cannot help.
+            return ProviderFailure(
+                kind=FailureKind.plan_exhausted, status_code=status,
+                summary="this request is larger than the provider plan's tokens-per-minute limit (Groq's free "
+                        "tier allows 8,000; one Vellum turn needs about 12,000). Upgrade the plan or pick another model")
         elif status in {408, 409, 425}:
             kind = FailureKind.timeout
         elif status is not None and status >= 500:
@@ -293,6 +299,40 @@ class OllamaAdapter:
             # modes retain the provider's separate thinking channel.
             reasoning=bool(profile),
             client_kwargs={"timeout": self.request_timeout},
+            **kwargs,
+        )
+
+
+class OpenAICompatibleAdapter:
+    """A provider with an OpenAI-compatible chat API (Groq, Gemini).
+
+    Vellum ids are ``<prefix>/<provider model id>``; the prefix is removed on the wire.
+    """
+
+    def __init__(self, *, provider: str, base_url: str, request_timeout: float = 30.0) -> None:
+        self.provider = provider
+        self.base_url = base_url
+        self.request_timeout = request_timeout
+
+    def build_model(
+        self,
+        *,
+        target: FallbackTarget,
+        secret: str,
+        temperature: float,
+        policy: ProviderRoutingPolicy | None = None,
+        max_tokens: int = 2048,
+        reasoning_mode: Any = None,
+        **kwargs: Any,
+    ):
+        return _reasoning_chat_openai(
+            model=target.model.removeprefix(self.provider + "/"),
+            api_key=secret,
+            base_url=self.base_url,
+            temperature=temperature,
+            max_tokens=max(256, max_tokens),
+            timeout=self.request_timeout,
+            max_retries=0,
             **kwargs,
         )
 

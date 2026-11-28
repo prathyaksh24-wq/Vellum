@@ -6,7 +6,9 @@ import os
 from typing import Any
 
 from agent.config import get_settings
-from agent.llm.routing.adapters import OllamaAdapter, OpenRouterAdapter
+from agent.llm.routing.adapters import OllamaAdapter, OpenAICompatibleAdapter, OpenRouterAdapter
+from agent.llm.gemini_catalog import GEMINI_BASE_URL, live_model_ids as live_gemini_ids
+from agent.llm.providers import GROQ_MODELS, groq_ready
 from agent.llm.routing.chat_model import RoutedChatModel
 from agent.llm.routing.engine import RoutingEngine
 from agent.llm.routing.models import FallbackTarget
@@ -54,10 +56,13 @@ def build_routing_runtime(
         service=settings.llm_routing_keyring_service,
         fingerprint_salt=fingerprint_salt,
     )
-    resolver.reconcile_environment({"openrouter": "OPENROUTER_API_KEY"})
+    resolver.reconcile_environment({"openrouter": "OPENROUTER_API_KEY", "groq": "GROQ_API_KEY",
+                                    "gemini": "GOOGLE_API_KEY"})
     resolver.reconcile_borrowed("ollama", "local-runtime", "ollama-local")
     borrowed = {
         "openrouter": ("OPENROUTER_API_KEY", getattr(settings, "openrouter_api_key", None)),
+        "groq": ("GROQ_API_KEY", getattr(settings, "groq_api_key", None)),
+        "gemini": ("GOOGLE_API_KEY", getattr(settings, "google_api_key", None)),
     }
     for provider, (variable, value) in borrowed.items():
         if value and not os.environ.get(variable):
@@ -90,6 +95,8 @@ def build_routing_runtime(
             "configured model is outside OPENROUTER_MODEL_ALLOWLIST: "
             + ", ".join(sorted(unreviewed_models))
         )
+    groq_on = groq_ready(settings)
+    gemini_ids = live_gemini_ids() if getattr(settings, "google_api_key", None) else ()
     broker = DisclosureBroker(
         policy=DisclosurePolicy(
             mode=ProtectionMode(settings.privacy_mode),
@@ -103,7 +110,26 @@ def build_routing_runtime(
                     zdr=True,
                     prompt_logging=False,
                     response_caching=False,
-                )
+                ),
+                **({"groq": DestinationPolicy(
+                    name="groq",
+                    endpoint=getattr(settings, "groq_base_url", "https://api.groq.com/openai/v1"),
+                    approved_models=frozenset(entry.id for entry in GROQ_MODELS),
+                    data_collection="deny",
+                    zdr=True,
+                    prompt_logging=False,
+                    response_caching=False,
+                )} if groq_on else {}),
+                **({"gemini": DestinationPolicy(
+                    name="gemini",
+                    endpoint=GEMINI_BASE_URL,
+                    approved_models=frozenset(gemini_ids),
+                    data_collection="allow",
+                    zdr=False,
+                    prompt_logging=True,
+                    response_caching=False,
+                    training_accepted=True,
+                )} if gemini_ids else {}),
             },
         ),
         grant_store=DisclosureGrantStore(
@@ -132,6 +158,16 @@ def build_routing_runtime(
                 ),
                 broker=broker,
             ),
+            **({"groq": DisclosureModelAdapter(
+                adapter=OpenAICompatibleAdapter(provider="groq", base_url=getattr(settings, "groq_base_url", "https://api.groq.com/openai/v1"),
+                                                request_timeout=getattr(settings, "llm_request_timeout_seconds", 30.0)),
+                broker=broker,
+            )} if groq_on else {}),
+            **({"gemini": DisclosureModelAdapter(
+                adapter=OpenAICompatibleAdapter(provider="gemini", base_url=GEMINI_BASE_URL,
+                                                request_timeout=getattr(settings, "llm_request_timeout_seconds", 30.0)),
+                broker=broker,
+            )} if gemini_ids else {}),
         },
         max_targets=settings.llm_routing_max_targets,
         max_transient_retries=settings.llm_routing_max_transient_retries,

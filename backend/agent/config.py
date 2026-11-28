@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     google_api_key: str | None = Field(default=None, alias='GOOGLE_API_KEY', repr=False)
     kimi_api_key: str | None = Field(default=None, alias='KIMI_API_KEY', repr=False)
     groq_api_key: str | None = Field(default=None, alias='GROQ_API_KEY', repr=False)
+    groq_base_url: str = Field(default="https://api.groq.com/openai/v1", alias="GROQ_BASE_URL")
+    # Groq is a chat destination only once the user has turned on Zero Data Retention
+    # in the Groq console (Settings > Data Controls); Vellum cannot check that itself.
+    groq_zdr_enabled: bool = Field(default=False, alias="GROQ_ZDR_ENABLED")
     xai_api_key: str | None = Field(default=None, alias='XAI_API_KEY', repr=False)
     opencode_api_key: str | None = Field(default=None, alias='OPENCODE_API_KEY', repr=False)
     meta_api_key: str | None = Field(default=None, alias='MODEL_API_KEY', repr=False)

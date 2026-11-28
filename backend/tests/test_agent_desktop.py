@@ -287,3 +287,27 @@ def test_untargeted_reads_and_launch_get_next_step_hints():
     assert "brave.exe" in read["vellum_hint"] and "--app" in read["vellum_hint"]
     assert "vellum_hint" not in targeted
     assert "list-windows" in launched["vellum_hint"]
+
+
+def test_oversized_snapshot_returns_skeleton_map(monkeypatch):
+    calls = []
+
+    def fake_run(call, *, thread_id=None, stdin="", timeout=0):
+        calls.append(call.args)
+        size = 50_000 if "--skeleton" not in call.args else (20_000 if "--max-depth" not in call.args else 500)
+        return {"ok": True, "command": "snapshot", "data": {"tree": "x-" * size}}
+
+    monkeypatch.setattr(cli, "run", fake_run)
+    result = cli.run_snapshot(cli.PreparedCall("snapshot", ("--app", "brave.exe"), cli.Tier.READ, False))
+
+    assert calls[0] == ("--app", "brave.exe")
+    assert calls[1] == ("--app", "brave.exe", "--skeleton", "-i", "--compact")
+    assert calls[2][-2:] == ("--max-depth", "4")
+    assert "skeleton map" in result["vellum_hint"]
+
+
+def test_narrow_snapshot_is_left_alone(monkeypatch):
+    calls = []
+    monkeypatch.setattr(cli, "run", lambda call, **kw: calls.append(call.args) or {"ok": True, "data": "x-" * 50_000})
+    cli.run_snapshot(cli.PreparedCall("snapshot", ("--root", "@s1:e2"), cli.Tier.READ, False))
+    assert len(calls) == 1

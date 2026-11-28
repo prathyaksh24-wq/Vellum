@@ -3719,7 +3719,7 @@ const vellumReply = (text, exclude) => {
   return pick.replace('{q}', q);
 };
 
-const MODEL_SOURCES = [{value:'ollama',label:'Local',icon:'provider-icons/ollama-color.svg'},{value:'openrouter',label:'OpenRouter',icon:'provider-icons/openrouter-color.svg'},{value:'openai',label:'OpenAI',icon:'provider-icons/openai.svg'}];
+const MODEL_SOURCES = [{value:'ollama',label:'Local',icon:'provider-icons/ollama-color.svg'},{value:'openrouter',label:'OpenRouter',icon:'provider-icons/openrouter-color.svg'},{value:'openai',label:'OpenAI',icon:'provider-icons/openai.svg'},{value:'groq',label:'Groq',icon:'provider-icons/groq-color.svg'},{value:'google',label:'Gemini',icon:'provider-icons/gemini-color.svg'}];
 const modelVendorIcon = model => {
   const id=String(model.id || '').toLowerCase();
   const vendor=id.split('/')[0];
@@ -3735,7 +3735,8 @@ const responseModelSnapshot = (id, models) => {
 };
 const pickerModels = data => {
   const source=data.model_provider || (data.active?.provider==='ollama'?'ollama':data.provider_keys?.openrouter?'openrouter':'openai');
-  return (data.models || []).filter(model=>source==='ollama'?model.provider==='ollama':source==='openai'?model.provider==='openai':model.provider!=='ollama').map(model=>({...model,label:model.label || model.id,route_provider:source}));
+  const own={ollama:'ollama',openai:'openai',groq:'groq',google:'gemini'}[source];
+  return (data.models || []).filter(model=>own?model.provider===own:!['ollama','groq','gemini'].includes(model.provider)).map(model=>({...model,label:model.label || model.id,route_provider:source}));
 };
 const ModelLogo = ({model}) => {
   const icon=modelVendorIcon(model || {});

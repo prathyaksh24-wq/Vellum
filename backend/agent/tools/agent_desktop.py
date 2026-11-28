@@ -114,8 +114,11 @@ def run_agent_desktop(command: str, args: list[str] | None = None, stdin: str = 
                                           data={"command": call.command, "args": cli.public_args(call),
                                                 "headed": call.headed, "tier": call.tier.name.lower()})
         authorize(call, thread_id=thread_id)
-        envelope = cli.add_recovery_hints(cli.run(call, thread_id=thread_id, stdin=stdin, timeout=timeout_seconds),
-                                          call.command, call.args)
+        if call.command == "snapshot":
+            result = cli.run_snapshot(call, thread_id=thread_id, timeout=timeout_seconds)
+        else:
+            result = cli.run(call, thread_id=thread_id, stdin=stdin, timeout=timeout_seconds)
+        envelope = result if result.get("vellum_hint") else cli.add_recovery_hints(result, call.command, call.args)
     except cli.AgentDesktopError as exc:
         envelope = exc.envelope(name)
     computer_use_runtime.record_event(

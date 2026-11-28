@@ -389,6 +389,39 @@ def parse_envelope(command: str, stdout: str, stderr: str, returncode: int) -> d
         "disposition": {"delivery": "not_delivered", "retry": "safe" if returncode == 2 else "unsafe"}}}
 
 
+SNAPSHOT_LIMIT = 16_000
+_NARROW_FLAGS = ("--skeleton", "--root", "--surface")
+
+
+def run_snapshot(call: PreparedCall, *, thread_id: str | None = None, timeout: float = DEFAULT_TIMEOUT_SECONDS,
+                 limit: int = SNAPSHOT_LIMIT) -> dict[str, Any]:
+    """A snapshot that fits the model: when the full tree is too big, return agent-desktop's
+    own skeleton map of the same target instead of cutting the tree (which would drop refs)."""
+
+    envelope = run(call, thread_id=thread_id, timeout=timeout)
+    if (not envelope.get("ok") or any(str(arg).split("=", 1)[0] in _NARROW_FLAGS for arg in call.args)
+            or len(json.dumps(_shrink(envelope), separators=(",", ":"))) <= limit):
+        return envelope
+    extra = [flag for flag in ("--skeleton", "-i", "--compact") if flag not in call.args]
+    has_depth = any(str(arg).split("=", 1)[0] == "--max-depth" for arg in call.args)
+    skeleton: dict[str, Any] = {}
+    # Shallower maps until one fits; collapsed branches keep children_count for drilling.
+    for depth in ((None,) if has_depth else (None, 4, 2)):
+        args = (*call.args, *extra, *(("--max-depth", str(depth)) if depth else ()))
+        candidate = run(PreparedCall(call.command, args, call.tier, call.headed), thread_id=thread_id, timeout=timeout)
+        if not candidate.get("ok"):
+            break
+        skeleton = candidate
+        if len(json.dumps(_shrink(candidate), separators=(",", ":"))) <= limit:
+            break
+    if not skeleton:
+        return envelope
+    skeleton["vellum_hint"] = ("The full tree was too large, so this is the skeleton map of the same window "
+                               "(children_count marks collapsed branches). Drill into the region you need with "
+                               "snapshot --root <ref_id> -i --compact; refs from this map stay valid.")
+    return skeleton
+
+
 def compact_output(envelope: dict[str, Any], *, limit: int = OUTPUT_LIMIT) -> str:
     """The envelope as compact JSON, with base64 blobs dropped and a hard size cap."""
 

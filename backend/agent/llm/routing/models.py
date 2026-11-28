@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 
 ProviderSort = Literal["price", "latency", "throughput"]
-ApiProvider = Literal["ollama", "openrouter", "openai"]
+ApiProvider = Literal["ollama", "openrouter", "openai", "groq", "gemini"]
 OPENROUTER_DEFAULT_PROVIDER_ORDER = ("Fireworks", "Together", "DeepInfra")
 
 
@@ -133,6 +133,10 @@ def provider_for_model(model: str) -> ApiProvider:
 
     if model.strip().casefold().startswith("ollama/"):
         return "ollama"
+    if model.strip().casefold().startswith("groq/"):
+        return "groq"
+    if model.strip().casefold().startswith("gemini/"):
+        return "gemini"
     return "openrouter"
 
 
