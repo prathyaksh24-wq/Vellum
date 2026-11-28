@@ -35,7 +35,7 @@ CORE_TOOL_NAMES = {
     "browser_wait",
     "books_agent",
     "computer_use",
-    "computer_use_route",
+    "agent_desktop",
     "context_mode",
     "escalate_to_cloud",
     "git_action",

@@ -73,7 +73,6 @@ from agent.tools.browser import (
 )
 from agent.tools.cloud_escalation import escalate_to_cloud
 from agent.tools.computer_use import computer_use
-from agent.tools.computer_use_route import computer_use_route
 from agent.tools.context_mode import context_mode
 from agent.tools.conversation_history import conversation_history
 from agent.tools.context_tools import compress, context_status, decompress, search_context
@@ -521,7 +520,6 @@ def core_tool_registry() -> ToolRegistry:
         search_amazon,
         read_file,
         list_files,
-        computer_use_route,
         computer_use,
         browser_navigate,
         browser_snapshot,
@@ -591,7 +589,10 @@ def core_tool_registry() -> ToolRegistry:
         owner = {'harness_inspect': 'tool-harness-inspect'}.get(harness_tool.name, 'tool-plugin-manager')
         if harness.is_active(owner):
             tools.append(harness_tool)
-    write_tool_names.update({'plugin_manager', 'workspace_files'})
+    if harness.is_active('tool-agent-desktop'):
+        from agent.tools.agent_desktop import agent_desktop_tool
+        tools.append(agent_desktop_tool())
+    write_tool_names.update({'plugin_manager', 'workspace_files', 'agent_desktop'})
     for tool in tools:
         registry.register_langchain(
             tool,

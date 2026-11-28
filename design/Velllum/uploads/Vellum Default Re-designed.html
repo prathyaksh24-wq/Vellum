@@ -3095,22 +3095,56 @@ const HarnessApprovals = () => {
   const item = approvals[0];
   const details = item.details || {};
   const decide = approved => { setBusy(item.id); window.VellumHarness.decide(item.id, approved).catch(() => {}).finally(() => setBusy('')); };
+  const computer = details.kind === 'computer_use';
+  const allowAll = () => { setBusy(item.id); (computer ? window.VellumApi.runtimes.setComputerUseFullAccess(true) : window.VellumHarness.setFullAccess(true)).then(() => decide(true)).catch(() => setBusy('')); };
   return <div className="harness-approval" role="alertdialog" aria-labelledby={'harness-approval-'+item.id} aria-describedby={'harness-approval-body-'+item.id}>
-    <div className="harness-approval-kicker">Vellum wants to change itself</div>
+    <div className="harness-approval-kicker">{computer ? 'Vellum wants to use your computer' : 'Vellum wants to change itself'}</div>
     <h2 id={'harness-approval-'+item.id}>{item.title}</h2>
     <div id={'harness-approval-body-'+item.id} className="harness-approval-body">
       {details.description && <p>{details.description}</p>}
       {details.runsHostCode && <p className="harness-approval-warn">This plugin includes code that runs in Vellum's backend with full access.</p>}
       {details.patch && <pre>{details.patch}</pre>}
+      {computer && details.command && <pre>{['agent-desktop', details.headed ? '--headed' : '', details.command, ...(details.args || [])].filter(Boolean).join(' ')}</pre>}
       {Array.isArray(details.files) && details.files.length > 0 && <p className="harness-approval-files">{details.files.join(' · ')}</p>}
-      <p className="harness-approval-note">Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.</p>
+      <p className="harness-approval-note">{computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>
     </div>
     <div className="harness-approval-actions">
       <button type="button" className="btn" disabled={busy === item.id} onClick={() => decide(false)}>Deny</button>
-      <button type="button" className="btn" disabled={busy === item.id} title="Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes." onClick={() => { setBusy(item.id); window.VellumHarness.setFullAccess(true).then(() => decide(true)).catch(() => setBusy('')); }}>Always allow</button>
+      <button type="button" className="btn" disabled={busy === item.id} title={computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>
       <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>Approve</button>
     </div>
   </div>;
+};
+// Settings › Computer use: the real session and the user-only full-access switch.
+const ComputerUseSettings = () => {
+  const runtimes = window.VellumApi.runtimes;
+  const [state, setState] = useState(null);
+  const [perm, setPerm] = useState(null);
+  const [busy, setBusy] = useState('');
+  const refresh = () => Promise.all([runtimes.computerUseStatus().then(setState), runtimes.computerUsePermissions().then(setPerm)]).catch(() => {});
+  useEffect(() => { refresh(); const timer = setInterval(refresh, 4000); return () => clearInterval(timer); }, []);
+  const on = !!(state && state.enabled);
+  const full = !!(perm && perm.full_access);
+  const tool = (perm && perm.agent_desktop) || {};
+  const run = (key, action) => { setBusy(key); action().then(refresh).catch(() => {}).finally(() => setBusy('')); };
+  const toggleFull = () => run('full', () => runtimes.setComputerUseFullAccess(!full));
+  return <React.Fragment>
+    <div className="set-h">Computer use</div>
+    <div className="set-row">Session
+      <span className="sr-end"><span className={'cu-pill' + (on ? ' on' : '')}>{on ? (state.paused ? 'paused' : 'active') : 'standing down'}</span></span>
+    </div>
+    <div className="set-row">
+      <span className="sr-end" style={{marginLeft: 0}}>
+        <button className="btn primary" disabled={on || !!busy} onClick={() => run('on', () => runtimes.enableComputerUse(null, null))}>Enable</button>
+        <button className="btn" disabled={!on || !!busy} onClick={() => run('off', () => runtimes.disableComputerUse())}>Stand down</button>
+      </span>
+    </div>
+    <div className="set-row">Full access
+      <span className="sr-end"><div className={'sw' + (full ? ' on' : '')} role="switch" aria-checked={full} aria-label="Full access for computer use" aria-disabled={busy === 'full'} tabIndex={0} onClick={busy === 'full' ? undefined : toggleFull} onKeyDown={event => { if (busy !== 'full' && (event.key === ' ' || event.key === 'Enter')) { event.preventDefault(); toggleFull(); } }}/></span>
+    </div>
+    <div className="set-note">{full ? 'Vellum operates your apps, closes them, acts on notifications and writes the clipboard without asking. Stand down stops it until your next message.' : 'Vellum asks once per chat before it acts on your computer, and again before closing an app, acting on a notification or changing the clipboard. Reading the screen never asks.'} Only you can change this switch.</div>
+    <div className="set-note">{tool.installed === false ? 'agent-desktop is not installed. Update Vellum to get it.' : tool.installed ? `agent-desktop ${tool.pinned_version} · ${(tool.commands || []).length} commands · reads apps through the accessibility tree, so your mouse stays yours.` : 'Checking agent-desktop…'}</div>
+  </React.Fragment>;
 };
 // @vellum/ui-self-changes: the user-only switch for full access.
 const SelfChangesSettings = () => {
@@ -6960,7 +6994,7 @@ const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='to
   return <React.Fragment>{page}{renderDock ? renderDock(compact, open, () => setOpen(false)) : compact}</React.Fragment>;
 };
 
-const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, cu, onCu, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, onClose}) => {
+const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, onClose}) => {
   const tab = ['Reflections','Saved','Feeds'].includes(initialTab) ? 'General' : initialTab === 'Accounts' ? 'Account' : initialTab || 'General';
   const setTab = onTabChange;
   const selectSettingsTab = next => setTab(next);
@@ -7185,23 +7219,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
             <PetdexTab manifest={petManifest} loading={petLoading} error={petError} installed={petInstalled} active={petActive} size={petSize} hidden={petHidden} onToggleInstall={onPetToggleInstall} onSetActive={onPetSetActive} onSize={onPetSize} onHidden={onPetHidden}/>
           )}
           {tab === 'Browser' && <window.VellumUI.BrowserSettings onAction={onBrowserSettings} onConfirm={onConfirmBrowserSettings} onCancel={onCancelBrowserSettings} onRefresh={onRefreshBrowser}/>}
-          {tab === 'Computer use' && (
-            <React.Fragment>
-              <div className="set-h">Computer use</div>
-              <div className="set-row">Session
-                <span className="sr-end">
-                  <span className={'cu-pill' + (cu ? ' on' : '')}>{cu ? 'active ? Ctrl+Alt+Esc to stop' : 'standing down'}</span>
-                </span>
-              </div>
-              <div className="set-row">
-                <span className="sr-end" style={{marginLeft: 0}}>
-                  <button className="btn primary" disabled={cu} onClick={() => onCu(true)}>Enable</button>
-                  <button className="btn" disabled={!cu} onClick={() => onCu(false)}>Stand down</button>
-                </span>
-              </div>
-              <div className="set-note">Preview ? no real session starts. The desktop glow belongs to the Vellum desktop app.</div>
-            </React.Fragment>
-          )}
+          {tab === 'Computer use' && <ComputerUseSettings/>}
           {tab === 'Shortcuts' && (
             <React.Fragment>
               <div className="set-h">Keyboard shortcuts</div>
@@ -8835,8 +8853,6 @@ const [slashSkills, setSlashSkills] = useState([]);
   const [expandedProj, setExpandedProj] = useState({});
   const toggleSec = k => setSecOpen(s => ({...s, [k]: !s[k]}));
   const toggleProj = id => setExpandedProj(e => ({...e, [id]: !e[id]}));
-  const cuEnabled = !!deviceSettings.values.computer_use_preview;
-  const setCuEnabled = value => dispatchDeviceSettings({computer_use_preview:!!value});
   const [settingsTab, setSettingsTab] = useState('General');
   const [settingsPluginTarget,setSettingsPluginTarget]=useState(null);
   const [settingsProviderTarget,setSettingsProviderTarget]=useState(null);
@@ -11472,7 +11488,6 @@ const [slashSkills, setSlashSkills] = useState([]);
             return receipt;
           }} onConfirmBrowserSettings={confirmAppAction} onCancelBrowserSettings={cancelAppAction} onRefreshBrowser={refreshBrowser}
           feeds={feeds} onToggleFeed={toggleFeed}
-          cu={cuEnabled} onCu={setCuEnabled}
           onMemoryChanged={refreshMemoryData}
           onStartAutomationChat={startAutomationChat}
           onOpenScheduled={() => nav('scheduled')}

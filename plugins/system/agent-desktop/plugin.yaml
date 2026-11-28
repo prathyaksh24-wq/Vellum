@@ -1,0 +1,16 @@
+id: agent-desktop
+name: Computer Use
+type: bundle
+category: Developer Tools
+version: 1.3.1
+description: Computer use through vercel-labs/agent-desktop. Vellum sees and operates
+  desktop apps, windows, the taskbar, notifications and the clipboard through the OS
+  accessibility tree instead of screenshots.
+default_enabled: true
+required: true
+capabilities:
+- Skills
+- computer.use
+provides_tools: [agent_desktop]
+provenance:
+  source_id: https://github.com/vercel-labs/agent-desktop/tree/v1.3.1/skills

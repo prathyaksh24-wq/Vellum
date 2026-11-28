@@ -1939,28 +1939,10 @@ def test_workspace_api_accepts_core_milestone_actions(monkeypatch):
     assert seen == [action["action"] for action in actions]
 
 
-@pytest.mark.parametrize('source,native_overlay', [('test', False), ('electron', True), ('tauri', True)])
-def test_computer_use_session_start_and_stop(monkeypatch, tmp_path, source, native_overlay):
-    runtime = ComputerUseRuntime(
-        state_path=tmp_path / "mode.json",
-        event_log_path=tmp_path / "events.jsonl",
-    )
+@pytest.mark.parametrize('source', ['test', 'electron', 'ui'])
+def test_computer_use_session_start_and_stop(monkeypatch, tmp_path, source):
+    runtime = ComputerUseRuntime(state_path=tmp_path / "mode.json", event_log_path=tmp_path / "events.jsonl")
     monkeypatch.setattr(api, "computer_use_runtime", runtime)
-    overlay_calls = []
-
-    class FakeOverlay:
-        def start(self):
-            overlay_calls.append("start")
-            return "overlay started"
-
-        def stop(self):
-            overlay_calls.append("stop")
-            return "overlay stopped"
-
-        def status(self):
-            return {"ready": overlay_calls[-1:] == ["start"]}
-
-    monkeypatch.setattr(api, "_computer_use_overlay", lambda: FakeOverlay())
 
     with TestClient(api.app) as client:
         started = client.post("/api/computer-use/session/start", json={"source": source, "thread_id": "frontend"})
@@ -1970,160 +1952,42 @@ def test_computer_use_session_start_and_stop(monkeypatch, tmp_path, source, nati
     assert started.json()["status"]["enabled"] is True
     assert stopped.status_code == 200
     assert stopped.json()["status"]["enabled"] is False
-    assert overlay_calls == ([] if native_overlay else ["start", "stop"])
+    # Standing down from the app holds until the user's next message.
+    assert stopped.json()["status"]["stopped_by_user"] is (source in {"electron", "ui"})
 
 
-def test_computer_use_desktop_demo_endpoint_removed():
+def test_computer_use_desktop_demo_and_task_endpoints_removed():
     with TestClient(api.app) as client:
-        response = client.post("/api/computer-use/desktop/demo", json={"source": "test", "confirm": True})
+        demo = client.post("/api/computer-use/desktop/demo", json={"source": "test", "confirm": True})
+        task = client.post("/api/computer-use/session/task", json={"source": "text", "task": "open notepad"})
 
-    assert response.status_code == 404
+    assert demo.status_code == 404
+    assert task.status_code in {404, 405}
 
 
-def test_computer_use_session_task_records_instruction(monkeypatch, tmp_path):
-    runtime = ComputerUseRuntime(
-        state_path=tmp_path / "mode.json",
-        event_log_path=tmp_path / "events.jsonl",
-    )
-    runtime.enable(source="test")
+def test_computer_use_permissions_round_trip(monkeypatch, tmp_path):
+    runtime = ComputerUseRuntime(state_path=tmp_path / "mode.json", event_log_path=tmp_path / "events.jsonl")
     monkeypatch.setattr(api, "computer_use_runtime", runtime)
 
-    class FakeOverlay:
-        def start(self):
-            return "overlay started"
-
-        def stop(self):
-            return "overlay stopped"
-
-        def status(self):
-            return {"ready": True}
-
-    monkeypatch.setattr(api, "_computer_use_overlay", lambda: FakeOverlay())
-
-    # Recording a queued instruction must not depend on a real desktop lease
-    # left behind by another test.
-    session = api.ComputerUseSession(runtime=runtime, overlay=FakeOverlay(), input_guard=SimpleNamespace(status=lambda: {'lease_active':True}, heartbeat=lambda: None))
-    monkeypatch.setattr(api, '_computer_use_session', lambda source='ui': session)
     with TestClient(api.app) as client:
-        response = client.post(
-            "/api/computer-use/session/task",
-            json={"source": "text", "thread_id": "frontend", "task": "open notepad"},
-        )
+        before = client.get("/api/computer-use/permissions")
+        changed = client.put("/api/computer-use/permissions", json={"full_access": True})
+        after = client.get("/api/computer-use/permissions")
 
-    assert response.status_code == 200
-    assert response.json()["result"]["status"] in {"queued", "done"}
-    assert runtime.recent_events()[-1]["kind"] == "task_finished"
+    assert before.json()["full_access"] is False
+    assert "agent_desktop" in before.json()
+    assert changed.json() == {"full_access": True}
+    assert after.json()["full_access"] is True
+    assert runtime.status()["full_access"] is True
 
 
-def test_computer_use_enable_starts_activity_overlay(monkeypatch, tmp_path):
-    runtime = ComputerUseRuntime(
-        state_path=tmp_path / "mode.json",
-        event_log_path=tmp_path / "events.jsonl",
-    )
+def test_chat_message_about_computer_use_reaches_the_model(monkeypatch, tmp_path):
+    """No keyword router: "enable computer use" is an ordinary message for the model."""
+
+    runtime = ComputerUseRuntime(state_path=tmp_path / "mode.json", event_log_path=tmp_path / "events.jsonl")
     monkeypatch.setattr(api, "computer_use_runtime", runtime)
-    overlay_calls = []
-
-    class FakeOverlay:
-        def start(self):
-            overlay_calls.append("start")
-            return "overlay started"
-
-        def stop(self):
-            overlay_calls.append("stop")
-            return "overlay stopped"
-
-        def status(self):
-            return {"ready": True}
-
-    monkeypatch.setattr(api, "_computer_use_overlay", lambda: FakeOverlay())
-
-    with TestClient(api.app) as client:
-        response = client.post("/api/computer-use/enable", json={"source": "test"})
-
-    assert response.status_code == 200
-    assert overlay_calls == ["start"]
-    assert runtime.recent_events()[-1]["kind"] == "session_started"
-
-
-def test_computer_use_disable_stops_activity_overlay(monkeypatch, tmp_path):
-    runtime = ComputerUseRuntime(
-        state_path=tmp_path / "mode.json",
-        event_log_path=tmp_path / "events.jsonl",
-    )
-    runtime.enable(source="test")
-    monkeypatch.setattr(api, "computer_use_runtime", runtime)
-    overlay_calls = []
-
-    class FakeOverlay:
-        def start(self):
-            overlay_calls.append("start")
-            return "overlay started"
-
-        def stop(self):
-            overlay_calls.append("stop")
-            return "overlay stopped"
-
-        def status(self):
-            return {"ready": False}
-
-    monkeypatch.setattr(api, "_computer_use_overlay", lambda: FakeOverlay())
-
-    with TestClient(api.app) as client:
-        response = client.post("/api/computer-use/disable", json={"source": "test"})
-
-    assert response.status_code == 200
-    assert overlay_calls == ["stop"]
-    assert runtime.recent_events()[-1]["kind"] == "session_stopped"
-
-
-def test_chat_stream_intercepts_enable_computer_use_command(monkeypatch, tmp_path):
-    class FailingAgent:
-        async def astream_events(self, *args, **kwargs):
-            raise AssertionError("computer use command should not call the agent")
-
-    runtime = ComputerUseRuntime(
-        state_path=tmp_path / "mode.json",
-        event_log_path=tmp_path / "events.jsonl",
-    )
-    learned = []
-
-    async def fake_background_learn(query, answer, thread_id="default", source="agent"):
-        learned.append((query, answer, thread_id, source))
-
-    monkeypatch.setattr(api, "agent", FailingAgent())
-    monkeypatch.setattr(api, "computer_use_runtime", runtime)
-    monkeypatch.setattr(api, "_background_learn", fake_background_learn)
-
-    class FakeOverlay:
-        def start(self):
-            return "overlay started"
-
-        def stop(self):
-            return "overlay stopped"
-
-        def status(self):
-            return {"ready": True}
-
-    monkeypatch.setattr(api, "_computer_use_overlay", lambda: FakeOverlay())
-
-    with TestClient(api.app) as client:
-        with client.stream(
-            "POST",
-            "/api/chat/stream",
-            json={"message": "enable computer use", "thread_id": "frontend"},
-        ) as response:
-            body = response.read().decode("utf-8")
-
-    events = _parse_sse(body)
-    names = [event for event, _payload in events]
-    final_payload = next((payload for event, payload in events if event == "final"), None)
-    assert final_payload is not None, body
-
-    assert response.status_code == 200
-    assert names[:3] == ["meta", "computer_use", "token"]
-    assert final_payload["answer"].startswith("Computer use is on")
-    assert runtime.status()["enabled"] is True
-    assert learned == [("enable computer use", final_payload["answer"], "frontend", "computer_use")]
+    assert not hasattr(api, "_computer_use_mode_intent")
+    assert not hasattr(api, "_stream_computer_use_command")
 
 
 def test_chat_repairs_pending_tool_calls_before_next_turn(monkeypatch):

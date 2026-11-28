@@ -69,8 +69,7 @@ from agent.app_actions.lifecycle_controls import (
     PluginSkillActionService,
     decode_skill_hub_result,
 )
-from agent.computer_use.overlay import DesktopActivityOverlay
-from agent.computer_use.session import ComputerUseSession, ComputerUseSessionError, NoopOverlay
+from agent.computer_use.session import ComputerUseSession
 from agent.computer_use_runtime import computer_use_runtime
 from agent.computer_use_workspace import WorkspaceActionError, WorkspaceActionResult, workspace_worker
 from agent.config import REPO_ROOT, SOURCE_ROOT, get_settings
@@ -565,12 +564,6 @@ class WorkspaceActionRequest(BaseModel):
     submit: bool | None = None
 
 
-class ComputerUseTaskRequest(BaseModel):
-    thread_id: str | None = None
-    source: str = "ui"
-    task: str = Field(min_length=1)
-
-
 class SetActiveModelRequest(BaseModel):
     model: str = Field(min_length=1)  # Model id or label (label resolved via registry.resolve)
 
@@ -632,13 +625,8 @@ class SpotifyStatusResponse(BaseModel):
     redirect_uri: str = SPOTIFY_REDIRECT_URI
 
 
-def _computer_use_overlay() -> DesktopActivityOverlay:
-    return DesktopActivityOverlay()
-
-
 def _computer_use_session(source: str = "ui") -> ComputerUseSession:
-    overlay = NoopOverlay() if source in {"tauri", "electron"} else _computer_use_overlay()
-    return ComputerUseSession(runtime=computer_use_runtime, overlay=overlay)
+    return ComputerUseSession(runtime=computer_use_runtime)
 
 
 class ActiveModelResponse(BaseModel):
@@ -5119,16 +5107,8 @@ async def _stream_agent_turn_scoped(
                 reasoning_mode=resolved_reasoning,
             )
             await _repair_incomplete_tool_history(active_thread_id)
-            if computer_use_runtime.status().get("enabled") and not computer_use_runtime.status().get("paused"):
-                try:
-                    _computer_use_session(source).submit_task(clean_message, source=source, thread_id=active_thread_id)
-                except ComputerUseSessionError as exc:
-                    computer_use_runtime.record_event(
-                        "task_rejected",
-                        str(exc),
-                        tool="computer_use_session",
-                        data={"thread_id": active_thread_id, "source": source},
-                    )
+            # A new user message lifts an earlier stand-down; agent_desktop asks again.
+            computer_use_runtime.note_user_turn()
             agent_message = _agent_message_for_runtime_mode(agent_input_message)
             stream = agent.astream_events(
                 {"messages": [{"role": "user", "content": _agent_content_with_attachments(agent_message, attachments)}]},
@@ -5817,98 +5797,6 @@ async def _synthesize_audio_event(text: str):
         yield _sse("audio", {"text": text, "wav_b64": base64.b64encode(wav).decode("ascii")})
 
 
-def _computer_use_mode_intent(text: str) -> str | None:
-    normalized = "".join(char if char.isalnum() else " " for char in text.casefold())
-    normalized = " ".join(normalized.split())
-    intents = {
-        "enable": {
-            "enable computer use",
-            "enable computer use mode",
-            "turn on computer use",
-            "turn computer use on",
-            "computer use on",
-            "start computer use",
-            "start computer use mode",
-        },
-        "disable": {
-            "disable computer use",
-            "disable computer use mode",
-            "turn off computer use",
-            "turn computer use off",
-            "computer use off",
-            "stop computer use",
-            "stop computer use mode",
-        },
-        "pause": {
-            "pause computer use",
-            "pause computer use mode",
-        },
-        "resume": {
-            "resume computer use",
-            "resume computer use mode",
-        },
-    }
-    for intent, phrases in intents.items():
-        if normalized in phrases:
-            return intent
-    return None
-
-
-def _apply_computer_use_intent(
-    intent: str,
-    *,
-    source: str,
-    thread_id: str,
-    task: str | None = None,
-) -> tuple[str, dict[str, Any]]:
-    if intent == "enable":
-        status = _computer_use_session(source).start(source=source, thread_id=thread_id, task=task)
-        return "Computer use is on. I have control when you give me a task.", status
-    if intent == "disable":
-        status = _computer_use_session(source).stop(source=source)
-        return "Computer use is off. I am back in default mode.", status
-    if intent == "pause":
-        status = _computer_use_session(source).pause(source=source)
-        return "Computer use is paused.", status
-    if intent == "resume":
-        status = _computer_use_session(source).resume(source=source)
-        return "Computer use is ready again.", status
-    return "I could not change computer use mode.", computer_use_runtime.status()
-
-
-async def _stream_computer_use_command(
-    *,
-    clean_message: str,
-    intent: str,
-    active_thread_id: str,
-    source: str,
-    voice: bool = False,
-    synthesize_audio: bool = False,
-):
-    answer, status = _apply_computer_use_intent(
-        intent,
-        source=source,
-        thread_id=active_thread_id,
-        task=None,
-    )
-    response: ChatResponse
-    if voice:
-        response = VoiceChatResponse(answer=answer, thread_id=active_thread_id, tools=[])
-    else:
-        response = ChatResponse(answer=answer, thread_id=active_thread_id, tools=[])
-    yield _sse("meta", {"thread_id": active_thread_id})
-    yield _sse("computer_use", {"intent": intent, "status": status})
-    yield _sse("token", {"text": answer})
-    yield _sse("final", response.model_dump_json())
-    if synthesize_audio:
-        async for audio_event in _synthesize_audio_event(answer):
-            yield audio_event
-    try:
-        await _background_learn(clean_message, answer, active_thread_id, source="computer_use")
-    except Exception:
-        pass
-
-
 @router.get("/computer-use/status")
 async def computer_use_status() -> dict[str, Any]:
     return computer_use_runtime.status()
@@ -5952,19 +5840,16 @@ async def computer_use_workspace_action(request: WorkspaceActionRequest) -> dict
 @router.post("/computer-use/session/start")
 async def computer_use_session_start(request: ComputerUseModeRequest) -> dict[str, Any]:
     active_thread_id = request.thread_id or get_settings().thread_id
-    try:
-        status = _computer_use_session(request.source).start(
-            source=request.source, thread_id=active_thread_id, task=request.task
-        )
-    except ComputerUseSessionError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return {"status": status, "message": "Computer use is on. I have control when you give me a task."}
+    status = _computer_use_session(request.source).start(
+        source=request.source, thread_id=active_thread_id, task=request.task
+    )
+    return {"status": status, "message": "Computer use is on."}
 
 
 @router.post("/computer-use/session/stop")
 async def computer_use_session_stop(request: ComputerUseModeRequest) -> dict[str, Any]:
     status = _computer_use_session(request.source).stop(source=request.source, reason=request.reason)
-    return {"status": status, "message": "Computer use is off. I am back in default mode."}
+    return {"status": status, "message": "Computer use is off."}
 
 
 @router.post("/computer-use/session/pause")
@@ -5979,21 +5864,27 @@ async def computer_use_session_resume(request: ComputerUseModeRequest) -> dict[s
     return {"status": status, "message": "Computer use is ready again."}
 
 
-@router.post("/computer-use/session/task")
-async def computer_use_session_task(request: ComputerUseTaskRequest) -> dict[str, Any]:
-    active_thread_id = request.thread_id or get_settings().thread_id
-    try:
-        result = _computer_use_session(request.source).submit_task(
-            request.task, source=request.source, thread_id=active_thread_id
-        )
-    except ComputerUseSessionError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return {"status": computer_use_runtime.status(), "result": result}
-
-
 @router.get("/computer-use/session/status")
 async def computer_use_session_status() -> dict[str, Any]:
     return _computer_use_session().status()
+
+
+class ComputerUsePermissions(BaseModel):
+    full_access: bool
+
+
+@router.get("/computer-use/permissions")
+async def computer_use_permissions() -> dict[str, Any]:
+    from agent.tools.agent_desktop import status as agent_desktop_status
+
+    return {"full_access": computer_use_runtime.full_access, "agent_desktop": agent_desktop_status()}
+
+
+# User-only: the agent cannot reach this route, so it cannot grant itself full access.
+@router.put("/computer-use/permissions")
+async def computer_use_set_permissions(body: ComputerUsePermissions) -> dict[str, Any]:
+    computer_use_runtime.set_full_access(body.full_access, source="ui")
+    return {"full_access": computer_use_runtime.full_access}
 
 
 @router.post("/computer-use/enable")
@@ -6308,17 +6199,6 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
         from agent.agents.music import MusicAgent
         if request.force_web_search or MusicAgent.public_research_request(clean_message):
             clean_message = _with_forced_web_search_context(clean_message)
-        computer_use_intent = _computer_use_mode_intent(clean_message)
-        if computer_use_intent:
-            return stream_response(
-                _stream_computer_use_command(
-                    clean_message=clean_message,
-                    intent=computer_use_intent,
-                    active_thread_id=active_thread_id,
-                    source="voice" if request.voice else "text",
-                    voice=request.voice,
-                )
-            )
 
     else:
         clean_message = f"{scheduled_prompt}\n\nLatest user request:\n{clean_message}"
@@ -6485,21 +6365,9 @@ async def voice_turn(
             raise HTTPException(status_code=409, detail="Voice is off in Personalization.")
     result = await _read_voice_transcript(audio)
     active_thread_id = thread_id or get_settings().thread_id
-    computer_use_intent = _computer_use_mode_intent(result.transcript)
 
     async def events():
         yield _sse("transcript", {"text": result.transcript, "engine": result.engine, "model": result.model})
-        if computer_use_intent:
-            async for item in _stream_computer_use_command(
-                clean_message=result.transcript,
-                intent=computer_use_intent,
-                active_thread_id=active_thread_id,
-                source="voice",
-                voice=True,
-                synthesize_audio=True,
-            ):
-                yield item
-            return
         async for item in _stream_agent_turn(
             clean_message=result.transcript,
             active_thread_id=active_thread_id,

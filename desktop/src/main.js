@@ -70,8 +70,7 @@ async function refreshHealth() {
       }
       const session = await fetch("http://127.0.0.1:8000/api/computer-use/session/status").then((res) => res.json());
       computerUseEnabled = !!session.enabled;
-      const guard = session.input_guard || {};
-      status.textContent = guard.lease_active ? "computer use ready · Ctrl+Alt+Esc to stop" : "computer use waiting";
+      status.textContent = session.paused ? "computer use paused" : session.enabled ? "computer use on" : "computer use off";
     } else {
       status.textContent = body.ok ? "backend ready" : "backend unreachable";
     }

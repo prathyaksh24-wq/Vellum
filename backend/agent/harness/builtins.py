@@ -263,6 +263,12 @@ def tool_plugin_manager() -> Plugin:
                   description="The plugin_manager tool: list, enable, disable, install and remove bundles.")
 
 
+def tool_agent_desktop() -> Plugin:
+    return Plugin(name="@vellum/tool-agent-desktop",
+                  description="The agent_desktop tool: computer use through the agent-desktop CLI (accessibility tree, "
+                              "apps, windows, notifications, clipboard).")
+
+
 def ui_self_changes() -> Plugin:
     return Plugin(
         name="@vellum/ui-self-changes",
@@ -280,4 +286,5 @@ def builtin_plugins(state_dir: Path) -> list[Plugin]:
         app_actions(),
         tool_harness_inspect(),
         tool_plugin_manager(),
+        tool_agent_desktop(),
     ]

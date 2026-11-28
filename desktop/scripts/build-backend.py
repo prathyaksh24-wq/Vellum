@@ -105,6 +105,10 @@ def build() -> None:
         (app / "desktop-backend.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         if source_build_id(app) != identity:
             raise RuntimeError("Backend sources changed during staging; build again from a stable checkout.")
+        # Computer use: the pinned, checksum-verified agent-desktop binary ships with the app.
+        sys.path.insert(0, str(ROOT / "scripts"))
+        from fetch_agent_desktop import ensure as ensure_agent_desktop
+        ensure_agent_desktop(app / "vendor/agent-desktop/agent-desktop.exe")
         if destination.exists():
             remove_generated(destination, parent)
         staging.rename(destination)

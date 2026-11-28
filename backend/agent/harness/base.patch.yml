@@ -17,3 +17,5 @@
       name: '@vellum/tool-harness-inspect'
     - id: tool-plugin-manager
       name: '@vellum/tool-plugin-manager'
+    - id: tool-agent-desktop
+      name: '@vellum/tool-agent-desktop'

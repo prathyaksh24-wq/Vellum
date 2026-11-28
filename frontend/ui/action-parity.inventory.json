@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1011,
-      "sha256": "3ec8450041de26bbd43452e5d67294f419ad2a1f5523ec6fe25672b913596bce"
+      "count": 1012,
+      "sha256": "5eb66a751ac51b74b5e2faba6c746da1c66982aa48ba45c1d108e0d0c8032094"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -2827,6 +2827,10 @@
     {
       "scope": "Composer follow-up tray (Steer, Steer now, Edit message, Delete) and Ctrl+Enter follow-up inversion",
       "reason": "Transient delivery of a message the user already sent while a reply runs: steer hands it to the running turn through POST /api/chat/steer, queue sends it as a normal chat turn when the reply ends, and Edit returns the text to the composer. Nothing persistent changes; the persisted choice is follow_up_mode through settings.device.update."
+    },
+    {
+      "scope": "Settings › Computer use (Enable, Stand down, Full access switch) and the computer-use variant of the approval card (Approve, Deny, Always allow)",
+      "reason": "Deliberately user-only. These grant or refuse Vellum permission to operate the user's computer; exposing them as App Actions would let the agent grant itself control. They call window.VellumApi.runtimes and window.VellumHarness directly from the user's click, and the backend refuses agent_desktop actions without them."
     }
   ],
   "deferred": [
