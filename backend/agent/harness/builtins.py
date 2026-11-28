@@ -56,7 +56,7 @@ def ui_analytics() -> Plugin:
 
 class ModelProviderConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    provider: Literal["ollama", "openrouter", "openai", "groq", "google"] | None = Field(
+    provider: Literal["ollama", "openrouter", "openai", "google"] | None = Field(
         default=None,
         description="Model source for chat. ollama is the local model; null leaves the user's current choice unchanged.",
     )
@@ -209,7 +209,7 @@ def tool_harness_inspect() -> Plugin:
             registry = get_provider_registry()
             provider = (arguments or {}).get("provider")
             current = registry.current_model()
-            sources = [provider] if provider else ["ollama", "openrouter", "openai", "groq", "google"]
+            sources = [provider] if provider else ["ollama", "openrouter", "openai", "google"]
             result = {}
             for source in sources:
                 try:
@@ -250,7 +250,7 @@ def tool_harness_inspect() -> Plugin:
             description="Model sources and models the llm-provider entry can select.",
             methods={"listModels": InspectMethod(
                 "Current model and the models each source offers.",
-                {"type": "object", "properties": {"provider": {"enum": ["ollama", "openrouter", "openai", "groq", "google"]}}},
+                {"type": "object", "properties": {"provider": {"enum": ["ollama", "openrouter", "openai", "google"]}}},
                 list_models)},
         ))
 

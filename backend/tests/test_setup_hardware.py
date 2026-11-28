@@ -21,7 +21,7 @@ def test_8gb_laptop_without_gpu_gets_the_9b_model_on_cpu_and_an_ollama_note():
 def test_low_memory_or_disk_recommends_cloud_with_reasons():
     small = recommend(Hardware(ram_gb=4, free_disk_gb=200, cpu_cores=4))
     assert small.mode == "cloud" and "8 GB minimum" in small.reasons[0]
-    assert small.cloud_options == ["openrouter", "groq"]
+    assert small.cloud_options == ["openrouter", "google"]
     full_disk = recommend(Hardware(ram_gb=32, free_disk_gb=5, cpu_cores=8))
     assert full_disk.mode == "cloud" and "Only 5 GB free" in full_disk.reasons[0]
 
@@ -39,11 +39,11 @@ def test_setup_complete_applies_the_model_and_never_saves_keys(monkeypatch, tmp_
 
     monkeypatch.setattr(runtime, "restart_engines", lambda: restarted.append(True))
     result = asyncio.run(api.setup_complete(api.SetupStateBody(state={
-        "apply_model": "ollama/qwen3.5:9b", "cloud": {"provider": "groq"},
-        "groq_api_key": "gsk-should-not-be-saved", "apiKey": "nope"})))
+        "apply_model": "ollama/qwen3.5:9b", "cloud": {"provider": "openrouter"},
+        "openrouter_api_key": "sk-should-not-be-saved", "apiKey": "nope"})))
 
     assert result["applied"] == {"model": "ollama/qwen3.5:9b"}
     assert dispatched == [(api.DEFAULT_MODEL_SET_ACTION_ID, {"model": "ollama/qwen3.5:9b"})]
     assert restarted == [True]
-    assert "gsk-should-not-be-saved" not in json.dumps(saved) and "apiKey" not in saved
-    assert saved["cloud"] == {"provider": "groq"} and saved["completed_at"]
+    assert "sk-should-not-be-saved" not in json.dumps(saved) and "apiKey" not in saved
+    assert saved["cloud"] == {"provider": "openrouter"} and saved["completed_at"]

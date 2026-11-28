@@ -45,8 +45,8 @@
       return get('/api/setup/models?' + query);
     },
     providers: function () {
-      // Free first, then the providers most people already have.
-      var ORDER = ['groq', 'openrouter', 'anthropic', 'openai', 'google', 'xai', 'kimi', 'meta', 'opencode'];
+      // The providers most people already have first.
+      var ORDER = ['openrouter', 'anthropic', 'openai', 'google', 'xai', 'kimi', 'meta', 'opencode'];
       var rank = function (id) { var i = ORDER.indexOf(id); return i < 0 ? ORDER.length : i; };
       return get('/api/settings').then(function (body) {
         return (body.provider_connections || []).map(function (p) { return Object.assign({}, p, {plan: PLANS[p.id] || null}); })

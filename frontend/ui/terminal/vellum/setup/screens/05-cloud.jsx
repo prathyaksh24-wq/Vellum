@@ -19,7 +19,6 @@ const CLOUD_PROVIDERS = [
   { id: "xai",        label: "xAI (Grok)",           sub: "— grok 4, grok 4 fast" },
   { id: "deepseek",   label: "DeepSeek",             sub: "— deepseek v4, deepseek r1 · open weights" },
   { id: "meta",       label: "Meta (Llama)",         sub: "— llama 3.3 70b, llama 3.2 3b · open weights" },
-  { id: "groq",       label: "Groq",                 sub: "— fast inference, open models" },
   { id: "custom",     label: "Custom endpoint",      sub: "— any OpenAI-compatible URL" },
 ];
 

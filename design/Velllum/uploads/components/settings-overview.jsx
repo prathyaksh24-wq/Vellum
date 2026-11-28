@@ -6,7 +6,7 @@
   const Search=()=> <window.VellumUI.AppIcon name="Search" size={17}/>;
   function ProviderLogo({provider}) {
     if(!provider?.icon)return null;
-    return <span className="cfg-provider-logo" aria-hidden="true">{['ollama','openrouter','openai','opencode','kimi','groq','xai'].includes(provider.id)?<span style={{maskImage:`url(${provider.icon})`,WebkitMaskImage:`url(${provider.icon})`}}/>:<img src={provider.icon} alt=""/>}</span>;
+    return <span className="cfg-provider-logo" aria-hidden="true">{['ollama','openrouter','openai','opencode','kimi','xai'].includes(provider.id)?<span style={{maskImage:`url(${provider.icon})`,WebkitMaskImage:`url(${provider.icon})`}}/>:<img src={provider.icon} alt=""/>}</span>;
   }
   function Configuration({providers=[],models=[],model,onModel,onModelProvider,keys={},keyStatus={},savingKey,onKeyChange,onSaveKey,initialProvider,ModelIcon,modelIcon}) {
     const source=models[0]?.route_provider || 'ollama';

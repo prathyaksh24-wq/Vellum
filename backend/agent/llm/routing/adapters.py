@@ -104,11 +104,11 @@ def classify_provider_exception(exc: BaseException) -> ProviderFailure:
         elif status == 429:
             kind = FailureKind.rate_limit
         elif status == 413 and "tokens per minute" in message:
-            # Groq's free tier caps tokens per minute below one Vellum turn; waiting cannot help.
+            # A plan whose tokens-per-minute cap is below one request; waiting cannot help.
             return ProviderFailure(
                 kind=FailureKind.plan_exhausted, status_code=status,
-                summary="this request is larger than the provider plan's tokens-per-minute limit (Groq's free "
-                        "tier allows 8,000; one Vellum turn needs about 12,000). Upgrade the plan or pick another model")
+                summary="this request is larger than the provider plan's tokens-per-minute limit. "
+                        "Upgrade the plan or pick another model")
         elif status in {408, 409, 425}:
             kind = FailureKind.timeout
         elif status is not None and status >= 500:
@@ -128,7 +128,7 @@ def classify_provider_exception(exc: BaseException) -> ProviderFailure:
 def _reasoning_chat_openai(**kwargs: Any):
     """ChatOpenAI that keeps a provider's streamed thinking.
 
-    OpenAI-compatible providers (OpenRouter, Groq, DeepSeek, Gemini's
+    OpenAI-compatible providers (OpenRouter, DeepSeek, Gemini's
     compatible endpoint...) send thinking as ``delta.reasoning`` or
     ``delta.reasoning_content``. The stock client drops those fields; this one
     puts them in ``additional_kwargs["reasoning_content"]``, where the chat
@@ -304,7 +304,7 @@ class OllamaAdapter:
 
 
 class OpenAICompatibleAdapter:
-    """A provider with an OpenAI-compatible chat API (Groq, Gemini).
+    """A provider with an OpenAI-compatible chat API (Gemini).
 
     Vellum ids are ``<prefix>/<provider model id>``; the prefix is removed on the wire.
     """

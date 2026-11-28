@@ -988,7 +988,7 @@ class SettingsRuntimeActionService:
                 "The provider credential could not be saved.",
             ) from exc
         selection = {}
-        if provider in {'openai', 'openrouter', 'groq', 'google'}:
+        if provider in {'openai', 'openrouter', 'google'}:
             if provider == 'google':
                 from agent.llm.gemini_catalog import reset_cache
 

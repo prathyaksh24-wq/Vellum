@@ -11,7 +11,7 @@ from agent.privacy.disclosure import DestinationPolicy
 
 
 def test_model_prefixes_route_to_their_provider():
-    assert provider_for_model("groq/openai/gpt-oss-120b") == "groq"
+    assert provider_for_model("groq/openai/gpt-oss-120b") == "openrouter"
     assert provider_for_model("gemini/gemini-2.5-flash") == "gemini"
     assert provider_for_model("openai/gpt-5.6-sol") == "openrouter"
     assert provider_for_model("ollama/gemma4:12b") == "ollama"
@@ -21,19 +21,15 @@ def test_openai_compatible_adapter_strips_prefix(monkeypatch):
     captured = {}
     import agent.llm.routing.adapters as adapters
     monkeypatch.setattr(adapters, "_reasoning_chat_openai", lambda **kw: captured.update(kw) or "model")
-    adapter = OpenAICompatibleAdapter(provider="groq", base_url="https://api.groq.com/openai/v1")
-    adapter.build_model(target=SimpleNamespace(model="groq/openai/gpt-oss-120b"), secret="k", temperature=0.2)
-    assert captured["model"] == "openai/gpt-oss-120b"
-    assert captured["base_url"] == "https://api.groq.com/openai/v1"
+    adapter = OpenAICompatibleAdapter(provider="gemini", base_url="https://generativelanguage.googleapis.com/v1beta/openai/")
+    adapter.build_model(target=SimpleNamespace(model="gemini/gemini-2.5-flash"), secret="k", temperature=0.2)
+    assert captured["model"] == "gemini-2.5-flash"
 
 
-def test_groq_needs_key_and_zdr(monkeypatch):
-    settings = SimpleNamespace(groq_api_key="k", groq_zdr_enabled=False)
-    monkeypatch.setattr(providers, "get_settings", lambda: settings)
-    assert providers.groq_ready() is False
-    settings.groq_zdr_enabled = True
-    assert providers.groq_ready() is True
-    assert "groq" in providers.PICKER_PROVIDERS and "google" in providers.PICKER_PROVIDERS
+def test_groq_is_gone():
+    assert "groq" not in providers.PICKER_PROVIDERS and "google" in providers.PICKER_PROVIDERS
+    assert "groq" not in providers.PROVIDER_KEY_ENV
+    assert not hasattr(providers, "GROQ_MODELS")
 
 
 def test_training_destination_only_when_accepted():

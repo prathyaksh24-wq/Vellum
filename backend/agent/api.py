@@ -7364,7 +7364,7 @@ async def setup_complete(body: SetupStateBody) -> dict[str, Any]:
     if provider and not model:
         # Picker-level providers switch as a whole; for the others, use that
         # vendor's default model. Providers with no chat models listed here
-        # (e.g. Groq) still power memory through their saved key.
+        # still power memory through their saved key.
         from agent.llm.providers import get_provider_registry, provider_connections
 
         selectable = {c.id for c in provider_connections() if c.model_selection_supported}

@@ -86,25 +86,9 @@ _CATALOG: tuple[ModelEntry, ...] = (
     ModelEntry("moonshotai/kimi-k2.6", "Kimi K2.6", "moonshot", 262_144, "flagship", False),
 )
 
-# Groq's tool-capable chat models (checked against GET /openai/v1/models, 2026-11-28).
-GROQ_MODELS: tuple[ModelEntry, ...] = (
-    ModelEntry("groq/openai/gpt-oss-120b", "GPT-OSS 120B (Groq)", "groq", 131_072, "flagship", True,
-               ("completion", "tools"), "compatible"),
-    ModelEntry("groq/qwen/qwen3.8-27b", "Qwen 3.8 27B (Groq)", "groq", 131_072, "flagship", True,
-               ("completion", "tools"), "compatible"),
-    ModelEntry("groq/openai/gpt-oss-20b", "GPT-OSS 20B (Groq)", "groq", 131_072, "fast", True,
-               ("completion", "tools"), "compatible"),
-)
-
 # Model sources the picker can switch to.
 # "google" is the Gemini connection (GOOGLE_API_KEY); its models are gemini/<id>.
-PICKER_PROVIDERS: tuple[str, ...] = ("ollama", "openrouter", "openai", "groq", "google")
-
-
-def groq_ready(settings: Any = None) -> bool:
-    """Groq has a key and the user confirmed Zero Data Retention in the Groq console."""
-    settings = settings if settings is not None else get_settings()
-    return bool(getattr(settings, "groq_api_key", None)) and bool(getattr(settings, "groq_zdr_enabled", False))
+PICKER_PROVIDERS: tuple[str, ...] = ("ollama", "openrouter", "openai", "google")
 
 
 _GROUPS: tuple[ProviderGroup, ...] = (
@@ -323,8 +307,6 @@ class ProviderRegistry:
             return []
         if source == 'openai':
             return [entry for entry in _CATALOG if entry.provider == 'openai']
-        if source == 'groq':
-            return list(GROQ_MODELS) if groq_ready() else []
         if source == 'google':
             from agent.llm.gemini_catalog import live_gemini_models
 
@@ -335,10 +317,7 @@ class ProviderRegistry:
 
     def select_picker_provider(self, provider: str) -> ModelEntry:
         if provider not in PICKER_PROVIDERS:
-            raise ValueError('Choose Local, OpenRouter, OpenAI, Groq or Gemini.')
-        if provider == 'groq' and not groq_ready():
-            raise ValueError('Turn on Zero Data Retention in the Groq console (Settings > Data Controls), '
-                             'then set GROQ_ZDR_ENABLED=true, before choosing Groq models.')
+            raise ValueError('Choose Local, OpenRouter, OpenAI or Gemini.')
         models = self.list_picker_models(provider)
         if not models:
             raise ValueError('No local chat model is installed in Ollama.' if provider == 'ollama' else f'Connect {provider} before choosing its models.')
@@ -357,7 +336,7 @@ class ProviderRegistry:
 
         from agent.llm.gemini_catalog import live_gemini_models
 
-        return (*self._local_models, *cached_live_models(), *(GROQ_MODELS if groq_ready() else ()),
+        return (*self._local_models, *cached_live_models(),
                 *live_gemini_models(ModelEntry), *_CATALOG)
 
     def _find_by_id(self, model_id: str) -> ModelEntry | None:
@@ -504,8 +483,6 @@ class ProviderRegistry:
         self._active = entry
         if entry.provider == 'ollama':
             self._picker_provider = 'ollama'
-        elif entry.provider == 'groq':
-            self._picker_provider = 'groq'
         elif entry.provider == 'gemini':
             self._picker_provider = 'google'
         elif self._picker_provider != 'openai' or entry.provider != 'openai':
@@ -572,7 +549,7 @@ def canonical_model_id(model_id: str) -> str:
 PROVIDER_KEY_ENV = {
     'openrouter':'OPENROUTER_API_KEY', 'openai':'OPENAI_API_KEY',
     'anthropic':'ANTHROPIC_API_KEY', 'google':'GOOGLE_API_KEY',
-    'kimi':'KIMI_API_KEY', 'groq':'GROQ_API_KEY', 'xai':'XAI_API_KEY',
+    'kimi':'KIMI_API_KEY', 'xai':'XAI_API_KEY',
     'opencode':'OPENCODE_API_KEY', 'meta':'MODEL_API_KEY',
 }
 
@@ -585,7 +562,6 @@ def provider_connections() -> list[ProviderConnection]:
         ('openai','OpenAI','GPT models from OpenAI.','openai','https://platform.openai.com/api-keys'),
         ('anthropic','Claude','Claude models from Anthropic.','claude-color','https://platform.claude.com/settings/keys'),
         ('kimi','Kimi','Kimi models from Moonshot AI.','kimi-color','https://platform.moonshot.ai/console/api-keys'),
-        ('groq','Groq','Fast inference for open models.','groq-color','https://console.groq.com/keys'),
         ('xai','Grok','Grok models from xAI.','grok','https://console.x.ai/'),
         ('opencode','OpenCode','A shared API for models on OpenCode.','opencode','https://opencode.ai/auth'),
         ('meta','Meta','Muse models from Meta.','meta-color','https://dev.meta.ai/'),
@@ -622,8 +598,6 @@ def available_models(local_models: tuple[ModelEntry, ...] = ()) -> list[ModelEnt
         if value and value.strip()
     }
     visible: list[ModelEntry] = [entry for entry in local_models if _is_chat_model(entry)]
-    if groq_ready():
-        visible.extend(GROQ_MODELS)
     if getattr(settings, 'google_api_key', None):
         from agent.llm.gemini_catalog import live_gemini_models
 

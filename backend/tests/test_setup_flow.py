@@ -128,7 +128,7 @@ def _complete(monkeypatch, tmp_path, state, *, selectable=("ollama", "openrouter
     monkeypatch.setattr(api, "_SETUP_STATE_PATH", tmp_path / "setup_state.json")
     monkeypatch.setattr("agent.memory.engines.runtime.restart_engines", lambda: None)
     connections = [SimpleNamespace(id=p, model_selection_supported=p in selectable)
-                   for p in ("ollama", "openrouter", "openai", "anthropic", "groq", "google")]
+                   for p in ("ollama", "openrouter", "openai", "anthropic", "xai", "google")]
     monkeypatch.setattr("agent.llm.providers.provider_connections", lambda: connections)
     groups = [SimpleNamespace(key="anthropic", default_id="anthropic/claude-opus-5")]
     registry = lambda: SimpleNamespace(list_groups=lambda: groups)  # noqa: E731
@@ -157,6 +157,6 @@ def test_complete_uses_the_vendor_default_model_for_claude(monkeypatch, tmp_path
 
 
 def test_complete_leaves_the_model_for_key_only_providers_and_ignores_unknown_privacy(monkeypatch, tmp_path):
-    result, calls, _ = _complete(monkeypatch, tmp_path, {"apply_provider": "groq", "privacy": "share_everything"})
+    result, calls, _ = _complete(monkeypatch, tmp_path, {"apply_provider": "xai", "privacy": "share_everything"})
     assert result["applied"] == {"model": "unchanged"}
     assert calls["env"] == {} and calls["actions"] == []
