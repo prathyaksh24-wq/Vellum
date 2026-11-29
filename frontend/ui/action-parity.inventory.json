@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1060,
-      "sha256": "c8c1dbb68b9daee66c03248c5c9c0ca8674c83e994edd3968285ede1edd68906"
+      "count": 1064,
+      "sha256": "504831d8f44cdf0d8c461fc5f2f2d7a677067b6ba0524915fe8ee93718189591"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -2833,11 +2833,11 @@
       "reason": "Deliberately user-only. These grant or refuse Vellum permission to operate the user's computer; exposing them as App Actions would let the agent grant itself control. They call window.VellumApi.runtimes and window.VellumHarness directly from the user's click, and the backend refuses agent_desktop actions without them."
     },
     {
-      "scope": "Bots mode: Vellum/Bots switcher and Ctrl+J, Bots home and its cards, bot roster rows, bot chat New chat and turn-on controls, rail navigation out of Bots mode, and the @bot hand-off",
+      "scope": "Bots mode: Vellum/Bots switcher and Ctrl+J; Bots sidebar Search, Home, Tasks, Triggers, bot rows and thread rows; Bots home quick starts; Tasks and Triggers pages; bot chat New chat and turn-on controls; rail navigation out of Bots mode; and the @bot hand-off",
       "reason": "Navigation and presentation only. Bot messages, stop and regenerate reuse the existing agent conversation path; Computer opens the browser panel through the covered workspace browser visibility action; turning a bot on and its settings reuse the existing agent configuration controls. The mode and open bot are recorded in app history for Ctrl+[ and Ctrl+]."
     },
     {
-      "scope": "Bot computer panel: Computer button, Turn on, Turn off, Take control / Hand back, Full screen, Start Docker Desktop and Wipe computer with its inline confirmation",
+      "scope": "Bot computer panel: Computer button, Turn on, Turn off, Take control / Hand back, Full screen, Set up (creates Vellum’s WSL Linux system with Podman) and Wipe computer with its inline confirmation",
       "reason": "Each bot’s own computer is a local Docker container owned by the user. The panel calls the dedicated /api/bot-computers routes; the bot itself acts through the bot_computer tool, whose first changing action in a chat asks for approval. Wipe needs an explicit confirm in the panel and confirm:true on the route."
     }
   ],

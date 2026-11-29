@@ -95,10 +95,10 @@ def test_stop_keeps_files_and_wipe_deletes_them(docker):
 
 def test_docker_not_running_is_reported_and_blocks_start(tmp_path):
     computers = BotComputers(tmp_path / "s.json", runner=FakeDocker(daemon=False), docker="docker")
-    assert computers.status("calendar")["docker"] == "stopped"
+    assert computers.status("calendar")["engine"] == "stopped"
     with pytest.raises(BotComputerError) as error:
         computers.start("calendar")
-    assert error.value.code == "DOCKER_NOT_RUNNING"
+    assert error.value.code == "ENGINE_NOT_READY"
 
 
 def test_missing_image_builds_in_the_background(tmp_path, monkeypatch):
@@ -190,3 +190,67 @@ def test_denied_action_runs_nothing(docker, monkeypatch):
     result = json.loads(tool.run_bot_computer("shell", command="rm -rf /workspace/x", config={"configurable": {"thread_id": "t3"}}))
     assert result["error"]["code"] == "APPROVAL_DENIED"
     assert not [call for call in fake.calls if call[0] == "exec"]
+
+
+class FakeWsl:
+    """Answers like wsl.exe: no Vellum distro until --import, then Podman after setup."""
+
+    def __init__(self):
+        self.calls = []
+        self.imported = False
+        self.ready = False
+
+    def __call__(self, argv, timeout, stdin=None):
+        self.calls.append(argv)
+        args = argv[1:]
+        if args == ["-l", "-q"]:
+            names = "docker-desktop\n" + ("vellum-computers\n" if self.imported else "")
+            return Result(0, "\x00".join(names), "")
+        if args[:1] == ["--import"]:
+            self.imported = True
+            return Result(0, "", "")
+        if "touch" in args:
+            self.ready = True
+        if "test" in args:
+            return Result(0 if self.ready else 1, "", "")
+        return Result(0, "", "")
+
+
+def _wsl_engine(tmp_path, monkeypatch):
+    from agent.bot_computers import engines
+
+    fake = FakeWsl()
+    engine = engines.WslPodmanEngine(fake, tmp_path / "wsl")
+    monkeypatch.setattr(engines.WslPodmanEngine, "wsl", staticmethod(lambda: "wsl.exe"))
+    rootfs = tmp_path / "alpine.tar.gz"
+    rootfs.write_bytes(b"x")
+    monkeypatch.setattr(engines, "ensure_rootfs", lambda target: rootfs)
+    return engines, engine, fake
+
+
+def test_wsl_engine_needs_setup_until_its_linux_system_exists(tmp_path, monkeypatch):
+    _, engine, _ = _wsl_engine(tmp_path, monkeypatch)
+    assert engine.state() == "setup_needed"
+
+
+def test_wsl_setup_creates_a_locked_down_system_with_podman(tmp_path, monkeypatch):
+    engines, engine, fake = _wsl_engine(tmp_path, monkeypatch)
+    engine.setup()
+    assert engine.state() == "running"
+    flat = [" ".join(call) for call in fake.calls]
+    assert any(call.startswith("wsl.exe --import vellum-computers") and call.endswith("--version 2") for call in flat)
+    conf = next(call for call in flat if "/etc/wsl.conf" in call)
+    assert "[automount]" in conf and "[interop]" in conf and conf.count("enabled=false") == 2
+    assert any("apk add --no-cache podman" in call for call in flat)
+    assert engine.command()[:6] == ["wsl.exe", "-d", "vellum-computers", "-u", "root", "--"]
+    assert engine.command()[-1] == "podman"
+
+
+def test_manager_reports_engine_setup_needed(tmp_path, monkeypatch):
+    _, engine, _ = _wsl_engine(tmp_path, monkeypatch)
+    computers = BotComputers(tmp_path / "s.json", engine=engine)
+    status = computers.status("calendar")
+    assert status["engine"] == "setup_needed" and status["engine_kind"] == "wsl"
+    with pytest.raises(BotComputerError) as error:
+        computers.start("calendar")
+    assert error.value.code == "ENGINE_NOT_READY"

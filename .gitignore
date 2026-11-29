@@ -97,3 +97,4 @@ data/engines/
 
 # Pinned agent-desktop binary (scripts/fetch_agent_desktop.py)
 /vendor/agent-desktop/
+/vendor/wsl/

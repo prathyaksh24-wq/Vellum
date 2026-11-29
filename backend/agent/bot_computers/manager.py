@@ -1,4 +1,7 @@
-"""Each bot's own computer: one Docker container per bot on the user's PC.
+"""Each bot's own computer: one container per bot on the user's PC.
+
+On Windows the containers run in Vellum's own WSL2 Linux system with Podman, so Docker
+Desktop is not needed (see engines.py).
 
 The container runs a small Linux desktop with Chromium. Its screen is served by noVNC and
 published on 127.0.0.1 only, behind a per-bot password. The bot's files (/workspace) and
@@ -17,6 +20,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
+
+from agent.bot_computers.engines import Engine, choose_engine
 
 IMAGE = "vellum/bot-computer:1"
 IMAGE_DIR = Path(__file__).resolve().parent / "image"
@@ -62,10 +67,11 @@ def clean_bot_id(bot_id: str) -> str:
 
 class BotComputers:
     def __init__(self, state_path: Path, *, runner: Runner | None = None, docker: str | None = None,
-                 clock: Callable[[], float] = time.time):
+                 clock: Callable[[], float] = time.time, engine: Engine | None = None):
         self.state_path = state_path
         self._runner = runner or _run
         self._docker = docker
+        self.engine = engine or choose_engine(self._runner, state_path.parent / "wsl")
         self._clock = clock
         self._lock = threading.RLock()
         self._building = False
@@ -74,40 +80,46 @@ class BotComputers:
         self._reaper: threading.Thread | None = None
 
     # ---------- docker ----------
-    def docker_path(self) -> str | None:
-        return self._docker or shutil.which("docker")
-
     def _docker_cmd(self, *args: str, timeout: float = 30, stdin: str | None = None) -> Result:
-        docker = self.docker_path()
-        if not docker:
-            raise BotComputerError("DOCKER_MISSING", "Docker Desktop is not installed.")
-        return self._runner([docker, *args], timeout, stdin)
+        command = [self._docker] if self._docker else self.engine.command()
+        if not command:
+            raise BotComputerError("ENGINE_MISSING", "Bot computers need WSL on Windows, or Docker or Podman elsewhere.")
+        return self._runner([*command, *args], timeout, stdin)
 
-    def docker_state(self) -> str:
-        if not self.docker_path():
-            return "missing"
-        result = self._docker_cmd("version", "--format", "{{.Server.Version}}", timeout=15)
-        return "running" if result.returncode == 0 and result.stdout.strip() else "stopped"
+    def engine_state(self) -> str:
+        """running, stopped, setup_needed, installing or missing."""
+        if self._docker:  # tests and explicit CLI paths
+            result = self._docker_cmd("version", "--format", "{{.Server.Version}}", timeout=15)
+            return "running" if result.returncode == 0 and result.stdout.strip() else "stopped"
+        return self.engine.state()
 
-    def start_docker(self) -> dict[str, Any]:
-        """Ask Docker Desktop to start; it takes a little while to come up."""
-        result = self._docker_cmd("desktop", "start", "--detach", timeout=60)
-        if result.returncode != 0:
-            for candidate in (Path(r"C:\Program Files\Docker\Docker\Docker Desktop.exe"),):
-                if candidate.exists():
-                    subprocess.Popen([str(candidate)], creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
-                    break
-            else:
-                raise BotComputerError("DOCKER_START_FAILED", (result.stderr or "Docker Desktop did not start.").strip()[:300])
-        return {"docker": "starting"}
+    def setup_engine(self) -> dict[str, Any]:
+        """Prepare where computers run: create Vellum's Linux system, or start Docker Desktop."""
+        if self.engine.setting_up:
+            return {"engine": "installing"}
+
+        def work() -> None:
+            try:
+                self.engine.setup()
+            except Exception:  # the error is kept on the engine for status
+                pass
+
+        threading.Thread(target=work, name="bot-computer-setup", daemon=True).start()
+        return {"engine": "installing"}
 
     def image_ready(self) -> bool:
-        return self._docker_cmd("image", "inspect", IMAGE, timeout=15).returncode == 0
+        return self._docker_cmd("image", "inspect", IMAGE, timeout=30).returncode == 0
 
     def _build_image(self) -> None:
         try:
-            result = self._docker_cmd("build", "-t", IMAGE, str(IMAGE_DIR), timeout=1800)
+            context = self.engine.put_build_context(IMAGE_DIR) if not self._docker else str(IMAGE_DIR)
+            result = self._docker_cmd("build", "-t", IMAGE, context, timeout=1800)
             self._build_error = "" if result.returncode == 0 else (result.stderr or result.stdout)[-400:].strip()
+            if result.returncode == 0:
+                # The build leaves intermediate layers behind; drop them so the disk holds only the image.
+                self._docker_cmd("image", "prune", "-f", timeout=300)
+        except Exception as exc:
+            self._build_error = str(exc)[:400]
         finally:
             self._building = False
 
@@ -168,10 +180,11 @@ class BotComputers:
 
     def status(self, bot_id: str) -> dict[str, Any]:
         bot_id = clean_bot_id(bot_id)
-        docker = self.docker_state()
-        base = {"bot_id": bot_id, "docker": docker, "state": "off", "screen": None,
-                "building": self._building, "build_error": self._build_error or None}
-        if docker != "running":
+        engine = self.engine_state()
+        base = {"bot_id": bot_id, "engine": engine, "engine_kind": "cli" if self._docker else self.engine.kind,
+                "state": "off", "screen": None, "building": self._building,
+                "build_error": self._build_error or None, "setup_error": self.engine.setup_error or None}
+        if engine != "running":
             return base
         info = self._inspect(bot_id)
         if not info:
@@ -185,8 +198,8 @@ class BotComputers:
 
     def start(self, bot_id: str) -> dict[str, Any]:
         bot_id = clean_bot_id(bot_id)
-        if self.docker_state() != "running":
-            raise BotComputerError("DOCKER_NOT_RUNNING", "Docker Desktop isn't running.")
+        if self.engine_state() != "running":
+            raise BotComputerError("ENGINE_NOT_READY", "Bot computers aren't set up yet.")
         if not self.ensure_image():
             return self.status(bot_id)
         info = self._inspect(bot_id)
@@ -207,21 +220,25 @@ class BotComputers:
         if result.returncode != 0:
             raise BotComputerError("START_FAILED", (result.stderr or "The computer did not start.").strip()[:400])
         self.touch(bot_id)
+        if not self._docker:
+            self.engine.keep_alive(True)
         self._ensure_reaper()
         return self.status(bot_id)
 
     def stop(self, bot_id: str) -> dict[str, Any]:
         bot_id = clean_bot_id(bot_id)
-        if self.docker_state() == "running" and self._inspect(bot_id):
+        if self.engine_state() == "running" and self._inspect(bot_id):
             self._docker_cmd("stop", "-t", "5", self.container(bot_id), timeout=60)
         self._last_used.pop(bot_id, None)
+        if not self._last_used and not self._docker:
+            self.engine.keep_alive(False)
         return self.status(bot_id)
 
     def wipe(self, bot_id: str) -> dict[str, Any]:
         """Delete the bot's computer and its files and browser profile. Cannot be undone."""
         bot_id = clean_bot_id(bot_id)
-        if self.docker_state() != "running":
-            raise BotComputerError("DOCKER_NOT_RUNNING", "Docker Desktop isn't running.")
+        if self.engine_state() != "running":
+            raise BotComputerError("ENGINE_NOT_READY", "Bot computers aren't set up yet.")
         self._docker_cmd("rm", "-f", self.container(bot_id), timeout=60)
         for volume in self.volumes(bot_id):
             self._docker_cmd("volume", "rm", "-f", volume, timeout=60)

@@ -160,3 +160,62 @@ html[data-shell-motion="handoff"] .bot-chat-id{view-transition-name:bot-handoff}
 .bcp-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .bcp-title{white-space:nowrap}
 .bcp-mode{white-space:nowrap}
+
+/* ---------- v3: sidebar after the first preview ---------- */
+.bots-sidebar .sb-head{padding-bottom:6px}
+.bots-nav{display:flex;flex-direction:column;gap:1px;padding:0 0 6px}
+.bots-nav-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;border:0;background:none;color:var(--txt);font:inherit;font-size:14px;cursor:pointer;width:100%;text-align:left}
+.bots-nav-row .vellum-icon{color:var(--dim);flex:none}
+.bots-nav-row:hover{background:var(--hover)}
+.bots-nav-row.active{background:var(--active,var(--hover))}
+.bots-nav-row .t{flex:1}
+.bots-nav-row .m{font-size:11px;color:var(--dim2,var(--dim));font-variant-numeric:tabular-nums}
+.bot-row{display:flex;grid-template-columns:none;align-items:center;gap:10px;min-height:0;padding:6px 10px}
+.bot-row .bot-row-name{flex:1}
+.bot-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--line2)}
+.bot-dot.run{background:var(--ember);box-shadow:0 0 0 3px color-mix(in srgb,var(--ember) 22%,transparent)}
+.bot-dot.wait{background:#c98a12}
+.bot-dot.ok{background:#2f9e6a}
+.bot-dot.bad{background:var(--danger,#c94a3c)}
+.bots-threads{display:flex;flex-direction:column;gap:1px;padding-bottom:12px}
+.bot-thread{display:flex;align-items:center;gap:9px;padding:6px 10px;border-radius:8px;border:0;background:none;color:var(--txt);font:inherit;font-size:13px;cursor:pointer;width:100%;text-align:left;min-width:0}
+.bot-thread:hover{background:var(--hover)}
+.bot-thread.active{background:var(--active,var(--hover))}
+.bot-thread .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bot-thread .m{font-size:11px;color:var(--dim2,var(--dim));white-space:nowrap}
+.bot-thread-status{font-size:11px;white-space:nowrap;color:var(--dim)}
+.bot-thread-status.run{color:var(--ember)}
+.bot-thread-status.wait{color:#c98a12}
+.bot-thread-status.bad{color:var(--danger,#c94a3c)}
+
+/* ---------- v3: home, tasks and triggers ---------- */
+.bots-home-inner{min-height:100%;justify-content:center;padding-top:24px;gap:22px}
+.bots-home-faces{display:flex;gap:0;margin-bottom:0}
+.bots-home-faces>span{margin-left:-10px;display:block}
+.bots-home-faces>span:first-child{margin-left:0}
+.bots-home-faces .bot-face .bf-body,.bots-home-faces .bot-face .bf-pupils{animation-delay:var(--bf-d,0s)!important}
+.bots-home h2{font-size:30px}
+.bots-home-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.bots-chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:999px;background:none;color:var(--dim);font:inherit;font-size:13px;padding:6px 13px;cursor:pointer}
+.bots-chip:hover{color:var(--txt);border-color:var(--dim);background:var(--hover)}
+.bots-page{overflow:auto}
+.bots-page-inner{max-width:760px;margin:0 auto;padding:40px 24px;display:flex;flex-direction:column;gap:6px}
+.bots-page h2{font-weight:400;font-size:26px;margin:0 0 6px}
+.bots-page h3{font-weight:400;font-size:13px;color:var(--dim);margin:18px 0 6px}
+.bots-page-sub,.bots-page-empty{color:var(--dim);margin:0 0 10px}
+.bots-page-row{display:flex;align-items:center;gap:12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--txt);font:inherit;text-align:left;padding:12px 6px;cursor:pointer;width:100%}
+.bots-page-row:hover{background:var(--hover)}
+.bpr-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.bpr-title{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpr-sub{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- v3: faces stay alive when idle ---------- */
+.bot-face.bf-idle .bf-body{animation:bf-float 3.4s ease-in-out infinite}
+.bot-face.bf-idle .bf-pupils{animation:bf-look 6s ease-in-out infinite}
+@keyframes bf-float{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-4px) scale(1.02,.98)}}
+@keyframes bf-look{0%,18%,100%{transform:translate(0,0)}24%,38%{transform:translate(4px,-1px)}44%,58%{transform:translate(-4px,1px)}64%,80%{transform:translate(0,-3px)}}
+
+/* ---------- v3: chats start below the thread's top fade ---------- */
+.bot-chat .msgs-inner{padding-top:32px}
+.bot-chat-books .bk-chat .msgs-inner{padding-top:32px}
+.bcp-error-inline{color:var(--danger,#c94a3c);font-size:12px}

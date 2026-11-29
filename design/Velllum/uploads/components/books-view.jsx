@@ -105,14 +105,14 @@
     </dialog>;
   }
 
-  function BooksView({agentProps, DefaultAgentView, icons}) {
+  function BooksView({agentProps, DefaultAgentView, icons, initialSurface = 'library', title = 'Books Agent'}) {
     const actionHandlers = useRef({onAction:agentProps.onKnowledgeAction, onReceipt:agentProps.onAppActionReceipt});
     actionHandlers.current = {onAction:agentProps.onKnowledgeAction, onReceipt:agentProps.onAppActionReceipt};
     const controller = useMemo(() => window.VellumBooks.createController(window.VellumApi.books, {
       onAction: (...args) => actionHandlers.current.onAction && actionHandlers.current.onAction(...args),
       onReceipt: receipt => actionHandlers.current.onReceipt && actionHandlers.current.onReceipt(receipt),
     }), []);
-    const [state, setState] = useState(controller.getState), [surface, setSurface] = useState('library');
+    const [state, setState] = useState(controller.getState), [surface, setSurface] = useState(initialSurface === 'chat' ? 'chat' : 'library');
     const [selected, setSelected] = useState(''), [query, setQuery] = useState(''), [importOpen, setImportOpen] = useState(false);
     const [draft, setDraft] = useState(null), [confirmation, setConfirmation] = useState(null), [readRequest, setReadRequest] = useState('');
     useEffect(() => { const unsubscribe = controller.subscribe(setState); controller.load(); return () => {unsubscribe(); controller.destroy();}; }, [controller]);
@@ -131,9 +131,9 @@
       if (applied && pending.action === 'remove') {setSelected('');setReadRequest('');}
     };
     const back = () => {controller.close(); setConfirmation(null);};
-    return <section className="bk-root" aria-label="Books Agent">
+    return <section className="bk-root" aria-label={title}>
       <header className="bk-header">
-        <h1>Books Agent</h1>
+        <h1>{title}</h1>
         <nav aria-label="Books sections">
           <button className={surface === 'library' ? 'active' : ''} onClick={() => setSurface('library')}>Library</button>
           <button className={surface === 'chat' ? 'active' : ''} onClick={() => setSurface('chat')}>Chat</button>

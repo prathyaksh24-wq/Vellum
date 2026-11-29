@@ -3303,15 +3303,6 @@ const GlobalDock = ({side, locked, onLockedChange, view, activeAgentId, settings
           <DockItem ariaLabel="Search chats" tooltip="Search" tooltipSide={tooltipSide} onClick={() => run(onSearch)}><IcSearch size={18}/></DockItem>
           <DockItem ariaLabel="Library" tooltip="Library" tooltipSide={tooltipSide} active={view === 'library'} onClick={() => run(() => onNav('library'))}><IcLibrary size={18}/></DockItem>
           <DockSeparator/>
-          <span className="dock-tooltip-wrap">
-            <DockItem ariaLabel="Agents" tooltip="Agents" tooltipSide={tooltipSide} active={view === 'agent' || agentsOpen} onClick={() => { onDismissMusic?.(); openDock(); setAgentsOpen(open => !open); }}><I d="M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M2.5 20a6.5 6.5 0 0 1 13 0 M16 3.2a3 3 0 0 1 0 5.6 M21.5 20a6.5 6.5 0 0 0-4.5-6.2" size={18}/></DockItem>
-            {agentsOpen && <div className={`dock-flyout ${side}`} onMouseEnter={openDock} onMouseLeave={closeDock}>
-              <div className="dock-fly-head">Agents</div>
-              {agents.map(agent => <button type="button" key={agent.id} className={`dock-agent ${view === 'agent' && activeAgentId === agent.id ? 'active' : ''}`} onClick={() => run(() => onOpenAgent(agent.id))}>
-                <span className="sb-ic"><agent.icon size={15}/></span><span>{agent.name}</span>{view === 'agent' && activeAgentId === agent.id && <span className="dock-agent-check"><IcCheck size={13}/></span>}
-              </button>)}
-            </div>}
-          </span>
           <DockItem ariaLabel="Settings" tooltip="Settings" tooltipSide={tooltipSide} active={settingsOpen} onClick={() => run(onSettings)}><IcSettings size={18}/></DockItem>
           {music && <React.Fragment><DockSeparator/>{music}</React.Fragment>}
           <DockItem ariaLabel={locked ? 'Auto-hide dock' : 'Keep dock visible'} tooltip={locked ? 'Auto-hide dock' : 'Keep dock visible'} tooltipSide={tooltipSide} active={locked} onClick={() => onLockedChange(!locked)}><IcPin size={17}/></DockItem>
@@ -3567,36 +3558,99 @@ const botStatusLine = (state, message) => {
 };
 const useBotClock = () => { const [, setTick] = useState(0); useEffect(() => { const id = setInterval(() => setTick(t => t + 1), 10000); return () => clearInterval(id); }, []); };
 
-const BotsSidebar = ({bots, convosFor, activeBotId, enabledFor, mode, onMode, onOpenBot, onSearch, onHome, homeActive}) => {
+const botRowStatus = state => state === 'thinking' || state === 'working' ? 'run' : state === 'waiting' ? 'wait' : state === 'done' ? 'ok' : state === 'blocked' ? 'bad' : '';
+const botStatusLabel = {run:'Working', wait:'Needs you', ok:'Done', bad:'Stopped'};
+const botAllThreads = (bots, convosByBot) => bots.flatMap(bot => (convosByBot[bot.id] || []).filter(convo => (convo.messages || []).length || convo.updated_at).map(convo => {
+  const stamped = [...(convo.messages || [])].reverse().find(m => m && m.sent_at);
+  return {bot, convo, at:Date.parse(stamped?.sent_at || convo.updated_at || '') || 0, state:window.VellumUI.BotFaces.stateFromMessages(convo.messages)};
+})).sort((a, b) => b.at - a.at);
+
+// Bots sidebar, after Grok Bot: Search, Home, Tasks and Triggers, then every bot with its face and
+// a status dot, then recent threads with the faces of the bots in them.
+const BotsSidebar = ({bots, convosByBot, convosFor, activeBotId, activeConvoId, page, enabledFor, triggerCount, mode, onMode, onOpenBot, onOpenThread, onSearch, onHome, onTasks, onTriggers}) => {
   useBotClock();
-  const Face = window.VellumUI.BotFace, faces = window.VellumUI.BotFaces;
-  const rows = bots.map(bot => {
-    const convo = convosFor(bot.id), last = botLastMessage(convo), state = faces.stateFromMessages(convo?.messages);
-    const stamped = [...(convo?.messages || [])].reverse().find(m => m && m.sent_at);
-    return {bot, convo, last, state, at:Date.parse(stamped?.sent_at || '') || 0};
-  }).sort((a, b) => (b.at - a.at));
+  const Face = window.VellumUI.BotFace, faces = window.VellumUI.BotFaces, Icon = window.VellumUI.AppIcon;
+  const threads = botAllThreads(bots, convosByBot);
+  const busy = threads.filter(t => ['run', 'wait'].includes(botRowStatus(t.state))).length;
+  const row = (label, icon, active, onClick, meta) => <button type="button" className={'bots-nav-row' + (active ? ' active' : '')} aria-current={active ? 'page' : undefined} onClick={onClick}><Icon name={icon} size={16}/><span className="t">{label}</span>{meta != null && <span className="m">{meta}</span>}</button>;
   return <aside className="sidebar shell-conversations bots-sidebar" data-ui-reference="sidebar" aria-label="Bots">
-    <div className="sb-head"><window.VellumUI.ModeSwitcher mode={mode} onMode={onMode}/><div className="shell-heading-actions"><button type="button" className="tbtn" data-command="commands.open" aria-label="Search" title="Search" onClick={onSearch}><IcSearch size={17}/></button></div></div>
-    <div className="sb-primary"><button type="button" className={'sb-row' + (homeActive ? ' active' : '')} aria-current={homeActive ? 'page' : undefined} onClick={onHome}><span className="sb-ic"><window.VellumUI.AppIcon name="Home" size={16}/></span>Home</button></div>
+    <div className="sb-head"><window.VellumUI.ModeSwitcher mode={mode} onMode={onMode}/></div>
+    <div className="bots-nav">
+      {row('Search', 'Search', false, onSearch, 'Ctrl K')}
+      {row('Home', 'Home', page === 'home', onHome)}
+      {row('Tasks', 'Check', page === 'tasks', onTasks, busy || null)}
+      {row('Triggers', 'Clock', page === 'triggers', onTriggers, triggerCount || null)}
+    </div>
     <div className="sb-scroll">
       <div className="bots-heading">Bots</div>
       <div className="bots-roster" role="list">
-        {rows.map(({bot, convo, last, state}) => {
-          const status = botStatusLine(state, last);
-          const preview = status || (last ? String(last.text || last.error || '').replace(/\s+/g, ' ').trim() : '') || bot.tag || '';
-          return <button key={bot.id} type="button" role="listitem" className={'bot-row' + (!homeActive && bot.id === activeBotId ? ' active' : '') + (enabledFor(bot.id) ? '' : ' off')}
-            aria-current={!homeActive && bot.id === activeBotId ? 'page' : undefined} title={status || botDisplayName(bot.name)} onClick={() => onOpenBot(bot.id)}>
-            <span className="bot-row-face"><Face bot={bot.id} size={28} state={state}/></span>
-            <span className="bot-row-name">{botDisplayName(bot.name)}</span>
-            <span className="bot-row-time">{botTime(last, convo)}</span>
-            <span className={'bot-row-preview' + (status ? ' live' : '')}>{preview}</span>
+        {bots.map(bot => {
+          const convo = convosFor(bot.id), last = botLastMessage(convo), state = faces.stateFromMessages(convo?.messages), status = botRowStatus(state);
+          const active = page === 'bot' && bot.id === activeBotId;
+          return <button key={bot.id} type="button" role="listitem" className={'bot-row' + (active ? ' active' : '') + (enabledFor(bot.id) ? '' : ' off')} aria-current={active ? 'page' : undefined} title={botStatusLine(state, last) || bot.tag || ''} onClick={() => onOpenBot(bot.id)}>
+            <Face bot={bot.id} size={22} state={state}/><span className="bot-row-name">{botDisplayName(bot.name)}</span>{status && <span className={'bot-dot ' + status}/>}
           </button>;
         })}
-        {!rows.length && <p className="sb-empty">No bots are turned on. Turn one on in Plugins.</p>}
+        {!bots.length && <p className="sb-empty">No bots are turned on. Turn one on in Plugins.</p>}
+      </div>
+      <div className="bots-heading">Threads</div>
+      <div className="bots-threads" role="list">
+        {threads.slice(0, 14).map(({bot, convo, state}) => {
+          const status = botRowStatus(state), active = page === 'bot' && bot.id === activeBotId && convo.id === activeConvoId;
+          return <button key={bot.id + ':' + convo.id} type="button" role="listitem" className={'bot-thread' + (active ? ' active' : '')} onClick={() => onOpenThread(bot.id, convo.id)} title={convo.title}>
+            <Face bot={bot.id} size={18} state={state}/><span className="t">{convo.title || 'Chat'}</span>
+            {status && status !== 'ok' ? <span className={'bot-thread-status ' + status}>{botStatusLabel[status]}</span> : <span className="m">{botTime(botLastMessage(convo), convo)}</span>}
+          </button>;
+        })}
+        {!threads.length && <p className="sb-empty">Your chats with bots will show here.</p>}
       </div>
     </div>
   </aside>;
 };
+
+// Bots home, as in the first preview: the bots' faces, one question, the composer and quick starts.
+const BOT_QUICK_STARTS = [['calendar', 'Plan my week'], ['books', 'What should I read next?'], ['browser', 'Find a flight to Goa'], ['music', 'Play something to focus']];
+const BotsHome = ({bots, convosFor, onQuick, onSend, model, setModel, models = MODELS, composerExtras}) => {
+  const [text, setText] = useState('');
+  useBotClock();
+  const Face = window.VellumUI.BotFace, faces = window.VellumUI.BotFaces;
+  const quick = BOT_QUICK_STARTS.filter(([id]) => bots.some(bot => bot.id === id));
+  return <section className="bot-chat bots-home" aria-label="Bots home">
+    <div className="bots-home-inner">
+      <div className="bots-home-faces" aria-hidden="true">{bots.slice(0, 6).map((bot, index) => <span key={bot.id} style={{'--bf-d': (index * 0.37).toFixed(2) + 's'}}><Face bot={bot.id} size={56} state={faces.stateFromMessages(convosFor(bot.id)?.messages)}/></span>)}</div>
+      <h2>What should your bots take on?</h2>
+      <div className="proj-comp bots-home-composer"><Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} busy={false} ph="Ask anything, @ to pick a bot" {...composerExtras}/></div>
+      {quick.length > 0 && <div className="bots-home-chips">{quick.map(([id, label]) => <button key={id} type="button" className="bots-chip" onClick={() => onQuick(id, label)}><Face bot={id} size={18}/>{label}</button>)}</div>}
+    </div>
+  </section>;
+};
+
+// Tasks: what the bots are doing now and what they finished.
+const BotsTasks = ({bots, convosByBot, onOpenThread}) => {
+  useBotClock();
+  const Face = window.VellumUI.BotFace;
+  const threads = botAllThreads(bots, convosByBot);
+  const groups = [['Needs you', threads.filter(t => botRowStatus(t.state) === 'wait')], ['Working', threads.filter(t => botRowStatus(t.state) === 'run')], ['Recent', threads.filter(t => !['run', 'wait'].includes(botRowStatus(t.state))).slice(0, 20)]];
+  return <section className="bot-chat bots-page" aria-label="Tasks"><div className="bots-page-inner">
+    <h2>Tasks</h2>
+    {groups.map(([label, rows]) => rows.length > 0 && <div key={label} className="bots-page-group"><h3>{label}</h3>
+      {rows.map(({bot, convo, state}) => { const last = botLastMessage(convo), status = botRowStatus(state); return <button key={bot.id + convo.id} type="button" className="bots-page-row" onClick={() => onOpenThread(bot.id, convo.id)}>
+        <Face bot={bot.id} size={30} state={state}/><span className="bpr-text"><span className="bpr-title">{convo.title || 'Chat'}</span><span className="bpr-sub">{botDisplayName(bot.name)} · {botStatusLine(state, last) || String(last?.text || last?.error || '').replace(/\s+/g, ' ').slice(0, 90)}</span></span>
+        <span className={'bot-thread-status ' + status}>{botStatusLabel[status] || botTime(last, convo)}</span></button>; })}
+    </div>)}
+    {!threads.length && <p className="bots-page-empty">Nothing yet. Ask a bot with @ and its work shows here.</p>}
+  </div></section>;
+};
+
+// Triggers: the scheduled work that runs on its own. Editing stays in Vellum's Scheduled page.
+const BotsTriggers = ({automations, onOpen}) => <section className="bot-chat bots-page" aria-label="Triggers"><div className="bots-page-inner">
+  <h2>Triggers</h2>
+  <p className="bots-page-sub">Work that starts on a schedule, without you asking.</p>
+  {(automations || []).map(task => <button key={task.id} type="button" className="bots-page-row" onClick={() => onOpen(task)}>
+    <span className={'bot-dot ' + (task.state === 'active' ? 'run' : '')}/><span className="bpr-text"><span className="bpr-title">{task.name}</span><span className="bpr-sub">{scheduleLabel(task.schedule)}</span></span>
+    <span className="bot-thread-status">{task.state === 'active' ? 'On' : 'Paused'}</span></button>)}
+  {!(automations || []).length && <p className="bots-page-empty">No triggers yet. Ask a bot to do something on a schedule, such as "every weekday at 8 send me my day".</p>}
+</div></section>;
 
 // Each bot's own computer (a local Docker container). Like Grok Bot it has three levels:
 // a status dot in the header, a side panel with the live screen, and full screen to take control.
@@ -3605,10 +3659,10 @@ const useBotComputer = (botId, active) => {
   const api = window.VellumApi?.botComputers;
   const refresh = React.useCallback(() => api ? api.status(botId).then(next => { setStatus(next); setError(''); return next; }).catch(err => { setError(String(err?.message || err)); return null; }) : Promise.resolve(null), [botId]);
   useEffect(() => { setStatus(null); refresh(); }, [botId]);
-  const waiting = status && (status.building || status.state === 'building' || status.docker === 'starting');
+  const waiting = status && (status.building || status.state === 'building' || status.engine === 'installing');
   useEffect(() => { if (!active && !waiting) return; const id = setInterval(refresh, waiting ? 3000 : 10000); return () => clearInterval(id); }, [active, waiting, refresh]);
   const act = (name, ...args) => { setBusy(name); return api[name](...args).then(next => { if (next && next.bot_id) setStatus(next); else refresh(); setError(''); }).catch(err => setError(String(err?.detail?.message || err?.message || err))).finally(() => setBusy('')); };
-  return {status, error, busy, refresh, start:() => act('start', botId), stop:() => act('stop', botId), wipe:() => act('wipe', botId), startDocker:() => { setStatus(current => current && {...current, docker:'starting'}); return act('startDocker'); }};
+  return {status, error, busy, refresh, start:() => act('start', botId), stop:() => act('stop', botId), wipe:() => act('wipe', botId), setup:() => { setStatus(current => current && {...current, engine:'installing'}); return act('setup'); }};
 };
 
 const BotComputerPanel = ({name, computer, full, onFull, onClose}) => {
@@ -3618,9 +3672,11 @@ const BotComputerPanel = ({name, computer, full, onFull, onClose}) => {
   const src = screen ? screen.url + '#autoconnect=1&reconnect=1&resize=scale&view_only=' + (control ? 0 : 1) + '&password=' + encodeURIComponent(screen.password) : '';
   let body;
   if (!status) body = <p className="bcp-note">Checking {name}'s computer…</p>;
-  else if (busy) body = <p className="bcp-note">{{start:'Starting', stop:'Turning off', wipe:'Wiping', startDocker:'Starting Docker for'}[busy] || 'Updating'} {name}'s computer…</p>;
-  else if (status.docker === 'missing') body = <p className="bcp-note">Each bot's computer runs in Docker on this PC. Install Docker Desktop to give {name} a computer.</p>;
-  else if (status.docker !== 'running') body = <div className="bcp-note"><p>{status.docker === 'starting' ? 'Docker Desktop is starting. This takes about a minute.' : 'Docker Desktop is not running. Bots\u2019 computers run in it, on this PC.'}</p>{status.docker !== 'starting' && <button type="button" className="btn primary" onClick={computer.startDocker}>Start Docker Desktop</button>}</div>;
+  else if (busy) body = <p className="bcp-note">{{start:'Starting', stop:'Turning off', wipe:'Wiping', setup:'Setting up'}[busy] || 'Updating'} {name}'s computer…</p>;
+  else if (status.engine === 'missing') body = <p className="bcp-note">Bots' computers run in Windows Subsystem for Linux. Turn on WSL (run <code>wsl --install</code> as administrator and restart), then come back here.</p>;
+  else if (status.engine === 'installing') body = <p className="bcp-note">Setting up your bots' computers on this PC. This takes a few minutes the first time; later they start in seconds.</p>;
+  else if (status.engine === 'setup_needed') body = <div className="bcp-note"><p>Give your bots their own computers. Vellum sets up a private Linux system on this PC that can't see your files. One time, about 5 minutes.</p>{status.setup_error && <p className="bcp-error-inline">Last try failed: {status.setup_error}</p>}<button type="button" className="btn primary" onClick={computer.setup}>Set up</button></div>;
+  else if (status.engine !== 'running') body = <div className="bcp-note"><p>The container engine isn't running.</p><button type="button" className="btn primary" onClick={computer.setup}>Start it</button></div>;
   else if (status.building || status.state === 'building') body = <p className="bcp-note">Setting up {name}'s computer. The first one takes a few minutes; later ones start in seconds.</p>;
   else if (status.state !== 'on') body = <div className="bcp-note"><p>{name}'s computer is off. Its files and browser sign-ins are kept.</p><button type="button" className="btn primary" onClick={computer.start}>Turn on</button></div>;
   else body = <iframe key={src} className="bcp-screen" src={src} title={name + "'s screen"}/>;
@@ -3636,7 +3692,7 @@ const BotComputerPanel = ({name, computer, full, onFull, onClose}) => {
     </div>
     <div className="bcp-body">{body}</div>
     {error && <p className="bcp-error" role="alert">{error}</p>}
-    {status?.docker === 'running' && (status.state === 'on' || status.state === 'stopped') && <div className="bcp-foot">
+    {status?.engine === 'running' && (status.state === 'on' || status.state === 'stopped') && <div className="bcp-foot">
       {status.state === 'on' && <button type="button" className="bcp-btn" onClick={computer.stop}>Turn off</button>}
       <span className="sp"/>
       {confirmWipe
@@ -3666,7 +3722,7 @@ const BotChatView = ({agent, convos, activeConvoId, enabled, onToggleEnabled, mo
     : <div className="bot-off-note"><Face bot={agent.id} size={30} state="idle"/><div><div>{name} is turned off</div><div className="bot-chat-label">Turn it on to message it.</div></div><button type="button" className="btn primary" onClick={onToggleEnabled}>Turn on</button></div>;
   return <section className="bot-chat" aria-label={name}>
     {!embedded && <header className="bot-chat-head">
-      <div className="bot-chat-id"><Face bot={agent.id} size={32} state={state}/><span><div className="bot-chat-name">{name}</div><div className="bot-chat-label">{botStatusLine(state, msgs[msgs.length - 1]) || agent.tag}</div></span></div>
+      <div className="bot-chat-id"><Face bot={agent.id} size={32} state={state}/><span><div className="bot-chat-name">{name}</div>{botStatusLine(state, msgs[msgs.length - 1]) && <div className="bot-chat-label">{botStatusLine(state, msgs[msgs.length - 1])}</div>}</span></div>
       <span className="sp"/>
       {msgs.length > 0 && <button type="button" className="bot-reset" title={'Start a fresh chat with ' + name + '. It keeps what it remembers.'} onClick={onNewConvo}>New chat</button>}
       <button type="button" className={'bot-computer-btn' + (computerOn ? ' active' : '')} aria-pressed={computerOpen} title={computerOn ? name + '\u2019s computer is on. Watch it.' : 'Open ' + name + '\u2019s computer'} onClick={() => setComputerOpen(open => !open)}><span className="bc-dot"/>Computer</button>
@@ -3676,7 +3732,6 @@ const BotChatView = ({agent, convos, activeConvoId, enabled, onToggleEnabled, mo
     {!convo ? <div className="bot-chat-empty">
       <Face bot={agent.id} size={84} state={state}/>
       <h2>{name}</h2>
-      <p>{agent.blurb || agent.tag}</p>
       <div className="proj-comp">{composer}</div>
     </div> : <div className="thread-wrap"><div className="thread-col">
       <div className="msgs"><div className="msgs-inner">
@@ -3698,38 +3753,11 @@ const BotChatView = ({agent, convos, activeConvoId, enabled, onToggleEnabled, mo
   </section>;
 };
 
-// Bots home: every bot at a glance, and a composer that starts work with @ and a bot's name.
-const BotsHome = ({bots, convosFor, enabledFor, onOpenBot, onSend, model, setModel, models = MODELS, composerExtras}) => {
-  const [text, setText] = useState('');
-  useBotClock();
-  const Face = window.VellumUI.BotFace, faces = window.VellumUI.BotFaces;
-  const rows = bots.map(bot => { const convo = convosFor(bot.id), last = botLastMessage(convo); return {bot, convo, last, state:faces.stateFromMessages(convo?.messages)}; });
-  const busy = rows.filter(row => ['thinking', 'working', 'waiting'].includes(row.state));
-  return <section className="bot-chat bots-home" aria-label="Bots home">
-    <div className="bots-home-inner">
-      <div className="bots-home-faces" aria-hidden="true">{rows.slice(0, 6).map(({bot, state}) => <Face key={bot.id} bot={bot.id} size={52} state={state}/>)}</div>
-      <h2>What should your bots take on?</h2>
-      <p className="bots-home-sub">{busy.length ? busy.length + (busy.length === 1 ? ' bot is' : ' bots are') + ' working right now.' : 'Type @ and a bot\u2019s name to hand it a task.'}</p>
-      <div className="proj-comp bots-home-composer"><Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} busy={false} ph="@ a bot and tell it what to do" {...composerExtras}/></div>
-      <div className="bots-home-grid" role="list">
-        {rows.map(({bot, convo, last, state}) => {
-          const status = botStatusLine(state, last);
-          const preview = status || (last ? String(last.text || last.error || '').replace(/\s+/g, ' ').trim() : '') || bot.tag || '';
-          return <button key={bot.id} type="button" role="listitem" className={'bots-home-card' + (enabledFor(bot.id) ? '' : ' off')} onClick={() => onOpenBot(bot.id)}>
-            <Face bot={bot.id} size={36} state={state}/>
-            <span className="bhc-text"><span className="bhc-name">{botDisplayName(bot.name)}<span className="bhc-time">{botTime(last, convo)}</span></span><span className={'bhc-preview' + (status ? ' live' : '')}>{preview}</span></span>
-          </button>;
-        })}
-      </div>
-    </div>
-  </section>;
-};
-
 const BotEmbeddedChat = inner => <BotChatView {...inner} embedded/>;
 const BotsView = props => {
   const BooksView = window.VellumUI.BooksView;
   // Books keeps its Library shelf; its Chat tab is the same bot chat as every other bot.
-  if (props.agent?.id === 'books' && BooksView) return <section className="bot-chat bot-chat-books" aria-label="Books"><BooksView agentProps={props} DefaultAgentView={BotEmbeddedChat} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/></section>;
+  if (props.agent?.id === 'books' && BooksView) return <section className="bot-chat bot-chat-books" aria-label="Books"><BooksView key={props.booksSurface?.nonce || 0} initialSurface={props.booksSurface?.surface} title="Books" agentProps={props} DefaultAgentView={BotEmbeddedChat} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/></section>;
   return <BotChatView {...props}/>;
 };
 
@@ -8908,6 +8936,9 @@ const App = ({setupHandoff = null} = {}) => {
   // Vellum and Bots are two modes of one shell; the sidebar switcher moves between them.
   const [shellMode, setShellMode] = useState('vellum');
   const [botsHome, setBotsHome] = useState(true);
+  const [botsPage, setBotsPage] = useState('home');
+  // Books opens on its shelf from the roster, and on its chat from a thread or a hand-off.
+  const [booksSurface, setBooksSurface] = useState({surface:'library', nonce:0});
   const [activeAgentId, setActiveAgentId] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('agent');
     return AGENTS.some(agent => agent.id === requested) ? requested : null;
@@ -9550,6 +9581,17 @@ const [slashSkills, setSlashSkills] = useState([]);
   const railNav = (...args) => { if (shellMode !== 'bots') return nav(...args); runShellMotion('push-back', () => { setShellMode('vellum'); nav(...args); }); };
   const railHome = () => { const go = () => { navigationEpochRef.current += 1; applyNewChatNavigation(); }; if (shellMode !== 'bots') return go(); runShellMotion('push-back', () => { setShellMode('vellum'); go(); }); };
   // A message from the Bots home page goes to the bot it names.
+  const openBotThread = (botId, convoId) => { setActiveConvo(current => ({...current, [botId]: convoId})); openBot(botId); setBooksSurface(current => ({surface:'chat', nonce:current.nonce + 1})); };
+  const openBotFromRoster = botId => { openBot(botId); setBooksSurface(current => ({surface:'library', nonce:current.nonce + 1})); };
+  const openBotsPage = page => { setBotsPage(page); setBotsHome(true); };
+  const quickStartBot = (botId, label) => { const bot = availableAgents.find(a => a.id === botId); if (bot) handoffToBot({kind:'agent', id:botId, label:botDisplayName(bot.name)}, label, [], {}); };
+  const openTriggerInVellum = task => runShellMotion('push-back', () => { setShellMode('vellum'); openScheduledTask(task); });
+  // In a bot's chat, "@OtherBot ..." hands the message to that bot.
+  const sendFromBotChat = (text, attach, opts = {}) => {
+    const reference = (attach || []).find(item => item && item.reference && item.reference.kind === 'agent' && item.reference.id !== activeAgentId);
+    if (reference && availableAgents.some(a => a.id === reference.reference.id)) return handoffToBot(reference.reference, text, (attach || []).filter(item => item !== reference), opts);
+    return sendToAgent(text, attach, {...opts, agentId:activeAgentId, continuous:true});
+  };
   const sendFromBotsHome = (text, attach, opts = {}) => {
     const reference = (attach || []).find(item => item && item.reference && item.reference.kind === 'agent');
     if (!reference || !availableAgents.some(a => a.id === reference.reference.id)) { pushToast('Start with @ and a bot\u2019s name, so the right bot gets it.'); return null; }
@@ -9612,6 +9654,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     runShellMotion('handoff', () => {
       setShellMode('bots');
       openBot(id);
+      setBooksSurface(current => ({surface:'chat', nonce:current.nonce + 1}));
       sendToAgent(message, attach, {...opts, agentId:id, continuous:true});
     }, rect && {rect, label});
   };
@@ -11689,7 +11732,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         <div inert={settingsOpen?'':undefined} aria-hidden={settingsOpen?true:undefined} data-rail-preview={railPreview||''} className={'body app-shell' + (view==='music'?' music-active':'') + (browserPanelVisible && view !== 'music' ? ' browser-active' : '')} style={{'--workspace-sidebar-width':sidebarWidth+'px'}}>
           <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={()=>openSearch()} onNotifications={openNotifications} unread={notificationState.unread} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
-          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<BotsSidebar bots={availableAgents} convosFor={id=>(agentConvos[id]||[]).find(c=>c.id===botConvoId(id))} activeBotId={activeAgentId} enabledFor={id=>!agentCfg[id]||agentCfg[id].enabled!==false} mode={shellMode} onMode={switchShellMode} onOpenBot={openBot} onSearch={()=>openSearch()} homeActive={botsHome} onHome={()=>setBotsHome(true)}/>:<Sidebar shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects} activeChatId={activeChatId} view={view}
+          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<BotsSidebar bots={availableAgents} convosByBot={agentConvos} convosFor={id=>(agentConvos[id]||[]).find(c=>c.id===botConvoId(id))} activeBotId={activeAgentId} activeConvoId={botConvoId(activeAgentId)} page={botsHome?botsPage:'bot'} enabledFor={id=>!agentCfg[id]||agentCfg[id].enabled!==false} triggerCount={(automations||[]).filter(task=>!task.builtin&&task.state==='active').length} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onOpenThread={openBotThread} onSearch={()=>openSearch()} onHome={()=>openBotsPage('home')} onTasks={()=>openBotsPage('tasks')} onTriggers={()=>openBotsPage('triggers')}/>:<Sidebar shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
                 secOpen={secOpen} expandedProj={expandedProj} onToggleSec={toggleSec} onToggleProj={toggleProj}
                 onTogglePin={() => {sidebarHoverSuppressed.current=sidebarPinned;setSidebarPeeking(false);dispatchSidebarVisibility(!sidebarPinned, {learn:true});}} pinned={sidebarPinned} onNewChat={newChat} onSearch={() => openSearch()}
@@ -11724,12 +11767,14 @@ const [slashSkills, setSlashSkills] = useState([]);
           <window.VellumUI.BrowserSplitView active={workspacePanelVisible} mode={workspaceMode} onMotionChange={setWorkspaceMotion} value={workspaceLayout.surfaces['right-panel'].properties.chat_ratio || 38}
             onChange={chat_ratio=>dispatchSurfacePresentation('right-panel',{properties:{chat_ratio}},{notify:false})} onDismiss={workspaceController.hide}>
           <div className="main" data-variant="inset" data-shell={shellMode} data-main-sidebar={sidebarPinned?'open':'closed'}>
-            {shellMode==='bots' && (botsHome || !activeAgent) && <BotsHome bots={availableAgents} convosFor={id=>(agentConvos[id]||[]).find(c=>c.id===botConvoId(id))} enabledFor={id=>!agentCfg[id]||agentCfg[id].enabled!==false} onOpenBot={openBot} onSend={sendFromBotsHome} model={selModel} setModel={selectModel} models={models}
+            {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='tasks' && <BotsTasks bots={availableAgents} convosByBot={agentConvos} onOpenThread={openBotThread}/>}
+            {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='triggers' && <BotsTriggers automations={(automations||[]).filter(task=>!task.builtin)} onOpen={openTriggerInVellum}/>}
+            {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='home' && <BotsHome bots={availableAgents} convosFor={id=>(agentConvos[id]||[]).find(c=>c.id===botConvoId(id))} onQuick={quickStartBot} onSend={sendFromBotsHome} model={selModel} setModel={selectModel} models={models}
               composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openBot, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
-            {shellMode==='bots' && !botsHome && activeAgent && <BotsView agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={botConvoId(activeAgentId)} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled !== false}
+            {shellMode==='bots' && !botsHome && activeAgent && <BotsView booksSurface={booksSurface} agent={{...activeAgent, name:botDisplayName(activeAgent.name)}} convos={agentConvos[activeAgentId] || []} activeConvoId={botConvoId(activeAgentId)} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled !== false}
               onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled !== false)}}))}
               onNewConvo={() => setActiveConvo(a => ({...a, [activeAgentId]: ''}))} model={selModel} setModel={selectModel} models={models}
-              onSend={(text, attach, opts = {}) => sendToAgent(text, attach, {...opts, agentId:activeAgentId, continuous:true})} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer}
+              onSend={sendFromBotChat} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer}
               onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onAppActionReceipt={applyAppActionReceipt} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}
               onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails({visible:true}, {notify:false,persistence:'session'}); }}
               computerActive={!!browserState.running} onComputer={() => { void openBrowser({mode:'split'}); }}

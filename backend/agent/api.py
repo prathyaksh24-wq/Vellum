@@ -3755,10 +3755,11 @@ def _bot_computer_call(fn, *args):
         raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message}) from exc
 
 
-@router.post("/bot-computers/docker/start")
-async def bot_computer_docker_start() -> dict[str, Any]:
+@router.post("/bot-computers/setup")
+async def bot_computer_setup() -> dict[str, Any]:
+    """Prepare where bots' computers run: Vellum's own WSL Linux system on Windows."""
     from agent.bot_computers import bot_computers
-    return await asyncio.to_thread(_bot_computer_call, bot_computers().start_docker)
+    return await asyncio.to_thread(_bot_computer_call, bot_computers().setup_engine)
 
 
 @router.get("/bot-computers/{bot_id}")

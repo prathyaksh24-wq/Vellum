@@ -56,7 +56,7 @@ export function componentsForPlugin(plugin) {
   // Bots come first: picking one fills in @Name, and sending hands the message to that bot.
   const botName=name=>String(name||'').replace(/s*Agent$/i,'').trim()||String(name||'');
   const sources=[
-    ['agents','Bots',agents.filter(row=>row&&row.enabled!==false).map(row=>item('agent',row.id,botName(row.name),row.tag||row.desc||'Vellum bot')),'Hand this to one of your bots'],
+    ['agents','Bots',agents.filter(row=>row&&row.enabled!==false).map(row=>item('agent',row.id,botName(row.name),'')),'Hand this to one of your bots'],
     ['plugins','Plugins',packages,'Installable packages and their capabilities'],
     ['apps','Apps',[...appIdentities.values()],'Registered apps and connected integrations'],
     ['mcps','MCPs',servers,'Tool and resource servers'],

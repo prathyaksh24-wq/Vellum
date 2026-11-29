@@ -109,6 +109,12 @@ def build() -> None:
         sys.path.insert(0, str(ROOT / "scripts"))
         from fetch_agent_desktop import ensure as ensure_agent_desktop
         ensure_agent_desktop(app / "vendor/agent-desktop/agent-desktop.exe")
+        # Bots' computers: the pinned, checksum-verified Alpine base for Vellum's WSL Linux system.
+        sys.path.insert(0, str(ROOT / "backend"))
+        from agent.bot_computers.engines import ALPINE_FILE, ensure_rootfs
+        rootfs = ensure_rootfs(ROOT / "vendor/wsl" / ALPINE_FILE)
+        (app / "vendor/wsl").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rootfs, app / "vendor/wsl" / ALPINE_FILE)
         if destination.exists():
             remove_generated(destination, parent)
         staging.rename(destination)
