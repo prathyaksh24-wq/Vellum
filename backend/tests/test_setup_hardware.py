@@ -21,7 +21,7 @@ def test_8gb_laptop_without_gpu_gets_the_9b_model_on_cpu_and_an_ollama_note():
 def test_low_memory_or_disk_recommends_cloud_with_reasons():
     small = recommend(Hardware(ram_gb=4, free_disk_gb=200, cpu_cores=4))
     assert small.mode == "cloud" and "8 GB minimum" in small.reasons[0]
-    assert small.cloud_options == ["openrouter", "google"]
+    assert small.cloud_options == ["openrouter"]
     full_disk = recommend(Hardware(ram_gb=32, free_disk_gb=5, cpu_cores=8))
     assert full_disk.mode == "cloud" and "Only 5 GB free" in full_disk.reasons[0]
 

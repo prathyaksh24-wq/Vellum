@@ -1,7 +1,7 @@
 """Which LLM the memory engines use, derived from the user's own setup.
 
 Every Vellum user picks a model source at onboarding: a local model through
-Ollama, OpenRouter, or their own Claude/OpenAI/Gemini key. The
+Ollama, OpenRouter, or their own Claude/OpenAI key. The
 memory engines (Hindsight, Honcho) need an LLM to extract facts, so they use
 the same source:
 
@@ -28,7 +28,6 @@ DEFAULT_CLOUD_MODELS = {
     "openrouter": "google/gemma-3-12b-it",
     "openai": "gpt-5.4-mini",
     "anthropic": "claude-haiku-4-5",
-    "google": "gemini-2.5-flash",
 }
 SUPPORTED_PROVIDERS = ("ollama", *DEFAULT_CLOUD_MODELS)
 
@@ -129,7 +128,7 @@ def _provider_from_registry(registry: Any, settings: Any) -> str:
     active = str(getattr(registry.current_model(), "id", "") or "")
     if active.startswith("ollama/"):
         return "ollama"
-    for provider in ("openrouter", "anthropic", "openai", "google"):
+    for provider in ("openrouter", "anthropic", "openai"):
         if _secret(getattr(settings, f"{provider}_api_key", None)):
             return provider
     return "ollama"
@@ -145,7 +144,7 @@ def _secret(value: Any) -> str:
 # -- per-engine environment ----------------------------------------------------
 
 _HINDSIGHT_PROVIDER = {"ollama": "ollama", "openrouter": "openrouter",
-                       "openai": "openai", "anthropic": "anthropic", "google": "gemini"}
+                       "openai": "openai", "anthropic": "anthropic"}
 
 
 def hindsight_llm_env(llm: EngineLLM) -> dict[str, str]:
@@ -179,13 +178,11 @@ _HONCHO_PREFIXES = (
 
 
 def honcho_llm_env(llm: EngineLLM) -> dict[str, str]:
-    """Honcho transports: openai (also any OpenAI-compatible URL), anthropic, gemini."""
-    transport = {"anthropic": "anthropic", "google": "gemini"}.get(llm.provider, "openai")
+    """Honcho transports: openai (also any OpenAI-compatible URL) and anthropic."""
+    transport = {"anthropic": "anthropic"}.get(llm.provider, "openai")
     env: dict[str, str] = {}
     if transport == "anthropic":
         env["LLM_ANTHROPIC_API_KEY"] = llm.api_key
-    elif transport == "gemini":
-        env["LLM_GEMINI_API_KEY"] = llm.api_key
     else:
         env["LLM_OPENAI_API_KEY"] = llm.api_key or "ollama-local"
     extra = dict(llm.extra_body)

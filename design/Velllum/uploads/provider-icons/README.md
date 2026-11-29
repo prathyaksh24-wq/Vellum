@@ -9,7 +9,8 @@ picker, and Configuration settings. OpenCodex is MIT licensed; see
 Individual SVG source comments are preserved where the upstream asset included
 additional attribution.
 
-Google DeepMind, MiniMax, Z.ai, Meta, Cohere, and ByteDance SVGs come from the LobeHub icon
+Google DeepMind, MiniMax, Z.ai, Meta, Cohere, ByteDance, AWS, Upstage, Tencent, Liquid,
+Baidu, Reflection, StepFun, Perceptron, IBM, Reka, Relace and Ling (InclusionAI) SVGs come from the LobeHub icon
 catalog at https://github.com/lobehub/lobe-icons/tree/master/packages/static-svg/icons.
 Their upstream MIT license is included as `LICENSE.lobe-icons`. Model vendor
 marks are chosen from the model's namespace, separately from its API provider.

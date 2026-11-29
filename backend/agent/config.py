@@ -1,7 +1,7 @@
 from functools import lru_cache
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -53,7 +53,6 @@ class Settings(BaseSettings):
     # the vendor's own data-retention policy applies, not OpenRouter's ZDR.
     openai_api_key: str | None = Field(default=None, alias="OPENAI_API_KEY")
     anthropic_api_key: str | None = Field(default=None, alias='ANTHROPIC_API_KEY', repr=False)
-    google_api_key: str | None = Field(default=None, alias='GOOGLE_API_KEY', repr=False)
     kimi_api_key: str | None = Field(default=None, alias='KIMI_API_KEY', repr=False)
     xai_api_key: str | None = Field(default=None, alias='XAI_API_KEY', repr=False)
     opencode_api_key: str | None = Field(default=None, alias='OPENCODE_API_KEY', repr=False)
@@ -93,6 +92,14 @@ class Settings(BaseSettings):
     ollama_batch_size: int = Field(default=1024, ge=32, le=2048, alias="OLLAMA_BATCH_SIZE")
     primary_model: str = Field(default="ollama/qwen3.5:9b", alias="PRIMARY_MODEL")
     model_picker_provider: Literal['ollama', 'openrouter', 'openai'] | None = Field(default=None, alias='MODEL_PICKER_PROVIDER')
+
+    @field_validator('model_picker_provider', mode='before')
+    @classmethod
+    def _known_picker_provider(cls, value: Any) -> Any:
+        # A source this build does not offer (one removed in an update) falls back to the
+        # default instead of stopping the backend from starting.
+        text = str(value or '').strip().casefold()
+        return text if text in {'ollama', 'openrouter', 'openai'} else None
     fallback_model: str = Field(default="qwen/qwen3.5-35b-a3b", alias="FALLBACK_MODEL")
     # Empty: quick background work runs on the user's active chat model.
     fast_model: str = Field(default="", alias="FAST_MODEL")

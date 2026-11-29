@@ -53,7 +53,7 @@ test('a newer published build shows as ready, installs, and relaunches into it',
   // The previous build stays for rollback; older ones are pruned.
   publish(feed,'r3',3,'three');
   await core.installRelease(core.readLatest(feed),{root:install});
-  core.pruneInstalled(install);
+  await core.pruneInstalled(install);
   assert.deepEqual(fs.readdirSync(install).filter(n=>n.startsWith('app-')).sort(),['app-r2','app-r3']);
 });
 

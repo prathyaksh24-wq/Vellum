@@ -84,14 +84,24 @@ function killTree(pid) {
   } catch {}
 }
 
+// PowerShell takes seconds to start. Run it without blocking the main process,
+// or the window shows "Not responding" while Vellum opens.
+function powershell(script) {
+  return new Promise(resolve=>{
+    try {
+      require('node:child_process').execFile('powershell',['-NoProfile','-NonInteractive','-Command',script],
+        {windowsHide:true,encoding:'utf8',timeout:15000},(_error,stdout)=>resolve(String(stdout||'')));
+    } catch { resolve(''); }
+  });
+}
+
 // Find a Vellum backend that holds port 8000 but no longer answers. Only a
 // process running Vellum's own backend entry point qualifies.
-function stalledVellumBackend(port=8000) {
+async function stalledVellumBackend(port=8000) {
   if (process.platform !== 'win32') return null;
   try {
     const script=`$c=Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue|Select-Object -First 1;if($c){$p=Get-CimInstance Win32_Process -Filter ("ProcessId="+$c.OwningProcess);if($p){[string]$p.ProcessId+"|"+[string]$p.ParentProcessId+"|"+$p.CommandLine}}`;
-    const result=require('node:child_process').spawnSync('powershell',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,encoding:'utf8',timeout:15000});
-    const [pid,parent,...command]=String(result.stdout||'').trim().split('|');
+    const [pid,parent,...command]=(await powershell(script)).trim().split('|');
     if (!/^\d+$/.test(pid) || !/-m\s+agent\.desktop_entry\b/.test(command.join('|'))) return null;
     return {pid:Number(pid),parent:Number(parent)};
   } catch { return null; }
@@ -99,15 +109,14 @@ function stalledVellumBackend(port=8000) {
 
 // The backend that holds this workspace's lease (it writes its PID beside the
 // lock). Only a live process running Vellum's own backend entry point counts.
-function leaseHolderBackend(workspaceRoot) {
+async function leaseHolderBackend(workspaceRoot) {
   if (process.platform !== 'win32') return null;
   try {
     const recorded=JSON.parse(fs.readFileSync(path.join(workspaceRoot,'.api-runtime','backend.pid'),'utf8'));
     const pid=Number(recorded?.pid);
     if (!Number.isInteger(pid) || pid<=0 || pid===process.pid) return null;
     const script=`$p=Get-CimInstance Win32_Process -Filter "ProcessId=${pid}";if($p){[string]$p.ProcessId+"|"+$p.CommandLine}`;
-    const result=require('node:child_process').spawnSync('powershell',['-NoProfile','-NonInteractive','-Command',script],{windowsHide:true,encoding:'utf8',timeout:15000});
-    const [found,...command]=String(result.stdout||'').trim().split('|');
+    const [found,...command]=(await powershell(script)).trim().split('|');
     if (Number(found)!==pid || !/-m\s+agent\.desktop_entry\b/.test(command.join('|'))) return null;
     return {pid};
   } catch { return null; }
@@ -144,7 +153,7 @@ function createBackendManager(spec,{spawnProcess=spawn,probe=readIdentity,occupi
       if (existing) {validateIdentity(existing,spec.workspaceRoot,spec.buildId);return {url:BACKEND,reused:true};}
       if (await occupied()) {
         // A hung Vellum backend from an earlier run is replaced; anything else is left alone.
-        const stalled=findStalled();
+        const stalled=await findStalled();
         if (!stalled) throw new Error('Port 8000 is in use, but its backend could not be identified. Vellum will not stop or replace it. Quit the older server and try again.');
         terminate(stalled.parent && stalled.parent!==process.pid ? stalled.parent : stalled.pid);
         terminate(stalled.pid);
@@ -155,7 +164,7 @@ function createBackendManager(spec,{spawnProcess=spawn,probe=readIdentity,occupi
     // Nothing answers on the port, yet a backend may still hold the workspace
     // lease (one stuck while shutting down). Starting another would fail on the
     // lease forever, so the unresponsive holder is replaced.
-    const holder=findLeaseHolder(spec.workspaceRoot);
+    const holder=await findLeaseHolder(spec.workspaceRoot);
     if (holder) {
       terminate(holder.pid);
       await new Promise(resolve=>setTimeout(resolve,1500));

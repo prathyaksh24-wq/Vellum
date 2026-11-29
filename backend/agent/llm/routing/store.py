@@ -4,8 +4,10 @@ from datetime import UTC, datetime
 import json
 from pathlib import Path
 import sqlite3
+from typing import get_args
 
 from agent.llm.routing.models import (
+    ApiProvider,
     CredentialRecord,
     CredentialLease,
     CredentialStrategy,
@@ -326,7 +328,10 @@ class RoutingStore:
         query += " ORDER BY created_at, rowid"
         with self._connect() as connection:
             rows = connection.execute(query, parameters).fetchall()
-        return [self._credential_from_row(row) for row in rows]
+        # Keys saved for a provider Vellum no longer offers (Groq, Gemini) stay in
+        # the database untouched but are not listed or used.
+        supported = set(get_args(ApiProvider))
+        return [self._credential_from_row(row) for row in rows if row["provider"] in supported]
 
     def set_pool_strategy(self, provider: str, strategy: CredentialStrategy) -> None:
         with self._connect() as connection:
@@ -451,7 +456,18 @@ class RoutingStore:
                 """,
                 (limit, offset),
             ).fetchall()
-        return [RoutingAttempt(**dict(row)) for row in rows]
+        supported = set(get_args(ApiProvider))
+        return [RoutingAttempt(**dict(row)) for row in rows if row["api_provider"] in supported]
+
+    def last_pause_reason(self, provider: str) -> str | None:
+        """The newest failure that pauses a key (credits, plan limit, rate limit)."""
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT failure_kind FROM routing_attempt WHERE api_provider = ? AND outcome = 'failure' "
+                "AND failure_kind IN ('billing', 'plan_exhausted', 'rate_limit') ORDER BY row_id DESC LIMIT 1",
+                (provider,),
+            ).fetchone()
+        return row[0] if row else None
 
     def set_credential_state(
         self,

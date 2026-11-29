@@ -70,3 +70,47 @@ def test_static_catalog_is_kept_when_openrouter_is_unreachable(monkeypatch) -> N
     monkeypatch.setattr(openrouter_catalog, "fetch_live_catalog", unreachable)
     visible = {entry.id for entry in providers.available_models()}
     assert "anthropic/claude-opus-4.7" in visible
+
+
+def test_free_models_are_listed_without_zero_retention_and_lose_the_name_suffix() -> None:
+    models = [
+        _model("nvidia/nemotron-3.5-lightning:free", name="NVIDIA: Nemotron 3.5 Lightning (free)"),
+        _model("openrouter/free", name="openrouter/free"),
+        _model("acme/no-tools:free", tools=False),
+        _model("acme/paid-no-zdr"),
+    ]
+
+    entries = openrouter_catalog.build_entries(models, [], providers.ModelEntry)
+
+    assert [(entry.id, entry.label) for entry in entries] == [
+        ("nvidia/nemotron-3.5-lightning:free", "Nemotron 3.5 Lightning"),
+        ("openrouter/free", "Free Models Router"),
+    ]
+
+
+def test_free_models_use_their_own_destination_and_drop_zdr_flags(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from agent.llm.routing.adapters import OpenRouterAdapter
+    from agent.privacy.disclosure import DestinationPolicy, _live_approved
+
+    live = openrouter_catalog.build_entries(
+        [_model("vendor/model:free"), _model("vendor/paid")], [{"model_id": "vendor/paid"}], providers.ModelEntry)
+    monkeypatch.setattr(openrouter_catalog, "cached_live_models", lambda: live)
+    paid = DestinationPolicy(name="openrouter", endpoint="https://openrouter.ai/api/v1",
+                             approved_models=frozenset({"x/y"}), data_collection="deny",
+                             zdr=True, prompt_logging=False, response_caching=False)
+    free = DestinationPolicy(name="openrouter-free", endpoint="https://openrouter.ai/api/v1",
+                             approved_models=frozenset({"openrouter/free"}), data_collection="allow",
+                             zdr=False, prompt_logging=True, response_caching=False, training_accepted=True)
+    assert _live_approved(free, "vendor/model:free") and not _live_approved(free, "vendor/paid")
+    assert _live_approved(paid, "vendor/paid") and not _live_approved(paid, "vendor/model:free")
+
+    adapter = OpenRouterAdapter(base_url="https://openrouter.ai/api/v1")
+    assert adapter.destination_for("vendor/model:free") == "openrouter-free"
+    assert adapter.destination_for("vendor/paid") == "openrouter"
+    target = SimpleNamespace(model="vendor/model:free")
+    model = adapter.build_model(target=target, secret="k", temperature=0.2, policy=None)
+    assert model.extra_body["provider"] == {"data_collection": "allow", "allow_fallbacks": True}
+    paid_model = adapter.build_model(target=SimpleNamespace(model="vendor/paid"), secret="k", temperature=0.2, policy=None)
+    assert paid_model.extra_body["provider"]["zdr"] is True

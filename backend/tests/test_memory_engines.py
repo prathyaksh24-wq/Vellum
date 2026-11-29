@@ -106,7 +106,6 @@ def test_openrouter_users_get_a_cheap_model_and_no_data_retention():
 
 @pytest.mark.parametrize("provider,transport,key_env", [
     ("anthropic", "anthropic", "LLM_ANTHROPIC_API_KEY"),
-    ("google", "gemini", "LLM_GEMINI_API_KEY"),
     ("openai", "openai", "LLM_OPENAI_API_KEY"),
 ])
 def test_bring_your_own_key_providers_use_native_transports(provider, transport, key_env):

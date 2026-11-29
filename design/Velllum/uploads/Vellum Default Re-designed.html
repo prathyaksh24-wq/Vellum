@@ -291,6 +291,8 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .model-vendor-icon.model-monochrome-mark{width:20px;height:20px;padding:0;border:0;border-radius:0;background:var(--txt2);mask-repeat:no-repeat;mask-position:center;mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain}
 .v-select-value{flex:1;text-align:left}.v-select-option-copy{flex:1}.model-drop .drop-item{display:flex;align-items:center;gap:9px}
 /* memory architecture */
+.model-vendor-icon.model-letter-mark{display:inline-grid;place-items:center;padding:0;background:var(--line2);color:var(--txt2);font-size:12px;font-weight:600;line-height:1}
+.model-free-tag{flex-shrink:0;margin-left:6px;padding:0 7px;border-radius:999px;border:1px solid var(--line2);color:var(--txt2);font-size:11px;line-height:17px}
 .km-sech{font-size:12px;color:var(--dim);text-transform:none;letter-spacing:0;font-weight:600;margin:22px 0 11px;display:flex;align-items:center;gap:8px}
 .km-layers{display:flex;flex-direction:column;gap:8px}
 .km-layer{display:grid;grid-template-columns:34px 1fr 16px;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line2);border-radius:12px;background:var(--glass);padding:12px 14px;cursor:pointer;font:inherit;transition:border-color .15s,background .15s}
@@ -3719,13 +3721,13 @@ const vellumReply = (text, exclude) => {
   return pick.replace('{q}', q);
 };
 
-const MODEL_SOURCES = [{value:'ollama',label:'Local',icon:'provider-icons/ollama-color.svg'},{value:'openrouter',label:'OpenRouter',icon:'provider-icons/openrouter-color.svg'},{value:'openai',label:'OpenAI',icon:'provider-icons/openai.svg'},{value:'google',label:'Gemini',icon:'provider-icons/gemini-color.svg'}];
+const MODEL_SOURCES = [{value:'ollama',label:'Local',icon:'provider-icons/ollama-color.svg'},{value:'openrouter',label:'OpenRouter',icon:'provider-icons/openrouter-color.svg'},{value:'openai',label:'OpenAI',icon:'provider-icons/openai.svg'}];
 const modelVendorIcon = model => {
   const id=String(model.id || '').toLowerCase();
   const vendor=id.split('/')[0];
   if(vendor==='ollama')return 'provider-icons/ollama-color.svg';
   if(id.includes('gemma'))return 'provider-icons/google-deepmind.svg';
-  const icons={openrouter:'openrouter-color',anthropic:'claude-color',openai:'openai','x-ai':'grok',xai:'grok',google:'gemini-color',qwen:'qwen-portal-color',qwen3:'qwen-portal-color',moonshot:'kimi-color',moonshotai:'kimi-color',kimi:'kimi-color',nvidia:'nvidia-color',deepseek:'deepseek-color',mistralai:'mistral-color',mistral:'mistral-color',minimax:'minimax-color','meta-llama':'meta-color',meta:'meta-color',cohere:'cohere-color','z-ai':'zai',zai:'zai','bytedance-seed':'bytedance-color',bytedance:'bytedance-color',ollama:'ollama-color'};
+  const icons={openrouter:'openrouter-color',anthropic:'claude-color',openai:'openai','x-ai':'grok',xai:'grok',google:'gemini-color',qwen:'qwen-portal-color',qwen3:'qwen-portal-color',moonshot:'kimi-color',moonshotai:'kimi-color',kimi:'kimi-color',nvidia:'nvidia-color',deepseek:'deepseek-color',mistralai:'mistral-color',mistral:'mistral-color',minimax:'minimax-color','meta-llama':'meta-color',meta:'meta-color',cohere:'cohere-color','z-ai':'zai',zai:'zai','bytedance-seed':'bytedance-color',bytedance:'bytedance-color',ollama:'ollama-color',amazon:'aws-color',upstage:'upstage-color',xiaomi:'xiaomi-color',tencent:'tencent-color',liquid:'liquid',baidu:'baidu-color',reflection:'reflection-color',stepfun:'stepfun-color',perceptron:'perceptron',fireworks:'fireworks-color','ibm-granite':'ibm',ibm:'ibm',rekaai:'reka',reka:'reka',relace:'relace',inclusionai:'ling-color'};
   const icon=icons[vendor] || icons[String(model.provider || '').toLowerCase()];
   return icon ? 'provider-icons/'+icon+'.svg' : undefined;
 };
@@ -3735,14 +3737,19 @@ const responseModelSnapshot = (id, models) => {
 };
 const pickerModels = data => {
   const source=data.model_provider || (data.active?.provider==='ollama'?'ollama':data.provider_keys?.openrouter?'openrouter':'openai');
-  const own={ollama:'ollama',openai:'openai',google:'gemini'}[source];
-  return (data.models || []).filter(model=>own?model.provider===own:!['ollama','gemini'].includes(model.provider)).map(model=>({...model,label:model.label || model.id,route_provider:source}));
+  const own={ollama:'ollama',openai:'openai'}[source];
+  return (data.models || []).filter(model=>own?model.provider===own:model.provider!=='ollama').map(model=>({...model,label:model.label || model.id,route_provider:source}));
 };
 const ModelLogo = ({model}) => {
   const icon=modelVendorIcon(model || {});
-  if(icon && /(?:google-deepmind|ollama-color|openai|openrouter-color|kimi-color|grok|zai)\.svg$/.test(icon))return <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${icon})`,WebkitMaskImage:`url(${icon})`}} aria-hidden="true"/>;
-  return icon ? <img className="model-vendor-icon" src={icon} alt=""/> : <IcGlobe size={18}/>;
+  if(icon && /(?:google-deepmind|ollama-color|openai|openrouter-color|kimi-color|grok|zai|liquid|perceptron|ibm|reka|relace)\.svg$/.test(icon))return <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${icon})`,WebkitMaskImage:`url(${icon})`}} aria-hidden="true"/>;
+  if(icon)return <img className="model-vendor-icon" src={icon} alt=""/>;
+  // A vendor with no published mark gets its initial instead of a generic globe.
+  const vendor=String(model?.id || '').split('/')[0].replace(/[^a-z0-9]/gi,'');
+  return String(model?.id || '').includes('/') && vendor ? <span className="model-vendor-icon model-letter-mark" aria-hidden="true">{vendor[0].toUpperCase()}</span> : <IcGlobe size={18}/>;
 };
+// OpenRouter's no-credit models: "<model>:free" and its free-models router.
+const isFreeModel = model => /:free$/i.test(String(model?.id || '')) || String(model?.id || '').toLowerCase()==='openrouter/free';
 const ModelDrop = ({model, models = MODELS, drop, onPick, onClose, reasoningMode='', onReasoningChange, providerSources=[], modelProvider, onProviderChange}) => {
   const [q,setQ]=useState('');
   const [switching,setSwitching]=useState('');
@@ -3784,7 +3791,7 @@ const ModelDrop = ({model, models = MODELS, drop, onPick, onClose, reasoningMode
     <div className="agent-model-panel">
       <div className="agent-model-header"><b>{source}</b><span>{hits.length}</span><label className="agent-model-search"><IcSearch size={13}/><input autoFocus aria-label="Search models" role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={hits[idx]?listId+'-'+idx:undefined} placeholder="Search" value={q} onChange={event=>setQ(event.target.value)}/></label></div>
       <window.VellumUI.SharedRowBackground id={listId} className="agent-model-list" role="listbox" label="Available models" activeSelector='[data-highlight="true"]' refreshKey={q+':'+idx}>
-        {!switching && hits.map((item,i)=><div key={item.id} id={listId+'-'+i} role="option" tabIndex={i===idx?0:-1} aria-selected={model===item.id} aria-disabled={!!switching} data-highlight={i===idx} data-shared-row="" className="agent-model-row" onPointerMove={()=>{if(i!==idx)setIdx(i);}} onFocus={()=>setIdx(i)} onClick={()=>{if(!switching)onPick(item.id);}}><ModelLogo model={item}/><b>{item.label || item.id}</b>{model===item.id && <span className="drop-check"><IcCheck size={13}/></span>}</div>)}
+        {!switching && hits.map((item,i)=><div key={item.id} id={listId+'-'+i} role="option" tabIndex={i===idx?0:-1} aria-selected={model===item.id} aria-disabled={!!switching} data-highlight={i===idx} data-shared-row="" className="agent-model-row" onPointerMove={()=>{if(i!==idx)setIdx(i);}} onFocus={()=>setIdx(i)} onClick={()=>{if(!switching)onPick(item.id);}}><ModelLogo model={item}/><b>{item.label || item.id}</b>{isFreeModel(item) && <span className="model-free-tag">Free</span>}{model===item.id && <span className="drop-check"><IcCheck size={13}/></span>}</div>)}
         {switching && <div className="agent-model-empty" role="status">Loading {MODEL_SOURCES.find(source=>source.value===switching)?.label || 'provider'} models…</div>}
         {providerError && <div className="agent-model-error" role="alert">{providerError}</div>}
         {!switching && !hits.length && <div className="agent-model-empty" role="status">{models.length?'No models match your search.':'Connect a provider or install a local model in Settings.'}</div>}
@@ -8752,13 +8759,24 @@ useEffect(()=>()=>{pluginLoadRef.current+=1;},[]);
 const [slashSkills, setSlashSkills] = useState([]);
   const [availableActionIds, setAvailableActionIds] = useState(null);
   useEffect(() => {
-    let alive = true;
-    API.appActions.catalog()
+    // The page can open before the backend answers (it is still starting or restarting).
+    // Keep asking until the catalog loads instead of leaving every action unavailable.
+    let alive = true, timer = null, delay = 1000;
+    const load = () => API.appActions.catalog()
       .then(catalog => {
-        if (alive) setAvailableActionIds(new Set((catalog && catalog.actions || []).map(action => action.id)));
+        const ids = (catalog && catalog.actions || []).map(action => action.id);
+        if (!alive) return;
+        setAvailableActionIds(new Set(ids));
+        if (!ids.length) throw new Error('empty catalog');
       })
-      .catch(() => { if (alive) setAvailableActionIds(new Set()); });
-    return () => { alive = false; };
+      .catch(() => {
+        if (!alive) return;
+        setAvailableActionIds(current => current && current.size ? current : new Set());
+        timer = setTimeout(load, delay);
+        delay = Math.min(delay * 2, 15000);
+      });
+    load();
+    return () => { alive = false; clearTimeout(timer); };
   }, []);
   const actionAvailable = actionId => availableActionIds === null || availableActionIds.has(actionId);
   const [spotify, setSpotify] = useState({connected:false,status:'loading',account_name:'',product:''});

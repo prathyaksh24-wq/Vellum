@@ -5,6 +5,7 @@ import pytest
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 
+from agent.llm.routing.models import FallbackTarget
 from agent.llm.routing.engine import RoutingEngine
 from agent.privacy.disclosure import DisclosureBlocked
 from agent.llm.routing.models import (
@@ -292,7 +293,7 @@ def test_invalid_request_does_not_fallback_or_leak_raw_error(tmp_path) -> None:
             )
         except RoutingTerminalError as exc:
             assert "sk-secret" not in str(exc)
-            assert exc.failures[0].summary == "provider rejected the request"
+            assert exc.failures[0].summary == "The model provider refused this request. Try again, or pick another model"
         else:
             raise AssertionError("invalid requests must fail without fallback")
         assert openai.calls == []
@@ -526,5 +527,66 @@ def test_stream_retries_an_empty_reply_and_says_what_is_missing(tmp_path) -> Non
             messages=[HumanMessage(content="hello")], primary_model="google/primary")]
         assert "".join(str(chunk.content) for chunk in chunks) == "done"
         assert EMPTY_REPLY_HINT not in seen[0] and seen[1][-1] == EMPTY_REPLY_HINT
+
+    asyncio.run(scenario())
+
+
+def test_free_model_falls_back_to_the_free_router_never_to_paid_models(tmp_path):
+    store, engine, _, _ = build_engine(tmp_path, openrouter_outcomes=[])
+    store.replace_fallbacks([FallbackTarget(provider="openrouter", model="qwen/qwen3.5-35b-a3b"),
+                             FallbackTarget(provider="openrouter", model="vendor/other:free")])
+
+    free_plan = [target.model for target in engine.build_plan("nvidia/nemotron-3.5-lightning:free").targets]
+    paid_plan = [target.model for target in engine.build_plan("anthropic/claude-fable-5").targets]
+
+    assert free_plan[:3] == ["nvidia/nemotron-3.5-lightning:free", "openrouter/free", "vendor/other:free"]
+    assert "qwen/qwen3.5-35b-a3b" not in free_plan
+    assert "qwen/qwen3.5-35b-a3b" in paid_plan and "openrouter/free" not in paid_plan
+
+
+def test_free_models_work_while_the_key_cools_down_after_running_out_of_credits(tmp_path) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from agent.llm.routing.models import CredentialStatus
+
+    async def scenario() -> None:
+        store, engine, adapter, _ = build_engine(
+            tmp_path,
+            openrouter_outcomes=[
+                FakeStatusError(402, "Insufficient credits"),
+                FakeStatusError(429, "Rate limit exceeded: free-models-per-min"),
+                AIMessage(content="free router reply"),
+            ],
+        )
+        add_credential(store, "openrouter", "key-1")
+        key = store.list_credentials("openrouter")[0]
+
+        # A paid model runs out of credits: the key cools down for paid models.
+        with pytest.raises(Exception):
+            await engine.ainvoke(messages=[HumanMessage(content="hi")], primary_model="openai/gpt-5.6-sol")
+        assert store.get_credential(key.id).status is CredentialStatus.cooldown
+
+        # A free model still gets the key; its own 429 moves on to the free router.
+        result = await engine.ainvoke(messages=[HumanMessage(content="hi")],
+                                      primary_model="nvidia/nemotron-3.5-lightning:free")
+        assert result.content == "free router reply"
+        assert adapter.calls[1:] == [("nvidia/nemotron-3.5-lightning:free", "key-1"), ("openrouter/free", "key-1")]
+        # The free reply does not lift the paid cooldown.
+        assert store.get_credential(key.id).status is CredentialStatus.cooldown
+
+    asyncio.run(scenario())
+
+
+def test_paused_key_message_says_why_until_when_and_what_to_do(tmp_path) -> None:
+    async def scenario() -> None:
+        store, engine, _, _ = build_engine(tmp_path, openrouter_outcomes=[FakeStatusError(402, "Insufficient credits")])
+        add_credential(store, "openrouter", "key-1")
+        with pytest.raises(Exception):
+            await engine.ainvoke(messages=[HumanMessage(content="hi")], primary_model="openai/gpt-5.6-sol")
+        with pytest.raises(Exception) as caught:
+            await engine.ainvoke(messages=[HumanMessage(content="hi")], primary_model="openai/gpt-5.6-sol")
+        message = caught.value.failures[-1].summary
+        assert message.startswith("Vellum paused OpenRouter until ")
+        assert "ran out of credits" in message and "choose one marked Free" in message
 
     asyncio.run(scenario())

@@ -69,7 +69,7 @@ function createUpdater({app, broadcast = () => {}, beforeRelaunch = async () => 
   function start() {
     if (!enabled) return snapshot();
     // Finished updates leave the previous build behind for one launch; tidy now.
-    setTimeout(() => { try { core.pruneInstalled(root); } catch {} }, 30000).unref?.();
+    setTimeout(() => { core.pruneInstalled(root).catch(() => {}); }, 30000).unref?.();
     check();
     timer = setInterval(check, intervalMs); timer.unref?.();
     try {

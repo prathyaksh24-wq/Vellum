@@ -988,11 +988,7 @@ class SettingsRuntimeActionService:
                 "The provider credential could not be saved.",
             ) from exc
         selection = {}
-        if provider in {'openai', 'openrouter', 'google'}:
-            if provider == 'google':
-                from agent.llm.gemini_catalog import reset_cache
-
-                reset_cache()
+        if provider in {'openai', 'openrouter'}:
             registry = self._provider_registry_provider()
             if callable(getattr(registry, 'select_picker_provider', None)):
                 try:

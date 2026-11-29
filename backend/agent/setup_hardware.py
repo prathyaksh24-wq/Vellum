@@ -51,7 +51,7 @@ class Recommendation:
     label: str = ""
     size_gb: float = 0.0
     reasons: list[str] = field(default_factory=list)
-    cloud_options: list[str] = field(default_factory=lambda: ["openrouter", "google"])
+    cloud_options: list[str] = field(default_factory=lambda: ["openrouter"])
 
 
 def recommend(hw: Hardware) -> Recommendation:
@@ -62,7 +62,7 @@ def recommend(hw: Hardware) -> Recommendation:
         reasons.append(f"{hw.ram_gb:.0f} GB of memory is not enough to run a local model well (8 GB minimum).")
     if reasons:
         return Recommendation(mode="cloud", reasons=reasons + [
-            "Use a cloud model instead: OpenRouter or Gemini with your key."])
+            "Use a cloud model instead: OpenRouter with your key."])
     for tier in LOCAL_TIERS:
         on_gpu = hw.vram_gb >= tier["min_vram_gb"]
         if on_gpu or hw.ram_gb >= tier["min_ram_cpu_gb"]:

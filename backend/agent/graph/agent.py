@@ -911,7 +911,7 @@ def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for
         if combined is None:
             raise RuntimeError("The selected model returned no response.")
         return {"messages": [*(message for _, message in accepted),
-                             _repair_skill_calls(message_chunk_to_message(combined), state)]}
+                             _repair_skill_calls(_with_tool_call_ids(message_chunk_to_message(combined)), state)]}
 
     return RunnableLambda(model_node, afunc=async_model_node)
 
@@ -956,6 +956,18 @@ def _without_saved_placeholders(text: str) -> str:
 def _repair_skill_calls(message, state=None):
     """Self-heal a common small-model slip: calling a catalog skill as if it were a
     tool (``vellum_harness(...)``). Rewrite it into the skill-loading call the catalog
+def _with_tool_call_ids(message):
+    """Some providers return tool calls without an id.
+    A tool result must name the call it answers, so give each missing one an id."""
+    calls = list(getattr(message, "tool_calls", None) or [])
+    if not calls or all(call.get("id") for call in calls):
+        return message
+    from uuid import uuid4
+
+    fixed = [{**call, "id": call.get("id") or "call_" + uuid4().hex[:24]} for call in calls]
+    return message.model_copy(update={"tool_calls": fixed})
+
+
     asks for, instead of failing the turn on an unknown tool."""
     calls = list(getattr(message, "tool_calls", None) or [])
     if not calls:

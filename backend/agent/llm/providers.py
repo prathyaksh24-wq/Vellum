@@ -87,8 +87,7 @@ _CATALOG: tuple[ModelEntry, ...] = (
 )
 
 # Model sources the picker can switch to.
-# "google" is the Gemini connection (GOOGLE_API_KEY); its models are gemini/<id>.
-PICKER_PROVIDERS: tuple[str, ...] = ("ollama", "openrouter", "openai", "google")
+PICKER_PROVIDERS: tuple[str, ...] = ("ollama", "openrouter", "openai")
 
 
 _GROUPS: tuple[ProviderGroup, ...] = (
@@ -307,17 +306,13 @@ class ProviderRegistry:
             return []
         if source == 'openai':
             return [entry for entry in _CATALOG if entry.provider == 'openai']
-        if source == 'google':
-            from agent.llm.gemini_catalog import live_gemini_models
-
-            return live_gemini_models(ModelEntry)
         if source == 'openrouter':
             return [entry for entry in available_models(self._local_models) if entry.provider != 'ollama']
         return []
 
     def select_picker_provider(self, provider: str) -> ModelEntry:
         if provider not in PICKER_PROVIDERS:
-            raise ValueError('Choose Local, OpenRouter, OpenAI or Gemini.')
+            raise ValueError('Choose Local, OpenRouter or OpenAI.')
         models = self.list_picker_models(provider)
         if not models:
             raise ValueError('No local chat model is installed in Ollama.' if provider == 'ollama' else f'Connect {provider} before choosing its models.')
@@ -334,10 +329,7 @@ class ProviderRegistry:
     def _catalog(self) -> tuple[ModelEntry, ...]:
         from agent.llm.openrouter_catalog import cached_live_models
 
-        from agent.llm.gemini_catalog import live_gemini_models
-
-        return (*self._local_models, *cached_live_models(),
-                *live_gemini_models(ModelEntry), *_CATALOG)
+        return (*self._local_models, *cached_live_models(), *_CATALOG)
 
     def _find_by_id(self, model_id: str) -> ModelEntry | None:
         model_id = canonical_model_id(model_id)
@@ -483,8 +475,6 @@ class ProviderRegistry:
         self._active = entry
         if entry.provider == 'ollama':
             self._picker_provider = 'ollama'
-        elif entry.provider == 'gemini':
-            self._picker_provider = 'google'
         elif self._picker_provider != 'openai' or entry.provider != 'openai':
             self._picker_provider = 'openrouter' if configured_provider_keys().get('openrouter') else 'openai'
         return entry
@@ -548,7 +538,7 @@ def canonical_model_id(model_id: str) -> str:
 
 PROVIDER_KEY_ENV = {
     'openrouter':'OPENROUTER_API_KEY', 'openai':'OPENAI_API_KEY',
-    'anthropic':'ANTHROPIC_API_KEY', 'google':'GOOGLE_API_KEY',
+    'anthropic':'ANTHROPIC_API_KEY',
     'kimi':'KIMI_API_KEY', 'xai':'XAI_API_KEY',
     'opencode':'OPENCODE_API_KEY', 'meta':'MODEL_API_KEY',
 }
@@ -565,7 +555,6 @@ def provider_connections() -> list[ProviderConnection]:
         ('xai','Grok','Grok models from xAI.','grok','https://console.x.ai/'),
         ('opencode','OpenCode','A shared API for models on OpenCode.','opencode','https://opencode.ai/auth'),
         ('meta','Meta','Muse models from Meta.','meta-color','https://dev.meta.ai/'),
-        ('google','Google Gemini','Gemini models from Google.','gemini-color','https://aistudio.google.com/api-keys'),
     )
     configured = configured_provider_keys()
     return [ProviderConnection(**{
@@ -598,10 +587,6 @@ def available_models(local_models: tuple[ModelEntry, ...] = ()) -> list[ModelEnt
         if value and value.strip()
     }
     visible: list[ModelEntry] = [entry for entry in local_models if _is_chat_model(entry)]
-    if getattr(settings, 'google_api_key', None):
-        from agent.llm.gemini_catalog import live_gemini_models
-
-        visible.extend(live_gemini_models(ModelEntry))
     if has_openrouter:
         # OpenRouter's own live list (tool-capable, zero-data-retention models);
         # the reviewed static catalog only until the first fetch succeeds.
