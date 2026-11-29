@@ -7,6 +7,7 @@ const commands=Object.freeze([
   command('settings.open','Open Settings','App',['Ctrl+Comma']),
   command('shortcuts.open','Keyboard shortcuts','App',['Ctrl+Slash'],{allowOverlay:true}),
   command('sidebar.toggle','Toggle sidebar','Navigation',['Ctrl+B'],{requires:'sidebar',editingKeys:['Ctrl+B'],nativeKeys:[]}),
+  command('mode.toggle','Switch between Vellum and Bots','Navigation',['Ctrl+J'],{editingKeys:['Ctrl+J']}),
   command('history.back','Back in app history','Navigation',['Ctrl+BracketLeft'],{native:false,allowOverlay:true,editingKeys:['Ctrl+BracketLeft']}),
   command('history.forward','Forward in app history','Navigation',['Ctrl+BracketRight'],{native:false,allowOverlay:true,editingKeys:['Ctrl+BracketRight']}),
   command('chat.rename','Rename chat','Chats',['Ctrl+Alt+R'],{requires:'chat'}),

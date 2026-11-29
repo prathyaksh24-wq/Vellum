@@ -34,7 +34,10 @@ def source_files(root: Path = SOURCE_ROOT) -> list[Path]:
     files = []
     for directory in ("backend/agent", "plugins", "scripts"):
         files.extend(p for p in (root / directory).rglob("*")
-                     if p.is_file() and not p.is_symlink() and p.suffix in {".py", ".json", ".yaml", ".yml", ".ps1", ".md", ".txt"}
+                     if p.is_file() and not p.is_symlink()
+                     # The bot computer image (Dockerfile, start.sh) is built from the shipped files.
+                     and (p.suffix in {".py", ".json", ".yaml", ".yml", ".ps1", ".md", ".txt"}
+                          or p.parent.parts[-2:] == ("bot_computers", "image"))
                      and not any(part in {"__pycache__", "node_modules", ".git", "tests"} for part in p.relative_to(root).parts)
                      and p.name not in {"auth.json", "oauth-flow.json"})
     for name in ("backend/pyproject.toml", "docs/main.md", "docs/SOUL.md", "docs/PERSONALITY.md"):

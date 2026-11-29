@@ -36,6 +36,7 @@ CORE_TOOL_NAMES = {
     "books_agent",
     "computer_use",
     "agent_desktop",
+    "bot_computer",
     "context_mode",
     "escalate_to_cloud",
     "git_action",

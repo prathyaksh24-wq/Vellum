@@ -269,6 +269,12 @@ def tool_agent_desktop() -> Plugin:
                               "apps, windows, notifications, clipboard).")
 
 
+def tool_bot_computer() -> Plugin:
+    return Plugin(name="@vellum/tool-bot-computer",
+                  description="The bot_computer tool: each bot works on its own private Linux desktop in a local "
+                              "Docker container, with Chromium, a shell and a /workspace folder.")
+
+
 def ui_self_changes() -> Plugin:
     return Plugin(
         name="@vellum/ui-self-changes",
@@ -287,4 +293,5 @@ def builtin_plugins(state_dir: Path) -> list[Plugin]:
         tool_harness_inspect(),
         tool_plugin_manager(),
         tool_agent_desktop(),
+        tool_bot_computer(),
     ]

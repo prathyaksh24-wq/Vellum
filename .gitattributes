@@ -1,0 +1,3 @@
+
+# Bot computer image files run inside Linux containers.
+backend/agent/bot_computers/image/* text eol=lf

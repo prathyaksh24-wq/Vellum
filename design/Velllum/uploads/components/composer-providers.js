@@ -53,7 +53,10 @@ export function componentsForPlugin(plugin) {
   }
   const appIdentities=new Map();
   for(const row of integrations){const previous=appIdentities.get(row.canonicalKey);if(!previous || row.priority>previous.priority)appIdentities.set(row.canonicalKey,row);}
+  // Bots come first: picking one fills in @Name, and sending hands the message to that bot.
+  const botName=name=>String(name||'').replace(/s*Agent$/i,'').trim()||String(name||'');
   const sources=[
+    ['agents','Bots',agents.filter(row=>row&&row.enabled!==false).map(row=>item('agent',row.id,botName(row.name),row.tag||row.desc||'Vellum bot')),'Hand this to one of your bots'],
     ['plugins','Plugins',packages,'Installable packages and their capabilities'],
     ['apps','Apps',[...appIdentities.values()],'Registered apps and connected integrations'],
     ['mcps','MCPs',servers,'Tool and resource servers'],
@@ -62,7 +65,6 @@ export function componentsForPlugin(plugin) {
     ['files','Files',library.filter(row=>row.attachment || row.source_id).map(row=>item(row.kind==='wiki'?'page':'file',row.id,row.name,'Attached library item')),'Attached files and searchable resources'],
     ['projects','Projects',projects.map(row=>item('project',row.id,row.name,'Project reference')),'Vellum project context'],
     ['tabs','Browser tabs',browserTabs.filter(row=>referenceUrl(row.url)).map(row=>item('browser_tab',row.id,row.title||row.url,'Open Vellum browser tab',row.url)),'Open Vellum browser pages'],
-    ['agents','Agents',agents.map(row=>item('agent',row.id,row.name,row.desc||'Vellum agent')),'Specialist agent references'],
   ];
   return sources.map(([id,label,items,description])=>({id,label,description,search:async(_query,{signal})=>signal.aborted?[]:items}));
 }

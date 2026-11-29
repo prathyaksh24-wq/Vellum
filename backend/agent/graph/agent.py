@@ -592,7 +592,10 @@ def core_tool_registry() -> ToolRegistry:
     if harness.is_active('tool-agent-desktop'):
         from agent.tools.agent_desktop import agent_desktop_tool
         tools.append(agent_desktop_tool())
-    write_tool_names.update({'plugin_manager', 'workspace_files', 'agent_desktop'})
+    if harness.is_active('tool-bot-computer'):
+        from agent.tools.bot_computer import bot_computer_tool
+        tools.append(bot_computer_tool())
+    write_tool_names.update({'plugin_manager', 'workspace_files', 'agent_desktop', 'bot_computer'})
     for tool in tools:
         registry.register_langchain(
             tool,
@@ -953,9 +956,6 @@ def _without_saved_placeholders(text: str) -> str:
     return _SAVED_PLACEHOLDER.sub("(withheld)", text)
 
 
-def _repair_skill_calls(message, state=None):
-    """Self-heal a common small-model slip: calling a catalog skill as if it were a
-    tool (``vellum_harness(...)``). Rewrite it into the skill-loading call the catalog
 def _with_tool_call_ids(message):
     """Some providers return tool calls without an id.
     A tool result must name the call it answers, so give each missing one an id."""
@@ -968,6 +968,9 @@ def _with_tool_call_ids(message):
     return message.model_copy(update={"tool_calls": fixed})
 
 
+def _repair_skill_calls(message, state=None):
+    """Self-heal a common small-model slip: calling a catalog skill as if it were a
+    tool (``vellum_harness(...)``). Rewrite it into the skill-loading call the catalog
     asks for, instead of failing the turn on an unknown tool."""
     calls = list(getattr(message, "tool_calls", None) or [])
     if not calls:

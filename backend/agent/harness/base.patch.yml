@@ -19,3 +19,5 @@
       name: '@vellum/tool-plugin-manager'
     - id: tool-agent-desktop
       name: '@vellum/tool-agent-desktop'
+    - id: tool-bot-computer
+      name: '@vellum/tool-bot-computer'

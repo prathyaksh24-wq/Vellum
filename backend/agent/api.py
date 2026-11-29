@@ -443,6 +443,7 @@ class ChatRequest(BaseModel):
     attachments: list["ChatAttachment"] = Field(default_factory=list)
     action_context: AppActionContext | None = None
     scheduled_chat: ScheduledChatContext | None = None
+    bot_id: str | None = None  # the bot this chat is with; its tools act on that bot's own computer
 
 
 class ChatAttachment(ConversationAttachment):
@@ -3161,9 +3162,21 @@ async def capabilities() -> dict[str, Any]:
     return public_capability_contract()
 
 
+def _bind_bot_chat(request: ChatRequest) -> None:
+    """Remember which bot a chat is with, so its bot_computer tool acts on that bot's computer."""
+    if request.bot_id and request.thread_id:
+        from agent.bot_computers import BotComputerError, clean_bot_id
+        from agent.bot_computers.binding import bind
+        try:
+            bind(request.thread_id, clean_bot_id(request.bot_id))
+        except BotComputerError:
+            pass
+
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     from agent.skills.curator_runtime import get_curator_runtime
+    _bind_bot_chat(request)
     from agent.llm.routing.models import provider_for_model
 
     get_curator_runtime().mark_activity()
@@ -3731,6 +3744,48 @@ async def get_skill_detail(skill_name: str, path: str = "") -> dict[str, Any]:
     except (ValueError, OSError) as exc:
         _LOGGER.exception("Skill detail lookup failed")
         raise HTTPException(status_code=404, detail="Skill detail unavailable.") from exc
+
+
+def _bot_computer_call(fn, *args):
+    from agent.bot_computers import BotComputerError
+    try:
+        return fn(*args)
+    except BotComputerError as exc:
+        status = 400 if exc.code == "INVALID_BOT" else 409
+        raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.post("/bot-computers/docker/start")
+async def bot_computer_docker_start() -> dict[str, Any]:
+    from agent.bot_computers import bot_computers
+    return await asyncio.to_thread(_bot_computer_call, bot_computers().start_docker)
+
+
+@router.get("/bot-computers/{bot_id}")
+async def bot_computer_status(bot_id: str) -> dict[str, Any]:
+    from agent.bot_computers import bot_computers
+    return await asyncio.to_thread(_bot_computer_call, bot_computers().status, bot_id)
+
+
+@router.post("/bot-computers/{bot_id}/start")
+async def bot_computer_start(bot_id: str) -> dict[str, Any]:
+    from agent.bot_computers import bot_computers
+    return await asyncio.to_thread(_bot_computer_call, bot_computers().start, bot_id)
+
+
+@router.post("/bot-computers/{bot_id}/stop")
+async def bot_computer_stop(bot_id: str) -> dict[str, Any]:
+    from agent.bot_computers import bot_computers
+    return await asyncio.to_thread(_bot_computer_call, bot_computers().stop, bot_id)
+
+
+@router.post("/bot-computers/{bot_id}/wipe")
+async def bot_computer_wipe(bot_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Delete a bot's computer with its files and browser profile. The UI confirms first."""
+    if payload.get("confirm") is not True:
+        raise HTTPException(status_code=400, detail={"code": "CONFIRM_REQUIRED", "message": "Confirm the wipe."})
+    from agent.bot_computers import bot_computers
+    return await asyncio.to_thread(_bot_computer_call, bot_computers().wipe, bot_id)
 
 
 @router.get("/subagents")
@@ -5972,6 +6027,7 @@ async def chat_steer_reclaim(request: SteerReclaimRequest) -> dict[str, Any]:
 @router.post("/chat/stream")
 async def chat_stream(request: ChatRequest) -> StreamingResponse:
     from agent.skills.curator_runtime import get_curator_runtime
+    _bind_bot_chat(request)
     from agent.llm.routing.models import provider_for_model
 
     get_curator_runtime().mark_activity()
