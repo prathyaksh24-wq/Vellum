@@ -11,6 +11,7 @@ tools, with Vellum's approvals for anything that changes things. Approach after 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import threading
@@ -121,13 +122,19 @@ def import_skill(engine: str, name: str, *, skills_root: Path | None = None) -> 
     hub = SkillHub(skills_root or SKILLS_PATH, sources=[AppSkillSource()])
     try:
         return hub.install(f"{engine}-app/{name}", confirm=True)
-    except (SkillHubError, ImportError_) as exc:
-        message = str(exc)
-        if message.startswith("skill already exists"):
+    except ImportError_:
+        raise  # already written for the person
+    except SkillHubError as exc:
+        # Only known outcomes are worded for the person; anything else is logged, not shown.
+        detail = str(exc)
+        if detail.startswith("skill already exists"):
             message = f"You already have a skill called {name}."
-        elif "dangerous" in message:
+        elif "dangerous" in detail:
             message = f"{name} wasn't brought in: Vellum's safety check flagged it as dangerous."
-        raise ImportError_(message) from exc
+        else:
+            logging.getLogger(__name__).warning("Couldn't bring in skill %s: %s", name, detail)
+            message = f"{name} couldn't be brought in. Its SKILL.md may be invalid."
+        raise ImportError_(message) from None
 
 
 def vellum_skill_names(skills_root: Path | None = None) -> set[str]:

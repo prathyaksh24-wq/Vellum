@@ -480,6 +480,8 @@ function fresh(){
 }
 fresh();
 const $=s=>document.querySelector(s);
+// Typed text and names go into innerHTML below: escape them so they stay text.
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const cur=()=>S.bots.find(b=>b.id===S.current)||S.bots[0];
 const thr=()=>cur().threads[cur().th];
 const real=()=>S.bots.filter(b=>!b.helper);
@@ -502,7 +504,7 @@ function renderSide(){
     <button class="nav" id="ncBot"><span class="navicon">${ic('bot','s')}</span>Create new bot</button>
     <button class="nav" id="ncGroup"><span class="navicon">${ic('users','s')}</span>Create group chat</button></div>`;
     $('#ncX').onclick=()=>{S.newChat=false;renderSide()};
-    $('#ncQ').oninput=e=>{const q=e.target.value.toLowerCase();const m=visible.filter(b=>b.name.toLowerCase().includes(q));$('#ncList').innerHTML=m.map(botRow).join('')||`<div class="dim" style="padding:8px 12px">No bot matches “${e.target.value}”</div>`;bindRows()};
+    $('#ncQ').oninput=e=>{const q=e.target.value.toLowerCase();const m=visible.filter(b=>b.name.toLowerCase().includes(q));$('#ncList').innerHTML=m.map(botRow).join('')||`<div class="dim" style="padding:8px 12px">No bot matches “${esc(e.target.value)}”</div>`;bindRows()};
     $('#ncBot').onclick=()=>{S.newChat=false;newBotFlow()};
     $('#ncGroup').onclick=()=>toast(real().length?'Group chats are made of bots: pick two or more (not in this preview)':'Create a bot first. Group chats are made of bots.');
     bindRows();return;
@@ -876,7 +878,7 @@ function openPalette(){
   openDialog(`<div class="dialog palette"><div class="ps">${ic('search')}<input id="palQ" placeholder="Search bots, group chats, messages…"></div><div id="palR"></div></div>`);
   const draw=q=>{q=q.toLowerCase();const bs=S.bots.filter(b=>b.name.toLowerCase().includes(q)),cs=cmds.filter(c=>c[0].toLowerCase().includes(q));
     const msgs=q?S.bots.flatMap(b=>b.threads.flatMap(t=>t.msgs.filter(m=>m.t&&m.t.toLowerCase().includes(q)).map(m=>({b,m})))).slice(0,4):[];
-    $('#palR').innerHTML=(bs.length?`<div class="menu" style="position:static;box-shadow:none;border:0;animation:none"><div class="lbl">Bots</div>${bs.map(b=>`<button class="mi" data-pb="${b.id}">${face(b,22)}${b.name}</button>`).join('')}</div>`:'')+
+    $('#palR').innerHTML=(bs.length?`<div class="menu" style="position:static;box-shadow:none;border:0;animation:none"><div class="lbl">Bots</div>${bs.map(b=>`<button class="mi" data-pb="${b.id}">${face(b,22)}${esc(b.name)}</button>`).join('')}</div>`:'')+
      (cs.length?`<div class="menu" style="position:static;box-shadow:none;border:0;animation:none"><div class="lbl">Commands</div>${cs.map((c,i)=>`<button class="mi" data-pc="${cmds.indexOf(c)}">${c[0]}</button>`).join('')}</div>`:'')+
      (msgs.length?`<div class="menu" style="position:static;box-shadow:none;border:0;animation:none"><div class="lbl">Messages</div>${msgs.map(x=>`<button class="mi" data-pb="${x.b.id}"><span class="two">${x.m.t.slice(0,60)}<small>${x.b.name}</small></span></button>`).join('')}</div>`:'')||`<p class="dim" style="padding:10px 14px">Nothing matches “${q}”</p>`;
     $('#palR').querySelectorAll('[data-pb]').forEach(x=>x.onclick=()=>{S.current=x.dataset.pb;S.view='chat';closeDialog();render()});
@@ -889,7 +891,7 @@ const SHORTS=[['Navigation',[['Open command palette (switcher & transcript searc
 function openShortcuts(){
   openDialog(`<div class="dialog shorts"><div style="display:flex;justify-content:space-between;align-items:flex-start"><div><h3>Keyboard Shortcuts</h3><div class="dim">Quick commands and navigation</div></div><button class="ib" data-x title="Close keyboard shortcuts">${ic('x')}</button></div>
    <label class="search" style="margin:14px 0 0">${ic('search','s')}<input id="shQ" placeholder="Search shortcuts…"></label><div id="shL"></div><p class="small" style="margin-top:14px">Press <span class="kbd">?</span> when not typing to open</p></div>`);
-  const draw=q=>{q=q.toLowerCase();$('#shL').innerHTML=SHORTS.map(([c,l])=>{const m=l.filter(x=>x[0].toLowerCase().includes(q));return m.length?`<div class="cat">${c}</div>`+m.map(x=>`<div class="sr"><span>${x[0]}</span><span>${x[1].split(' ').map(k=>`<span class="kbd">${k}</span>`).join('')}</span></div>`).join(''):''}).join('')||`<p class="dim">No shortcuts found for “${q}”</p>`};
+  const draw=q=>{q=q.toLowerCase();$('#shL').innerHTML=SHORTS.map(([c,l])=>{const m=l.filter(x=>x[0].toLowerCase().includes(q));return m.length?`<div class="cat">${c}</div>`+m.map(x=>`<div class="sr"><span>${x[0]}</span><span>${x[1].split(' ').map(k=>`<span class="kbd">${k}</span>`).join('')}</span></div>`).join(''):''}).join('')||`<p class="dim">No shortcuts found for “${esc(q)}”</p>`};
   draw('');$('#shQ').oninput=e=>draw(e.target.value);
 }
 function openNewBotDialog(){
@@ -920,7 +922,7 @@ $('#scrim').onclick=e=>{if(e.target.id==='scrim')closeSettings()};
 const isAdvPage=id=>(NAV.find(n=>n[0]===id)||[])[3];
 function renderModal(){
   if(!S.advanced&&isAdvPage(modalPage))modalPage='overview';
-  $('#mnav').innerHTML=`<label class="search">${ic('search','s')}<input id="setQ" placeholder="Search settings" value="${setQ}"><kbd>/</kbd></label>`+
+  $('#mnav').innerHTML=`<label class="search">${ic('search','s')}<input id="setQ" placeholder="Search settings" value="${esc(setQ)}"><kbd>/</kbd></label>`+
    NAV.filter(n=>S.advanced||!n[3]).map(n=>n[0].startsWith('grp')?`<button class="mgrp ${n[0]==='grp:'+modalPage?'on':''}" data-page="${n[0].slice(4)}"><span class="ic">${ic(n[3],'s')}</span><div><b>${n[1]}</b><small>${n[2]()}</small></div></button>`:`<button class="it ${n[0]===modalPage&&!setQ?'on':''}" data-page="${n[0]}">${ic(n[2])}${n[1]}</button>`).join('')+
    `<div class="adv" title="More tools in the sidebar and every setting here.">Advanced mode<button class="toggle ${S.advanced?'on':''}" id="advT"></button></div>`;
   $('#mnav').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{modalPage=b.dataset.page;setQ='';renderModal()});
@@ -932,7 +934,7 @@ function renderBody(){
   const mb=$('#mbody');
   if(setQ){
     const q=setQ.toLowerCase(),hits=INDEX.filter(x=>x[1].toLowerCase().includes(q));
-    mb.innerHTML=`<button class="ib close" data-close>${ic('x')}</button><h2>Settings</h2><div class="for">Results for “${setQ}”</div>`+(hits.length?`<div class="group srchres">${hits.map(h=>{const nav=NAV.find(n=>n[0]===h[0]||n[0]==='grp:'+h[0]);return `<div class="prow click" data-hit="${h[0]}"><b>${h[1].split(' › ').pop()}<small>${nav[1]}${h[1].includes('›')?' › '+h[1].split(' › ')[0]:''}${h[2]&&!S.advanced?' · Advanced':''}</small></b><span class="v">${ic('right','s')}</span></div>`}).join('')}</div>`:`<p class="dim">Nothing matches “${setQ}”</p><button class="link">${ic('help','s')}Search the Help Center</button>`);
+    mb.innerHTML=`<button class="ib close" data-close>${ic('x')}</button><h2>Settings</h2><div class="for">Results for “${esc(setQ)}”</div>`+(hits.length?`<div class="group srchres">${hits.map(h=>{const nav=NAV.find(n=>n[0]===h[0]||n[0]==='grp:'+h[0]);return `<div class="prow click" data-hit="${h[0]}"><b>${h[1].split(' › ').pop()}<small>${nav[1]}${h[1].includes('›')?' › '+h[1].split(' › ')[0]:''}${h[2]&&!S.advanced?' · Advanced':''}</small></b><span class="v">${ic('right','s')}</span></div>`}).join('')}</div>`:`<p class="dim">Nothing matches “${esc(setQ)}”</p><button class="link">${ic('help','s')}Search the Help Center</button>`);
     mb.querySelectorAll('[data-hit]').forEach(r=>r.onclick=()=>{const pg=r.dataset.hit;if(isAdvPage(pg)&&!S.advanced){S.advanced=true;render()}modalPage=pg;setQ='';renderModal()});
     mb.querySelector('[data-close]').onclick=closeSettings;return;
   }

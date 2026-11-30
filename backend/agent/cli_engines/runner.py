@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import subprocess
 import threading
@@ -22,6 +23,7 @@ from typing import Any, AsyncIterator, Callable
 
 from agent.cli_engines.detect import engine_models, find_binary
 
+_LOGGER = logging.getLogger(__name__)
 IDLE_TIMEOUT = 15 * 60
 # The Codex model that worked after the account refused Codex's own default (kept with the sessions).
 _FALLBACK_KEY = ("_engine", "codex-model")
@@ -181,8 +183,9 @@ async def _stream_once(engine: str, bot: dict[str, Any], message: str, thread_id
     try:
         proc = popen(argv, cwd=str(workdir), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                      text=True, encoding="utf-8", errors="replace", creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except OSError as exc:
-        yield ("error", f"Couldn't start {engine}: {exc}")
+    except OSError:
+        _LOGGER.warning("Couldn't start %s for a bot turn.", engine, exc_info=True)
+        yield ("error", f"Couldn't start {'Claude Code' if engine == 'claude' else 'Codex'}. Check that it's installed, then try again.")
         yield ("done", "")
         return
 

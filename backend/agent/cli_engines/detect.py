@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import re
 import shutil
@@ -225,8 +226,9 @@ def run_update(engine: str, *, run: Callable[..., Any] = subprocess.run) -> dict
             output, code = ((done.stdout or "") + (done.stderr or "")).strip(), done.returncode
         except subprocess.TimeoutExpired:
             output, code = "The update took longer than 10 minutes.", -1
-        except OSError as exc:
-            output, code = str(exc), -1
+        except OSError:
+            logging.getLogger(__name__).warning("Couldn't run the %s updater.", engine, exc_info=True)
+            output, code = "Couldn't run the updater.", -1
         with _lock:
             _latest_cache.pop(engine, None)
         after = detect(engine)
