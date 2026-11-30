@@ -491,7 +491,7 @@ function render(){applySkin(S.skin);document.documentElement.style.setProperty('
 /* ---------- sidebar ---------- */
 function botRow(b){
   const isChief=b.id===S.chief;
-  return `<div class="bot ${b.id===S.current&&S.view==='chat'?'sel':''} ${S.menu===b.id?'menuopen':''}" data-bot="${b.id}">${fw(b,40)}<div class="meta"><div class="name"><span class="nm">${b.name}</span>${isChief?ic('crown','s crownb'):''}${b.time?`<span class="time">${b.time}</span>`:''}<span class="acts"><button data-a="newthread" title="New thread">${ic('plus','s')}</button><button data-a="newfolder" title="New folder">${ic('folderplus','s')}</button><button data-a="menu" title="More">${ic('dots','s')}</button></span></div><div class="sub">${b.paused?'Paused':b.sub}</div></div></div>`;
+  return `<div class="bot ${b.id===S.current&&S.view==='chat'?'sel':''} ${S.menu===b.id?'menuopen':''}" data-bot="${b.id}">${fw(b,40)}<div class="meta"><div class="name"><span class="nm">${esc(b.name)}</span>${isChief?ic('crown','s crownb'):''}${b.time?`<span class="time">${b.time}</span>`:''}<span class="acts"><button data-a="newthread" title="New thread">${ic('plus','s')}</button><button data-a="newfolder" title="New folder">${ic('folderplus','s')}</button><button data-a="menu" title="More">${ic('dots','s')}</button></span></div><div class="sub">${b.paused?'Paused':b.sub}</div></div></div>`;
 }
 function renderSide(){
   const side=$('#side');side.classList.toggle('pic',S.pic);side.classList.toggle('notint',!S.tint);
@@ -523,7 +523,7 @@ function renderSide(){
   }else{
     side.innerHTML=`<div class="stop" style="justify-content:flex-end"><button class="ib" id="srchBtn" title="Search">${ic('search')}</button><button class="ib" id="plusMenu" title="New">${ic('plus')}</button></div>
     <button class="nav ${S.view==='inbox'?'sel':''}" data-view="inbox"><span class="navicon">${ic('inbox','s')}</span>Inbox</button>
-    ${chief?`<div class="tile" data-bot="${chief.id}">${face(chief,58)}<span class="cb">${ic('crown','s')}</span>${chief.name}</div>`:''}
+    ${chief?`<div class="tile" data-bot="${chief.id}">${face(chief,58)}<span class="cb">${ic('crown','s')}</span>${esc(chief.name)}</div>`:''}
     ${others.map(botRow).join('')}
     <div class="fill"></div>
     <div class="youbar"><button class="avq dot" id="profileBtn">${ic('user','s')}</button><button class="connect" data-open="overview" data-anchor="apps">Connect apps <img src="assets/plugins/google.png"><img src="assets/plugins/slack.png"><img src="assets/plugins/notion.png"></button></div>`;
@@ -564,7 +564,7 @@ function pageInbox(pg){
   const asks=real().filter(b=>b.threads.some(t=>t.msgs.some(m=>m.card)));
   pg.innerHTML=`<div class="ptop">${backBtn()}<h1>Inbox</h1><button class="btn ghostb" id="markAll">Mark all as read</button></div>
   <label class="search" style="max-width:420px;margin:10px 0 18px">${ic('search','s')}<input placeholder="Search inbox"></label>
-  ${asks.length?asks.map(b=>`<div class="irow" data-bot="${b.id}">${face(b,34)}<div class="t"><b>${b.name} has a question</b><span>What would you like me to do? · Pick a starting point</span></div><span class="dim">${b.time}</span></div>`).join('')
+  ${asks.length?asks.map(b=>`<div class="irow" data-bot="${b.id}">${face(b,34)}<div class="t"><b>${esc(b.name)} has a question</b><span>What would you like me to do? · Pick a starting point</span></div><span class="dim">${b.time}</span></div>`).join('')
    :`<div class="bigempty"><b>Nothing for you yet.</b>When a bot needs your OK, has a question or finishes something, it shows up here.</div>`}`;
   bindBack(pg);
   pg.querySelectorAll('[data-bot]').forEach(r=>r.onclick=()=>{S.current=r.dataset.bot;S.view='chat';render()});
@@ -573,15 +573,15 @@ function pageInbox(pg){
 function pageAutomations(pg){
   const rs=S.routines;
   pg.innerHTML=`<div class="ptop">${backBtn()}<h1>Automations</h1><button class="btn light" id="autoNew">${ic('plus','s')} New</button></div>
-  <div class="bar2"><select class="select"><option>All departments</option><option>General</option></select><select class="select"><option>All bots</option>${real().map(b=>`<option>${b.name}</option>`).join('')}</select>
+  <div class="bar2"><select class="select"><option>All departments</option><option>General</option></select><select class="select"><option>All bots</option>${real().map(b=>`<option>${esc(b.name)}</option>`).join('')}</select>
    <span class="dim" style="margin-left:8px">Show as</span><div class="seg"><button class="${S.autoView==='list'?'on':''}" data-av="list">List</button><button class="${S.autoView==='calendar'?'on':''}" data-av="calendar">Calendar</button></div>
    <span class="fill"></span><span class="tg">Keep this computer awake for scheduled automations <button class="sw" onclick="this.classList.toggle('on')"></button></span></div>
   ${S.autoNew?`<div class="newbox"><h3>What should happen?</h3><textarea id="autoTxt" placeholder="e.g. every morning at 9, send me a summary of my inbox"></textarea>
      <div class="dim" style="margin-top:10px">When</div><div class="whens"><button class="on" data-w>On a schedule</button><button data-w>When something happens in an app</button><button data-w>When another app sends something</button></div>
-     <div class="dim">Who should do it?</div>${real().length?`<select class="select" id="autoBot" style="margin:6px 0 12px">${real().map(b=>`<option value="${b.id}">${b.name}</option>`).join('')}</select>`:'<p class="small">Create a bot first, then come back here.</p>'}
+     <div class="dim">Who should do it?</div>${real().length?`<select class="select" id="autoBot" style="margin:6px 0 12px">${real().map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select>`:'<p class="small">Create a bot first, then come back here.</p>'}
      <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghostb" id="autoCancel">Cancel</button><button class="btn ghostb">Set it up yourself</button><button class="btn primary" id="autoGo" ${real().length?'':'disabled'}>Set it up</button></div></div>`:''}
-  ${S.autoView==='calendar'?`<div class="cal">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div><b>${d}</b>${rs.filter(r=>r.on).map(r=>`<div class="ev">8:00 · ${r.title}</div>`).join('')}</div>`).join('')}</div>`
-   :rs.length?rs.map((r,i)=>`<div class="irow">${face(S.bots.find(b=>b.id===r.bot)||cur(),30)}<div class="t"><b>${r.title}</b><span>${S.bots.find(b=>b.id===r.bot)?.name||'Bot unavailable'} · Every day at 8:00</span></div><button class="sw ${r.on?'on':''}" data-rt="${i}" title="Turn “${r.title}” on or off"></button></div>`).join('')
+  ${S.autoView==='calendar'?`<div class="cal">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<div><b>${d}</b>${rs.filter(r=>r.on).map(r=>`<div class="ev">8:00 · ${esc(r.title)}</div>`).join('')}</div>`).join('')}</div>`
+   :rs.length?rs.map((r,i)=>`<div class="irow">${face(S.bots.find(b=>b.id===r.bot)||cur(),30)}<div class="t"><b>${esc(r.title)}</b><span>${S.bots.find(b=>b.id===r.bot)?.name||'Bot unavailable'} · Every day at 8:00</span></div><button class="sw ${r.on?'on':''}" data-rt="${i}" title="Turn “${esc(r.title)}” on or off"></button></div>`).join('')
    :`<div class="bigempty"><b>Your bots can do things on their own.</b>Try: <a href="#" id="tryEx" style="color:var(--c-accent)">every morning, summarize my inbox</a></div>`}`;
   bindBack(pg);
   pg.querySelector('#autoNew').onclick=()=>{S.autoNew=true;renderMain()};
@@ -599,8 +599,8 @@ function pageTeamMap(pg){
   <p class="pdesc">Your bots, their departments, and how they work together.</p>
   ${bs.length?`<div class="canvas"><svg class="edges">${chief?pos.map(p=>`<path d="M${330} ${150} C ${330} 230, ${p.x+75} 220, ${p.x+75} ${p.y}" stroke="var(--c-hairline)" stroke-width="1.5" fill="none" stroke-dasharray="4 4"/>`).join(''):''}</svg>
     <div class="dept" style="left:30px;top:250px;width:${Math.max(220,Math.min(3,rest.length)*190+20)}px;height:${Math.max(150,Math.ceil(rest.length/3)*120+50)}px"><b>General</b></div>
-    ${chief?`<div class="node" data-bot="${chief.id}" style="left:255px;top:100px">${S.showScreens?'<div class="scr"></div>':''}${face(chief,34)}<div><b>${chief.name}</b><span>Chief of Staff</span></div></div>`:''}
-    ${pos.map(p=>`<div class="node" data-bot="${p.b.id}" style="left:${p.x}px;top:${p.y}px">${S.showScreens?'<div class="scr"></div>':''}${face(p.b,34)}<div><b>${p.b.name}</b><span>${p.b.job||'Bot'}</span></div></div>`).join('')}
+    ${chief?`<div class="node" data-bot="${chief.id}" style="left:255px;top:100px">${S.showScreens?'<div class="scr"></div>':''}${face(chief,34)}<div><b>${esc(chief.name)}</b><span>Chief of Staff</span></div></div>`:''}
+    ${pos.map(p=>`<div class="node" data-bot="${p.b.id}" style="left:${p.x}px;top:${p.y}px">${S.showScreens?'<div class="scr"></div>':''}${face(p.b,34)}<div><b>${esc(p.b.name)}</b><span>${p.b.job||'Bot'}</span></div></div>`).join('')}
     <div style="position:absolute;right:14px;bottom:12px" class="dim">Who hands work to whom</div></div>`
   :`<div class="bigempty"><b>No bots yet</b>Create a bot and it shows up here.</div>`}`;
   bindBack(pg);
@@ -629,10 +629,10 @@ function renderHead(){
   if(S.advanced){
     h.innerHTML=`<div class="hl"><button class="ghost ${S.activity?'on':''}" id="actBtn">${ic('list','s')}Chat activity</button>
       ${S.activity?`<div class="actrow"><span class="tg">Routine updates <button class="sw ${S.actRoutine?'on':''}" data-sw="actRoutine"></button></span><span class="tg">Tool activity <button class="sw ${S.actTool?'on':''}" data-sw="actTool"></button></span><button class="tg link" id="runHist">Open run history</button></div>`:''}</div>
-      <div style="display:flex;gap:8px;align-items:center;${S.activity?'margin-top:16px':''}">${tabs||`<div class="pill"><button class="nmbtn" id="nameBtn" title="Open agent profile">${face(b,24)}${b.name}</button><button class="pen" id="renameBtn" title="Rename">${ic('pencil','s')}</button>${isChief?`<span class="cos">${ic('crown','s')}${S.panel?'':'Chief of Staff'}</span>`:''}</div>`}</div>
+      <div style="display:flex;gap:8px;align-items:center;${S.activity?'margin-top:16px':''}">${tabs||`<div class="pill"><button class="nmbtn" id="nameBtn" title="Open agent profile">${face(b,24)}${esc(b.name)}</button><button class="pen" id="renameBtn" title="Rename">${ic('pencil','s')}</button>${isChief?`<span class="cos">${ic('crown','s')}${S.panel?'':'Chief of Staff'}</span>`:''}</div>`}</div>
       <div class="hr" style="${S.activity?'margin-top:16px':''}"><button class="ib ${S.panel==='computer'?'on':''}" id="compBtn" title="Bot's screen">${ic('monitor')}</button><button class="ib" id="ntBtn" title="New thread  Ctrl T">${ic('plus')}</button><button class="ib" id="moreBtn" title="More">${ic('dots')}</button></div>`;
   }else{
-    h.innerHTML=`<div></div><div style="display:flex;gap:8px;align-items:center">${tabs||`<div class="pill"><button class="nmbtn" id="nameBtn">${face(b,24)}${b.name}</button>${t.msgs.length?'':`<span class="thr">· New thread</span>`}${b.threads.length>1||!t.msgs.length?`<button id="thrBtn" class="pen">${ic('down','s')}</button>`:''}</div>`}</div>
+    h.innerHTML=`<div></div><div style="display:flex;gap:8px;align-items:center">${tabs||`<div class="pill"><button class="nmbtn" id="nameBtn">${face(b,24)}${esc(b.name)}</button>${t.msgs.length?'':`<span class="thr">· New thread</span>`}${b.threads.length>1||!t.msgs.length?`<button id="thrBtn" class="pen">${ic('down','s')}</button>`:''}</div>`}</div>
       <div class="hr"><button class="modelpill" id="modelTop"><img src="provider-icons/claude-color.svg">Claude Sonnet 5 ${ic('down','s')}</button><button class="ib ${S.panel==='bot'&&S.panelTab==='computer'?'on':''}" id="compBtn" title="Bot's screen">${ic('monitor')}</button>${t.msgs.length?`<button class="ib" id="ntBtn" title="New thread">${ic('plus')}</button>`:''}<button class="ib" id="moreBtn">${ic('dots')}</button></div>`;
   }
   const on=(id,f)=>{const el=document.getElementById(id);if(el)el.onclick=e=>{e.stopPropagation();f(el)}};
@@ -655,7 +655,7 @@ function moreMenu(el){
   else showMenu(el,[{i:'user',t:'Open agent profile',f:()=>{S.panel='bot';S.panelTab='details';render()}},{i:'chip',t:'Model',sub:1,f:()=>modelMenu(el)},{i:'monitor',t:"Bot's screen",f:()=>{S.panel='bot';S.panelTab='computer';render()}},{i:'search',t:'Find in conversation',k:'Ctrl F'},'-',{lbl:'Threads'},{i:'plus',t:'New thread',f:newThread},{i:'list',t:'All threads',sub:1},{i:'refresh',t:'Start fresh',off:empty,f:startFresh},{i:'pin',t:b.th===0?'This is already the main thread':'Set as main thread',off:b.th===0},'-',{i:'users',t:'Share with…'},...share,'-',{i:'coins',t:'Usage'},{i:'activity',t:'Activity',f:openActivity},{i:'bug',t:'Inspector'}],'right');
 }
 function startFresh(){const t=thr();t.msgs.push({html:'<div class="stamp">Started fresh · every message stays visible, and instructions, skills and memory are kept</div>'});renderThread()}
-function openActivity(){openDialog(`<div class="dialog shorts"><div style="display:flex;justify-content:space-between"><h3>Activity</h3><button class="ib" data-x>${ic('x')}</button></div><p class="small">Each run of ${cur().name}: what it did, the tools it used and how long it took.</p>${thr().msgs.filter(m=>m.who==='bot').map((m,i)=>`<div class="sr"><span>Run ${i+1} · ${m.t.slice(0,48)}…</span><span class="dim">2 s</span></div>`).join('')||'<p class="dim">No runs yet.</p>'}</div>`)}
+function openActivity(){openDialog(`<div class="dialog shorts"><div style="display:flex;justify-content:space-between"><h3>Activity</h3><button class="ib" data-x>${ic('x')}</button></div><p class="small">Each run of ${cur().name}: what it did, the tools it used and how long it took.</p>${thr().msgs.filter(m=>m.who==='bot').map((m,i)=>`<div class="sr"><span>Run ${i+1} · ${esc(m.t.slice(0,48))}…</span><span class="dim">2 s</span></div>`).join('')||'<p class="dim">No runs yet.</p>'}</div>`)}
 function modelMenu(el){
   let tab='Cloud';
   const draw=()=>showMenu(el,[{html:`<div class="mtabs">${['Cloud','API keys','Local'].map(x=>`<button class="${x===tab?'on':''}" data-mt="${x}">${x}</button>`).join('')}</div><div class="msearch">${ic('search','s')}<input placeholder="${tab==='Local'?'Search local models':'Search models'}"></div>`},
@@ -670,9 +670,9 @@ function modelMenu(el){
 /* ---------- thread ---------- */
 function renderThread(){
   const b=cur(),t=thr(),col=$('#col');
-  if(!t.msgs.length){col.innerHTML=`<div class="empty">${face(b,76)}<h3>${b.name}</h3><div class="dim">Send a message to start the conversation.</div></div>`;return}
+  if(!t.msgs.length){col.innerHTML=`<div class="empty">${face(b,76)}<h3>${esc(b.name)}</h3><div class="dim">Send a message to start the conversation.</div></div>`;return}
   const list=t.msgs.filter(m=>!(m.routine&&!S.actRoutine)&&!(m.tool&&!S.actTool));
-  col.innerHTML=`<div class="stamp">Today ${b.time||'9:02 AM'}</div>`+list.map(m=>m.html||`<div class="msg ${m.who}">${m.t}</div>`).join('')+
+  col.innerHTML=`<div class="stamp">Today ${b.time||'9:02 AM'}</div>`+list.map(m=>m.html||`<div class="msg ${m.who}">${esc(m.t)}</div>`).join('')+
     (S.suggested&&list.length&&list[list.length-1].who==='bot'&&!list.some(m=>m.card)?`<div class="suggest"><button data-sg>What can you do?</button><button data-sg>Show me your routine</button></div>`:'');
   const kids=[...col.children].slice(1);kids.forEach((el,i)=>{if(i<(t._n||0))el.style.animation='none'});t._n=kids.length;
   col.querySelectorAll('[data-start]').forEach(o=>o.onclick=()=>pickStart(+o.dataset.start));
@@ -684,10 +684,10 @@ function renderThread(){
 function renderComposer(){
   const b=cur(),c=$('#composer');
   c.innerHTML=S.advanced
-   ?`<div class="composer"><input id="input" placeholder="Message ${b.name}"><div class="crow"><button class="ib" id="plusC" title="Add">${ic('plus')}</button><button class="model" id="modelBtn"><img src="provider-icons/claude-color.svg">Claude Sonnet 5 <svg class="i s" viewBox="0 0 24 24"><path d="M5 20v-4M10 20v-8M15 20v-12M20 20V4" opacity=".9"/></svg>${ic('down','s')}</button><span style="flex:1"></span><button class="ib" title="Reasoning">${ic('gauge')}</button><button class="ib" title="Dictate">${ic('mic')}</button><button class="voice" title="Call">${ic('wave')}</button></div></div>`
-   :`<div class="composer slim"><button class="ib" id="plusC" style="background:var(--c-raised)">${ic('plus')}</button><input id="input" placeholder="Message ${b.name}"><button class="ib" style="background:var(--c-raised)">${ic('gauge')}</button><button class="ib" style="background:var(--c-raised)">${ic('mic')}</button><button class="voice solid">${ic('wave')}</button></div>`;
+   ?`<div class="composer"><input id="input" placeholder="Message ${esc(b.name)}"><div class="crow"><button class="ib" id="plusC" title="Add">${ic('plus')}</button><button class="model" id="modelBtn"><img src="provider-icons/claude-color.svg">Claude Sonnet 5 <svg class="i s" viewBox="0 0 24 24"><path d="M5 20v-4M10 20v-8M15 20v-12M20 20V4" opacity=".9"/></svg>${ic('down','s')}</button><span style="flex:1"></span><button class="ib" title="Reasoning">${ic('gauge')}</button><button class="ib" title="Dictate">${ic('mic')}</button><button class="voice" title="Call">${ic('wave')}</button></div></div>`
+   :`<div class="composer slim"><button class="ib" id="plusC" style="background:var(--c-raised)">${ic('plus')}</button><input id="input" placeholder="Message ${esc(b.name)}"><button class="ib" style="background:var(--c-raised)">${ic('gauge')}</button><button class="ib" style="background:var(--c-raised)">${ic('mic')}</button><button class="voice solid">${ic('wave')}</button></div>`;
   const mb=$('#modelBtn');if(mb)mb.onclick=e=>{e.stopPropagation();modelMenu(mb)};
-  $('#plusC').onclick=e=>{e.stopPropagation();showMenu(e.currentTarget,[{i:'paperclip',t:'Attach files'},{i:'burger',t:'Teach a task'},{i:'phonecall',t:'Call mode',sub:1},'-',{lbl:`Before ${b.name} acts`},{i:'shield',t:'Ask',two:'Checks before changes',k:'✓'},{i:'bolt',t:'Full',two:'Acts without checking'},'-',{i:'target',t:'Work until done'}],'left',true)};
+  $('#plusC').onclick=e=>{e.stopPropagation();showMenu(e.currentTarget,[{i:'paperclip',t:'Attach files'},{i:'burger',t:'Teach a task'},{i:'phonecall',t:'Call mode',sub:1},'-',{lbl:`Before ${esc(b.name)} acts`},{i:'shield',t:'Ask',two:'Checks before changes',k:'✓'},{i:'bolt',t:'Full',two:'Acts without checking'},'-',{i:'target',t:'Work until done'}],'left',true)};
   $('#input').onkeydown=e=>{if(e.key==='Enter'&&e.target.value.trim()){send(e.target.value);e.target.value=''}};
 }
 function send(text){
@@ -704,7 +704,7 @@ const STARTS=[
  ['Bookings, shopping and errands','Errands',"I'll find options, compare prices and fill carts. I always stop and show you the total before anything is bought.",[['Swiggy','assets/plugins/swiggy.png'],['Instamart','assets/plugins/swiggy-instamart.png']]],
  ['Data, spreadsheets and reports','Analyst',"Send me a file or connect a source and I'll clean it, chart it and write it up.",[['Google Drive','assets/plugins/googledrive.png'],['Airtable','assets/plugins/airtable.svg'],['Notion','assets/plugins/notion.png']]],
  ['Something else','',"Tell me in your own words what you'd like and I'll set myself up for it.",[]]];
-const cardHtml=b=>`<div class="card"><div style="display:flex;justify-content:space-between"><h4>Pick a starting point</h4><button class="ib" style="margin:-8px 2px 0 0;width:28px;height:28px" id="cardX">${ic('x','s')}</button></div><p>${b.name} sets itself up for whichever you choose, or type your own below.</p>${STARTS.map((s,i)=>`<button class="opt" data-start="${i}">${s[0]}<kbd>${'ABCDEF'[i]}</kbd></button>`).join('')}</div>`;
+const cardHtml=b=>`<div class="card"><div style="display:flex;justify-content:space-between"><h4>Pick a starting point</h4><button class="ib" style="margin:-8px 2px 0 0;width:28px;height:28px" id="cardX">${ic('x','s')}</button></div><p>${esc(b.name)} sets itself up for whichever you choose, or type your own below.</p>${STARTS.map((s,i)=>`<button class="opt" data-start="${i}">${s[0]}<kbd>${'ABCDEF'[i]}</kbd></button>`).join('')}</div>`;
 function newBotFlow(){closeAll();if(S.advanced)openNewBotDialog();else createBot()}
 function createBot(opts={}){
   closeAll();
@@ -744,7 +744,7 @@ function showMenu(anchor,items,align='left',up=false,cls=''){
   if(menuEl){menuEl.remove();menuEl=null}
   menuEl=document.createElement('div');menuEl.className='menu '+cls;
   menuEl.innerHTML=items.map((it,i)=>it==='-'?'<hr>':it.lbl?`<div class="lbl">${it.lbl}</div>`:it.html?it.html:
-    `<button class="mi ${it.danger?'danger':''} ${it.off?'off':''}" data-i="${i}">${it.i?ic(it.i):''}${it.two?`<span class="two">${it.t}<small>${it.two}</small></span>`:it.t}${it.k?`<kbd>${it.k}</kbd>`:''}${it.sub?`<span class="ar">${ic('right','s')}</span>`:''}${it.dot?'<span class="rdot"></span>':''}</button>`).join('');
+    `<button class="mi ${it.danger?'danger':''} ${it.off?'off':''}" data-i="${i}">${it.i?ic(it.i):''}${it.two?`<span class="two">${esc(it.t)}<small>${it.two}</small></span>`:it.t}${it.k?`<kbd>${it.k}</kbd>`:''}${it.sub?`<span class="ar">${ic('right','s')}</span>`:''}${it.dot?'<span class="rdot"></span>':''}</button>`).join('');
   document.body.append(menuEl);
   const r=anchor.getBoundingClientRect(),m=menuEl.getBoundingClientRect();
   let x=align==='right'?r.right-m.width:r.left, y=up?r.top-m.height-6:r.bottom+6;
@@ -758,7 +758,7 @@ function botMenu(id){
   showMenu(anchor,[
     {i:'edit',t:'New thread',k:'Ctrl Shift N',f:()=>{S.current=id;newThread()}},
     {i:'folder',t:'New thread in a working folder…'},{i:'folderplus',t:'New folder'},
-    {i:'trash',t:'Delete all threads…',danger:1,f:()=>{if(confirm(`Delete all of ${b.name}'s threads?`)){b.threads=[{title:'',msgs:[]}];b.th=0;render()}}},
+    {i:'trash',t:'Delete all threads…',danger:1,f:()=>{if(confirm(`Delete all of ${esc(b.name)}'s threads?`)){b.threads=[{title:'',msgs:[]}];b.th=0;render()}}},
     '-',
     {i:'pin',t:b.pinned?'Unpin':'Pin',f:()=>{b.pinned=!b.pinned;toast(b.name+(b.pinned?' pinned':' unpinned'))}},
     {i:'crown',t:isChief?'Remove Chief of Staff':'Make Chief of Staff',off:b.helper,f:()=>setChief(isChief?null:id)},
@@ -770,7 +770,7 @@ function botMenu(id){
     {i:'pause',t:'Pause every bot',f:()=>{real().forEach(x=>x.paused=true);render();toast('Every bot paused')}},
     '-',{i:'upload',t:'Publish',sub:1},{i:'clip',t:'Copy conversation ID',f:()=>toast('Copied')},
     '-',{i:'archive',t:'Archive',off:b.helper},
-    {i:'trash',t:'Delete',danger:1,off:b.helper,f:()=>{if(!confirm(`Delete ${b.name}?`))return;S.bots=S.bots.filter(x=>x.id!==id);if(S.chief===id)S.chief=null;if(S.current===id)S.current=S.bots[0].id;render()}}]);
+    {i:'trash',t:'Delete',danger:1,off:b.helper,f:()=>{if(!confirm(`Delete ${esc(b.name)}?`))return;S.bots=S.bots.filter(x=>x.id!==id);if(S.chief===id)S.chief=null;if(S.current===id)S.current=S.bots[0].id;render()}}]);
   S.menu=id;document.querySelector(`.bot[data-bot="${id}"]`)?.classList.add('menuopen');
 }
 function plusMenu(a){showMenu(a,[{i:'chat',t:'New chat',f:()=>{S.newChat=true;renderSide()}},{i:'bot',t:'New bot',k:'Ctrl N',f:newBotFlow},{i:'users',t:'New group chat',f:()=>{S.newChat=true;renderSide()}},{i:'folderplus',t:'Add department'},{i:'template',t:'Templates'},{i:'import',t:'Import…',f:()=>openSettings('transfer')}])}
@@ -790,21 +790,21 @@ function setChief(id){S.chief=id;render();if(modalPage==='bots'&&$('#scrim').cla
 const ACC=[['Overview','grid'],['Identity','user'],['Soul','sparkle'],['Skills','book'],['Memory','brain'],['Library','library'],['Routines','calendar'],['Access','access'],['Model','chip'],['Permissions','shield'],['Voice & alerts','mic'],['History','history'],['Usage','coins']];
 const WORKS=[['auto','sparkle','Auto','Choose automatically'],['cloud','cloud','Cloud desktop','A desktop in the cloud'],['vm','box','Private desktop',"Sandboxed, can't see your files"],['local','laptop','This computer','Your files and apps'],['browser','globe','Browser','Only websites'],['off','power','Off','No computer access']];
 const WNOTE={auto:'picks a private desktop or this computer for each task.',cloud:'works on a cloud desktop once you add one.',vm:'works in its own sandboxed desktop. It cannot see your files.',local:'can use your files and apps here.',browser:'can only use websites, in its own browser.',off:'has no computer. It can still chat and use connected apps.'};
-const worksGrid=b=>`<div class="works">${WORKS.map(w=>`<button class="${S.works===w[0]?'on':''}" data-w="${w[0]}"><b>${ic(S.works===w[0]?'check':w[1],'s')}${w[2]}</b><span>${w[3]}</span></button>`).join('')}</div><div class="wnote">${b.name} ${WNOTE[S.works]}</div>`;
+const worksGrid=b=>`<div class="works">${WORKS.map(w=>`<button class="${S.works===w[0]?'on':''}" data-w="${w[0]}"><b>${ic(S.works===w[0]?'check':w[1],'s')}${w[2]}</b><span>${w[3]}</span></button>`).join('')}</div><div class="wnote">${esc(b.name)} ${WNOTE[S.works]}</div>`;
 const miniScreen=()=>`<div class="mini">${S.works==='off'?'<div style="grid-column:1/4;display:grid;place-items:center;color:var(--dim)">No computer</div>':'<div class="ms"></div><div class="mm"><i style="width:40%"></i><i style="width:70%"></i><i style="width:55%"></i><i style="width:80%"></i></div><div></div>'}</div>`;
 function accBody(k,b){
   const kv=(a,c)=>`<div class="kv"><span>${a}</span><span>${c}</span></div>`;
   switch(k){
   case'Overview':return kv('Status',b.paused?'Paused':'Ready')+kv('Model','Claude Sonnet 5')+kv('Works on',WORKS.find(w=>w[0]===S.works)[2])+kv('Threads',b.threads.length)+kv('Chief of Staff',b.id===S.chief?'Yes':'No');
-  case'Identity':return `Name<input class="field" value="${b.name}" id="idName">Job<input class="field" value="${b.job||''}" placeholder="What it does" id="idJob">Avatar<div class="faces">${SHAPES.map((_,i)=>`<button class="${b.shape===i?'on':''}" data-shape="${i}">${face({shape:i,color:b.color},30)}</button>`).join('')}</div><div class="faces">${COLORS.map(c=>`<button class="${b.color===c?'on':''}" data-color="${c}"><span style="display:block;width:20px;height:20px;border-radius:50%;background:${c}"></span></button>`).join('')}</div>`;
-  case'Soul':return `<div class="dim" style="margin-bottom:4px">Tell ${b.name} how to work for you</div><textarea class="field" placeholder="How should ${b.name} work? What should it always or never do?">You are ${b.name}. Be brief and warm. Ask before anything that sends, buys or deletes.</textarea>`;
+  case'Identity':return `Name<input class="field" value="${esc(b.name)}" id="idName">Job<input class="field" value="${b.job||''}" placeholder="What it does" id="idJob">Avatar<div class="faces">${SHAPES.map((_,i)=>`<button class="${b.shape===i?'on':''}" data-shape="${i}">${face({shape:i,color:b.color},30)}</button>`).join('')}</div><div class="faces">${COLORS.map(c=>`<button class="${b.color===c?'on':''}" data-color="${c}"><span style="display:block;width:20px;height:20px;border-radius:50%;background:${c}"></span></button>`).join('')}</div>`;
+  case'Soul':return `<div class="dim" style="margin-bottom:4px">Tell ${esc(b.name)} how to work for you</div><textarea class="field" placeholder="How should ${esc(b.name)} work? What should it always or never do?">You are ${esc(b.name)}. Be brief and warm. Ask before anything that sends, buys or deletes.</textarea>`;
   case'Skills':return b.focus!=null?['web-research','summarise-sources','weekly-brief'].map(s=>kv(s,'On')).join(''):'<span class="dim">None yet.</span>';
-  case'Memory':return `<span class="dim">Nothing yet. ${b.name} keeps what you tell it to remember.</span>`;
+  case'Memory':return `<span class="dim">Nothing yet. ${esc(b.name)} keeps what you tell it to remember.</span>`;
   case'Library':return '<span class="dim">Pages, files, and apps this bot makes show up here</span>';
   case'Routines':return S.routines.filter(r=>r.bot===b.id).map(r=>kv(r.title,'Every day 8:00')).join('')||'<span class="dim">None yet.</span>';
   case'Access':return worksGrid(b);
   case'Model':return `<select class="field"><option>Claude Sonnet 5 · Claude</option><option>Claude Opus 5 · Claude</option><option>GPT-5.5 · Codex</option></select>Reasoning<select class="field"><option>Default</option><option>Low</option><option>High</option></select>`;
-  case'Permissions':return `<div class="dim">Before ${b.name} acts</div>`+[['Ask','Checks before changes',1],['Full','Acts without checking',0]].map(p=>`<div class="rowsw"><span>${p[0]}<small>${p[1]}</small></span><span class="radio ${p[2]?'on':''}"></span></div>`).join('')+'<div class="dim" style="margin-top:8px">Always allowed</div><span class="dim">Nothing yet.</span>';
+  case'Permissions':return `<div class="dim">Before ${esc(b.name)} acts</div>`+[['Ask','Checks before changes',1],['Full','Acts without checking',0]].map(p=>`<div class="rowsw"><span>${p[0]}<small>${p[1]}</small></span><span class="radio ${p[2]?'on':''}"></span></div>`).join('')+'<div class="dim" style="margin-top:8px">Always allowed</div><span class="dim">Nothing yet.</span>';
   case'Voice & alerts':return `<div class="rowsw">Notifications<button class="sw on" onclick="this.classList.toggle('on')"></button></div>Voice<select class="field"><option>Calm</option><option>Bright</option></select>`;
   case'History':return b.threads.map(t=>kv(t.msgs.length?(t.title||'Thread'):'New thread',t.msgs.length+' messages')).join('');
   case'Usage':return kv('Today','12 runs · 41k tokens')+kv('This week','58 runs · 210k tokens')+kv('Billed to','Claude subscription');
@@ -814,7 +814,7 @@ function renderPanel(){
   const p=$('#rpanel'),b=cur(),open=S.panel&&S.view==='chat';$('#app').classList.toggle('rp',!!open);
   if(!open){p.innerHTML='';return}
   if(S.panel==='bot'&&S.advanced){
-    p.innerHTML=`<div class="rph"><h3>${b.name}</h3><button class="ib" id="rpX">${ic('x')}</button></div><div class="rsearch">${ic('search','s')}<input placeholder="Search" id="accQ"></div>`+
+    p.innerHTML=`<div class="rph"><h3>${esc(b.name)}</h3><button class="ib" id="rpX">${ic('x')}</button></div><div class="rsearch">${ic('search','s')}<input placeholder="Search" id="accQ"></div>`+
      ACC.map(([k,i])=>`<div class="acc ${S.openAcc===k?'open':''}" data-acc="${k}"><button>${ic(i)}${k}<span class="chev">${ic('down','s')}</span></button>${S.openAcc===k?`<div class="accb">${accBody(k,b)}</div>`:''}</div>`).join('');
     p.querySelectorAll('.acc>button').forEach(x=>x.onclick=()=>{const k=x.parentNode.dataset.acc;S.openAcc=S.openAcc===k?null:k;renderPanel()});
     $('#accQ').oninput=e=>p.querySelectorAll('.acc').forEach(a=>a.classList.toggle('hide',!a.dataset.acc.toLowerCase().includes(e.target.value.toLowerCase())));
@@ -822,12 +822,12 @@ function renderPanel(){
     const tabs=['details','library','computer'];
     let body='';
     if(S.panelTab==='details'){
-      const rows=[['brain','What it remembers','Nothing yet'],['book','Skills',b.focus!=null?'3':'None'],['folder','Working folder','Private'],['calendar','Routines',S.routines.filter(r=>r.bot===b.id&&r.on).length+' on'],['grid','Apps it can use','None yet'],['users','Who can see it','Just me'],['edit','Instructions','Edit'],['shield',`Before ${b.name} acts`,'Ask']];
-      body=`<div class="hero">${face(b,84)}<h2>${b.name}${b.id===S.chief?`<span class="cos">${ic('crown','s')}Chief of Staff</span>`:''}</h2><input value="${b.job||''}" placeholder="What it does" id="jobIn"></div>
+      const rows=[['brain','What it remembers','Nothing yet'],['book','Skills',b.focus!=null?'3':'None'],['folder','Working folder','Private'],['calendar','Routines',S.routines.filter(r=>r.bot===b.id&&r.on).length+' on'],['grid','Apps it can use','None yet'],['users','Who can see it','Just me'],['edit','Instructions','Edit'],['shield',`Before ${esc(b.name)} acts`,'Ask']];
+      body=`<div class="hero">${face(b,84)}<h2>${esc(b.name)}${b.id===S.chief?`<span class="cos">${ic('crown','s')}Chief of Staff</span>`:''}</h2><input value="${b.job||''}" placeholder="What it does" id="jobIn"></div>
       <div class="drow">${ic('sparkle')}Reasoning<select class="select" style="margin-left:auto"><option>Default</option><option>Low</option><option>High</option></select></div>
       ${rows.map(r=>`<button class="drow" data-row="${r[1]}">${ic(r[0])}${r[1]}<span class="v">${r[2]} ${ic('right','s')}</span></button>`).join('')}
       <div class="dh">Conversations</div><button class="drow" id="pNew">${ic('edit')}New conversation</button>
-      <div class="dh">Try asking</div><div class="ask">${(b.id===S.chief?['What are my bots up to?','Set up a bot for my inbox','Make me a morning routine','How do I connect my email?']:['What can you do?','Show me your routine','What do you remember about me?']).map(q=>`<button data-q>${q}</button>`).join('')}</div>
+      <div class="dh">Try asking</div><div class="ask">${(b.id===S.chief?['What are my bots up to?','Set up a bot for my inbox','Make me a morning routine','How do I connect my email?']:['What can you do?','Show me your routine','What do you remember about me?']).map(q=>`<button data-q>${esc(q)}</button>`).join('')}</div>
       <div class="dh">This conversation</div>
       <button class="drow">${ic('search')}Find in conversation<span class="v"><span class="kbd">Ctrl F</span></span></button>
       <button class="drow" id="pFresh">${ic('refresh')}Start fresh<span class="v"><span class="kbd">Ctrl Shift K</span></span></button>
@@ -837,8 +837,8 @@ function renderPanel(){
     }else if(S.panelTab==='library'){
       body=`<div class="box"><h4>Pages</h4><p>Pages, files, and apps this bot makes show up here</p></div><div class="box"><h4>Apps</h4><p class="dim" style="margin:4px 0 0">None yet</p></div><div class="box"><h4>Files</h4><p style="margin:4px 0 0">Ask the bot to share a file link in this chat to save a copy.</p></div>`;
     }else{
-      body=`<div class="screen"><div class="cap"><span>${b.name}'s screen</span><span class="dim">${WORKS.find(w=>w[0]===S.works)[2]}</span></div>${miniScreen()}<p class="small" style="margin-top:8px">Not using its computer right now</p></div>
-      <div class="box"><h4>Where ${b.name} works</h4><p>Choose where this bot works.</p>${worksGrid(b)}</div>
+      body=`<div class="screen"><div class="cap"><span>${esc(b.name)}'s screen</span><span class="dim">${WORKS.find(w=>w[0]===S.works)[2]}</span></div>${miniScreen()}<p class="small" style="margin-top:8px">Not using its computer right now</p></div>
+      <div class="box"><h4>Where ${esc(b.name)} works</h4><p>Choose where this bot works.</p>${worksGrid(b)}</div>
       <div class="rcard">${ic('globe')}<div style="flex:1"><b>Signed-in sites</b><div class="dim" style="font-size:13.5px">My Chrome · none yet</div></div>${ic('right','s')}</div>`;
     }
     p.innerHTML=`<div class="rph"><button class="ib" id="rpShare" title="Share">${ic('upload')}</button><div class="segs">${tabs.map(t=>`<button class="${S.panelTab===t?'on':''}" data-tab="${t}">${t[0].toUpperCase()+t.slice(1)}</button>`).join('')}</div><button class="ib" id="rpGear" title="Bot settings">${ic('gear')}</button><button class="ib" id="rpX">${ic('x')}</button></div>`+body;
@@ -850,12 +850,12 @@ function renderPanel(){
     $('#rpGear').onclick=()=>{S.advanced=true;S.panel='bot';render();toast('Bot settings open in Advanced mode')};
   }else{
     const tabs=['Screen','Routines','Browser','Data'];let body='';
-    if(S.compTab==='Screen')body=`<div class="screen"><div class="cap"><span>${b.name}'s screen</span><span class="dim">${WORKS.find(w=>w[0]===S.works)[2].toLowerCase()}</span></div>${miniScreen()}</div>
+    if(S.compTab==='Screen')body=`<div class="screen"><div class="cap"><span>${esc(b.name)}'s screen</span><span class="dim">${WORKS.find(w=>w[0]===S.works)[2].toLowerCase()}</span></div>${miniScreen()}</div>
       <div class="box"><h4>Works on</h4><p>Choose where this bot works.</p>${worksGrid(b)}</div>
       <div class="rcard" data-tab="Routines">${ic('calendar')}<div style="flex:1"><b>Routines</b> <span class="dim">${S.routines.filter(r=>r.bot===b.id).length}</span><div class="dim" style="font-size:13.5px">Open schedules</div></div>${ic('right','s')}</div>`;
-    else if(S.compTab==='Routines')body=`<div class="box"><h4>Routines</h4><p>Things ${b.name} does on a schedule, on its own.</p>${S.routines.filter(r=>r.bot===b.id).map(r=>`<div class="kv"><span>${r.title}</span><span>Every day 8:00</span></div>`).join('')||'<span class="dim">None yet.</span>'}<div style="margin-top:14px"><button class="btn" id="goAuto">${ic('plus','s')} New routine</button></div></div>`;
-    else if(S.compTab==='Browser')body=`<div class="box"><h4>Browser</h4><p>${b.name}'s own browser. Its sign-ins stay separate from yours.</p>${miniScreen()}</div><div class="rcard">${ic('globe')}<div style="flex:1"><b>Signed-in sites</b><div class="dim">None yet</div></div></div>`;
-    else body=`<div class="box"><h4>Data</h4><p>Files ${b.name} made or downloaded on its computer.</p><span class="dim">Nothing yet.</span></div>`;
+    else if(S.compTab==='Routines')body=`<div class="box"><h4>Routines</h4><p>Things ${esc(b.name)} does on a schedule, on its own.</p>${S.routines.filter(r=>r.bot===b.id).map(r=>`<div class="kv"><span>${esc(r.title)}</span><span>Every day 8:00</span></div>`).join('')||'<span class="dim">None yet.</span>'}<div style="margin-top:14px"><button class="btn" id="goAuto">${ic('plus','s')} New routine</button></div></div>`;
+    else if(S.compTab==='Browser')body=`<div class="box"><h4>Browser</h4><p>${esc(b.name)}'s own browser. Its sign-ins stay separate from yours.</p>${miniScreen()}</div><div class="rcard">${ic('globe')}<div style="flex:1"><b>Signed-in sites</b><div class="dim">None yet</div></div></div>`;
+    else body=`<div class="box"><h4>Data</h4><p>Files ${esc(b.name)} made or downloaded on its computer.</p><span class="dim">Nothing yet.</span></div>`;
     p.innerHTML=`<div class="rph"><button class="ib">${ic('gear')}</button><div class="segs">${tabs.map(t=>`<button class="${S.compTab===t?'on':''}" data-ctab="${t}">${t}</button>`).join('')}</div><button class="ib" id="rpX">${ic('x')}</button></div>`+body;
     p.querySelectorAll('[data-ctab],[data-tab]').forEach(x=>x.onclick=()=>{S.compTab=x.dataset.ctab||x.dataset.tab;renderPanel()});
     const ga=$('#goAuto');if(ga)ga.onclick=()=>{S.view='automations';S.autoNew=true;render()};
@@ -880,7 +880,7 @@ function openPalette(){
     const msgs=q?S.bots.flatMap(b=>b.threads.flatMap(t=>t.msgs.filter(m=>m.t&&m.t.toLowerCase().includes(q)).map(m=>({b,m})))).slice(0,4):[];
     $('#palR').innerHTML=(bs.length?`<div class="menu" style="position:static;box-shadow:none;border:0;animation:none"><div class="lbl">Bots</div>${bs.map(b=>`<button class="mi" data-pb="${b.id}">${face(b,22)}${esc(b.name)}</button>`).join('')}</div>`:'')+
      (cs.length?`<div class="menu" style="position:static;box-shadow:none;border:0;animation:none"><div class="lbl">Commands</div>${cs.map((c,i)=>`<button class="mi" data-pc="${cmds.indexOf(c)}">${c[0]}</button>`).join('')}</div>`:'')+
-     (msgs.length?`<div class="menu" style="position:static;box-shadow:none;border:0;animation:none"><div class="lbl">Messages</div>${msgs.map(x=>`<button class="mi" data-pb="${x.b.id}"><span class="two">${x.m.t.slice(0,60)}<small>${x.b.name}</small></span></button>`).join('')}</div>`:'')||`<p class="dim" style="padding:10px 14px">Nothing matches “${q}”</p>`;
+     (msgs.length?`<div class="menu" style="position:static;box-shadow:none;border:0;animation:none"><div class="lbl">Messages</div>${msgs.map(x=>`<button class="mi" data-pb="${x.b.id}"><span class="two">${esc(x.m.t.slice(0,60))}<small>${esc(x.b.name)}</small></span></button>`).join('')}</div>`:'')||`<p class="dim" style="padding:10px 14px">Nothing matches “${esc(q)}”</p>`;
     $('#palR').querySelectorAll('[data-pb]').forEach(x=>x.onclick=()=>{S.current=x.dataset.pb;S.view='chat';closeDialog();render()});
     $('#palR').querySelectorAll('[data-pc]').forEach(x=>x.onclick=()=>{closeDialog();cmds[+x.dataset.pc][1]()})};
   draw('');$('#palQ').oninput=e=>draw(e.target.value);$('#palQ').focus();
@@ -992,7 +992,7 @@ const PAGES={
    grp('Backup model',row('Automatic recovery','When a model fails or hits a limit, the bot retries on a backup model.',tog(1))+row('Backup model','',`<select class="select"><option>Claude Haiku 5</option><option>GPT-5.5 mini</option></select>`),1)+
    grp('Routing and extraction',row('Decision model','The small model that routes and extracts.',`<select class="select"><option>Claude Haiku 5</option></select>`),1)+
    grp('Images',row('Image generation','',`<select class="select"><option>Off</option><option>GPT Image</option></select>`),1)},
- bots:()=>grp('Chief of Staff',`<p class="small" style="padding:12px 18px 0">Your main point of contact. It checks in on its own and coordinates work with your other bots.</p>`+(real().map(b=>`<div class="prow click" data-chief="${b.id}"><span class="radio ${b.id===S.chief?'on':''}"></span>${face(b,30)}<div class="pmeta"><b>${b.name}${b.id===S.chief?'<span class="badge">Chief of Staff</span>':''}</b><span>${b.job||b.sub}</span></div></div>`).join('')||row('Make a bot first.','')))+
+ bots:()=>grp('Chief of Staff',`<p class="small" style="padding:12px 18px 0">Your main point of contact. It checks in on its own and coordinates work with your other bots.</p>`+(real().map(b=>`<div class="prow click" data-chief="${b.id}"><span class="radio ${b.id===S.chief?'on':''}"></span>${face(b,30)}<div class="pmeta"><b>${esc(b.name)}${b.id===S.chief?'<span class="badge">Chief of Staff</span>':''}</b><span>${b.job||b.sub}</span></div></div>`).join('')||row('Make a bot first.','')))+
   grp('About you',row('Your name','Your name and photo here are also the ones Vellum shows for you.','<input class="select" placeholder="Your name">')+row("Email me when I'm away",'',tog(0)))+
   grp('New bots',row('Defaults for new bots','Starting role, model and who can see it.',chev()))+
   grp('Teammates on other servers',row('None yet','',`<button class="btn ghostb">Add</button>`))+
@@ -1027,7 +1027,7 @@ const PAGES={
   grp('Notifications',row('When a bot needs you','',tog(1))+row('When a bot finishes','',tog(1))+row('Sounds','',tog(0)))+grp('Startup',row('Open at login','',tog(0)))+grp('Privacy',row('Share anonymous usage','',tog(0))),
  appearance:()=>grp('Look',row('Light or dark','Follows your computer: Daylight when it is light, Midnight when it is dark.',`<div class="seg"><button class="${S.skin==='daylight'?'on':''}" data-ld="daylight">Light</button><button class="${S.skin==='midnight'?'on':''}" data-ld="midnight">Dark</button></div>`)+
    row('Theme',SKINS[S.skin].n+' · '+SKINS[S.skin].t,`<button class="btn ghostb" id="thT">${showThemes?'Hide themes':'Browse themes'}</button>`)+
-   (showThemes?`<div class="skins">${Object.entries(SKINS).map(([id,s])=>`<button class="skin ${S.skin===id?'on':''}" data-skin="${id}"><div class="pv" style="background:${s.app}"><div style="background:${s.panel}"><i style="background:${s.raised}"></i><i style="background:${s.raised};width:70%"></i></div><div><i style="background:${s.card};width:60%"></i><i style="background:${s['bubble-user']};width:45%;margin-left:auto"></i><i style="background:${s.accent};width:30%"></i></div></div><div class="nm" style="background:${s.menu};color:${s.ink}">${s.n}<small style="color:${s['ink-secondary']}">${s.t}</small></div></button>`).join('')}</div>`:'')+
+   (showThemes?`<div class="skins">${Object.entries(SKINS).map(([id,s])=>`<button class="skin ${S.skin===id?'on':''}" data-skin="${id}"><div class="pv" style="background:${s.app}"><div style="background:${s.panel}"><i style="background:${s.raised}"></i><i style="background:${s.raised};width:70%"></i></div><div><i style="background:${s.card};width:60%"></i><i style="background:${s['bubble-user']};width:45%;margin-left:auto"></i><i style="background:${s.accent};width:30%"></i></div></div><div class="nm" style="background:${s.menu};color:${s.ink}">${s.n}<small style="color:${s['ink-secondary']}">${esc(s.t)}</small></div></button>`).join('')}</div>`:'')+
    row("Use the bot's color for my messages",'',tog(0))+row('Sidebar color','',`<div class="swatches">${TINTS.map(c=>`<button style="background:${c}" class="${S.tint===c?'on':''}" data-tint="${c}"></button>`).join('')}</div>`))+
   grp('Chat',row('Chat width','',`<select class="select"><option>Comfortable</option><option>Wide</option></select>`)+row('Text size','',`<select class="select"><option>Default</option><option>Large</option></select>`))+
   grp('Layout',row('Pinned panels','Keep the bot panel open beside the chat.',tog(0)),1)};
