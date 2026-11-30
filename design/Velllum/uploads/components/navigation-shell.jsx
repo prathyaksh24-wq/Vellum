@@ -3,7 +3,7 @@
   const {useState,useEffect,useLayoutEffect,useRef,useMemo}=React;
   const Icon=props=><window.VellumUI.AppIcon {...props}/>;
   function useShellOverlay(active){useLayoutEffect(()=>{if(!active)return;window.dispatchEvent(new Event('vellum:shell-overlay'));return()=>requestAnimationFrame(()=>window.dispatchEvent(new Event('vellum:shell-overlay')));},[active]);}
-  function ModeSwitcher(){
+  function ModeSwitcher({mode='vellum',onMode}){
     const [open,setOpen]=useState(false),[position,setPosition]=useState({}),ref=useRef(null),trigger=useRef(null),option=useRef(null),popup=useRef(null);
     useShellOverlay(open);
     useLayoutEffect(()=>{if(!open)return;const rect=trigger.current?.getBoundingClientRect();if(rect)setPosition({left:Math.max(12,Math.min(rect.left,window.innerWidth-276)),top:rect.bottom+6});const close=()=>setOpen(false);window.addEventListener('resize',close);window.addEventListener('scroll',close,true);return()=>{window.removeEventListener('resize',close);window.removeEventListener('scroll',close,true);};},[open]);
@@ -18,10 +18,10 @@
       if(event.key==='Escape'){event.preventDefault();setOpen(false);trigger.current?.focus();}
       if(open&&['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();option.current?.focus();}
     }}>
-      <button ref={trigger} type="button" className="shell-mode-trigger" aria-label="Vellum mode" aria-haspopup="menu" aria-expanded={open} onClick={()=>setOpen(!open)}><window.VellumUI.VellumFace animated={false} interactive={false}/><span>Vellum</span><Icon name="ChevronDown" size={14}/></button>
+      <button ref={trigger} type="button" className="shell-mode-trigger" data-mode={mode} aria-label={(mode==='bots'?'Bots':'Vellum')+' mode'} aria-haspopup="menu" aria-expanded={open} onClick={()=>setOpen(!open)}>{mode==='bots'?<span className="shell-mode-bots-ic"><Icon name="Agent" size={18}/></span>:<window.VellumUI.VellumFace animated={false} interactive={false}/>}<span>{mode==='bots'?'Bots':'Vellum'}</span><Icon name="ChevronDown" size={14}/></button>
       {open&&ReactDOM.createPortal(<div ref={popup} className="shell-mode-menu" data-shell-overlay="true" style={position} role="menu" aria-label="Vellum modes">
-        <button ref={option} type="button" role="menuitemradio" aria-checked="true" onClick={()=>{setOpen(false);trigger.current?.focus();}}><Icon name="Chat"/><span><strong>Vellum</strong><small>Create, learn, and explore</small></span><Icon name="Check" size={15}/></button>
-        <button type="button" role="menuitemradio" aria-checked="false" disabled><Icon name="Code"/><span><strong>Coding <em>Coming soon</em></strong><small>Build, debug, and ship</small></span></button>
+        <button ref={mode==='vellum'?option:undefined} type="button" role="menuitemradio" aria-checked={mode==='vellum'} onClick={()=>{setOpen(false);trigger.current?.focus();if(mode!=='vellum')onMode?.('vellum');}}><Icon name="Chat"/><span><strong>Vellum</strong><small>Create, learn, and explore</small></span>{mode==='vellum'&&<Icon name="Check" size={15}/>}</button>
+        <button ref={mode==='bots'?option:undefined} type="button" role="menuitemradio" aria-checked={mode==='bots'} onClick={()=>{setOpen(false);trigger.current?.focus();if(mode!=='bots')onMode?.('bots');}}><Icon name="Agent"/><span><strong>Bots</strong><small>Your bots, each with its own computer</small></span>{mode==='bots'&&<Icon name="Check" size={15}/>}</button>
       </div>,document.body)}
     </div>;
   }

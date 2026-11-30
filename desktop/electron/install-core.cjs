@@ -99,6 +99,14 @@ function removeTree(directory, parent) {
   fs.rmSync(resolved, {recursive: true, force: true, maxRetries: 3});
 }
 
+// The same, off the main thread. An installed build is ~80,000 files; removing one
+// synchronously froze the window ("Not responding") for as long as it took.
+async function removeTreeAsync(directory, parent) {
+  const resolved = path.resolve(directory), base = path.resolve(parent);
+  if (!resolved.startsWith(base + path.sep)) throw new Error('Refusing to remove a path outside ' + base);
+  await fs.promises.rm(resolved, {recursive: true, force: true, maxRetries: 3});
+}
+
 // Point root\current at app-<id>. Removing a junction never touches its target.
 // `current` is bookkeeping only: never launch Vellum through it. Widevine's
 // platform check (castLabs VMP) does not trust a binary reached through a
@@ -138,11 +146,11 @@ async function installRelease(release, {root = installRoot(), onProgress = () =>
   if (!fs.existsSync(path.join(final, 'Vellum.exe'))) {
     const staging = final + '.installing';
     fs.mkdirSync(root, {recursive: true});
-    if (fs.existsSync(staging)) removeTree(staging, root);
+    if (fs.existsSync(staging)) await removeTreeAsync(staging, root);
     await mirrorTree(release.directory, staging, onProgress);
     // The release metadata travels with the build; the app reads it to know its version.
     writeJSONAtomic(path.join(staging, 'resources', BUILD_FILE), {id: release.id, sequence: release.sequence, commit: release.commit || null, builtAt: release.builtAt || null});
-    if (fs.existsSync(final)) removeTree(final, root);
+    if (fs.existsSync(final)) await removeTreeAsync(final, root);
     fs.renameSync(staging, final);
   }
   onProgress(100);
@@ -150,7 +158,7 @@ async function installRelease(release, {root = installRoot(), onProgress = () =>
 }
 
 // Keep the active build and the one before it; the rest may be removed.
-function pruneInstalled(root = installRoot(), keep = 2) {
+async function pruneInstalled(root = installRoot(), keep = 2) {
   if (!fs.existsSync(root)) return [];
   let active = null;
   try { active = path.basename(fs.realpathSync(path.join(root, 'current'))); } catch {}
@@ -162,9 +170,9 @@ function pruneInstalled(root = installRoot(), keep = 2) {
   let kept = 0;
   for (const {name} of builds) {
     if (name === active || (!name.endsWith('.installing') && kept < keep)) { kept++; continue; }
-    try { removeTree(path.join(root, name), root); removed.push(name); } catch {}
+    try { await removeTreeAsync(path.join(root, name), root); removed.push(name); } catch {}
   }
   return removed;
 }
 
-module.exports = {BUILD_FILE, feedRoot, installRoot, readLatest, isNewer, validBuild, readJSON, writeJSONAtomic, mirrorTree, removeTree, activate, installRelease, pruneInstalled, realExecutable, shortcutPaths};
+module.exports = {BUILD_FILE, feedRoot, installRoot, readLatest, isNewer, validBuild, readJSON, writeJSONAtomic, mirrorTree, removeTree, removeTreeAsync, activate, installRelease, pruneInstalled, realExecutable, shortcutPaths};

@@ -103,7 +103,7 @@ def ask_model(system: str, prompt: str, *, timeout: float = 300.0) -> str:
         }.get(llm.provider, "")
         url = f"{base.rstrip('/')}/chat/completions"
         body = {"model": llm.model, "messages": messages, "temperature": 0.1, "max_tokens": 2000, **llm.extra_body}
-        if llm.provider in {"openai", "openrouter", "groq"}:
+        if llm.provider in {"openai", "openrouter"}:
             body["response_format"] = {"type": "json_object"}
         if llm.api_key:
             headers["Authorization"] = f"Bearer {llm.api_key}"

@@ -10,7 +10,7 @@
   ];
   // Logo files with no colors of their own draw in black; show them in the text
   // color instead (img.mono in onboarding.css).
-  const MONO = /\/(alibaba-color|claude|copilot(-color)?|deepseek-color|github-copilot-color|grok(-color)?|groq-color|huggingface-color|kimi-color|mistral-color|moonshot-color|nvidia-color|ollama(-color)?|openai|opencode|openrouter-color|qwen-portal-color|vllm-color|zai)\.svg$/;
+  const MONO = /\/(alibaba-color|claude|copilot(-color)?|deepseek-color|github-copilot-color|grok(-color)?|huggingface-color|kimi-color|mistral-color|moonshot-color|nvidia-color|ollama(-color)?|openai|opencode|openrouter-color|qwen-portal-color|vllm-color|zai)\.svg$/;
   const Logo = ({src, alt = ''}) => <img src={src} alt={alt} className={MONO.test(src) ? 'mono' : undefined} loading="lazy"/>;
 
   // Who made a Hugging Face model, from its repo name.
@@ -152,7 +152,7 @@
     const [planError, setPlanError] = useState('');
     useEffect(() => {api.providers().then(list => setProviders(list.filter(p => p.requires_key))).catch(() => setProviders([]));}, []);
     if (!providers) return <div className="ob-scanning" role="status"><i/>Loading providers…</div>;
-    const free = {groq: 'Free tier, no card needed'};
+    const free = {};
     const signIn = async id => {
       setSigning(id); setPlanError('');
       try {await api.planSignIn(id); setPlans({...plans, [id]: true});}

@@ -15,11 +15,9 @@ const CLOUD_PROVIDERS = [
   { id: "openrouter", label: "OpenRouter",           sub: "— recommended · single key, ZDR-only routing across every provider below" },
   { id: "anthropic",  label: "Anthropic (Claude)",   sub: "— claude opus 4.7, haiku 4.5 · direct API" },
   { id: "openai",     label: "OpenAI (GPT)",         sub: "— gpt-4o, gpt-4o-mini · direct API" },
-  { id: "google",     label: "Google (Gemini)",      sub: "— gemini 2.5 pro, gemma 4 31b" },
   { id: "xai",        label: "xAI (Grok)",           sub: "— grok 4, grok 4 fast" },
   { id: "deepseek",   label: "DeepSeek",             sub: "— deepseek v4, deepseek r1 · open weights" },
   { id: "meta",       label: "Meta (Llama)",         sub: "— llama 3.3 70b, llama 3.2 3b · open weights" },
-  { id: "groq",       label: "Groq",                 sub: "— fast inference, open models" },
   { id: "custom",     label: "Custom endpoint",      sub: "— any OpenAI-compatible URL" },
 ];
 

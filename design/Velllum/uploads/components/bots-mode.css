@@ -1,0 +1,221 @@
+/* Bots mode: a roster of bots in the sidebar and one continuous chat per bot, laid out after Grok Bot.
+   Motion Prompt #137 (Push), #161 (View transition) · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/ */
+
+/* ---------- faces: every state moves ---------- */
+.bot-face{overflow:visible;flex:none;display:block}
+.bot-face .bf-body,.bot-face .bf-pupils,.bot-face .bf-lids,.bot-face .bf-fx>*{transform-box:fill-box;transform-origin:center}
+.bot-face .bf-body{transform-origin:50% 100%}
+.bot-face .bf-fx>*{opacity:0}
+.bot-face .bf-lids{animation:bf-blink 5s infinite}
+@keyframes bf-blink{0%,93%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+.bot-face.bf-idle .bf-body{animation:bf-breathe 3.6s ease-in-out infinite}
+.bot-face.bf-idle .bf-pupils{animation:bf-glance 7s ease-in-out infinite}
+@keyframes bf-breathe{0%,100%{transform:scale(1,1)}50%{transform:scale(1.025,.975)}}
+@keyframes bf-glance{0%,62%,100%{transform:translate(0,0)}68%,78%{transform:translate(3px,0)}84%,90%{transform:translate(-2px,1px)}}
+.bot-face.bf-thinking .bf-body{animation:bf-tilt 2.4s ease-in-out infinite}
+.bot-face.bf-thinking .bf-pupils{animation:bf-ponder 2.4s ease-in-out infinite}
+.bot-face.bf-thinking .bf-t1{animation:bf-dot 1.2s infinite}
+.bot-face.bf-thinking .bf-t2{animation:bf-dot 1.2s .2s infinite}
+.bot-face.bf-thinking .bf-t3{animation:bf-dot 1.2s .4s infinite}
+@keyframes bf-tilt{0%,100%{transform:rotate(-4deg)}50%{transform:rotate(4deg)}}
+@keyframes bf-ponder{0%,100%{transform:translate(-3px,-4px)}50%{transform:translate(3px,-4px)}}
+@keyframes bf-dot{0%,100%{opacity:.15}40%{opacity:1}}
+.bot-face.bf-working .bf-body{animation:bf-bob .9s ease-in-out infinite}
+.bot-face.bf-working .bf-pupils{animation:bf-scan 1.3s ease-in-out infinite}
+.bot-face.bf-working .bf-gear{opacity:1;animation:bf-spin 1.3s linear infinite}
+@keyframes bf-bob{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-3px) scale(.98,1.03)}}
+@keyframes bf-scan{0%,100%{transform:translate(-4px,1px)}50%{transform:translate(4px,1px)}}
+@keyframes bf-spin{to{transform:rotate(360deg)}}
+.bot-face.bf-waiting .bf-body{animation:bf-sway 1.8s ease-in-out infinite}
+.bot-face.bf-waiting .bf-pupils{transform:translate(0,-4px)}
+.bot-face.bf-waiting .bf-bang{opacity:1;animation:bf-pop 1.8s ease-in-out infinite}
+@keyframes bf-sway{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes bf-pop{0%,100%{transform:scale(1)}50%{transform:scale(1.15)}}
+.bot-face.bf-done .bf-body{animation:bf-hop 2.4s cubic-bezier(.33,1,.68,1) infinite}
+.bot-face.bf-done .bf-sp1,.bot-face.bf-done .bf-sp2{animation:bf-spark 2.4s ease-out infinite}
+.bot-face.bf-done .bf-sp2{animation-delay:.15s}
+@keyframes bf-hop{0%,60%,100%{transform:translateY(0) scale(1,1)}8%{transform:translateY(0) scale(1.06,.92)}20%{transform:translateY(-7px) scale(.96,1.05)}34%{transform:translateY(0) scale(1.04,.96)}}
+@keyframes bf-spark{0%,10%{opacity:0;transform:scale(.4)}24%{opacity:1;transform:scale(1)}45%,100%{opacity:0;transform:scale(1.2)}}
+.bot-face.bf-blocked .bf-body{animation:bf-shake 3s ease-in-out infinite}
+.bot-face.bf-blocked .bf-x{opacity:1}
+@keyframes bf-shake{0%,80%,100%{transform:translateX(0)}84%{transform:translateX(-3px)}88%{transform:translateX(3px)}92%{transform:translateX(-2px)}96%{transform:translateX(2px)}}
+
+/* ---------- mode switcher ---------- */
+.shell-mode-trigger .shell-mode-bots-ic{display:grid;place-items:center;color:var(--ember)}
+.shell-mode-menu .shell-mode-new{font-style:normal;font-size:10px;border:1px solid currentColor;border-radius:999px;padding:0 6px;margin-left:6px;color:var(--ember);vertical-align:2px}
+
+/* ---------- roster sidebar ---------- */
+.bots-sidebar .bots-roster{display:flex;flex-direction:column;gap:1px;padding:2px 0 12px}
+.bots-sidebar .bots-heading{font-size:12px;color:var(--dim);padding:12px 12px 4px}
+.bot-row{display:grid;grid-template-columns:30px 1fr auto;align-items:center;column-gap:10px;padding:8px 10px;border-radius:10px;border:0;background:none;width:100%;text-align:left;color:var(--txt);font-family:inherit;cursor:pointer;min-height:52px}
+.bot-row:hover{background:var(--hover)}
+.bot-row.active{background:var(--active,var(--hover))}
+.bot-row:focus-visible{outline:2px solid var(--ember);outline-offset:-2px}
+.bot-row .bot-row-face{grid-row:1/3;display:grid;place-items:center}
+.bot-row .bot-row-name{font-size:14px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bot-row .bot-row-time{font-size:11px;color:var(--dim2,var(--dim));font-variant-numeric:tabular-nums;white-space:nowrap}
+.bot-row .bot-row-preview{grid-column:2/4;font-size:12px;color:var(--dim);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bot-row .bot-row-preview.live{color:var(--ember)}
+.bot-row.off{opacity:.55}
+.bots-sidebar .sb-empty{padding:8px 12px;color:var(--dim);font-size:13px}
+
+/* ---------- a bot's chat ---------- */
+.bot-chat{display:flex;flex-direction:column;min-height:0;height:100%}
+.bot-chat-head{display:flex;align-items:center;gap:12px;padding:14px 22px 12px;border-bottom:1px solid var(--line)}
+.bot-chat-id{display:flex;align-items:center;gap:12px;min-width:0;border:0;background:none;color:inherit;font:inherit;padding:2px 6px 2px 2px;border-radius:10px;cursor:default}
+.bot-chat-name{font-size:17px;line-height:1.2}
+.bot-chat-label{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:46ch}
+.bot-chat-tabs{display:flex;gap:4px;margin-left:12px}
+.bot-chat-tabs button{border:0;background:none;color:var(--dim);font:inherit;font-size:13px;padding:5px 10px;border-radius:8px;cursor:pointer}
+.bot-chat-tabs button[aria-pressed="true"]{color:var(--txt);background:var(--hover)}
+.bot-chat-head .sp{flex:1}
+.bot-computer-btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line2);background:none;color:var(--dim);font:inherit;font-size:12px;border-radius:999px;padding:4px 11px;cursor:pointer}
+.bot-computer-btn:hover{color:var(--txt);border-color:var(--dim)}
+.bot-computer-btn .bc-dot{width:7px;height:7px;border-radius:50%;background:var(--line2)}
+.bot-computer-btn.active{color:var(--ember);border-color:var(--ember)}
+.bot-computer-btn.active .bc-dot{background:var(--ember);box-shadow:0 0 0 3px color-mix(in srgb,var(--ember) 22%,transparent)}
+.bot-chat-empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
+.bot-chat-empty h2{font-weight:400;font-size:26px;margin:4px 0 0}
+.bot-chat-empty p{color:var(--dim);margin:0;max-width:52ch}
+.bot-chat-empty .proj-comp{width:min(720px,100%)}
+.bot-chat .thread-wrap{flex:1;min-height:0}
+.bot-reset{border:0;background:none;color:var(--dim);font:inherit;font-size:12px;cursor:pointer;padding:4px 8px;border-radius:8px}
+.bot-reset:hover{color:var(--txt);background:var(--hover)}
+.bot-off-note{display:flex;align-items:center;gap:12px;border:1px solid var(--line2);border-radius:12px;padding:12px 14px;text-align:left}
+
+/* ---------- transitions (View Transitions API) ---------- */
+/* #137 Push: both screens stay joined and move a full width, 1.15 s cubic ease-in-out, 6 px seam. */
+::view-transition-group(shell-stage){animation-duration:1.15s;animation-timing-function:cubic-bezier(.65,0,.35,1)}
+html[data-shell-motion="push-next"]::view-transition-old(shell-stage){animation:bm-out-left 1.15s cubic-bezier(.65,0,.35,1) both}
+html[data-shell-motion="push-next"]::view-transition-new(shell-stage){animation:bm-in-right 1.15s cubic-bezier(.65,0,.35,1) both;box-shadow:-6px 0 0 var(--txt)}
+html[data-shell-motion="push-back"]::view-transition-old(shell-stage){animation:bm-out-right 1.15s cubic-bezier(.65,0,.35,1) both}
+html[data-shell-motion="push-back"]::view-transition-new(shell-stage){animation:bm-in-left 1.15s cubic-bezier(.65,0,.35,1) both;box-shadow:6px 0 0 var(--txt)}
+@keyframes bm-out-left{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+@keyframes bm-in-right{from{transform:translateX(100%)}to{transform:translateX(0)}}
+@keyframes bm-out-right{from{transform:translateX(0)}to{transform:translateX(100%)}}
+@keyframes bm-in-left{from{transform:translateX(-100%)}to{transform:translateX(0)}}
+/* #161 View transition: the bot's name moves 0.6 s cubic ease-in-out from the composer into the bot header;
+   the old screen fades over the first 62 %, the new one fades in over the last 40 %. */
+html[data-shell-motion="handoff"]::view-transition-old(shell-stage){animation:bm-fade-out .372s linear both}
+html[data-shell-motion="handoff"]::view-transition-new(shell-stage){animation:bm-fade-in .6s linear both}
+html[data-shell-motion="handoff"]::view-transition-group(bot-handoff){animation-duration:.6s;animation-timing-function:cubic-bezier(.65,0,.35,1)}
+@keyframes bm-fade-out{from{opacity:1}to{opacity:0}}
+@keyframes bm-fade-in{0%,60%{opacity:0}100%{opacity:1}}
+::view-transition-old(root),::view-transition-new(root){animation:none}
+html[data-shell-motion] .app-shell{view-transition-name:shell-stage}
+html[data-shell-motion] .app-destination-rail{view-transition-name:shell-rail}
+
+@media (prefers-reduced-motion:reduce){
+  .bot-face,.bot-face *{animation:none!important}
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
+}
+
+/* ---------- app shell in Bots mode ---------- */
+.main[data-shell="bots"]>:not(.bot-chat){display:none!important}
+.main[data-shell="bots"]>.bot-chat{flex:1;min-height:0}
+.bot-handoff-fly{position:fixed;z-index:2147483000;display:flex;align-items:center;padding:0 6px;border-radius:7px;background:color-mix(in srgb,var(--ember) 16%,transparent);color:var(--ember);font-size:15px;white-space:nowrap;pointer-events:none;view-transition-name:bot-handoff}
+html[data-shell-motion="handoff"] .bot-chat-id{view-transition-name:bot-handoff}
+
+/* ---------- Bots home ---------- */
+.bots-home{overflow:auto}
+.bots-home-inner{max-width:760px;margin:0 auto;padding:56px 24px 40px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.bots-home-faces{display:flex;gap:6px;margin-bottom:6px}
+.bots-home h2{font-weight:400;font-size:28px;margin:0}
+.bots-home-sub{color:var(--dim);margin:0}
+.bots-home-composer{width:100%;margin-top:6px}
+.bots-home-grid{width:100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;margin-top:18px}
+.bots-home-card{display:flex;gap:12px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:12px;background:none;color:var(--txt);font:inherit;padding:12px;cursor:pointer;min-width:0}
+.bots-home-card:hover{background:var(--hover);border-color:var(--line2)}
+.bots-home-card.off{opacity:.55}
+.bhc-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.bhc-name{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.bhc-time{font-size:11px;color:var(--dim2,var(--dim));font-variant-numeric:tabular-nums}
+.bhc-preview{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bhc-preview.live{color:var(--ember)}
+/* Composers keep their own left-aligned text inside centred layouts. */
+.bot-chat-empty .proj-comp,.bots-home-composer{text-align:left}
+
+/* ---------- each bot's computer ---------- */
+.bot-chat-body{flex:1;min-height:0;display:flex}
+.bot-chat-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.bot-chat-body.computer-full>.bot-chat-main{display:none}
+.bot-computer-panel{width:min(52%,720px);flex:none;display:flex;flex-direction:column;border-left:1px solid var(--line);background:var(--bg);min-height:0}
+.bot-computer-panel.full{width:100%;border-left:0}
+.bcp-head{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
+.bcp-head .sp,.bcp-foot .sp{flex:1}
+.bcp-title{font-size:14px}
+.bcp-mode{font-size:12px;color:var(--dim)}
+.bc-dot{width:7px;height:7px;border-radius:50%;background:var(--line2);flex:none}
+.bc-dot.on{background:var(--ember);box-shadow:0 0 0 3px color-mix(in srgb,var(--ember) 22%,transparent)}
+.bcp-btn{border:1px solid var(--line2);background:none;color:var(--txt);font:inherit;font-size:12px;border-radius:999px;padding:4px 11px;cursor:pointer;white-space:nowrap}
+.bcp-btn:hover{border-color:var(--dim)}
+.bcp-btn.on{border-color:var(--ember);color:var(--ember)}
+.bcp-btn.danger{border-color:var(--danger,#c94a3c);color:var(--danger,#c94a3c)}
+.bcp-body{flex:1;min-height:0;display:flex;align-items:stretch;justify-content:center;background:color-mix(in srgb,var(--txt) 4%,var(--bg))}
+.bcp-screen{flex:1;border:0;width:100%;height:100%;background:#000}
+.bcp-note{align-self:center;max-width:42ch;text-align:center;color:var(--dim);display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px;margin:0}
+.bcp-note p{margin:0}
+.bcp-error{margin:0;padding:8px 12px;font-size:12px;color:var(--danger,#c94a3c);border-top:1px solid var(--line)}
+.bcp-foot{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--dim)}
+.bcp-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.bcp-title{white-space:nowrap}
+.bcp-mode{white-space:nowrap}
+
+/* ---------- v3: sidebar after the first preview ---------- */
+.bots-sidebar .sb-head{padding-bottom:6px}
+.bots-nav{display:flex;flex-direction:column;gap:1px;padding:0 0 6px}
+.bots-nav-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;border:0;background:none;color:var(--txt);font:inherit;font-size:14px;cursor:pointer;width:100%;text-align:left}
+.bots-nav-row .vellum-icon{color:var(--dim);flex:none}
+.bots-nav-row:hover{background:var(--hover)}
+.bots-nav-row.active{background:var(--active,var(--hover))}
+.bots-nav-row .t{flex:1}
+.bots-nav-row .m{font-size:11px;color:var(--dim2,var(--dim));font-variant-numeric:tabular-nums}
+.bot-row{display:flex;grid-template-columns:none;align-items:center;gap:10px;min-height:0;padding:6px 10px}
+.bot-row .bot-row-name{flex:1}
+.bot-dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--line2)}
+.bot-dot.run{background:var(--ember);box-shadow:0 0 0 3px color-mix(in srgb,var(--ember) 22%,transparent)}
+.bot-dot.wait{background:#c98a12}
+.bot-dot.ok{background:#2f9e6a}
+.bot-dot.bad{background:var(--danger,#c94a3c)}
+.bots-threads{display:flex;flex-direction:column;gap:1px;padding-bottom:12px}
+.bot-thread{display:flex;align-items:center;gap:9px;padding:6px 10px;border-radius:8px;border:0;background:none;color:var(--txt);font:inherit;font-size:13px;cursor:pointer;width:100%;text-align:left;min-width:0}
+.bot-thread:hover{background:var(--hover)}
+.bot-thread.active{background:var(--active,var(--hover))}
+.bot-thread .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bot-thread .m{font-size:11px;color:var(--dim2,var(--dim));white-space:nowrap}
+.bot-thread-status{font-size:11px;white-space:nowrap;color:var(--dim)}
+.bot-thread-status.run{color:var(--ember)}
+.bot-thread-status.wait{color:#c98a12}
+.bot-thread-status.bad{color:var(--danger,#c94a3c)}
+
+/* ---------- v3: home, tasks and triggers ---------- */
+.bots-home-inner{min-height:100%;justify-content:center;padding-top:24px;gap:22px}
+.bots-home-faces{display:flex;gap:0;margin-bottom:0}
+.bots-home-faces>span{margin-left:-10px;display:block}
+.bots-home-faces>span:first-child{margin-left:0}
+.bots-home-faces .bot-face .bf-body,.bots-home-faces .bot-face .bf-pupils{animation-delay:var(--bf-d,0s)!important}
+.bots-home h2{font-size:30px}
+.bots-home-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.bots-chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line2);border-radius:999px;background:none;color:var(--dim);font:inherit;font-size:13px;padding:6px 13px;cursor:pointer}
+.bots-chip:hover{color:var(--txt);border-color:var(--dim);background:var(--hover)}
+.bots-page{overflow:auto}
+.bots-page-inner{max-width:760px;margin:0 auto;padding:40px 24px;display:flex;flex-direction:column;gap:6px}
+.bots-page h2{font-weight:400;font-size:26px;margin:0 0 6px}
+.bots-page h3{font-weight:400;font-size:13px;color:var(--dim);margin:18px 0 6px}
+.bots-page-sub,.bots-page-empty{color:var(--dim);margin:0 0 10px}
+.bots-page-row{display:flex;align-items:center;gap:12px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--txt);font:inherit;text-align:left;padding:12px 6px;cursor:pointer;width:100%}
+.bots-page-row:hover{background:var(--hover)}
+.bpr-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.bpr-title{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bpr-sub{font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- v3: faces stay alive when idle ---------- */
+.bot-face.bf-idle .bf-body{animation:bf-float 3.4s ease-in-out infinite}
+.bot-face.bf-idle .bf-pupils{animation:bf-look 6s ease-in-out infinite}
+@keyframes bf-float{0%,100%{transform:translateY(0) scale(1,1)}50%{transform:translateY(-4px) scale(1.02,.98)}}
+@keyframes bf-look{0%,18%,100%{transform:translate(0,0)}24%,38%{transform:translate(4px,-1px)}44%,58%{transform:translate(-4px,1px)}64%,80%{transform:translate(0,-3px)}}
+
+/* ---------- v3: chats start below the thread's top fade ---------- */
+.bot-chat .msgs-inner{padding-top:32px}
+.bot-chat-books .bk-chat .msgs-inner{padding-top:32px}
+.bcp-error-inline{color:var(--danger,#c94a3c);font-size:12px}

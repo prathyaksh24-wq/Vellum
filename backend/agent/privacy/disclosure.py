@@ -97,6 +97,9 @@ class DestinationPolicy:
     zdr: bool
     prompt_logging: bool
     response_caching: bool
+    # The user chose this destination knowing it may keep, review and train on what
+    # it receives (OpenRouter's free models). Receipts record it; nothing else relaxes.
+    training_accepted: bool = False
 
     def __post_init__(self) -> None:
         if not self.name.strip():
@@ -105,6 +108,8 @@ class DestinationPolicy:
             raise ValueError("external model destinations must use TLS")
         if not self.approved_models:
             raise ValueError("approved model allowlist cannot be empty")
+        if self.training_accepted:
+            return
         if self.data_collection != "deny":
             raise ValueError("external model destinations must deny data collection")
         if self.zdr is not True:
@@ -118,11 +123,14 @@ class DestinationPolicy:
 def _live_approved(destination: DestinationPolicy, model: str) -> bool:
     """OpenRouter models from its live list, which keeps only zero-data-retention,
     tool-capable models; every request still carries zdr and data_collection deny."""
-    if destination.name.casefold() != "openrouter":
-        return False
-    from agent.llm.openrouter_catalog import live_model_ids
+    from agent.llm.openrouter_catalog import is_free_model, live_model_ids
 
-    return model in live_model_ids()
+    name = destination.name.casefold()
+    if name == "openrouter-free":
+        return is_free_model(model) and model in live_model_ids()
+    if name != "openrouter":
+        return False
+    return not is_free_model(model) and model in live_model_ids()
 
 
 @dataclass(frozen=True)
@@ -598,6 +606,7 @@ class DisclosureBroker:
             "zdr": destination.zdr,
             "prompt_logging": destination.prompt_logging,
             "response_caching": destination.response_caching,
+            "training_accepted": destination.training_accepted,
         }
 
     def _grant_permits(
@@ -715,10 +724,11 @@ class DisclosureModelAdapter:
 
     def build_model(self, *, target: Any, thread_id: str, **kwargs: Any) -> Any:
         model = self.adapter.build_model(target=target, **kwargs)
+        destination_for = getattr(self.adapter, "destination_for", None)
         return _ProtectedModel(
             model=model,
             broker=self.broker,
-            destination=self.provider,
+            destination=destination_for(target.model) if callable(destination_for) else self.provider,
             model_id=target.model,
             thread_id=thread_id,
         )

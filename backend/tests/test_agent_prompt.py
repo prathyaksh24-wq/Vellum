@@ -93,11 +93,12 @@ def test_agent_prompt_documents_workspace_mode():
     assert "Observe before computer or browser actions and verify the result" in agent_graph.VELLUM_SYSTEM_PROMPT
 
 
-def test_agent_prompt_documents_native_desktop_routing():
-    prompt = agent_graph.VELLUM_SYSTEM_PROMPT
+def test_agent_desktop_tool_is_mounted_and_old_router_is_gone():
+    names = {tool.name for tool in agent_graph.core_tools()}
 
-    assert "Observe before computer or browser actions" in prompt
-    assert "computer_use_route" in {tool.name for tool in agent_graph.core_tools()}
+    assert "Observe before computer or browser actions" in agent_graph.VELLUM_SYSTEM_PROMPT
+    assert "agent_desktop" in names
+    assert "computer_use_route" not in names
 
 
 def test_main_agent_delegates_browser_tasks_and_keeps_general_web_search():
@@ -106,10 +107,6 @@ def test_main_agent_delegates_browser_tasks_and_keeps_general_web_search():
     assert not any(name.startswith(("browser_", "browser.")) for name in names)
     assert "web_search" in names
     assert "Delegate websites, tabs and downloads to BrowserAgent" in agent_graph.VELLUM_SYSTEM_PROMPT
-
-
-def test_agent_prompt_documents_computer_use_routing_policy():
-    assert "computer_use_route" in {tool.name for tool in agent_graph.core_tools()}
 
 
 def test_agent_prompt_checks_permissions_before_asking_again():
@@ -136,14 +133,14 @@ def test_agent_tool_list_has_one_delegation_tool_and_no_domain_wrappers(monkeypa
     assert not any(getattr(tool, "name", "") == "x_action" for tool in captured["tools"])
     assert any(getattr(tool, "name", "") == "web_research" for tool in captured["tools"])
     assert any(getattr(tool, "name", "") == "web_extract" for tool in captured["tools"])
-    assert any(getattr(tool, "name", "") == "computer_use_route" for tool in captured["tools"])
+    assert any(getattr(tool, "name", "") == "agent_desktop" for tool in captured["tools"])
     assert any(getattr(tool, "name", "") == "memory_orchestrator" for tool in captured["tools"])
     assert not any(getattr(tool, "name", "") == "spotify_playback" for tool in captured["tools"])
     assert not any(getattr(tool, "name", "") == "fetch_sports_if_curious" for tool in captured["tools"])
     assert not any(getattr(tool, "name", "") == "should_fetch_sports" for tool in captured["tools"])
 
 
-def test_async_agent_tool_list_includes_computer_use_route(monkeypatch):
+def test_async_agent_tool_list_includes_agent_desktop(monkeypatch):
     captured = {}
 
     def fake_build_agent_runtime(**kwargs):
@@ -163,7 +160,7 @@ def test_async_agent_tool_list_includes_computer_use_route(monkeypatch):
 
     asyncio.run(agent_graph.build_async_agent())
 
-    assert any(getattr(tool, "name", "") == "computer_use_route" for tool in captured["tools"])
+    assert any(getattr(tool, "name", "") == "agent_desktop" for tool in captured["tools"])
     assert any(getattr(tool, "name", "") == "web_research" for tool in captured["tools"])
     assert any(getattr(tool, "name", "") == "web_extract" for tool in captured["tools"])
     assert any(getattr(tool, "name", "") == "memory_orchestrator" for tool in captured["tools"])

@@ -4,6 +4,7 @@ import re
 
 ROOT = Path(__file__).resolve().parents[2]
 UI_PATH = ROOT / "design" / "Velllum" / "uploads" / "Vellum Default Re-designed.html"
+SETTINGS_SHELL_PATH = ROOT / "design" / "Velllum" / "uploads" / "components" / "settings-shell.jsx"
 API_START_PATH = ROOT / "scripts" / "start-api.ps1"
 
 
@@ -17,10 +18,13 @@ def test_registered_surfaces_expose_stable_ui_references_and_accessible_settings
     assert 'data-ui-reference="composer"' in ui_source
     assert 'data-ui-reference="composer.send"' in ui_source
     settings = ui_source.split('const SettingsModal =', 1)[1].split('const AUTOMATION_DESTINATIONS', 1)[0]
-    assert "className={'settings-page'" in settings
+    assert "className={'settings-page" in settings
     assert 'aria-label="Settings" data-ui-reference="settings"' in settings
-    assert 'aria-label="Settings sections"' in settings
-    assert 'settings-back' in settings
+    # The section list and the close button live in the Settings shell (components/settings-shell.jsx).
+    settings_nav = SETTINGS_SHELL_PATH.read_text(encoding="utf-8")
+    assert "<window.VellumUI.SettingsShell.Nav" in settings
+    assert 'aria-label="Settings sections"' in settings_nav
+    assert 'settings-back' in settings_nav
     assert 'role="dialog"' not in settings
     assert 'aria-modal="true"' not in settings
     assert "aria-label={sendLabel}" in ui_source

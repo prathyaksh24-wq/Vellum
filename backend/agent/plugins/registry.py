@@ -516,7 +516,9 @@ def _default_sources() -> list[Any]:
         description="Planning, architecture, diagnosis, testing, and delivery workflows.",
         developer="Matt Pocock",
     )
-    return [codex_source, matt_source]
+    from agent.cli_engines.imports import ImportedMcpSource
+    # MCP servers the user brought in from Claude Code or Codex (Settings › AI).
+    return [codex_source, matt_source, ImportedMcpSource()]
 
 
 @lru_cache(maxsize=1)

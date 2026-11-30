@@ -131,7 +131,7 @@ class SessionControlService:
     def _select_model(self, thread_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
         provider = str(arguments.get('provider') or '').strip().casefold()
         if provider:
-            if provider not in {'openai', 'openrouter', 'anthropic', 'google', 'ollama'}:
+            if provider not in {'openai', 'openrouter', 'anthropic', 'ollama'}:
                 raise SessionControlError('PROVIDER_UNAVAILABLE', 'That model provider is not supported.', unavailable=True)
             picker = getattr(self.provider_registry, 'list_picker_models', None)
             models = picker(provider) if callable(picker) and provider in {'ollama','openrouter','openai'} else [entry for entry in self.provider_registry.list_models() if entry.provider == provider]

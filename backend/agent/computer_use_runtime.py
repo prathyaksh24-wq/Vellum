@@ -39,6 +39,33 @@ class ComputerUseRuntime:
     def is_enabled(self) -> bool:
         return bool(self.status().get("enabled"))
 
+    @property
+    def full_access(self) -> bool:
+        """The user's Settings switch: computer use acts without approval cards."""
+
+        return bool(self.status().get("full_access"))
+
+    def set_full_access(self, enabled: bool, *, source: str = "ui") -> dict[str, Any]:
+        state = self.status()
+        state.update({"full_access": bool(enabled), "updated_at": _utc_now()})
+        self._save_state(state)
+        self.record_event("permissions_changed", "Computer use full access " + ("on." if enabled else "off."),
+                          data={"source": source, "full_access": bool(enabled)}, state=state)
+        return state
+
+    def stopped_by_user(self) -> bool:
+        """The user stood computer use down; Vellum may not start it again this turn."""
+
+        return bool(self.status().get("stopped_by_user"))
+
+    def note_user_turn(self) -> None:
+        """A new user message lifts a stand-down from an earlier turn."""
+
+        state = self.status()
+        if state.get("stopped_by_user"):
+            state["stopped_by_user"] = False
+            self._save_state(state)
+
     def enable(self, *, source: str = "ui", thread_id: str | None = None, task: str | None = None) -> dict[str, Any]:
         now = _utc_now()
         state = self.status()
@@ -52,6 +79,7 @@ class ComputerUseRuntime:
                 "task": task,
                 "enabled_at": state.get("enabled_at") or now,
                 "disabled_at": None,
+                "stopped_by_user": False,
                 "updated_at": now,
             }
         )
@@ -64,11 +92,12 @@ class ComputerUseRuntime:
         )
         return state
 
-    def disable(self, *, source: str = "ui", reason: str | None = None) -> dict[str, Any]:
+    def disable(self, *, source: str = "ui", reason: str | None = None, by_user: bool = False) -> dict[str, Any]:
         now = _utc_now()
         state = self.status()
         state.update(
             {
+                "stopped_by_user": bool(by_user),
                 "enabled": False,
                 "paused": False,
                 "status": "disabled",
@@ -161,6 +190,8 @@ class ComputerUseRuntime:
             "source": None,
             "enabled_at": None,
             "disabled_at": None,
+            "full_access": False,
+            "stopped_by_user": False,
             "updated_at": _utc_now(),
         }
 

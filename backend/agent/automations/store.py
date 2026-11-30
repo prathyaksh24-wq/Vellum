@@ -242,7 +242,7 @@ class AutomationStore:
                 return False
             history.append({"id": delivery_id, "automation_id": automation_id,
                 "title": (title or record["name"])[:200], "message": message[:10000],
-                "url": url, "conversation_id": conversation_id,
+                "url": url, "conversation_id": conversation_id, "failed": bool(failed),
                 "created_at": created_at or utc_now(), "read_at": read_at})
             record["notification_history"] = history[-MAX_NOTIFICATION_HISTORY:]
             self._write(data)
@@ -288,6 +288,20 @@ class AutomationStore:
                     if not item.get("read_at") and (all_items or item["id"] in ids or
                             recent_only and self._notification_recent(item, datetime.fromisoformat(now))):
                         item["read_at"] = now
+                        changed += 1
+            if changed:
+                self._write(data)
+        return changed
+
+    def mark_notifications_unread(self, ids: list[str]) -> int:
+        """The Inbox's Mark as unread: these notifications are new again."""
+        changed = 0
+        with self._lock:
+            data = self._read()
+            for record in data.values():
+                for item in record.get("notification_history", []):
+                    if item.get("read_at") and item["id"] in ids:
+                        item["read_at"] = None
                         changed += 1
             if changed:
                 self._write(data)

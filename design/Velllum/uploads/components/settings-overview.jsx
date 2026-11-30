@@ -6,7 +6,7 @@
   const Search=()=> <window.VellumUI.AppIcon name="Search" size={17}/>;
   function ProviderLogo({provider}) {
     if(!provider?.icon)return null;
-    return <span className="cfg-provider-logo" aria-hidden="true">{['ollama','openrouter','openai','opencode','kimi','groq','xai'].includes(provider.id)?<span style={{maskImage:`url(${provider.icon})`,WebkitMaskImage:`url(${provider.icon})`}}/>:<img src={provider.icon} alt=""/>}</span>;
+    return <span className="cfg-provider-logo" aria-hidden="true">{['ollama','openrouter','openai','opencode','kimi','xai'].includes(provider.id)?<span style={{maskImage:`url(${provider.icon})`,WebkitMaskImage:`url(${provider.icon})`}}/>:<img src={provider.icon} alt=""/>}</span>;
   }
   function Configuration({providers=[],models=[],model,onModel,onModelProvider,keys={},keyStatus={},savingKey,onKeyChange,onSaveKey,initialProvider,ModelIcon,modelIcon}) {
     const source=models[0]?.route_provider || 'ollama';
@@ -36,6 +36,7 @@
         <div className="cfg-current-model"><span>Default model</span><VSelect className="agent-select-control" ariaLabel="Default model" value={model} onValueChange={onModel} placeholder="Choose a model" disabled={!models.length} options={models.map(item=>({value:item.id,label:item.label,icon:modelIcon?.(item)}))}/></div>
       </section>
       {window.VellumUI.ContextWindowSettings && <window.VellumUI.ContextWindowSettings/>}
+      {window.VellumUI.EnginesSettings && <window.VellumUI.EnginesSettings.Section/>}
       <div className="cfg-provider-heading"><div><h2>Model providers</h2><p>Add a key to connect another account.</p></div><span>{connected} configured</span></div>
       <div className="cfg-provider-layout">
         <section className="cfg-provider-browser" aria-label="Provider library" id="provider-library">

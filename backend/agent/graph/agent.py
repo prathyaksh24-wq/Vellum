@@ -73,7 +73,6 @@ from agent.tools.browser import (
 )
 from agent.tools.cloud_escalation import escalate_to_cloud
 from agent.tools.computer_use import computer_use
-from agent.tools.computer_use_route import computer_use_route
 from agent.tools.context_mode import context_mode
 from agent.tools.conversation_history import conversation_history
 from agent.tools.context_tools import compress, context_status, decompress, search_context
@@ -339,6 +338,10 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
     preferences = personalization_instructions()
     if preferences:
         sections.append(preferences)
+    from agent.bots.persona import bot_instructions
+    persona = bot_instructions()
+    if persona:
+        sections.append(persona)
     specialist_directory = _specialist_directory_block()
     if specialist_directory:
         sections.append(specialist_directory)
@@ -521,7 +524,6 @@ def core_tool_registry() -> ToolRegistry:
         search_amazon,
         read_file,
         list_files,
-        computer_use_route,
         computer_use,
         browser_navigate,
         browser_snapshot,
@@ -591,7 +593,13 @@ def core_tool_registry() -> ToolRegistry:
         owner = {'harness_inspect': 'tool-harness-inspect'}.get(harness_tool.name, 'tool-plugin-manager')
         if harness.is_active(owner):
             tools.append(harness_tool)
-    write_tool_names.update({'plugin_manager', 'workspace_files'})
+    if harness.is_active('tool-agent-desktop'):
+        from agent.tools.agent_desktop import agent_desktop_tool
+        tools.append(agent_desktop_tool())
+    if harness.is_active('tool-bot-computer'):
+        from agent.tools.bot_computer import bot_computer_tool
+        tools.append(bot_computer_tool())
+    write_tool_names.update({'plugin_manager', 'workspace_files', 'agent_desktop', 'bot_computer'})
     for tool in tools:
         registry.register_langchain(
             tool,
@@ -910,7 +918,7 @@ def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for
         if combined is None:
             raise RuntimeError("The selected model returned no response.")
         return {"messages": [*(message for _, message in accepted),
-                             _repair_skill_calls(message_chunk_to_message(combined), state)]}
+                             _repair_skill_calls(_with_tool_call_ids(message_chunk_to_message(combined)), state)]}
 
     return RunnableLambda(model_node, afunc=async_model_node)
 
@@ -950,6 +958,18 @@ def _without_saved_placeholders(text: str) -> str:
     kept, so nothing can restore them. Shown as-is, a model repeats them as names;
     shown as "(withheld)", it knows the value is missing."""
     return _SAVED_PLACEHOLDER.sub("(withheld)", text)
+
+
+def _with_tool_call_ids(message):
+    """Some providers return tool calls without an id.
+    A tool result must name the call it answers, so give each missing one an id."""
+    calls = list(getattr(message, "tool_calls", None) or [])
+    if not calls or all(call.get("id") for call in calls):
+        return message
+    from uuid import uuid4
+
+    fixed = [{**call, "id": call.get("id") or "call_" + uuid4().hex[:24]} for call in calls]
+    return message.model_copy(update={"tool_calls": fixed})
 
 
 def _repair_skill_calls(message, state=None):

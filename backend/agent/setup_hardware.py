@@ -1,8 +1,8 @@
 """Scan this computer and recommend how Vellum should run its model.
 
 Onboarding asks: can this machine run a local model well? If yes, which
-one; if not, use a cloud model (OpenRouter with the user's key, or free
-Groq). The scan only reads local facts: memory, free disk, GPU, CPU, and
+one; if not, use a cloud model (OpenRouter or another provider with the
+user's key). The scan only reads local facts: memory, free disk, GPU, CPU, and
 whether Ollama is installed. Nothing leaves the machine.
 """
 from __future__ import annotations
@@ -51,7 +51,7 @@ class Recommendation:
     label: str = ""
     size_gb: float = 0.0
     reasons: list[str] = field(default_factory=list)
-    cloud_options: list[str] = field(default_factory=lambda: ["openrouter", "groq"])
+    cloud_options: list[str] = field(default_factory=lambda: ["openrouter"])
 
 
 def recommend(hw: Hardware) -> Recommendation:
@@ -62,7 +62,7 @@ def recommend(hw: Hardware) -> Recommendation:
         reasons.append(f"{hw.ram_gb:.0f} GB of memory is not enough to run a local model well (8 GB minimum).")
     if reasons:
         return Recommendation(mode="cloud", reasons=reasons + [
-            "Use a cloud model instead: OpenRouter with your key, or Groq's free tier."])
+            "Use a cloud model instead: OpenRouter with your key."])
     for tier in LOCAL_TIERS:
         on_gpu = hw.vram_gb >= tier["min_vram_gb"]
         if on_gpu or hw.ram_gb >= tier["min_ram_cpu_gb"]:

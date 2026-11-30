@@ -58,9 +58,9 @@ test('Scheduled owns the docked state and width without changing other sidebar p
   const layout = source.slice(source.indexOf('  const featureOwnsSidebar='), source.indexOf('  const toggleContextualSidebar='));
   const derive = new Function('view', 'scheduledChatId', 'activeChatId', 'sidebarPeeking', 'railPreview',
     'sidebarPinned', 'scheduledSidebarOpen', 'scheduledSidebarWidth', 'sidebarWidth', 'workspaceLayout',
-    'useState', 'useEffect', 'automations', 'pluginSidebarVisible', layout + ';return {shellSidebarPinned, shellSidebarVisible, mainSidebarContext, activeSidebarWidth, contextualSidebarVisible};');
+    'useState', 'useEffect', 'automations', 'pluginSidebarVisible', 'shellMode', layout + ';return {shellSidebarPinned, shellSidebarVisible, mainSidebarContext, activeSidebarWidth, contextualSidebarVisible};');
   const state = (view, peek, open, scheduledChatId = null) => derive(view, scheduledChatId, 'run', !!peek, peek,
-    true, open, 205, 320, {surfaces:{}}, value => [value, () => {}], () => {}, [], true);
+    true, open, 205, 320, {surfaces:{}}, value => [value, () => {}], () => {}, [], true, 'vellum');
 
   expect(state('scheduled', null, false)).toMatchObject({shellSidebarPinned:false, shellSidebarVisible:false});
   expect(state('chat', 'scheduled', false, 'run')).toMatchObject({shellSidebarPinned:false, shellSidebarVisible:true, activeSidebarWidth:205});

@@ -153,7 +153,6 @@ function SS_Cloud({ s }) {
     openai:     "api.openai.com",
     google:     "generativelanguage.googleapis.com",
     openrouter: "openrouter.ai/api/v1",
-    groq:       "api.groq.com/openai/v1",
     custom:     "—",
     none:       "—",
   };
@@ -162,7 +161,6 @@ function SS_Cloud({ s }) {
     openai: "OpenAI",
     google: "Google",
     openrouter: "OpenRouter",
-    groq: "Groq",
     custom: "Custom",
     none: "—",
   };

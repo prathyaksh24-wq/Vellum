@@ -17,7 +17,7 @@ Honcho runs from its source tree (pinned commit) with its own environment:
 - development:  ``.engines/honcho/src`` + ``.venv`` (``scripts/setup_memory_engines.py``)
 
 ``honcho_launcher.py`` applies the Windows fixes (proven in a native
-Windows prototype: portrait correct over OpenRouter and Groq).
+Windows prototype: portrait correct over OpenRouter).
 """
 from __future__ import annotations
 

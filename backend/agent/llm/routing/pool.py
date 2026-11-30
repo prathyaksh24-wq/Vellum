@@ -53,7 +53,12 @@ class CredentialPool:
 
     @staticmethod
     def _eligible(credential: CredentialRecord, model: str) -> bool:
-        if credential.status is not CredentialStatus.healthy:
+        from agent.llm.openrouter_catalog import is_free_model
+
+        # A key cooling down after running out of credits or hitting a paid limit
+        # still serves OpenRouter's free models, which need neither.
+        cooling_but_free = credential.status is CredentialStatus.cooldown and is_free_model(model)
+        if credential.status is not CredentialStatus.healthy and not cooling_but_free:
             return False
         allowed = {item.casefold() for item in credential.model_allowlist}
         return not allowed or model.casefold() in allowed
@@ -107,6 +112,13 @@ class CredentialPool:
         self.store.release_lease(lease.id)
 
     async def mark_success(self, lease: CredentialLease) -> None:
+        from agent.llm.openrouter_catalog import is_free_model
+
+        credential = self.store.get_credential(lease.credential_id)
+        if is_free_model(lease.model) and credential is not None and credential.status is CredentialStatus.cooldown:
+            # A free reply says nothing about credits; the paid cooldown stands.
+            await self.release(lease)
+            return
         self.store.set_credential_state(
             lease.credential_id,
             status=CredentialStatus.healthy,

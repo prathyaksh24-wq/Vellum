@@ -86,6 +86,10 @@ _CATALOG: tuple[ModelEntry, ...] = (
     ModelEntry("moonshotai/kimi-k2.6", "Kimi K2.6", "moonshot", 262_144, "flagship", False),
 )
 
+# Model sources the picker can switch to.
+PICKER_PROVIDERS: tuple[str, ...] = ("ollama", "openrouter", "openai")
+
+
 _GROUPS: tuple[ProviderGroup, ...] = (
     ProviderGroup("ollama", "Local (Ollama)", ""),
     ProviderGroup("google", "Google", "google/gemma-4-31b-it"),
@@ -307,8 +311,8 @@ class ProviderRegistry:
         return []
 
     def select_picker_provider(self, provider: str) -> ModelEntry:
-        if provider not in {'ollama', 'openrouter', 'openai'}:
-            raise ValueError('Choose Local, OpenRouter, or OpenAI.')
+        if provider not in PICKER_PROVIDERS:
+            raise ValueError('Choose Local, OpenRouter or OpenAI.')
         models = self.list_picker_models(provider)
         if not models:
             raise ValueError('No local chat model is installed in Ollama.' if provider == 'ollama' else f'Connect {provider} before choosing its models.')
@@ -534,8 +538,8 @@ def canonical_model_id(model_id: str) -> str:
 
 PROVIDER_KEY_ENV = {
     'openrouter':'OPENROUTER_API_KEY', 'openai':'OPENAI_API_KEY',
-    'anthropic':'ANTHROPIC_API_KEY', 'google':'GOOGLE_API_KEY',
-    'kimi':'KIMI_API_KEY', 'groq':'GROQ_API_KEY', 'xai':'XAI_API_KEY',
+    'anthropic':'ANTHROPIC_API_KEY',
+    'kimi':'KIMI_API_KEY', 'xai':'XAI_API_KEY',
     'opencode':'OPENCODE_API_KEY', 'meta':'MODEL_API_KEY',
 }
 
@@ -548,18 +552,16 @@ def provider_connections() -> list[ProviderConnection]:
         ('openai','OpenAI','GPT models from OpenAI.','openai','https://platform.openai.com/api-keys'),
         ('anthropic','Claude','Claude models from Anthropic.','claude-color','https://platform.claude.com/settings/keys'),
         ('kimi','Kimi','Kimi models from Moonshot AI.','kimi-color','https://platform.moonshot.ai/console/api-keys'),
-        ('groq','Groq','Fast inference for open models.','groq-color','https://console.groq.com/keys'),
         ('xai','Grok','Grok models from xAI.','grok','https://console.x.ai/'),
         ('opencode','OpenCode','A shared API for models on OpenCode.','opencode','https://opencode.ai/auth'),
         ('meta','Meta','Muse models from Meta.','meta-color','https://dev.meta.ai/'),
-        ('google','Google Gemini','Gemini models from Google.','gemini-color','https://aistudio.google.com/api-keys'),
     )
     configured = configured_provider_keys()
     return [ProviderConnection(**{
         'id':key, 'name':name, 'description':description,
         'icon':f'provider-icons/{icon}.svg', 'key_url':url,
         'requires_key':key != 'ollama', 'configured':configured.get(key,False),
-        'model_selection_supported':key in {'ollama','openrouter','openai'},
+        'model_selection_supported':key in PICKER_PROVIDERS,
     }) for key,name,description,icon,url in definitions]
 
 

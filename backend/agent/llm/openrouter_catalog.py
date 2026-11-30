@@ -10,7 +10,10 @@ A model is shown only when it can serve a Vellum turn:
 - it writes text and supports tool calling (the agent always sends tools), and
 - it has at least one zero-data-retention endpoint (``GET /endpoints/zdr``),
   because every Vellum request carries ``zdr: true`` and
-  ``data_collection: deny``; OpenRouter refuses other models outright.
+  ``data_collection: deny``; OpenRouter refuses other models outright, or
+- it is one of OpenRouter's free models (``<model>:free`` and the
+  ``openrouter/free`` router). None of those has a ZDR endpoint, so their
+  requests drop the ZDR flags; the picker marks them Free.
 
 The list is cached for an hour. When OpenRouter cannot be reached the last good
 list is kept, and with none the static reviewed catalog stays in use.
@@ -43,11 +46,26 @@ def _get_json(client: httpx.Client, url: str, headers: dict[str, str]) -> Any:
     return response.json()
 
 
+FREE_ROUTER_ID = "openrouter/free"
+
+
+def is_free_model(model_id: str) -> bool:
+    """OpenRouter's no-credit models: ``<model>:free`` and the free-models router."""
+    model_id = str(model_id or "").strip().casefold()
+    return model_id.endswith(":free") or model_id == FREE_ROUTER_ID
+
+
 def _label(raw: dict[str, Any], model_id: str) -> str:
+    if model_id == FREE_ROUTER_ID and str(raw.get("name") or model_id).strip() == model_id:
+        return "Free Models Router"
     name = str(raw.get("name") or model_id).strip()
     # "Anthropic: Claude Fable 5" -> "Claude Fable 5"; the row logo shows the vendor.
     vendor, sep, rest = name.partition(": ")
-    return rest.strip() if sep and rest.strip() else name
+    label = rest.strip() if sep and rest.strip() else name
+    # "Gemma 4 31B (free)" -> "Gemma 4 31B"; the picker shows a Free label instead.
+    if is_free_model(model_id) and label.casefold().endswith("(free)"):
+        label = label[: -len("(free)")].strip()
+    return label
 
 
 def build_entries(models: list[Any], zdr_endpoints: list[Any], entry_type: Callable[..., Any]) -> tuple[Any, ...]:
@@ -63,13 +81,14 @@ def build_entries(models: list[Any], zdr_endpoints: list[Any], entry_type: Calla
         if not isinstance(raw, dict):
             continue
         model_id = str(raw.get("id") or "").strip()
-        if not model_id or "/" not in model_id or model_id in seen or ":" in model_id:
-            # ":batch", ":free" and similar variants share the base model's entry.
+        free = is_free_model(model_id)
+        if not model_id or "/" not in model_id or model_id in seen or (":" in model_id and not free):
+            # ":batch" and similar variants share the base model's entry.
             continue
         architecture = raw.get("architecture") if isinstance(raw.get("architecture"), dict) else {}
         outputs = architecture.get("output_modalities") or ["text"]
         params = raw.get("supported_parameters") or []
-        if "text" not in outputs or "tools" not in params or model_id not in zdr_ids:
+        if "text" not in outputs or "tools" not in params or (model_id not in zdr_ids and not free):
             continue
         seen.add(model_id)
         top = raw.get("top_provider") if isinstance(raw.get("top_provider"), dict) else {}

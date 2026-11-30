@@ -70,7 +70,7 @@ def test_embeddings_route_refuses_other_computers(monkeypatch):
 def _settings(**keys):
     base = {"memory_engine_provider": "", "memory_engine_model": "", "memory_llm_model": "gemma4:12b",
             "ollama_base_url": "http://127.0.0.1:11434"}
-    for provider in ("openrouter", "groq", "openai", "anthropic", "google"):
+    for provider in ("openrouter", "openai", "anthropic", "google"):
         base[f"{provider}_api_key"] = keys.get(provider, "")
     base.update({k: v for k, v in keys.items() if k.startswith("memory_")})
     return SimpleNamespace(**base)
@@ -104,16 +104,8 @@ def test_openrouter_users_get_a_cheap_model_and_no_data_retention():
         assert honcho[f"DIALECTIC_LEVELS__{level}__MODEL_CONFIG__OVERRIDES__BASE_URL"] == "https://openrouter.ai/api/v1"
 
 
-def test_groq_free_tier_needs_on_demand_service_tier():
-    llm = memory_engine_llm(_settings(groq="gsk-test", memory_engine_provider="groq"), _registry("x"))
-    env = hindsight_llm_env(llm)
-    assert env["HINDSIGHT_API_LLM_GROQ_SERVICE_TIER"] == "on_demand"
-    assert honcho_llm_env(llm)["SUMMARY_MODEL_CONFIG__OVERRIDES__BASE_URL"] == "https://api.groq.com/openai/v1"
-
-
 @pytest.mark.parametrize("provider,transport,key_env", [
     ("anthropic", "anthropic", "LLM_ANTHROPIC_API_KEY"),
-    ("google", "gemini", "LLM_GEMINI_API_KEY"),
     ("openai", "openai", "LLM_OPENAI_API_KEY"),
 ])
 def test_bring_your_own_key_providers_use_native_transports(provider, transport, key_env):
@@ -284,7 +276,7 @@ def test_hindsight_spec_wires_database_embeddings_reranker_and_llm(tmp_path: Pat
     python.write_text("")
     monkeypatch.setattr(hindsight_engine, "engine_python", lambda name: python)
     monkeypatch.setattr(hindsight_engine, "memory_engine_llm",
-                        lambda: memory_engine_llm(_settings(groq="gsk-1", memory_engine_provider="groq"), _registry("x")))
+                        lambda: memory_engine_llm(_settings(openrouter="sk-or-1", memory_engine_provider="openrouter"), _registry("x")))
     monkeypatch.setattr(embedder, "get_embedder", lambda: FakeEmbedder())
     FakePg.instances.clear()
     pg = EnginePostgres(tmp_path / "engines", pg_factory=FakePg, port_picker=lambda: 54400, keyring=FakeKeyring())
@@ -297,7 +289,7 @@ def test_hindsight_spec_wires_database_embeddings_reranker_and_llm(tmp_path: Pat
     assert env["HINDSIGHT_API_EMBEDDINGS_OPENAI_BASE_URL"] == "http://127.0.0.1:8000/api/v1"
     assert env["HINDSIGHT_API_EMBEDDINGS_OPENAI_DIMENSIONS"] == "3"
     assert env["HINDSIGHT_API_RERANKER_PROVIDER"] == "flashrank"
-    assert env["HINDSIGHT_API_LLM_GROQ_SERVICE_TIER"] == "on_demand"
+    assert "HINDSIGHT_API_LLM_GROQ_SERVICE_TIER" not in env
     assert env["PYTHONIOENCODING"] == "utf-8"
     assert spec.health_url == f"{spec.url}/health" and spec.url.startswith("http://127.0.0.1:")
     assert "OPENROUTER_API_KEY" not in env  # Vellum's own secrets are not inherited
@@ -450,9 +442,9 @@ def test_memory_llm_signature_tracks_provider_model_and_key(monkeypatch):
     from agent.memory.engines import llm_routing, runtime
 
     monkeypatch.setattr(llm_routing, "memory_engine_llm",
-                        lambda: llm_routing.EngineLLM(provider="groq", model="m", api_key="secret-key"))
+                        lambda: llm_routing.EngineLLM(provider="openrouter", model="m", api_key="secret-key"))
     signature = runtime.memory_llm_signature()
-    assert signature[:2] == ("groq", "m") and signature[3] and "secret-key" not in str(signature)
+    assert signature[:2] == ("openrouter", "m") and signature[3] and "secret-key" not in str(signature)
 
 
 def test_every_launched_engine_is_tied_to_the_backend(tmp_path: Path):

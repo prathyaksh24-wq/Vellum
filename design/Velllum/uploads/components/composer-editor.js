@@ -85,7 +85,14 @@ export function commandCandidates(token,commands){
 }
 export async function suggestionCandidates(token,commands,providers,signal){
   if(token.trigger==='/')return commandCandidates(token,commands);
-  if(!token.query)return providers.map(provider=>({id:'scope:'+provider.id,type:'scope',scope:provider.id,label:provider.label,description:provider.description || 'Search '+provider.label.toLocaleLowerCase(),section:'Browse context',sectionId:'categories'}));
+  if(!token.query){
+    // Bots are listed by name at the top; the other providers stay as Browse context categories.
+    const bots=providers.find(provider=>provider.id==='agents');
+    let botRows=[];
+    if(bots){try{botRows=((await bots.search('',{signal}))||[]).slice(0,12).map(row=>({...row,type:'reference',section:bots.label,sectionId:bots.id}));}catch(error){if(signal.aborted)throw error;}}
+    if(signal.aborted)return [];
+    return [...botRows,...providers.filter(provider=>provider!==bots).map(provider=>({id:'scope:'+provider.id,type:'scope',scope:provider.id,label:provider.label,description:provider.description || 'Search '+provider.label.toLocaleLowerCase(),section:'Browse context',sectionId:'categories'}))];
+  }
   const colon=token.query.indexOf(':'),scope=colon>=0?providers.find(provider=>provider.id===token.query.slice(0,colon)):null;
   const query=scope?token.query.slice(colon+1):token.query;
   const selected=scope?[scope]:providers,unavailable=[];
@@ -307,6 +314,7 @@ export function composerComponent(React,ReactDOM){
     const open=token && geometry && menu.key===token.key;
     const icons={plugins:'M9 3v4m6-4v4M6 7h12v4a6 6 0 0 1-6 6v4m0-4a6 6 0 0 1-6-6',apps:'M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z',mcps:'M4 4h6v6H4zm10 10h6v6h-6zM10 7h7v7M7 10v7h7',skills:'M12 3 3.5 7.5v9L12 21l8.5-4.5v-9L12 3ZM3.5 7.5 12 12l8.5-4.5M12 12v9',chats:'M4 4h16v12H9l-5 4V4Z',files:'M5 3h9l5 5v13H5V3Zm9 0v5h5',projects:'M3 6h7l2 2h9v12H3V6Z',tabs:'M3 4h18v16H3V4Zm0 5h18',agents:'M4 8h16v12H4V8Zm8-5v5M8 12v3m8-3v3',commands:'m9 4-5 8 5 8m6-16 5 8-5 8'};
     const iconFor=item=>{
+      if(item.reference?.kind==='agent' && window.VellumUI?.BotFace)return h(window.VellumUI.BotFace,{bot:item.reference.id,size:22});
       const source=item.reference?latest.current.referenceIcon?.(item.reference):'';
       if(source && /^assets\/plugins\/[a-zA-Z0-9._-]+$/.test(source))return h('img',{src:source,alt:'',width:18,height:18,referrerPolicy:'no-referrer'});
       if(item.ic)return h(item.ic,{size:18});
@@ -322,7 +330,7 @@ export function composerComponent(React,ReactDOM){
           const point={x:event.clientX,y:event.clientY};if(lastPointer.current?.x===point.x && lastPointer.current?.y===point.y)return;
           lastPointer.current=point;navigation.current='pointer';if(index!==menu.index)setMenu(current=>({...current,index}));
         },onPointerDown:event=>event.preventDefault(),onClick:()=>select(item),
-      },h('span',{className:'composer-suggestion-icon','aria-hidden':true},iconFor(item)),h('span',{className:'composer-suggestion-copy'},h('strong',null,item.label),h('small',null,item.description||'')),h('span',{className:'composer-suggestion-kind'},item.type==='scope'?'Browse':item.owner||'')));
+      },h('span',{className:'composer-suggestion-icon','aria-hidden':true},iconFor(item)),h('span',{className:'composer-suggestion-copy'},h('strong',null,item.label),h('small',null,item.description||'')),h('span',{className:'composer-suggestion-kind'},item.type==='scope'?'Browse':item.reference?.kind==='agent'?'Bot':item.owner||'')));
     }
     if(menu.notice)rows.push(h('div',{key:'notice',className:'composer-suggestion-status',role:'status'},menu.notice));
     const SharedRows=window.VellumUI?.SharedRowBackground;

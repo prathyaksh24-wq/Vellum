@@ -233,6 +233,9 @@ test('Ctrl+[ and Ctrl+] step through Music pages without jumping to the landing 
     const [scheduledChatId,setScheduledChatId]=useState(null);
     const settingsOpen=false,settingsTab=null,setMenu=()=>{},setActivityMsg=()=>{};
     const pushToast=message=>{throw new Error(message);};
+    // Bots mode shares the history journal; these pages stay in Vellum mode.
+    const shellMode='vellum',botsHome=false,handoffRef={current:null};
+    const setShellMode=()=>{},setBotsHome=()=>{},openBot=()=>{},runShellMotion=(kind,apply)=>apply();
     ${history}
     const runtime=registry.createRuntime({context:()=>({}),handlers:()=>({${handlers}})});
     useEffect(()=>{

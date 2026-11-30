@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from agent.llm.routing.adapters import classify_provider_exception
 from agent.llm.routing.models import (
+    CredentialStatus,
     CredentialRecord,
     FailureKind,
     FallbackTarget,
@@ -21,6 +22,7 @@ from agent.llm.routing.models import (
     merge_policy,
     provider_for_model,
 )
+from agent.llm.openrouter_catalog import is_free_model
 from agent.llm.routing.pool import CredentialPool, CredentialPoolExhausted
 from agent.llm.routing.store import RoutingStore
 
@@ -42,6 +44,9 @@ class AttemptPlan:
 EMPTY_REPLY_RETRIES = 2
 EMPTY_REPLY_HINT = ("Your previous reply was empty. Continue now: call the next tool the task needs, "
                     "or answer the user in plain text.")
+
+
+_FREE_MODEL_LIMITS = frozenset({FailureKind.billing, FailureKind.plan_exhausted, FailureKind.rate_limit})
 
 
 class RoutingEngine:
@@ -97,8 +102,18 @@ class RoutingEngine:
             model=primary_model,
         )
         targets = [primary]
+        from agent.llm.openrouter_catalog import FREE_ROUTER_ID, is_free_model
+
+        free = primary.provider == "openrouter" and is_free_model(primary.model)
+        if free and primary.model != FREE_ROUTER_ID:
+            # Free models are often rate-limited; OpenRouter's free router picks
+            # another free model instead of failing the turn.
+            targets.append(FallbackTarget(provider="openrouter", model=FREE_ROUTER_ID))
         for fallback in self.store.list_fallbacks():
             if primary.provider == "ollama" and fallback.provider != "ollama":
+                continue
+            if free and not (fallback.provider == "ollama" or is_free_model(fallback.model)):
+                # A free chat never falls back to a model that spends credits.
                 continue
             if fallback.identity != primary.identity:
                 targets.append(fallback)
@@ -106,6 +121,40 @@ class RoutingEngine:
             correlation_id=f"route-{uuid4().hex}",
             targets=tuple(targets[: self.max_targets]),
         )
+
+    def _no_usable_key_summary(self, target: FallbackTarget) -> str:
+        """Why no saved key can serve this model, in words the user can act on."""
+        from datetime import UTC, datetime
+
+        name = {"openrouter": "OpenRouter", "openai": "OpenAI", "ollama": "Local models"}.get(
+            target.provider, target.provider)
+        credentials = self.store.list_credentials(target.provider)
+        if target.provider == "ollama":
+            return "Local models are not available. Start Ollama, or pick a cloud model"
+        if not credentials:
+            return f"{name} is not connected. Add its API key in Settings"
+        if all(item.status is CredentialStatus.invalid for item in credentials):
+            return f"{name} did not accept your API key. Check or replace the key in Settings"
+        cooling = [item for item in credentials if item.status is CredentialStatus.cooldown and item.cooldown_until]
+        if not cooling:
+            return f"{name} has no usable API key right now. Check the key in Settings"
+        until = min(item.cooldown_until for item in cooling)
+        if until.tzinfo is None:
+            until = until.replace(tzinfo=UTC)
+        local = until.astimezone()
+        when = local.strftime("%I:%M %p").lstrip("0")
+        if local.date() != datetime.now().astimezone().date():
+            when = local.strftime("%A ") + when
+        kind = str(self.store.last_pause_reason(target.provider) or "")
+        reason = {
+            "billing": "your account ran out of credits",
+            "plan_exhausted": "your account reached its usage limit",
+            "rate_limit": "it kept getting rate-limited",
+        }.get(kind, "it kept failing")
+        message = f"Vellum paused {name} until {when} because {reason}"
+        if target.provider == "openrouter" and not is_free_model(target.model):
+            message += ". Free models still work: open the model picker and choose one marked Free"
+        return message
 
     @staticmethod
     def _relaxed_openrouter_policy():
@@ -186,7 +235,7 @@ class RoutingEngine:
                     failures.append(
                         ProviderFailure(
                             kind=FailureKind.auth,
-                            summary="no healthy provider credentials",
+                            summary=self._no_usable_key_summary(target),
                         )
                     )
                     break
@@ -236,7 +285,7 @@ class RoutingEngine:
                     if not has_content and not has_tool_calls:
                         failure = ProviderFailure(
                             kind=FailureKind.malformed_response,
-                            summary="provider returned an invalid response",
+                            summary="The model sent a reply Vellum could not read. Try again, or pick another model",
                         )
                     else:
                         result.response_metadata = {**getattr(result, "response_metadata", {}),
@@ -280,6 +329,12 @@ class RoutingEngine:
                     )
                 )
 
+                if failure.kind in _FREE_MODEL_LIMITS and is_free_model(target.model):
+                    # A free model's limit belongs to that model or the free tier, not
+                    # the key: leave the key usable for other models and move on to the
+                    # next target (the free router).
+                    await self.pool.release(lease)
+                    break
                 if failure.kind is FailureKind.auth:
                     await self.pool.mark_auth_invalid(lease)
                     preferred_id = None
@@ -427,7 +482,7 @@ class RoutingEngine:
                     failures.append(
                         ProviderFailure(
                             kind=FailureKind.auth,
-                            summary="no healthy provider credentials",
+                            summary=self._no_usable_key_summary(target),
                         )
                     )
                     break
@@ -493,7 +548,7 @@ class RoutingEngine:
                             str(getattr(last_chunk, "invalid_tool_calls", None))[:300])
                         failure = ProviderFailure(
                             kind=FailureKind.malformed_response,
-                            summary="provider returned an invalid response",
+                            summary="The model sent a reply Vellum could not read. Try again, or pick another model",
                         )
                         await self.pool.release(lease)
                         failures.append(failure)
@@ -560,6 +615,12 @@ class RoutingEngine:
                         correlation_id=plan.correlation_id,
                         failure=failure,
                     ) from None
+                if failure.kind in _FREE_MODEL_LIMITS and is_free_model(target.model):
+                    # A free model's limit belongs to that model or the free tier, not
+                    # the key: leave the key usable for other models and move on to the
+                    # next target (the free router).
+                    await self.pool.release(lease)
+                    break
                 if failure.kind is FailureKind.auth:
                     await self.pool.mark_auth_invalid(lease)
                     preferred_id = None

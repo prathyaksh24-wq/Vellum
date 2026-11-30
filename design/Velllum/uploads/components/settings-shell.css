@@ -1,0 +1,95 @@
+/* Settings window after OpenMausBot (Apache-2.0): a centered window over the app with pages grouped by
+   owner and Advanced mode at the bottom of the list. Colours are Vellum's own tokens. */
+.settings-page.mb-settings,
+.desktop-chrome-on .win>.settings-page.mb-settings{
+  /* Nearly the whole window, so pages built for the full-screen Settings (Plugins, Analytics, AI)
+     keep at least the room they had before. Big screens get a centered window up to 1640px wide. */
+  inset:20px auto 20px 50%;transform:translateX(-50%);
+  width:min(1640px,calc(100vw - 40px));height:auto;
+  border:1px solid var(--line2);border-radius:16px;
+  background:var(--modal,var(--settings-bg));
+  box-shadow:0 0 0 100vmax rgba(0,0,0,.5),0 40px 120px rgba(0,0,0,.55);
+  animation:ss-pop .2s cubic-bezier(.22,1,.36,1)}
+/* In the desktop app the window starts below the title bar, never under it. */
+.desktop-chrome-on .win>.settings-page.mb-settings{top:calc(var(--desktop-chrome-height,0px) + 12px);bottom:20px}
+@keyframes ss-pop{from{opacity:0;transform:translateX(-50%) scale(.985)}}
+.settings-page.mb-settings>.set-nav,
+.desktop-chrome-on .win>.settings-page.mb-settings>.set-nav{
+  width:240px;flex:none;display:flex;flex-direction:column;gap:1px;padding:14px 12px 12px;overflow:hidden;
+  background:color-mix(in srgb,var(--modal,var(--bg)) 82%,var(--txt) 3%);border-right:1px solid var(--line);border-radius:16px 0 0 16px}
+.settings-page.mb-settings .sn-title{display:none}
+.settings-page.mb-settings .ss-close{position:absolute;top:14px;right:16px;z-index:2;width:34px;height:34px;border-radius:50%;border:0;background:none;color:var(--txt);display:grid;place-items:center;cursor:pointer;padding:0}
+.settings-page.mb-settings .ss-close:hover{background:var(--hover)}
+.settings-page.mb-settings .ss-close>span{display:none}
+.ss-search{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:0 0 8px;color:var(--dim);flex:none}
+.ss-search input{flex:1;min-width:0;border:0;background:none;outline:none;color:var(--txt);font:inherit}
+.ss-search kbd{border:1px solid var(--line2);border-radius:5px;padding:0 6px;font:12px inherit;color:var(--dim)}
+.settings-page.mb-settings nav{display:flex;flex-direction:column;gap:1px}
+/* One scroller: the page list scrolls between the search and Advanced mode, which both stay put. */
+.settings-page.mb-settings>.set-nav>nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;margin:0 -8px 0 0;padding:0 8px 6px 0;max-height:none}
+.ss-group{display:flex;flex-direction:column;gap:1px;margin-bottom:6px}
+.ss-owner{display:flex;align-items:center;gap:10px;width:100%;border:0;background:none;color:var(--txt);font:inherit;text-align:left;padding:8px 10px;border-radius:9px;cursor:pointer;margin-top:6px}
+.ss-owner:hover{background:var(--hover)}
+.ss-owner.on{background:var(--active)}
+.ss-owner b{display:block;font-weight:600;color:var(--txt2,var(--txt))}
+.ss-owner small{display:block;color:var(--dim);font-size:12.5px}
+.settings-page.mb-settings .ss-item .sb-ic{width:30px;flex:none;display:flex;justify-content:center;align-items:center}
+.ss-owner-ic{width:30px;height:30px;border-radius:8px;background:var(--input);display:grid;place-items:center;flex:none}
+.settings-page.mb-settings .set-item{font-size:14px;padding:8px 10px;gap:10px;border-radius:9px;border:0;background:none;width:100%;color:var(--txt);text-align:left;font-family:inherit}
+.settings-page.mb-settings .set-item:hover{background:var(--hover)}
+.settings-page.mb-settings .set-item.on{background:var(--active);color:var(--txt2,var(--txt))}
+.ss-adv{margin-left:auto;font-size:11.5px;color:var(--dim);border:1px solid var(--line2);border-radius:999px;padding:0 7px}
+.ss-adv-row{flex:none;margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding:12px 10px 2px;border-top:1px solid var(--line);color:var(--txt2,var(--txt));font-weight:500}
+.settings-page.mb-settings>.set-body{padding:26px 40px 40px;min-width:0}
+/* the new pages */
+.ss-page{max-width:820px;margin:0 auto}
+.ss-h h1{margin:0;font-size:20px;font-weight:600;color:var(--txt2,var(--txt))}
+.ss-h p{margin:4px 0 22px;color:var(--dim);font-size:14px}
+.ss-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-bottom:26px;color:var(--txt2,var(--txt));background:var(--panel,var(--input))}
+.ss-sec{font-size:14px;font-weight:600;margin:0 0 9px;color:var(--txt2,var(--txt))}
+.ss-note{color:var(--dim);font-size:13.5px;margin:-4px 0 10px}
+.ss-group-card{border:1px solid var(--line);border-radius:14px;background:var(--panel,transparent);margin-bottom:26px;overflow:hidden}
+.ss-row{display:flex;align-items:center;gap:14px;width:100%;padding:14px 18px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--txt);font:inherit;text-align:left}
+.ss-row:last-child{border-bottom:0}
+.ss-row.click{cursor:pointer}
+.ss-row.click:hover{background:var(--hover)}
+.ss-row-t{flex:1;min-width:0}
+.ss-row-t b{display:flex;align-items:center;gap:6px;font-weight:500;color:var(--txt2,var(--txt))}
+.ss-row-t small{display:block;color:var(--dim);font-size:13.5px}
+.ss-v{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--dim);white-space:nowrap}
+.ss-badge{font-size:12px;font-weight:500;padding:1px 8px;border-radius:999px;color:#7aa7ff;background:rgba(122,167,255,.13)}
+.ss-actions{display:flex;gap:8px}
+.ss-swatches{display:flex;align-items:center;gap:8px}
+.ss-swatches button{width:26px;height:26px;border-radius:50%;border:2px solid transparent;outline:2px solid transparent;cursor:pointer;padding:0}
+.ss-swatches button.on{outline-color:var(--txt);border-color:var(--modal,var(--bg))}
+.ss-swatches .ss-none{background:linear-gradient(135deg,transparent 45%,var(--dim) 45% 55%,transparent 55%),var(--input);border:1px solid var(--line2)}
+.ss-pick{position:relative;width:26px;height:26px;border-radius:50%;border:1px solid var(--line2);display:grid;place-items:center;color:var(--dim);cursor:pointer;overflow:hidden}
+.ss-pick input{position:absolute;inset:0;opacity:0;cursor:pointer}
+/* sidebar colour: a tint faded into the top of the sidebar, in Vellum and Bots mode */
+html[data-sidebar-tint="on"] .sidebar.shell-conversations{position:relative;isolation:isolate}
+html[data-sidebar-tint="on"] .sidebar.shell-conversations::before{content:"";position:absolute;inset:0 0 auto 0;height:300px;z-index:-1;pointer-events:none;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--sidebar-tint) 38%,transparent),transparent)}
+@media (max-width:760px){
+  .settings-page.mb-settings{inset:8px auto 8px 50%;width:calc(100vw - 16px);flex-direction:column}
+  .settings-page.mb-settings>.set-nav{width:auto;max-height:42%;border-right:0;border-bottom:1px solid var(--line);border-radius:16px 16px 0 0}
+  .settings-page.mb-settings>.set-body{padding:20px}
+}
+@media (prefers-reduced-motion:reduce){.settings-page.mb-settings{animation:none}}
+/* Appearance: browse OpenMausBot's skins */
+.skin-browse{border:1px solid var(--line2);background:none;color:var(--txt);font:inherit;border-radius:10px;padding:6px 12px;cursor:pointer}
+.skin-browse:hover{background:var(--hover)}
+.skin-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px;margin:10px 0 6px}
+.skin-card{border:1px solid var(--line);border-radius:12px;overflow:hidden;padding:0;background:none;text-align:left;cursor:pointer;font:inherit}
+.skin-card.on{outline:2px solid var(--ember);outline-offset:1px}
+.skin-card:disabled{opacity:.6;cursor:default}
+.skin-pv{height:72px;display:grid;grid-template-columns:30% 1fr}
+.skin-pv>span{display:flex;flex-direction:column;gap:5px;padding:8px}
+.skin-pv i{display:block;height:7px;border-radius:3px}
+.skin-nm{display:block;padding:8px 10px;font-weight:600;font-size:13.5px}
+.skin-nm small{display:block;font-weight:400;font-size:12px;line-height:1.35}
+/* Pages built for the full-screen Settings: their header rows wrap instead of overlapping when the window is narrow */
+.settings-page.mb-settings.settings-plugins .hd{flex-wrap:wrap;row-gap:10px}
+.settings-page.mb-settings.settings-plugins .hd>*{flex-shrink:0}
+/* each owner group starts a clear new section */
+.ss-group+.ss-group{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+.ss-group+.ss-group .ss-owner{margin-top:0}

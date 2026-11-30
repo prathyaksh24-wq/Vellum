@@ -379,7 +379,7 @@ def test_invalid_face_color_returns_no_device_patch(color) -> None:
     assert "device_settings_patch" not in receipt.result
 
 
-@pytest.mark.parametrize("theme", ["matrix-green", "zen-linen", "catppuccin", "twitter", "vintage-paper", "quantum-rose", "cosmic-night", "sage-garden", "sage-mist", "cyberpunk-neon"])
+@pytest.mark.parametrize("theme", ["matrix-green", "zen-linen", "catppuccin", "twitter", "vintage-paper", "quantum-rose", "cosmic-night", "sage-garden", "sage-mist", "cyberpunk-neon", "midnight", "atelier", "aurora"])
 def test_app_theme_selection_links_both_mode_variants(theme: str) -> None:
     runtime, *_ = make_runtime()
     action_context = context("ui").model_copy(update={"device_settings": {

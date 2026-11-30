@@ -9,5 +9,10 @@
     disableComputerUse: function () {
       return client.request("/api/computer-use/disable", client.jsonOptions("POST", { source: "ui" }));
     },
+    // User-only: full access lets computer use act without approval cards.
+    computerUsePermissions: function () { return client.request("/api/computer-use/permissions"); },
+    setComputerUseFullAccess: function (enabled) {
+      return client.request("/api/computer-use/permissions", client.jsonOptions("PUT", { full_access: !!enabled }));
+    },
   };
 })();

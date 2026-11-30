@@ -6,8 +6,8 @@ Every install uses Google's EmbeddingGemma 2 (Q8_0, 768 dimensions):
   (or an index built with it exists).
 - Otherwise through the copy bundled with Vellum, run by llama.cpp's
   ``llama-server`` (agent/rag/embedding_server.py): no Ollama, no download at
-  runtime, nothing sent to a cloud provider just to index memories. Claude and
-  Groq have no embedding API, and following the chat provider would force
+  runtime, nothing sent to a cloud provider just to index memories. Claude has no
+  embedding API, and following the chat provider would force
   re-indexing every memory whenever the user switched model.
 
 Both are the same model; their vectors agree to a cosine of 0.9998 or

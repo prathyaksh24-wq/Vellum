@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from functools import lru_cache
+
 from typing import Any
 
 import httpx
@@ -29,18 +31,19 @@ _PLAN_EXHAUSTION_PHRASES = (
 )
 
 
+# Shown in the chat when a turn fails, so they say what happened and what to do.
 _FAILURE_SUMMARIES = {
-    FailureKind.auth: "provider authentication failed",
-    FailureKind.billing: "provider billing quota is exhausted",
-    FailureKind.plan_exhausted: "provider usage plan is exhausted",
-    FailureKind.rate_limit: "provider rate limit reached",
-    FailureKind.model_unavailable: "model route is unavailable",
-    FailureKind.route_unavailable: "model route is unavailable",
-    FailureKind.timeout: "provider request timed out",
-    FailureKind.network: "provider connection failed",
-    FailureKind.server: "provider service is unavailable",
-    FailureKind.malformed_response: "provider returned an invalid response",
-    FailureKind.invalid_request: "provider rejected the request",
+    FailureKind.auth: "The model provider did not accept your API key. Check or replace the key in Settings",
+    FailureKind.billing: "Your model provider account is out of credits. Add credits, or switch to a model marked Free or a local model",
+    FailureKind.plan_exhausted: "You have reached your model provider's usage limit. Wait for it to reset, or switch to another model",
+    FailureKind.rate_limit: "This model is getting too many requests right now. Wait a minute and try again, or pick another model",
+    FailureKind.model_unavailable: "This model is not available right now. Pick another model",
+    FailureKind.route_unavailable: "This model is not available right now. Pick another model",
+    FailureKind.timeout: "The model took too long to answer. Try again",
+    FailureKind.network: "Vellum could not reach the model provider. Check your internet connection and try again",
+    FailureKind.server: "The model provider is having problems right now. Try again shortly, or pick another model",
+    FailureKind.malformed_response: "The model sent a reply Vellum could not read. Try again, or pick another model",
+    FailureKind.invalid_request: "The model provider refused this request. Try again, or pick another model",
 }
 
 
@@ -103,6 +106,12 @@ def classify_provider_exception(exc: BaseException) -> ProviderFailure:
             kind = FailureKind.plan_exhausted
         elif status == 429:
             kind = FailureKind.rate_limit
+        elif status == 413 and "tokens per minute" in message:
+            # A plan whose tokens-per-minute cap is below one request; waiting cannot help.
+            return ProviderFailure(
+                kind=FailureKind.plan_exhausted, status_code=status,
+                summary="this request is larger than the provider plan's tokens-per-minute limit. "
+                        "Upgrade the plan or pick another model")
         elif status in {408, 409, 425}:
             kind = FailureKind.timeout
         elif status is not None and status >= 500:
@@ -122,12 +131,16 @@ def classify_provider_exception(exc: BaseException) -> ProviderFailure:
 def _reasoning_chat_openai(**kwargs: Any):
     """ChatOpenAI that keeps a provider's streamed thinking.
 
-    OpenAI-compatible providers (OpenRouter, Groq, DeepSeek, Gemini's
-    compatible endpoint...) send thinking as ``delta.reasoning`` or
+    OpenAI-compatible providers (OpenRouter, DeepSeek...) send thinking as ``delta.reasoning`` or
     ``delta.reasoning_content``. The stock client drops those fields; this one
     puts them in ``additional_kwargs["reasoning_content"]``, where the chat
     stream picks thinking up for every provider (as it already did for Ollama).
     """
+    return _reasoning_class()(**kwargs)
+
+
+@lru_cache(maxsize=1)
+def _reasoning_class():
     from langchain_openai import ChatOpenAI
 
     class ReasoningChatOpenAI(ChatOpenAI):
@@ -142,11 +155,18 @@ def _reasoning_chat_openai(**kwargs: Any):
                 generation.message.additional_kwargs["reasoning_content"] = thinking
             return generation
 
-    return ReasoningChatOpenAI(**kwargs)
+    return ReasoningChatOpenAI
 
 
 class OpenRouterAdapter:
     provider = "openrouter"
+
+    @staticmethod
+    def destination_for(model: str) -> str:
+        """Free models go to their own privacy destination (they may train on chats)."""
+        from agent.llm.openrouter_catalog import is_free_model
+
+        return "openrouter-free" if is_free_model(model) else "openrouter"
 
     def __init__(
         self,
@@ -170,9 +190,22 @@ class OpenRouterAdapter:
         reasoning_mode: Any = None,
         **kwargs: Any,
     ):
+        from agent.llm.openrouter_catalog import is_free_model
         from agent.llm.reasoning import effective_reasoning_mode, reasoning_extra_body
 
         reasoning_mode = effective_reasoning_mode(reasoning_mode)
+        if is_free_model(target.model):
+            # Free endpoints are run by whichever provider donates them and none is
+            # zero-data-retention: OpenRouter refuses them under zdr/data_collection
+            # deny. The user chose a model labelled Free and "may train on your chats".
+            extra: dict[str, Any] = {"provider": {"data_collection": "allow", "allow_fallbacks": True}}
+            extra.update(reasoning_extra_body(reasoning_mode))
+            return _reasoning_chat_openai(
+                model=target.model, api_key=secret, base_url=self.base_url, temperature=temperature,
+                max_tokens=max(256, max_tokens),
+                default_headers={"HTTP-Referer": "http://localhost", "X-Title": "Vellum"},
+                extra_body=extra, timeout=self.request_timeout, max_retries=0, **kwargs,
+            )
         effective = enforce_provider_allowlist(
             policy
             or ProviderRoutingPolicy(

@@ -1,7 +1,7 @@
 """Which LLM the memory engines use, derived from the user's own setup.
 
 Every Vellum user picks a model source at onboarding: a local model through
-Ollama, OpenRouter, free Groq, or their own Claude/OpenAI/Gemini key. The
+Ollama, OpenRouter, or their own Claude/OpenAI key. The
 memory engines (Hindsight, Honcho) need an LLM to extract facts, so they use
 the same source:
 
@@ -21,16 +21,13 @@ from typing import Any
 
 OLLAMA_OPENAI_BASE = "http://127.0.0.1:11434/v1"
 OPENROUTER_BASE = "https://openrouter.ai/api/v1"
-GROQ_OPENAI_BASE = "https://api.groq.com/openai/v1"
 OPENROUTER_PRIVACY = {"provider": {"data_collection": "deny"}}
 
 # Cheap, fast extraction models per cloud provider (all support JSON / tools).
 DEFAULT_CLOUD_MODELS = {
     "openrouter": "google/gemma-3-12b-it",
-    "groq": "openai/gpt-oss-120b",
     "openai": "gpt-5.4-mini",
     "anthropic": "claude-haiku-4-5",
-    "google": "gemini-2.5-flash",
 }
 SUPPORTED_PROVIDERS = ("ollama", *DEFAULT_CLOUD_MODELS)
 
@@ -115,7 +112,7 @@ def memory_engine_llm(settings: Any = None, registry: Any = None, *,
 
     key = _secret(getattr(settings, f"{provider}_api_key", None))
     model = model_override or DEFAULT_CLOUD_MODELS[provider]
-    base = {"openrouter": OPENROUTER_BASE, "groq": GROQ_OPENAI_BASE}.get(provider, "")
+    base = {"openrouter": OPENROUTER_BASE}.get(provider, "")
     extra = dict(OPENROUTER_PRIVACY) if provider == "openrouter" else {}
     return EngineLLM(provider=provider, model=model, api_key=key, base_url=base, extra_body=extra,
                      reason="" if key else f"Add a {provider} API key to turn on memory engines")
@@ -131,7 +128,7 @@ def _provider_from_registry(registry: Any, settings: Any) -> str:
     active = str(getattr(registry.current_model(), "id", "") or "")
     if active.startswith("ollama/"):
         return "ollama"
-    for provider in ("openrouter", "groq", "anthropic", "openai", "google"):
+    for provider in ("openrouter", "anthropic", "openai"):
         if _secret(getattr(settings, f"{provider}_api_key", None)):
             return provider
     return "ollama"
@@ -146,8 +143,8 @@ def _secret(value: Any) -> str:
 
 # -- per-engine environment ----------------------------------------------------
 
-_HINDSIGHT_PROVIDER = {"ollama": "ollama", "openrouter": "openrouter", "groq": "groq",
-                       "openai": "openai", "anthropic": "anthropic", "google": "gemini"}
+_HINDSIGHT_PROVIDER = {"ollama": "ollama", "openrouter": "openrouter",
+                       "openai": "openai", "anthropic": "anthropic"}
 
 
 def hindsight_llm_env(llm: EngineLLM) -> dict[str, str]:
@@ -161,9 +158,6 @@ def hindsight_llm_env(llm: EngineLLM) -> dict[str, str]:
         env["HINDSIGHT_API_LLM_BASE_URL"] = llm.base_url
     if llm.extra_body:
         env["HINDSIGHT_API_LLM_EXTRA_BODY"] = json.dumps(llm.extra_body)
-    if llm.provider == "groq":
-        # Hindsight defaults to service_tier=auto, which Groq's free plan rejects.
-        env["HINDSIGHT_API_LLM_GROQ_SERVICE_TIER"] = "on_demand"
     if llm.provider == "ollama":
         # Local models cannot produce Hindsight's default 65k-token extraction.
         env["HINDSIGHT_API_RETAIN_MAX_COMPLETION_TOKENS"] = "16000"
@@ -184,13 +178,11 @@ _HONCHO_PREFIXES = (
 
 
 def honcho_llm_env(llm: EngineLLM) -> dict[str, str]:
-    """Honcho transports: openai (also any OpenAI-compatible URL), anthropic, gemini."""
-    transport = {"anthropic": "anthropic", "google": "gemini"}.get(llm.provider, "openai")
+    """Honcho transports: openai (also any OpenAI-compatible URL) and anthropic."""
+    transport = {"anthropic": "anthropic"}.get(llm.provider, "openai")
     env: dict[str, str] = {}
     if transport == "anthropic":
         env["LLM_ANTHROPIC_API_KEY"] = llm.api_key
-    elif transport == "gemini":
-        env["LLM_GEMINI_API_KEY"] = llm.api_key
     else:
         env["LLM_OPENAI_API_KEY"] = llm.api_key or "ollama-local"
     extra = dict(llm.extra_body)

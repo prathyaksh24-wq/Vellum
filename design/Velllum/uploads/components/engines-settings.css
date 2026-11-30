@@ -1,0 +1,55 @@
+/* "Found on this computer" (Settings › AI): Claude Code and Codex cards. */
+.eg-section{margin:6px 0 26px}
+.eg-section .cfg-provider-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.eg-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.eg-card{border:1px solid var(--line);border-radius:14px;background:var(--panel,transparent);padding:16px 18px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.eg-card.muted .eg-logo{opacity:.55}
+.eg-head{display:flex;align-items:center;gap:12px}
+.eg-logo{flex:none;border-radius:8px;display:block}
+.eg-logo.eg-codex{background:#fff;padding:3px;box-sizing:border-box}
+.eg-title{flex:1;min-width:0}
+.eg-title b{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--txt2,var(--txt))}
+.eg-title small{display:block;color:var(--dim);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eg-ver{font-weight:400;font-size:12px;color:var(--dim);border:1px solid var(--line2);border-radius:999px;padding:0 7px}
+.eg-state{font-size:12px;border-radius:999px;padding:2px 9px;white-space:nowrap;background:var(--hover);color:var(--dim)}
+.eg-state.ready{background:color-mix(in srgb,#14a38f 16%,transparent);color:#14a38f}
+.eg-state.signed_out,.eg-state.expired{background:color-mix(in srgb,#d6a12c 18%,transparent);color:#b8860b}
+.eg-dim{color:var(--dim);font-size:13px;margin:0}
+.eg-dim code,.eg-card code{font-size:12px;background:var(--input,var(--hover));border-radius:5px;padding:1px 5px;user-select:all}
+.eg-update{display:flex;align-items:center;justify-content:space-between;gap:12px;border-radius:10px;padding:9px 12px;font-size:13px;
+  background:color-mix(in srgb,#3d8bfd 10%,transparent);color:var(--txt2,var(--txt))}
+.eg-update b{font-weight:600}
+.eg-card .bm-error,.eg-card .bm-saved{margin:0}
+.eg-usage{display:flex;flex-direction:column;gap:9px;align-items:flex-start}
+.eg-bar-row{display:grid;grid-template-columns:minmax(110px,1fr) 2fr auto;align-items:center;gap:12px;width:100%;font-size:13px}
+.eg-bar-label{color:var(--txt2,var(--txt));line-height:1.25}
+.eg-bar-label small{display:block;color:var(--dim);font-size:11.5px}
+.eg-bar{height:7px;border-radius:999px;background:var(--hover);overflow:hidden}
+.eg-bar>span{display:block;height:100%;border-radius:inherit;background:#3d8bfd;transition:width .4s ease}
+.eg-bar.hot>span{background:#e5534b}
+.eg-pct{color:var(--dim);font-size:12.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.eg-more{border-top:1px solid var(--line);margin:0 -18px -16px;padding:0 18px}
+.eg-more>button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;color:var(--txt);font:inherit;font-size:13.5px;padding:11px 0;cursor:pointer}
+.eg-more>button .chev{margin-left:auto;transition:transform .15s}
+.eg-more.open>button .chev{transform:rotate(180deg)}
+.eg-bring{padding-bottom:14px}
+.eg-bring h4{margin:6px 0 2px;font-size:13.5px;font-weight:600;color:var(--txt2,var(--txt))}
+.eg-bring h4 span{color:var(--dim);font-weight:400;margin-left:4px}
+.eg-list{display:flex;flex-direction:column;max-height:230px;overflow:auto;margin:8px 0 12px;border:1px solid var(--line);border-radius:10px}
+.eg-pick{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+.eg-pick:last-child{border-bottom:0}
+.eg-pick.in{cursor:default}
+.eg-pick input{margin:0;flex:none}
+.eg-in{width:16px;height:16px;flex:none;display:grid;place-items:center;color:#14a38f}
+.eg-pick-t{flex:1;min-width:0}
+.eg-pick-t b{display:block;font-weight:500;font-size:13.5px}
+.eg-pick-t small{display:block;color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.eg-list>.eg-dim{padding:10px 12px}
+.eg-actions{display:flex;justify-content:flex-end;gap:8px}
+.bm-engines{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.bm-engine{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--line);border-radius:10px;background:none;color:var(--txt);font:inherit;text-align:left;padding:8px 10px;cursor:pointer}
+.bm-engine[aria-pressed="true"]{border-color:#3d8bfd;background:color-mix(in srgb,#3d8bfd 8%,transparent)}
+.bm-engine:disabled{opacity:.5;cursor:default}
+.bm-engine span{flex:1;min-width:0}
+.bm-engine small{display:block;color:var(--dim);font-size:12px}
+.bm-engine .eg-logo,.bm-engine .bm-vlogo{width:22px;height:22px}

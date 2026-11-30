@@ -103,7 +103,20 @@ def build_routing_runtime(
                     zdr=True,
                     prompt_logging=False,
                     response_caching=False,
-                )
+                ),
+                # OpenRouter's free models (ids ending in ":free"). None has a
+                # zero-data-retention endpoint, so the user picks them knowing the
+                # provider may log and train on the chat; paid models never come here.
+                "openrouter-free": DestinationPolicy(
+                    name="openrouter-free",
+                    endpoint=settings.openrouter_base_url,
+                    approved_models=frozenset({"openrouter/free"}),
+                    data_collection="allow",
+                    zdr=False,
+                    prompt_logging=True,
+                    response_caching=False,
+                    training_accepted=True,
+                ),
             },
         ),
         grant_store=DisclosureGrantStore(
