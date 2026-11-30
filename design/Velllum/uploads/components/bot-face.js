@@ -29,7 +29,17 @@
     for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
     return Math.abs(h);
   }
-  function shapeFor(id) {
+  // A user bot's own face: shape index (0-5) and color, chosen when it is made and changeable in its panel.
+  var USER_SHAPES = [
+    'M50 14c22 0 34 16 34 36S72 86 50 86 16 70 16 50 28 14 50 14Z',
+    'M22 22h56a6 6 0 0 1 6 6v44a6 6 0 0 1-6 6H22a6 6 0 0 1-6-6V28a6 6 0 0 1 4-6Z',
+    'M50 12c20 0 30 15 30 32v38l-8-6-7 6-8-6-7 6-8-6-7 6-8-6-7 6V44c0-17 10-32 30-32Z',
+    'M50 14 84 76H16Z',
+    'M50 16 82 50 50 84 18 50Z',
+    'M24 74a16 16 0 0 1 2-31 20 20 0 0 1 36-12 17 17 0 0 1 22 15 15 15 0 0 1-4 28Z',
+  ];
+  function shapeFor(id, face) {
+    if (face && typeof face.shape === 'number' && USER_SHAPES[face.shape]) return { c: face.color || COLORS[0], p: USER_SHAPES[face.shape], e: [50, 53, 11] };
     var key = String(id || '').toLowerCase();
     if (SHAPES[key]) return SHAPES[key];
     var n = hash(key);
@@ -57,7 +67,7 @@
 
   function BotFace(props) {
     var React = window.React, h = React.createElement;
-    var d = shapeFor(props.bot), size = props.size || 24;
+    var d = shapeFor(props.bot, props.face), size = props.size || 24;
     var state = STATES.indexOf(props.state) >= 0 ? props.state : 'idle';
     var x = d.e[0], y = d.e[1], sp = d.e[2];
     var eyes;
@@ -89,5 +99,5 @@
 
   window.VellumUI = window.VellumUI || {};
   window.VellumUI.BotFace = BotFace;
-  window.VellumUI.BotFaces = { shapeFor: shapeFor, stateFromMessages: stateFromMessages, states: STATES.slice() };
+  window.VellumUI.BotFaces = { shapeFor: shapeFor, userShapes: USER_SHAPES.slice(), colors: COLORS.slice(), stateFromMessages: stateFromMessages, states: STATES.slice() };
 })();

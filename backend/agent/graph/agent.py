@@ -338,6 +338,10 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
     preferences = personalization_instructions()
     if preferences:
         sections.append(preferences)
+    from agent.bots.persona import bot_instructions
+    persona = bot_instructions()
+    if persona:
+        sections.append(persona)
     specialist_directory = _specialist_directory_block()
     if specialist_directory:
         sections.append(specialist_directory)

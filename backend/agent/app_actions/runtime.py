@@ -110,6 +110,14 @@ from agent.app_actions.terminal_commands import (
     normalize_arguments as normalize_terminal_arguments,
     terminal_action_definitions,
 )
+from agent.app_actions.bots import (
+    BOT_ACTION_IDS,
+    BOT_CONFIRMED_ACTION_IDS,
+    BotActionError,
+    bot_action_definitions,
+    bot_target,
+    execute_bot_action,
+)
 from agent.app_actions.petdex import (
     PETDEX_ACTION_IDS,
     PETDEX_ACTIVE_SET_ACTION_ID,
@@ -322,6 +330,7 @@ class AppActionRuntime:
                 *automation_action_definitions(),
                 *knowledge_source_action_definitions(),
                 *petdex_action_definitions(),
+                *bot_action_definitions(),
                 *terminal_action_definitions(),
                 *browser_action_definitions(),
             )
@@ -1897,6 +1906,17 @@ class AppActionRuntime:
             return self._dispatch_knowledge_source(request, context, definition)
         if request.action_id in PETDEX_ACTION_IDS:
             return self._dispatch_petdex_action(request, context, definition)
+        if request.action_id in BOT_ACTION_IDS:
+            if request.action_id in BOT_CONFIRMED_ACTION_IDS:
+                try:
+                    bot_id, bot_name = bot_target(dict(request.arguments))
+                except BotActionError as exc:
+                    return self._error_receipt(request=request, context=context, status="unavailable" if exc.unavailable else "failed",
+                                               access_class=definition.access_class, error_code=exc.code, message=str(exc),
+                                               authorized=not exc.unavailable)
+                return self._domain_confirmation_receipt(request, context, definition, target_kind="bot", target_reference=bot_id,
+                                                         message=f"Delete {bot_name}? Its chats go to your archive.")
+            return self._dispatch_bot_action(request, context, definition)
         if request.action_id in TERMINAL_SETTING_ACTION_IDS:
             try:
                 result = execute_terminal_action(request.action_id, dict(request.arguments), context)
@@ -2920,6 +2940,26 @@ class AppActionRuntime:
             confirmed=payload.get("confirmed") is True,
         )
 
+    def _dispatch_bot_action(
+        self,
+        request: AppActionRequest,
+        context: AppActionContext,
+        definition: AppActionDefinition,
+    ) -> ActionReceipt:
+        try:
+            result = execute_bot_action(request.action_id, dict(request.arguments), context)
+        except BotActionError as exc:
+            return self._error_receipt(
+                request=request,
+                context=context,
+                status="unavailable" if exc.unavailable else "failed",
+                access_class=definition.access_class,
+                error_code=exc.code,
+                message=str(exc),
+                authorized=not exc.unavailable,
+            )
+        return self._domain_action_receipt(request, context, definition, result)
+
     def _dispatch_petdex_action(
         self,
         request: AppActionRequest,
@@ -3547,6 +3587,10 @@ class AppActionRuntime:
         if request.action_id in KNOWLEDGE_SOURCE_CONFIRMED_ACTION_IDS:
             self._receipt_store.remove_confirmation(token)
             return self._dispatch_knowledge_source(request, context, definition, confirmed=True)
+        if request.action_id in BOT_CONFIRMED_ACTION_IDS:
+            self._receipt_store.remove_confirmation(token)
+            bound = request.model_copy(update={"arguments": {**request.arguments, "bot_id": record.target_reference}})
+            return self._dispatch_bot_action(bound, context, definition)
         if request.action_id in TERMINAL_ACTION_IDS:
             self._receipt_store.remove_confirmation(token)
             try:

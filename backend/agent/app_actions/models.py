@@ -138,6 +138,9 @@ AppThemeId = Literal[
     "default", "matrix-green", "zen-linen", "catppuccin", "twitter",
     "vintage-paper", "quantum-rose", "cosmic-night", "sage-garden",
     "sage-mist", "cyberpunk-neon",
+    # OpenMausBot skins (components/app-theme-skins.js)
+    "midnight", "daylight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk",
+    "meadow", "pop", "halloween", "diwali", "aurora",
 ]
 
 

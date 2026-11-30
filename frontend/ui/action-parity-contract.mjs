@@ -64,6 +64,10 @@ export const SOURCE_FILES = [
   "design/Velllum/uploads/components/plugin-workspace.jsx",
 
   "design/Velllum/uploads/Vellum Default Re-designed.html",
+  "design/Velllum/uploads/components/bots-shell.jsx",
+  "design/Velllum/uploads/components/settings-shell.jsx",
+  "design/Velllum/uploads/components/inbox-panel.jsx",
+  "design/Velllum/uploads/components/engines-settings.jsx",
   "design/Velllum/uploads/components/v-select.jsx",
   "design/Velllum/uploads/components/vellum-face.jsx",
   "design/Velllum/uploads/components/app-theme-settings.jsx",

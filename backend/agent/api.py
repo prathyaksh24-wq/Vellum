@@ -2684,11 +2684,13 @@ async def _run_agent(*args, **kwargs):
     mark_user_active()  # background model work waits while the user chats
     model = kwargs.get('model', args[2] if len(args) > 2 else None)
     preferences = kwargs.pop('personalization', None)
+    persona = kwargs.pop('bot_persona', None)
     explicit_web_search = kwargs.pop('explicit_web_search', False)
     query = kwargs.get('message', args[0] if args else '')
     action_context = kwargs.pop('app_action_context', None)
     thread_id = kwargs.get('thread_id', args[1] if len(args) > 1 else get_settings().thread_id)
-    with request_model_scope(model), personalization_scope(preferences, query, explicit_web_search=explicit_web_search), thinking_scope(action_context), app_action_session(action_context, thread_id, _app_action_runtime):
+    from agent.bots.persona import bot_scope
+    with request_model_scope(model), personalization_scope(preferences, query, explicit_web_search=explicit_web_search), thinking_scope(action_context), app_action_session(action_context, thread_id, _app_action_runtime), bot_scope(persona):
         response = await _run_agent_scoped(*args, **kwargs)
         response.action_receipts.extend(ActionReceipt.model_validate(event['receipt']) for event in drain_app_action_events())
         return response
@@ -3173,10 +3175,121 @@ def _bind_bot_chat(request: ChatRequest) -> None:
             pass
 
 
+def _user_bot(request: ChatRequest) -> dict[str, Any] | None:
+    """The user's own bot this chat is with, or None for Vellum and the built-in agents."""
+    if not request.bot_id:
+        return None
+    from agent.bots import BotError, bot_store
+    try:
+        bot = bot_store().get(str(request.bot_id))
+    except BotError:
+        return None
+    if bot and bot.get("paused"):
+        raise HTTPException(status_code=409, detail={"code": "BOT_PAUSED", "message": f"{bot['name']} is paused. Resume it to chat."})
+    return bot
+
+
+ENGINE_LABELS = {"claude": "Claude Code", "codex": "Codex"}
+
+
+def _bot_engine(bot: dict[str, Any] | None) -> str | None:
+    """Claude Code or Codex when this bot runs on one of them; None when Vellum answers."""
+    engine = (bot or {}).get("engine")
+    return engine if engine in ENGINE_LABELS else None
+
+
+def _engine_persona(bot: dict[str, Any]) -> str:
+    from agent.bots.persona import bot_instructions, bot_scope
+    with bot_scope(bot):
+        return bot_instructions()
+
+
+async def _engine_turn_events(bot: dict[str, Any], message: str, thread_id: str):
+    """One bot turn answered by Claude Code or Codex, in the same stream events as a Vellum turn.
+
+    The app keeps its own session per thread; Vellum also keeps the exchange in the thread's history
+    so the chat reads the same after a restart or when the bot is switched back to Vellum."""
+    from agent.cli_engines.runner import stream_turn
+    engine = _bot_engine(bot)
+    label = ENGINE_LABELS[engine]
+    response_id, item_id = _stream_id("resp"), _stream_id("msg")
+    activity_id = _stream_id("engine")
+    yield _response_created(response_id=response_id, thread_id=thread_id)
+    yield _response_in_progress(response_id=response_id, thread_id=thread_id)
+    yield _sse("meta", {"thread_id": thread_id})
+    yield _sse("agent.activity", {"activity": {"id": activity_id, "type": "runtime_prepared", "label": f"Working in {label}",
+                                                "status": "in_progress", "metadata": {"engine": engine, "model": bot.get("model")}}})
+    yield _response_output_item_added(response_id=response_id, thread_id=thread_id,
+                                      item={"id": item_id, "type": "message", "role": "assistant", "status": "in_progress"})
+    parts: list[str] = []
+    errors: list[str] = []
+
+    def emit(delta: str):
+        parts.append(delta)
+        return (_response_output_text_delta(response_id=response_id, thread_id=thread_id, item_id=item_id, delta=delta),
+                _sse("token", {"text": delta}))
+
+    async for kind, value in stream_turn(engine, bot, message, thread_id, _engine_persona(bot)):
+        if kind == "text":
+            for event in emit(value):
+                yield event
+        elif kind == "note":
+            for event in emit(("\n\n" if parts else "") + f"_{value}_\n\n"):
+                yield event
+        elif kind == "error":
+            errors.append(value)
+    yield _sse("agent.activity", {"activity": {"id": activity_id, "type": "runtime_prepared", "label": f"Worked in {label}",
+                                                "status": "failed" if errors and not "".join(parts).strip() else "completed",
+                                                "metadata": {"engine": engine}}})
+    answer = "".join(parts)
+    if errors and not answer.strip():
+        yield _response_error(response_id=response_id, thread_id=thread_id, message=f"{label}: {errors[-1]}")
+        return
+    if errors:
+        for event in emit(f"\n\n_{label} stopped early: {errors[-1]}_"):
+            yield event
+        answer = "".join(parts)
+    try:
+        async with _agent_turns.hold(thread_id):
+            await _checkpoint_specialist_exchange(message, answer, thread_id, None)
+    except Exception:  # noqa: BLE001 - the app has the conversation; Vellum's copy is best effort
+        _LOGGER.warning("Couldn't save a %s turn to the thread history.", label)
+    final = ChatResponse(answer=answer, thread_id=thread_id, tools=[], sources=[])
+    yield _sse("final", final.model_dump_json())
+    yield _response_output_item_done(response_id=response_id, thread_id=thread_id,
+                                     item={"id": item_id, "type": "message", "role": "assistant"})
+    yield _response_completed(response_id=response_id, thread_id=thread_id, answer=answer, tools=[], sources=[])
+
+
+def _engine_stream_response(bot: dict[str, Any], message: str, thread_id: str) -> StreamingResponse:
+    return StreamingResponse(_engine_turn_events(bot, message, thread_id), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
+
+
+async def _engine_chat(bot: dict[str, Any], message: str, thread_id: str) -> ChatResponse:
+    """The non-streaming /chat answer for a bot on Claude Code or Codex."""
+    answer, error = "", None
+    async for chunk in _engine_turn_events(bot, message, thread_id):
+        name = chunk.split("\n", 1)[0].removeprefix("event: ")
+        data = next((line[6:] for line in chunk.splitlines() if line.startswith("data: ")), "{}")
+        if name == "final":
+            answer = json.loads(data).get("answer") or ""
+        elif name == "error":
+            error = (json.loads(data).get("error") or {}).get("message")
+    if error and not answer:
+        raise HTTPException(status_code=502, detail={"code": "ENGINE_FAILED", "message": error})
+    return ChatResponse(answer=answer, thread_id=thread_id, tools=[])
+
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest) -> ChatResponse:
     from agent.skills.curator_runtime import get_curator_runtime
     _bind_bot_chat(request)
+    bot = _user_bot(request)
+    if _bot_engine(bot) and request.message.strip():
+        return await _engine_chat(bot, request.message.strip(), request.thread_id or get_settings().thread_id)
+    if bot and bot.get("model"):
+        request = request.model_copy(update={"model": bot["model"]})
     from agent.llm.routing.models import provider_for_model
 
     get_curator_runtime().mark_activity()
@@ -3198,6 +3311,7 @@ async def chat(request: ChatRequest) -> ChatResponse:
             reasoning_mode=request.reasoning_mode,
             store=request.store,
             personalization=request_personalization(request.action_context),
+            bot_persona=bot,
             app_action_context=request.action_context,
             explicit_web_search=request.force_web_search,
         )
@@ -3787,6 +3901,202 @@ async def bot_computer_wipe(bot_id: str, payload: dict[str, Any]) -> dict[str, A
         raise HTTPException(status_code=400, detail={"code": "CONFIRM_REQUIRED", "message": "Confirm the wipe."})
     from agent.bot_computers import bot_computers
     return await asyncio.to_thread(_bot_computer_call, bot_computers().wipe, bot_id)
+
+
+def _bot_call(fn, *args):
+    from agent.bots import BotError
+    try:
+        return fn(*args)
+    except BotError as exc:
+        status = 404 if exc.code == "NOT_FOUND" else 409 if exc.code in ("NAME_TAKEN", "UNREADABLE") else 400
+        raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bots")
+async def list_bots() -> dict[str, Any]:
+    """The user's own bots, which one is Chief of Staff, and the ready-made starting roles."""
+    from agent.bots import bot_store, public_roles
+    listing = await asyncio.to_thread(_bot_call, bot_store().list)
+    return {**listing, "roles": public_roles()}
+
+
+@router.post("/bots")
+async def create_bot(payload: dict[str, Any]) -> dict[str, Any]:
+    """Make a bot. With no name it names itself; the first bot becomes Chief of Staff unless chief is false."""
+    from agent.bots import bot_store
+    store = bot_store()
+    chief = payload.get("chief")
+    return await asyncio.to_thread(_bot_call, lambda: store.create(
+        name=payload.get("name"), role=payload.get("role"), chief=None if chief is None else bool(chief),
+        job=payload.get("job"), instructions=payload.get("instructions")))
+
+
+@router.patch("/bots/{bot_id}")
+async def update_bot(bot_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots import bot_store
+    return await asyncio.to_thread(_bot_call, bot_store().update, bot_id, payload)
+
+
+@router.get("/bots/{bot_id}/starting-points")
+async def bot_starting_points(bot_id: str) -> dict[str, Any]:
+    """Starting points for a new bot's first message, suggested for this user (or the standard ones)."""
+    from agent.bots import bot_store
+    from agent.bots.starting_points import suggest_starting_points
+    store = bot_store()
+    bot = await asyncio.to_thread(_bot_call, store.get, bot_id)
+    if bot is None:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "That bot doesn't exist."})
+    others = (await asyncio.to_thread(_bot_call, store.list))["bots"]
+    return await asyncio.to_thread(suggest_starting_points, bot, others)
+
+
+@router.post("/bots/chief")
+async def set_chief_of_staff(payload: dict[str, Any]) -> dict[str, Any]:
+    """Make one bot the Chief of Staff, or clear it with bot_id null."""
+    from agent.bots import bot_store
+    return await asyncio.to_thread(_bot_call, bot_store().set_chief, payload.get("bot_id"))
+
+
+@router.post("/bots/pause-all")
+async def pause_all_bots(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots import bot_store
+    count = await asyncio.to_thread(_bot_call, bot_store().pause_all, payload.get("paused", True) is not False)
+    return {"count": count}
+
+
+@router.delete("/bots/{bot_id}")
+async def delete_bot(bot_id: str) -> dict[str, Any]:
+    """Delete a bot. Its chats stay as archived conversations (the UI archives them); its computer is kept
+    until the user wipes it, because those files are theirs."""
+    from agent.bots import bot_store
+    return await asyncio.to_thread(_bot_call, bot_store().delete, bot_id)
+
+
+def _inbox_call(fn, *args):
+    from agent.inbox import InboxError
+    try:
+        return fn(*args)
+    except InboxError as exc:
+        status = 404 if exc.code == "NOT_FOUND" else 409
+        raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/inbox")
+async def inbox_view() -> dict[str, Any]:
+    """The Inbox as its panel lists it: approvals waiting on the person, automation reports and failures."""
+    from agent.inbox import inbox_store
+    return await asyncio.to_thread(inbox_store().view)
+
+
+@router.get("/inbox/count")
+async def inbox_count() -> dict[str, Any]:
+    from agent.inbox import inbox_store
+    return {"count": await asyncio.to_thread(inbox_store().count)}
+
+
+@router.post("/inbox/read-all")
+async def inbox_read_all() -> dict[str, Any]:
+    from agent.inbox import inbox_store
+    return await asyncio.to_thread(inbox_store().mark_all_read)
+
+
+@router.post("/inbox/{line_id}/{mark}")
+async def inbox_mark(line_id: str, mark: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """read, unread, done, or answer ({"approved": true|false}) one line; answers with the Inbox as it is now."""
+    from agent.inbox import inbox_store
+    store = inbox_store()
+    if mark == "read":
+        return await asyncio.to_thread(_inbox_call, store.mark_read, line_id, True)
+    if mark == "unread":
+        return await asyncio.to_thread(_inbox_call, store.mark_read, line_id, False)
+    if mark == "done":
+        return await asyncio.to_thread(_inbox_call, store.mark_done, line_id)
+    if mark == "answer":
+        approved = (payload or {}).get("approved")
+        if not isinstance(approved, bool):
+            raise HTTPException(status_code=400, detail={"code": "INVALID", "message": "Say allow or deny."})
+        return await asyncio.to_thread(_inbox_call, store.answer, line_id, approved)
+    raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Unknown Inbox action."})
+
+
+def _engine_id(engine_id: str) -> str:
+    if engine_id not in ENGINE_LABELS:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Vellum can run bots on Claude Code or Codex."})
+    return engine_id
+
+
+@router.get("/engines")
+async def list_engines(check_updates: bool = Query(default=True)) -> dict[str, Any]:
+    """Claude Code and Codex on this computer: installed or not, version, newest release, signed-in account."""
+    from agent.cli_engines.detect import detect_all
+    return {"engines": await asyncio.to_thread(detect_all, check_latest=check_updates)}
+
+
+@router.get("/engines/{engine_id}/usage")
+async def engine_usage(engine_id: str, fresh: bool = Query(default=False)) -> dict[str, Any]:
+    """How much of the app's plan limits is used, as percentages with reset times."""
+    from agent.cli_engines.usage import usage
+    return await asyncio.to_thread(usage, _engine_id(engine_id), fresh=fresh)
+
+
+@router.get("/engines/{engine_id}/models")
+async def engine_models_route(engine_id: str) -> dict[str, Any]:
+    from agent.cli_engines.detect import default_model, engine_models
+    engine = _engine_id(engine_id)
+
+    def read() -> dict[str, Any]:
+        models = engine_models(engine)
+        return {"models": models, "default": default_model(engine, models)}
+    return await asyncio.to_thread(read)
+
+
+@router.post("/engines/{engine_id}/update")
+async def update_engine(engine_id: str) -> dict[str, Any]:
+    """Update now: runs the app's own updater, then reports the version it now has."""
+    from agent.cli_engines.detect import run_update
+    return await asyncio.to_thread(run_update, _engine_id(engine_id))
+
+
+@router.get("/engines/{engine_id}/imports")
+async def engine_imports(engine_id: str) -> dict[str, Any]:
+    """The app's skills and MCP servers, and which of them are already in Vellum."""
+    from agent.cli_engines import imports
+    engine = _engine_id(engine_id)
+
+    def read() -> dict[str, Any]:
+        have = imports.vellum_skill_names()
+        chosen = set(imports.imported_names(engine))
+        return {"skills": [{**{k: v for k, v in skill.items() if k != "path"}, "in_vellum": skill["name"] in have}
+                           for skill in imports.app_skills(engine)],
+                "mcp_servers": [{**imports.public_server(name, server), "in_vellum": name in chosen}
+                                for name, server in sorted(imports.app_mcp_servers(engine).items())]}
+    return await asyncio.to_thread(read)
+
+
+@router.post("/engines/{engine_id}/imports")
+async def import_from_engine(engine_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Bring skills and MCP servers in: {"skills": [names], "mcp_servers": [names]}, or
+    {"remove_mcp_servers": [names]} to stop using servers brought in earlier. Each name reports on its own."""
+    from agent.cli_engines import imports
+    engine = _engine_id(engine_id)
+
+    def run() -> dict[str, Any]:
+        results = []
+        for name in [str(n) for n in payload.get("skills") or []][:100]:
+            try:
+                imports.import_skill(engine, name)
+                results.append({"kind": "skill", "name": name, "ok": True})
+            except imports.ImportError_ as exc:
+                results.append({"kind": "skill", "name": name, "ok": False, "message": str(exc)})
+        for key, on in (("mcp_servers", True), ("remove_mcp_servers", False)):
+            for name in [str(n) for n in payload.get(key) or []][:100]:
+                try:
+                    imports.set_mcp_imported(engine, name, on)
+                    results.append({"kind": "mcp_server", "name": name, "ok": True, "in_vellum": on})
+                except imports.ImportError_ as exc:
+                    results.append({"kind": "mcp_server", "name": name, "ok": False, "message": str(exc)})
+        return {"results": results}
+    return await asyncio.to_thread(run)
 
 
 @router.get("/subagents")
@@ -4903,9 +5213,11 @@ async def _stream_agent_turn_events(**kwargs):
 
     mark_user_active()  # background model work waits while the user chats
     preferences = kwargs.pop('personalization', None)
+    persona = kwargs.pop('bot_persona', None)
     explicit_web_search = kwargs.pop('explicit_web_search', False)
     action_context = kwargs.pop('app_action_context', None)
-    with request_model_scope(kwargs.get("model")), personalization_scope(preferences, kwargs.get('clean_message', ''), explicit_web_search=explicit_web_search), thinking_scope(action_context), app_action_session(action_context, kwargs['active_thread_id'], _app_action_runtime):
+    from agent.bots.persona import bot_scope
+    with request_model_scope(kwargs.get("model")), personalization_scope(preferences, kwargs.get('clean_message', ''), explicit_web_search=explicit_web_search), thinking_scope(action_context), app_action_session(action_context, kwargs['active_thread_id'], _app_action_runtime), bot_scope(persona):
         async for event in _stream_agent_turn_scoped(**kwargs):
             yield event
 
@@ -6029,6 +6341,7 @@ async def chat_steer_reclaim(request: SteerReclaimRequest) -> dict[str, Any]:
 async def chat_stream(request: ChatRequest) -> StreamingResponse:
     from agent.skills.curator_runtime import get_curator_runtime
     _bind_bot_chat(request)
+    bot = _user_bot(request)
     from agent.llm.routing.models import provider_for_model
 
     get_curator_runtime().mark_activity()
@@ -6038,6 +6351,9 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     active_thread_id = request.thread_id or get_settings().thread_id
     if _is_compact_command(clean_message):
         return StreamingResponse(_compact_conversation_stream(request, active_thread_id), media_type='text/event-stream')
+    if _bot_engine(bot):
+        # Claude Code or Codex answers the whole turn with its own tools; Vellum's actions and models stay out.
+        return _engine_stream_response(bot, clean_message, active_thread_id)
     submitted_text = str(request.action_message or "").strip()
     action_message = submitted_text if submitted_text and submitted_text in clean_message else clean_message
     scheduled_prompt = None
@@ -6066,7 +6382,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
             ])),
         })
         # Music actions read provider or local library data. Keep the API event loop responsive.
-        if any(action.action_id.startswith(("spotify.playback.", "local_music."))
+        if any(action.action_id.startswith(("spotify.playback.", "local_music.", "engines."))
                for action in submitted_actions):
             action_receipts = await asyncio.to_thread(_app_action_runtime.dispatch_many, submitted_actions, action_context)
         else:
@@ -6097,6 +6413,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
             turn_overrides.update(receipt.result["turn_overrides"])
     effective_model = str(
         turn_overrides.get("model")
+        or (bot or {}).get("model")
         or request.model
         or thread_preferences.selected_model
         or ""
@@ -6274,6 +6591,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
             personalization=request_personalization(request.action_context, action_receipts),
             app_action_context=request.action_context,
             explicit_web_search=request.force_web_search,
+            bot_persona=bot,
         )
     )
 

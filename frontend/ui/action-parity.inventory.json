@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1064,
-      "sha256": "504831d8f44cdf0d8c461fc5f2f2d7a677067b6ba0524915fe8ee93718189591"
+      "count": 1105,
+      "sha256": "a0dc183d2c3bee76ff40b0896ca6fbf2195adaa093188e25ad7fbc1ccf1fda2f"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -314,8 +314,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/app-theme-settings.jsx": {
-      "count": 1,
-      "sha256": "dcb09e8006cb91d85df4c77bb27e4ddfd10d9489d63b0b489320cb005faa6486"
+      "count": 3,
+      "sha256": "c58b890ceadbf1e257da26a370ddbbd0173d18651cfc42ad92a8b7f96de37c57"
     },
     "design/Velllum/uploads/components/droplets-background.jsx": {
       "count": 1,
@@ -344,6 +344,22 @@
     "design/Velllum/uploads/components/context-window-settings.jsx": {
       "count": 2,
       "sha256": "14f5ddfa4fc45fd9f7a59c4820e7b7943f7367a9dda909180fa9b30312f041f8"
+    },
+    "design/Velllum/uploads/components/bots-shell.jsx": {
+      "count": 64,
+      "sha256": "57bdeed6dffd87f51645ba89ba67a515ae1865f387821fcf4ef72b45bdb7c5b5"
+    },
+    "design/Velllum/uploads/components/settings-shell.jsx": {
+      "count": 18,
+      "sha256": "d38e1bec12d8b9d8257d77e2a46eab0eb3d50a018ed26778ccf5f656e207ed6c"
+    },
+    "design/Velllum/uploads/components/engines-settings.jsx": {
+      "count": 12,
+      "sha256": "c33390cbef7e2121f30b02d581a14c5323f1cadca8cae8d5edafd2dbe22d82f1"
+    },
+    "design/Velllum/uploads/components/inbox-panel.jsx": {
+      "count": 33,
+      "sha256": "e3a99bc904439dbe1bddba76d4f44f6d00715bb8392a33780f90c11a60589d60"
     }
   },
   "covered": [
@@ -2569,6 +2585,132 @@
         "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
         "text": "surfaces['navigation-rail']?.properties?.hidden_items"
       }
+    },
+    {
+      "surface": "Bots mode",
+      "name": "New bot, Duplicate and the New bot dialog",
+      "actionId": "bots.create",
+      "probe": {
+        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
+        "text": "createBotAndOpen = body => botRoster.create(body)"
+      }
+    },
+    {
+      "surface": "Bots mode",
+      "name": "rename, job, instructions, face, model, reasoning, approval, pin, pause and the greeting's starting point",
+      "actionId": "bots.update",
+      "probe": {
+        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
+        "text": "botRoster.update(bot.id, {paused:!bot.paused})"
+      }
+    },
+    {
+      "surface": "Bots mode",
+      "name": "Make or Remove Chief of Staff",
+      "actionId": "bots.chief.set",
+      "probe": {
+        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
+        "text": "botRoster.setChief(isChief ? null : bot.id)"
+      }
+    },
+    {
+      "surface": "Bots mode",
+      "name": "Pause every bot",
+      "actionId": "bots.pause_all",
+      "probe": {
+        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
+        "text": "botRoster.pauseAll(true)"
+      }
+    },
+    {
+      "surface": "Bots mode",
+      "name": "Delete bot with its confirmation",
+      "actionId": "bots.delete",
+      "probe": {
+        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
+        "text": "botRoster.remove(id)"
+      }
+    },
+    {
+      "surface": "Settings: You and your bots",
+      "name": "Chief of Staff choice",
+      "actionId": "bots.chief.set",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "roster.setChief(bot.id === roster.chief ? null : bot.id)"
+      }
+    },
+    {
+      "surface": "Settings: You and your bots",
+      "name": "Pause, Resume, Pause all and Resume all",
+      "actionId": "bots.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "roster.update(bot.id, {paused:!bot.paused})"
+      }
+    },
+    {
+      "surface": "Settings: AI › Found on this computer",
+      "name": "Update now",
+      "actionId": "engines.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/engines-settings.jsx",
+        "text": "api().update(e.id)"
+      }
+    },
+    {
+      "surface": "Settings: AI › Found on this computer",
+      "name": "Skills and MCP servers: Bring in and Stop using",
+      "actionId": "engines.import",
+      "probe": {
+        "path": "design/Velllum/uploads/components/engines-settings.jsx",
+        "text": "api().bringIn(engine, body)"
+      }
+    },
+    {
+      "surface": "Settings: AI › Found on this computer",
+      "name": "Check again",
+      "actionId": "engines.list",
+      "probe": {
+        "path": "design/Velllum/uploads/components/engines-settings.jsx",
+        "text": "api().list().then(res => { setEngines(res.engines)"
+      }
+    },
+    {
+      "surface": "Bot panel: Model",
+      "name": "Runs on (Vellum, Claude Code or Codex) and the app's model",
+      "actionId": "bots.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/engines-settings.jsx",
+        "text": "onSave({engine:id}, 'Runs on ' + ENGINE_NAMES[id])"
+      }
+    },
+    {
+      "surface": "Bots mode: composer of a bot on Claude Code or Codex",
+      "name": "Model chip (that app's models, e.g. Opus 5.5)",
+      "actionId": "bots.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/engines-settings.jsx",
+        "text": "setModel:id => onUpdateBot({model:id === fallback?.id ? null : id})"
+      }
+    },
+    {
+      "surface": "Bots mode: Inbox",
+      "name": "Mark all as read, Done, Mark as unread and its Undo",
+      "actionId": "inbox.mark",
+      "probe": {
+        "path": "design/Velllum/uploads/components/inbox-panel.jsx",
+        "text": "readAll:() => apply(api().readAll())"
+      }
+    },
+    {
+      "surface": "Bots mode: Inbox",
+      "name": "the Inbox's lines, count and search",
+      "actionId": "inbox.list",
+      "probe": {
+        "path": "design/Velllum/uploads/components/inbox-panel.jsx",
+        "text": "api().view().then(view =>"
+      }
     }
   ],
   "exemptions": [
@@ -2839,6 +2981,26 @@
     {
       "scope": "Bot computer panel: Computer button, Turn on, Turn off, Take control / Hand back, Full screen, Set up (creates Vellum’s WSL Linux system with Podman) and Wipe computer with its inline confirmation",
       "reason": "Each bot’s own computer is a local Docker container owned by the user. The panel calls the dedicated /api/bot-computers routes; the bot itself acts through the bot_computer tool, whose first changing action in a chat asks for approval. Wipe needs an explicit confirm in the panel and confirm:true on the route."
+    },
+    {
+      "scope": "Bots shell after OpenMausBot: sidebar (Advanced and Simple), + menu, bot row hover actions and ··· menu, Inbox and Automations links, Tools section, profile menu and Advanced mode switch, chat header (Chat activity with Routine updates and Tool activity switches, Open run history, profile pill, Rename, screen, New thread, ··· menu with Find, Copy as Markdown, Download as .md and Activity), greeting card dismiss, New bot dialog fields, bot panel sections, search, history and close, and the delete confirmation dialog",
+      "reason": "Navigation and presentation only: opening a bot, thread, panel, page or menu, showing tool activity, and copying or downloading the visible chat. Every change to a bot goes through /api/bots, which the bots.create, bots.update, bots.chief.set, bots.pause_all and bots.delete App Actions also call. Delete all threads reuses the covered conversation.delete action."
+    },
+    {
+      "scope": "Settings window after OpenMausBot: owner groups (This computer, Your account, This app), page list, search, close, Advanced mode switch, This computer overview (At a glance links, grouped-settings notice, sidebar colour swatches and picker, Show Vellum in the Bots sidebar), and Appearance's Browse themes grid",
+      "reason": "Navigation and device-local presentation. Pages keep their existing controls and actions. Theme cards save through the same appearance device setting as the existing Theme select (covered settings.device.update). Sidebar colour, the helper's row and the grouped-settings notice are this device's presentation, like the sidebar layout."
+    },
+    {
+      "scope": "Found on this computer: Check usage again, Skills and MCP servers expander, picking skills and servers (checkboxes) and Select all",
+      "reason": "Presentation and selection only: re-reading usage and choosing what to bring in. Nothing changes until Bring in, which calls the same route as the engines.import App Action; usage is also readable through engines.list."
+    },
+    {
+      "scope": "Inbox panel after OpenMausBot: sidebar Inbox row, close, wider/narrower, search, opening a line, Back, Previous and Next, Open in chat, Open automation, thread rows, bot and status filters and Clear filters, and the Done section toggle",
+      "reason": "Navigation and presentation only. Every change to the Inbox goes through /api/inbox, which the inbox.list and inbox.mark App Actions also call."
+    },
+    {
+      "scope": "Inbox approval answers: Allow once and Deny on an approval line and in its reading view",
+      "reason": "Deliberately user-only: they answer the same harness approval as the chat's approval card (already exempt), so Vellum can never approve its own request. inbox.mark refuses approvals."
     }
   ],
   "deferred": [
