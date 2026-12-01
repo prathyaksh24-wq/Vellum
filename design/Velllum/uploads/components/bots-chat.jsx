@@ -21,7 +21,30 @@
     bulb:'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3Z',
     gear:'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6ZM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.9H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 3.1V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z',
     tools:'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
+    reply:'M9 17 4 12l5-5M20 18v-2a4 4 0 0 0-4-4H4', x:'M18 6 6 18M6 6l12 12', circle:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z',
   };
+  /* Advanced vs Simple (OpenMausBot ChatView, MessageActions, ToolActivity, lib/formatted-reply.ts). */
+  const TABLE_DIVIDER = /^ {0,3}\|? *:?-{3,}:? *\|/m;
+  const BLOCK_MARKDOWN = [/^ {0,3}(?:[-*+]|\d{1,3}[.)]) \S/m, /^ {0,3}#{1,6} \S/m, /^ {0,3}(?:```|~~~)/m, /^ {0,3}> ?\S/m, TABLE_DIVIDER];
+  // A reply with block markdown reads as a document in Advanced mode: no bubble, prose width.
+  const isFormattedReply = text => BLOCK_MARKDOWN.some(re => re.test(text));
+  // Simple mode draws each table of a reply as its own card, apart from the prose around it (splitReplyBlocks).
+  function splitReplyBlocks(text) {
+    const lines = text.split(/\r?\n/), blocks = [];
+    const push = (kind, chunk) => { const body = chunk.join('\n').replace(/^\n+|\n+$/g, ''); if (!body.trim()) return; const last = blocks[blocks.length - 1];
+      if (kind === 'prose' && last && last.kind === 'prose') last.text += '\n\n' + body; else blocks.push({kind, text:body}); };
+    let prose = [], fence = null;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i], match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line), marker = match && match[1];
+      if (marker) { if (!fence) fence = marker; else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null; }
+      if (fence || marker || !/^ {0,3}\|/.test(line) || !/^ {0,3}\|?(?: *:?-+:? *\|)+(?: *:?-+:? *)?$/.test(lines[i + 1] || '')) { prose.push(line); continue; }
+      let end = i + 2; while (end < lines.length && /^ {0,3}\|/.test(lines[end])) end++;
+      push('prose', prose); prose = []; push('table', lines.slice(i, end)); i = end - 1;
+    }
+    push('prose', prose);
+    return blocks;
+  }
+  const quote = text => text.split('\n').slice(0, 6).map(line => '> ' + line).join('\n') + '\n\n';
   function Ic({n, s = 16, w = 1.6}) {
     if (n === 'dots') return <svg width={s} height={s} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>;
     return <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[n]}/></svg>;
@@ -90,7 +113,7 @@
 
   /* ---------- the message tray: time and ··· beside the bubble, its menu below ---------- */
   function copy(text) { try { navigator.clipboard?.writeText(text || ''); } catch (_) {} }
-  function Tray({side, items, time, busy}) {
+  function Tray({side, items, quick, time, busy}) {
     const [open, setOpen] = useState(false), [above, setAbove] = useState(false), [flip, setFlip] = useState(false);
     const root = useRef(null), menu = useRef(null), more = useRef(null);
     const shown = items.filter(item => !(busy && item.idleOnly));
@@ -123,6 +146,7 @@
       list[(next + list.length) % list.length].focus();
     };
     return <div ref={root} className={'bc-tray ' + side + (open ? ' open' : '')}>
+      {(quick || []).map(q => <button key={q.key} type="button" className="bc-more bc-quick" aria-label={q.label} title={q.label} onClick={q.onSelect}><Ic n={q.icon} s={15}/></button>)}
       {shown.length > 0 && <button ref={more} type="button" className={'bc-more' + (open ? ' on' : '')} aria-label="Message actions" title="Message actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}><Ic n="dots" s={17}/></button>}
       {time ? <span className="bc-time">{fmtTime(time)}</span> : null}
       {open && <div ref={menu} role="menu" aria-label="Message actions" className={'bc-menu' + (above ? ' above' : '') + (flip ? ' flip' : '')} onKeyDown={moveFocus}>
@@ -228,19 +252,20 @@
     return Md ? <Md text={text}/> : <div className="bc-plain">{text}</div>;
   }
 
-  function UserRow({m, join, busy, editing, onStartEdit, onCancelEdit, onSubmitEdit, onSwitch, onViewImage}) {
+  function UserRow({m, join, busy, editing, advanced, onReply, onStartEdit, onCancelEdit, onSubmitEdit, onSwitch, onViewImage}) {
     const text = m.text || '';
+    const replyCopy = [...(onReply && text.trim() ? [{key:'reply', icon:'reply', label:'Reply', onSelect:() => onReply(text)}] : []), ...(text.trim() ? [{key:'copy', icon:'copy', label:'Copy message', onSelect:() => copy(text)}] : [])];
     const items = [
+      ...(advanced ? [] : replyCopy),
       ...(m.steered || !text ? [] : [{key:'edit', icon:'edit', label:'Edit message', idleOnly:true, onSelect:onStartEdit}]),
-      ...(text.trim() ? [{key:'copy', icon:'copy', label:'Copy message', onSelect:() => copy(text)}] : []),
       {key:'id', icon:'hash', label:'Copy message ID', onSelect:() => copy(String(m.id))},
     ];
     const versions = m.forks && m.forks.length > 1 ? m.forks.length : 0;
     if (editing) return <div className="bc-row user" data-message-row="" id={'m-' + m.id}><BubbleEditor initial={text} onCancel={onCancelEdit} onSubmit={onSubmitEdit}/></div>;
     return <div className={'bc-row user' + (join.above ? ' stacked' : '')} data-message-row="" id={'m-' + m.id} data-preview-message-id={String(m.id)}>
       <div className="bc-line">
-        <Tray side="user" items={items} time={at(m)} busy={busy}/>
-        <div className={'bc-bubble user' + (join.above || join.below ? ' joined' : '')} data-chat-bubble="simple" title={at(m) ? new Date(at(m)).toLocaleString() : undefined}>
+        <Tray side="user" items={items} quick={advanced ? replyCopy : null} time={at(m)} busy={busy}/>
+        <div className={'bc-bubble user' + (join.above || join.below ? ' joined' : '')} data-chat-bubble={advanced ? '' : 'simple'} title={at(m) ? new Date(at(m)).toLocaleString() : undefined}>
           {m.attachments && m.attachments.length > 0 && <div className="bc-atts">{m.attachments.map((a, i) => a.url
             ? <button type="button" key={i} className="bc-att-img" onClick={() => onViewImage && onViewImage(a.url)}><img src={a.url} alt={a.name}/></button>
             : <span key={i} className="bc-att-file">{a.name}</span>)}</div>}
@@ -252,35 +277,72 @@
     </div>;
   }
 
-  function BotRow({m, join, busy, showTools, onRetry, onRegen, onOpenActivity, onAnswerNow}) {
+  function BotRow({m, join, busy, showTools, advanced, onReply, onRetry, onRegen, onOpenActivity, onAnswerNow}) {
     const [raw, setRaw] = useState(false);
     const text = String(m.text || '');
     const cancelled = m.responseStatus === 'cancelled';
     const failed = !cancelled && (m.error || m.responseStatus === 'error');
     if (m.phase === 'queued') return <div className="bc-row bot" data-message-row=""><div className="bc-pill">Queued. It runs after the current reply.</div></div>;
     if (m.streaming && !text) return null;
+    const replyCopy = [...(onReply && text.trim() ? [{key:'reply', icon:'reply', label:'Reply', onSelect:() => onReply(text)}] : []), ...(text.trim() ? [{key:'copy', icon:'copy', label:'Copy message', onSelect:() => copy(text)}] : [])];
     const items = [
-      ...(text.trim() ? [{key:'copy', icon:'copy', label:'Copy message', onSelect:() => copy(text)}] : []),
+      ...(advanced ? [] : replyCopy),
       ...(text ? [{key:'raw', icon:raw ? 'eye' : 'code', label:raw ? 'Show rendered Markdown' : 'Show raw Markdown', onSelect:() => setRaw(v => !v)}] : []),
       ...(onRegen ? [{key:'regen', icon:'refresh', label:'Regenerate', idleOnly:true, onSelect:onRegen}] : []),
       ...(showTools && (m.activity || []).length && onOpenActivity ? [{key:'activity', icon:'tools', label:'Show activity', onSelect:() => onOpenActivity(m)}] : []),
       {key:'id', icon:'hash', label:'Copy message ID', onSelect:() => copy(String(m.id))},
     ];
-    const toolCount = showTools ? (m.activity || []).length : 0;
+    const steps = showTools && !m.streaming ? toolSteps(m) : [];
+    const formatted = advanced && !raw && isFormattedReply(text);
+    const blocks = !advanced && !raw && text && !m.streaming ? splitReplyBlocks(text) : null;
+    const tabled = blocks && blocks.some(b => b.kind === 'table');
     return <div className={'bc-row bot' + (join.above ? ' stacked' : '')} data-message-row="" id={'m-' + m.id} data-preview-message-id={String(m.id)}>
+      {steps.length > 0 && <div className="bc-steps">{steps.map(step => <ToolStep key={step.id} step={step} advanced={advanced}/>)}</div>}
       {text ? <div className="bc-line">
-        <div className={'bc-bubble bot' + (join.above || join.below ? ' joined' : '') + (m.streaming ? ' live' : '')} data-chat-bubble="simple" title={at(m) ? new Date(at(m)).toLocaleString() : undefined}>
+        {tabled ? <div className="bc-blocks">{blocks.map((b, i) => b.kind === 'table'
+            ? <div key={i} className="bc-table-card">{botMarkdown(b.text)}</div>
+            : <div key={i} className={'bc-bubble bot' + (join.above || join.below || blocks.length > 1 ? ' joined' : '')} data-chat-bubble="simple">{botMarkdown(b.text)}</div>)}</div>
+          : <div className={'bc-bubble bot' + (formatted ? ' doc' : '') + (join.above || join.below ? ' joined' : '') + (m.streaming ? ' live' : '')} data-chat-bubble={advanced ? '' : 'simple'} title={at(m) ? new Date(at(m)).toLocaleString() : undefined}>
           {raw ? <pre className="bc-raw">{text}</pre> : botMarkdown(text)}
-        </div>
-        {!m.streaming && <Tray side="bot" items={items} time={at(m)} busy={busy}/>}
+        </div>}
+        {!m.streaming && <Tray side="bot" items={items} quick={advanced ? replyCopy : null} time={at(m)} busy={busy}/>}
       </div> : null}
-      {toolCount > 0 && !m.streaming && <button type="button" className="bc-toolsline" onClick={() => onOpenActivity && onOpenActivity(m)}><Ic n="tools" s={13}/>Used {toolCount} {toolCount === 1 ? 'tool' : 'tools'}</button>}
       {(failed || (cancelled && typeof m.error === 'string' && m.error)) && <div className="bc-error" role="alert"><Ic n="info" s={15}/><span>{typeof m.error === 'string' && m.error ? m.error : 'Something went wrong.'}</span></div>}
       {(failed || cancelled) && !m.streaming && <div className="bc-stopped">{cancelled ? <span>You stopped this.</span> : null}{onRetry && <button type="button" className="bc-chip" disabled={busy} onClick={onRetry}><Ic n="retry" s={14}/>Retry</button>}</div>}
     </div>;
   }
 
-  function Transcript({msgs, convoId, bot, face, botName, busy, showTools = true, onRegen, onRetry, onEditUser, onSwitchBranch, onOpenActivity, onAnswerNow, onViewImage, endRef}) {
+  const ACT = () => window.VellumUI.activityItems;
+  function toolSteps(m) {
+    const all = ACT() ? ACT()(m) : (m.activity || []);
+    return all.filter(item => item && (item.name || item.label) && !/^(reasoning|thinking)$/i.test(item.type || ''));
+  }
+  const stepState = step => /error|fail/i.test(step.status || step.state || '') || step.ok === false ? 'failed' : /run|progress|pending|start/i.test(step.status || step.state || '') ? 'running' : 'done';
+  const plain = v => v == null || v === '' ? '' : typeof v === 'string' ? v : JSON.stringify(v, null, 2);
+  function ToolStep({step, advanced}) {
+    const [open, setOpen] = useState(false);
+    const state = stepState(step), name = step.name || step.tool || step.label;
+    const label = advanced ? name : (step.label || name);
+    const summary = plain(step.summary || step.detail || step.query || '');
+    const input = plain(step.input ?? step.arguments ?? step.args), output = plain(step.output ?? step.result ?? step.preview);
+    const status = state === 'failed' ? 'Failed' : state === 'running' ? 'Running' : 'Completed';
+    return <details className={'bc-step' + (state === 'failed' ? ' failed' : '')} onToggle={e => setOpen(e.currentTarget.open)}>
+      <summary aria-expanded={open} aria-label={label + ', ' + status}>
+        <span className="bc-step-ic">{state === 'failed' ? <Ic n="x" s={13} w={2}/> : state === 'running' ? <Ic n="circle" s={13}/> : <span className="ok"><Ic n="check" s={13} w={2}/></span>}</span>
+        <span className={'bc-step-label' + (advanced ? ' mono' : '')}>{label}</span>
+        {advanced && summary && summary !== name && <span className="bc-step-sum" title={summary}>{summary}</span>}
+        <span className="bc-step-chev"><Ic n="right" s={13}/></span>
+      </summary>
+      <div className="bc-step-body">
+        <div className={'bc-step-status' + (state === 'failed' ? ' failed' : '')}>{status}</div>
+        {label !== name && <div><div className="bc-step-k">Tool</div><p className="bc-step-mono">{name}</p></div>}
+        <div><div className="bc-step-k">Input</div><pre>{input || summary || name}</pre></div>
+        <div><div className="bc-step-k">Output</div>{output ? <pre>{output}</pre> : <p className="bc-step-none">{state === 'running' ? 'Waiting for the result…' : 'Nothing was returned.'}</p>}</div>
+      </div>
+    </details>;
+  }
+
+  function Transcript({msgs, convoId, bot, face, botName, busy, showTools = true, advanced = false, onReply, onRegen, onRetry, onEditUser, onSwitchBranch, onOpenActivity, onAnswerNow, onViewImage, endRef}) {
     const [editing, setEditing] = useState(null);
     const {divider, fading} = useUnreadDivider(convoId, msgs);
     useEffect(() => { setEditing(null); }, [convoId]);
@@ -296,24 +358,24 @@
         if (hidden) return;
         const cur = out[out.length - 1];
         // Two bubbles from the same side join (4px apart, a tighter corner) unless a stamp or the NEW line splits them.
-        if (prevShown && group && prevShown.group === group && !stamped && !unread) { prevShown.join.below = true; cur.join.above = true; }
+        if (!advanced && prevShown && group && prevShown.group === group && !stamped && !unread) { prevShown.join.below = true; cur.join.above = true; }
         prevShown = cur;
       });
       return out;
-    }, [msgs, divider]);
+    }, [msgs, divider, advanced]);
     const last = msgs[msgs.length - 1];
     const working = last && last.role === 'assistant' && last.streaming && !last.text && last.phase !== 'queued';
     const presenceState = working && ((last.activity || []).length || (last.tools || []).length || last.phase === 'working') ? 'working' : 'thinking';
-    return <div className="bc-transcript" data-busy={busy ? 'true' : undefined}>
+    return <div className={'bc-transcript ' + (advanced ? 'adv' : 'simple')} data-busy={busy ? 'true' : undefined}>
       {rows.map(({m, hidden, stamped, unread, join}) => <React.Fragment key={m.id}>
         {stamped && !hidden && <div className="bc-day">{dayLabel(at(m))} {fmtTime(at(m))}</div>}
         {unread && !hidden && <div role="separator" aria-label="New messages" className={'bc-new' + (fading ? ' fading' : '')}><div><span className="l"/><b>New</b><span className="r"/></div></div>}
         {m.role === 'user'
-          ? <UserRow m={m} join={join} busy={busy} editing={editing === m.id} onViewImage={onViewImage}
+          ? <UserRow m={m} join={join} busy={busy} advanced={advanced} onReply={onReply ? text => onReply(quote(text)) : null} editing={editing === m.id} onViewImage={onViewImage}
               onStartEdit={() => setEditing(m.id)} onCancelEdit={() => setEditing(null)}
               onSubmitEdit={text => { setEditing(null); onEditUser && onEditUser(m.id, text); }}
               onSwitch={to => onSwitchBranch && onSwitchBranch(m.id, to)}/>
-          : <BotRow m={m} join={join} busy={busy} showTools={showTools} onOpenActivity={onOpenActivity} onAnswerNow={onAnswerNow}
+          : <BotRow m={m} join={join} busy={busy} showTools={showTools} advanced={advanced} onReply={onReply ? text => onReply(quote(text)) : null} onOpenActivity={onOpenActivity} onAnswerNow={onAnswerNow}
               onRegen={onRegen ? () => onRegen(m.id) : null} onRetry={onRetry ? () => onRetry(m.id) : null}/>}
       </React.Fragment>)}
       {working && <Presence bot={bot} face={face} state={presenceState} seed={String(last.id)}/>}
