@@ -63,6 +63,8 @@
   function useLocal(botId) {
     const [state, setState] = useState(() => readLocal(botId));
     useEffect(() => { setState(readLocal(botId)); }, [botId]);
+    // The computer panel writes Works on and Browser into the same record (bot-computer.jsx).
+    useEffect(() => { const sync = e => { if (!e.detail || e.detail.id === botId) setState(readLocal(botId)); }; window.addEventListener('vellum-bot-panel-local', sync); return () => window.removeEventListener('vellum-bot-panel-local', sync); }, [botId]);
     const patch = useCallback(next => setState(cur => {
       const merged = {...cur, ...(typeof next === 'function' ? next(cur) : next)};
       try { localStorage.setItem(LOCAL_KEY(botId), JSON.stringify(merged)); } catch { /* storage full */ }
@@ -426,30 +428,19 @@
   }
 
   /* ---------- Routines ---------- */
-  function Routines({local, patchLocal, record, onRunHistory}) {
-    const routines = local.routines || [];
+  function Routines({bot, threads, onRunHistory}) {
+    // The same routines, list and New event dialog as the computer panel's Routines tab (bots-routines.jsx).
+    const R = window.VellumUI.BotsRoutines;
+    const routines = R.useRoutines(bot.id);
     const [editing, setEditing] = useState(null);
-    const [what, setWhat] = useState(''), [when, setWhen] = useState('Every weekday at 9:00');
-    const start = () => { setEditing('new'); setWhat(''); setWhen('Every weekday at 9:00'); };
-    return <div className="bp-stack">
+    return <div className="bp-stack om-root">
       <Card>
         <div className="bp-flex gap2"><Ic n="calendar" className="bp-accent"/><h2 className="bp-title bp-grow">Routines</h2><span className="bp-tiny">{routines.length}</span></div>
-        <div className="bp-flex wrap gap2 mt3"><Btn kind="primary" className="bp-grow center" onClick={start}><Ic n="plus" s={14}/>Create schedule</Btn><Btn onClick={onRunHistory}><Ic n="logs" s={13}/>Run logs</Btn></div>
+        <div className="bp-flex wrap gap2 mt3"><Btn kind="primary" className="bp-grow center" onClick={() => setEditing('new')}><Ic n="plus" s={14}/>Create schedule</Btn><Btn onClick={onRunHistory}><Ic n="logs" s={13}/>Run logs</Btn></div>
       </Card>
-      {editing && <Card>
-        <div className="bp-title">New schedule</div>
-        <label className="bp-label mt3" htmlFor="bp-rt-what">What it does</label>
-        <textarea id="bp-rt-what" className="bp-input bp-area-sm" placeholder="e.g. Summarize my unread email" value={what} onChange={e => setWhat(e.target.value)}/>
-        <label className="bp-label mt3" htmlFor="bp-rt-when">When</label>
-        <Select size="md" id="bp-rt-when" value={when} onChange={e => setWhen(e.target.value)}>{['Every day at 8:00', 'Every weekday at 9:00', 'Every Monday at 9:00', 'Every hour', 'First of the month at 9:00'].map(v => <option key={v}>{v}</option>)}</Select>
-        <div className="bp-flex gap2 mt3 end"><Btn onClick={() => setEditing(null)}>Cancel</Btn><Btn kind="primary" disabled={!what.trim()} onClick={() => { patchLocal({routines:[...routines, {id:Date.now().toString(36), what:what.trim(), when, enabled:true}]}); record('Added the routine “' + what.trim() + '”'); setEditing(null); }}>Save</Btn></div>
-      </Card>}
-      {routines.length === 0 ? <div className="bp-inset-note">No schedules yet.</div> : <div className="bp-rows">{routines.map(r => <div key={r.id} className="bp-routine">
-        <div className="bp-min bp-grow"><div className="bp-trunc">{r.what}</div><div className="bp-tiny">{r.when} · {r.enabled ? 'Never run' : 'Paused'}</div></div>
-        <Switch checked={r.enabled} label={(r.enabled ? 'Pause ' : 'Resume ') + r.what} onClick={() => patchLocal({routines:routines.map(x => x.id === r.id ? {...x, enabled:!x.enabled} : x)})}/>
-        <button type="button" className="bp-icon-btn sm danger" aria-label={'Delete ' + r.what} onClick={() => { patchLocal({routines:routines.filter(x => x.id !== r.id)}); record('Removed the routine “' + r.what + '”'); }}><Ic n="trash" s={14}/></button>
-      </div>)}</div>}
+      <R.RoutineList routines={routines} bots={[bot]} onOpen={setEditing} onLogs={onRunHistory} onToggle={r => R.store.patch(r.id, {enabled:!r.enabled})}/>
       <button type="button" className="bp-link self-start" onClick={onRunHistory}>Open schedules <Ic n="right" s={14}/></button>
+      {editing && <R.RoutineEditor routine={editing === 'new' ? undefined : editing} bots={[bot]} lockedBotId={bot.id} threadsFor={() => (threads || []).map(t => ({id:t.id, title:t.title}))} onClose={() => setEditing(null)}/>}
     </div>;
   }
 
@@ -460,7 +451,8 @@
     useEffect(() => { setFolder(readLocal(bot.id).folder || ''); }, [bot.id]);
     const off = local.toolsOff || [], always = local.alwaysAllow || [];
     const browser = local.browser !== false, apps = !!local.apps;
-    const where = computer?.state === 'on' ? 'its own computer' : computer ? 'its own computer (off)' : 'this computer';
+    // Works on is chosen in the computer panel (bot-computer.jsx) and kept in this record.
+    const where = ({cloud:'Cloud desktop', vm:'Private desktop', local:'This computer', browser:'Browser', off:'Off'})[local.worksOn] || 'Auto';
     const set = (patch, summary) => { patchLocal(patch); if (summary) record(summary); };
     return <div className="bp-stack">
       <Card><div className="bp-title">{'Where ' + bot.name + ' works: ' + where}</div><Btn className="mt3" onClick={onComputer}>Open the Screen panel</Btn></Card>
@@ -655,7 +647,7 @@
         case 'skills': return <Skills {...ctx}/>;
         case 'memory': return <Memory {...ctx}/>;
         case 'library': return <Library threads={threads}/>;
-        case 'routines': return <Routines {...ctx} onRunHistory={onRunHistory || (() => {})}/>;
+        case 'routines': return <Routines {...ctx} threads={threads} onRunHistory={onRunHistory || (() => {})}/>;
         case 'access': return <Access {...ctx} computer={computer} onComputer={onComputer}/>;
         case 'model': return <Model {...ctx} models={models} others={others}/>;
         case 'permissions': return <Permissions {...ctx} isChief={isChief} onChief={onChief}/>;

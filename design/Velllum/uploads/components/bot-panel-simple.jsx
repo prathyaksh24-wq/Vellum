@@ -1,0 +1,169 @@
+/* The bot panel in Simple mode, after OpenMausBot (Apache-2.0, Copyright 2026 Milind Soni and OpenMausBot
+   contributors): src/components/bot-panel/PanelShell.tsx, PanelHero.tsx, DetailsTab.tsx, LibraryTab.tsx,
+   ComputerTab.tsx, Keeps.tsx, Conversations.tsx, rows.tsx and pages.tsx. Round buttons, a hero, three tabs and
+   flat rows that drill into pages. Fields the bots store keeps save through onUpdate; the rest stay on this device
+   (the same vellum-bot-panel:<id> record the Advanced panel and the computer panel use). */
+(function () {
+  const {useState, useEffect, useRef} = React;
+  const UI = window.VellumUI = window.VellumUI || {};
+  const R = UI.BotsRoutines;
+  if (!R) return;
+  const Ic = props => (UI.BotsOrg ? <UI.BotsOrg.Icon n={props.n} s={props.s} className={props.className}/> : <R.Ic n={props.n} s={props.s} className={props.className}/>);
+  const cx = (...parts) => parts.filter(Boolean).join(' ');
+  const KEY = id => 'vellum-bot-panel:' + id;
+  const readLocal = id => { try { return JSON.parse(localStorage.getItem(KEY(id)) || '{}') || {}; } catch { return {}; } };
+  function useLocal(botId) {
+    const [local, setLocal] = useState(() => readLocal(botId));
+    useEffect(() => { setLocal(readLocal(botId)); const sync = e => { if (!e.detail || e.detail.id === botId) setLocal(readLocal(botId)); }; window.addEventListener('vellum-bot-panel-local', sync); return () => window.removeEventListener('vellum-bot-panel-local', sync); }, [botId]);
+    const patch = p => { const next = Object.assign({}, readLocal(botId), p); try { localStorage.setItem(KEY(botId), JSON.stringify(next)); } catch { /* storage full */ } setLocal(next); window.dispatchEvent(new CustomEvent('vellum-bot-panel-local', {detail:{id:botId}})); };
+    return [local, patch];
+  }
+  const WHERE = [[null, 'Auto', 'sparkles'], ['cloud', 'Cloud', 'cloud'], ['vm', 'Private', 'box'], ['local', 'This computer', 'monitor'], ['browser', 'Browser', 'globe'], ['off', 'Off', 'power']];
+  const whereLabel = mode => (WHERE.find(w => w[0] === (mode ?? null)) || WHERE[0])[1];
+
+  /* ---------- rows (rows.tsx) ---------- */
+  const CardLabel = ({children}) => <div className="sp-label">{children}</div>;
+  const RowIcon = ({n}) => <span className="sp-row-ic"><Ic n={n} s={16}/></span>;
+  const NavRow = ({icon, title, hint, value, onClick, danger, disabled, drill = true}) => <button type="button" className="sp-row sp-nav" disabled={disabled} onClick={onClick}>
+    {icon && <RowIcon n={icon}/>}<span className="sp-row-text"><span className={cx('sp-title', danger && 'danger')}>{title}</span>{hint && <span className="sp-hint">{hint}</span>}</span>
+    {value != null && <span className="sp-value"><span className="om-trunc">{value}</span></span>}{drill && <Ic n="right" s={15} className="sp-chev"/>}
+  </button>;
+  const ItemRow = ({icon, title, kbd, value, onClick, disabled}) => <button type="button" className="sp-row sp-nav" disabled={disabled} onClick={onClick}>
+    <RowIcon n={icon}/><span className="sp-row-text"><span className="sp-title">{title}</span></span>{kbd && <kbd className="sp-kbd">{kbd}</kbd>}{value != null && <span className="sp-value">{value}</span>}{!kbd && value != null && <Ic n="right" s={15} className="sp-chev"/>}
+  </button>;
+  const RoundButton = ({icon, label, onClick, active}) => <button type="button" className={cx('sp-round', active && 'on')} aria-label={label} title={label} onClick={onClick}><Ic n={icon} s={16}/></button>;
+
+  /* ---------- pages (pages.tsx) ---------- */
+  function SettingsPage({bot, user, isChief, onUpdate, onChief, onDelete}) {
+    const [instructions, setInstructions] = useState(bot.instructions || ''), [note, setNote] = useState('');
+    const save = (patch, done) => Promise.resolve(onUpdate(patch)).then(() => { setNote(done || 'Saved'); setTimeout(() => setNote(''), 1500); }).catch(err => setNote(String(err?.message || err)));
+    if (!user) return <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-hint">{bot.name + ' is built into Vellum, so its settings can’t be changed here.'}</span></div></div></div>;
+    return <div className="sp-surface">
+      <div className="sp-card">
+        <label className="sp-row col"><span className="sp-title">Name</span><input className="sp-input" defaultValue={bot.name} key={'n' + bot.name} maxLength={40} onBlur={e => { const v = e.target.value.trim(); if (v && v !== bot.name) save({name:v}, 'Renamed'); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}/></label>
+        <label className="sp-row col"><span className="sp-title">What it does</span><input className="sp-input" defaultValue={bot.job || ''} key={'j' + bot.id} placeholder="A short blurb" maxLength={120} onBlur={e => { if (e.target.value.trim() !== (bot.job || '')) save({job:e.target.value}); }}/></label>
+      </div>
+      <CardLabel>Instructions</CardLabel>
+      <div className="sp-card"><div className="sp-row col">
+        <textarea className="sp-input area" value={instructions} maxLength={8000} placeholder={'How should ' + bot.name + ' work? What should it always or never do?'} onChange={e => setInstructions(e.target.value)}/>
+        <button type="button" className="sp-btn" disabled={instructions === (bot.instructions || '')} onClick={() => save({instructions})}>Save</button>
+      </div></div>
+      <CardLabel>{'Before ' + bot.name + ' acts'}</CardLabel>
+      <div className="sp-card">{[['ask', 'Ask me first', 'Checks before changes'], ['full', 'Just do it', 'Acts without checking']].map(([v, l, h]) => <button key={v} type="button" className="sp-row sp-nav" onClick={() => save({approval:v})}>
+        <span className="sp-radio">{(bot.approval || 'ask') === v && <Ic n="check" s={16}/>}</span><span className="sp-row-text"><span className="sp-title">{l}</span><span className="sp-hint">{h}</span></span></button>)}</div>
+      <div className="sp-card mt3">
+        <NavRow icon="crown" title={isChief ? 'Chief of Staff' : 'Make Chief of Staff'} hint="Your main point of contact." value={isChief ? 'On' : 'Off'} onClick={onChief}/>
+        <NavRow icon={bot.paused ? 'play' : 'pause'} title={bot.paused ? 'Resume bot' : 'Pause bot'} drill={false} onClick={() => save({paused:!bot.paused}, bot.paused ? 'Resumed' : 'Paused')}/>
+        <NavRow icon="trash" title="Delete bot" danger drill={false} onClick={onDelete}/>
+      </div>
+      {note && <p className="sp-note" role="status">{note}</p>}
+    </div>;
+  }
+  function WherePage({bot, local, patchLocal, onComputer}) {
+    const mode = local.worksOn === undefined ? null : local.worksOn;
+    return <div className="sp-surface">
+      <div className="sp-where">{WHERE.map(([m, label, icon]) => <button key={m ?? 'auto'} type="button" disabled={m === 'cloud'} aria-pressed={mode === m} onClick={() => patchLocal({worksOn:m})} className={cx('sp-where-btn', mode === m && 'on')}>
+        <Ic n={icon} s={16}/><span className="om-trunc">{label}</span></button>)}</div>
+      <p className="sp-help">{mode === 'local' ? bot.name + ' can use your files and apps here.' : mode === 'vm' ? bot.name + ' works on its private desktop, apart from your files.' : mode === 'browser' ? bot.name + ' only uses websites.' : mode === 'off' ? bot.name + ' has no computer access.' : 'Vellum picks where ' + bot.name + ' works for each task.'}</p>
+      <button type="button" className="sp-btn mt3" onClick={onComputer}><Ic n="monitor" s={14}/>Open the Screen panel</button>
+    </div>;
+  }
+  function RoutinesPage({bot, threads}) {
+    const routines = R.useRoutines(bot.id), [editing, setEditing] = useState(null);
+    return <div className="sp-surface om-root">
+      <button type="button" className="oc-create" onClick={() => setEditing('new')}><Ic n="plus" s={14}/>Create schedule</button>
+      <div className="mt3"><R.RoutineList routines={routines} bots={[bot]} onOpen={setEditing} onLogs={() => {}} onToggle={r => R.store.patch(r.id, {enabled:!r.enabled})}/></div>
+      {editing && <R.RoutineEditor routine={editing === 'new' ? undefined : editing} bots={[bot]} lockedBotId={bot.id} advanced={false} threadsFor={() => (threads || []).map(t => ({id:t.id, title:t.title}))} onClose={() => setEditing(null)}/>}
+    </div>;
+  }
+  const PAGE_TITLE = {settings:'Bot settings', memory:'What it remembers', skills:'Skills', folder:'Working folder', routines:'Routines', where:'Where {name} works'};
+  const PAGE_INTRO = {skills:'Step-by-step know-how {name} has learned. It uses one when a task calls for it.', folder:'Where {name} runs its shell and file tools.'};
+
+  /* ---------- the panel (PanelShell.tsx) ---------- */
+  function SimplePanel(props) {
+    const {bot, isChief, user, models, threads, activeThreadId, initialSection, onUpdate, onChief, onOpenThread, onComputer, onDelete, onClose} = props;
+    const [local, patchLocal] = useLocal(bot.id);
+    const [tab, setTab] = useState('details'), [page, setPage] = useState(null), [shareOpen, setShareOpen] = useState(false), [folder, setFolder] = useState(local.folder || '');
+    const routines = R.useRoutines(bot.id), on = routines.filter(r => r.enabled).length;
+    useEffect(() => { const s = String(initialSection || '').toLowerCase(); if (s === 'identity' || s === 'soul' || s === 'permissions') setPage('settings'); else if (s === 'access') setTab('computer'); else if (s === 'routines') setPage('routines'); }, [initialSection]);
+    useEffect(() => { setPage(null); setTab('details'); setFolder(readLocal(bot.id).folder || ''); }, [bot.id]);
+    const Face = UI.BotFace;
+    const title = page && PAGE_TITLE[page].replace('{name}', bot.name), intro = page && PAGE_INTRO[page] && PAGE_INTRO[page].replace('{name}', bot.name);
+    const back = () => setPage(null);
+    const model = bot.engine && bot.engine !== 'vellum' ? (bot.engine === 'claude' ? 'Claude Code' : 'Codex') : bot.model ? ((models || []).find(m => m.id === bot.model)?.label || bot.model) : 'Default';
+    let body;
+    if (page === 'settings') body = <SettingsPage bot={bot} user={user} isChief={isChief} onUpdate={onUpdate} onChief={onChief} onDelete={onDelete}/>;
+    else if (page === 'where') body = <WherePage bot={bot} local={local} patchLocal={patchLocal} onComputer={onComputer}/>;
+    else if (page === 'routines') body = <RoutinesPage bot={bot} threads={threads}/>;
+    else if (page === 'memory') body = <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-row-text"><span className="sp-title">Memory</span><span className="sp-hint">{local.memoryOff ? 'Memory is off for ' + bot.name + '.' : bot.name + ' keeps notes about you and its work here.'}</span></span>
+      <button type="button" role="switch" aria-checked={!local.memoryOff} aria-label="Memory" className={cx('om-switch', !local.memoryOff && 'on')} onClick={() => patchLocal({memoryOff:!local.memoryOff})}><span/></button></div></div>
+      {!local.memoryOff && <p className="sp-help">Nothing yet. As you talk, what matters is saved here.</p>}</div>;
+    else if (page === 'skills') body = <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-hint">No skills yet. Ask {bot.name} to remember how to do something, and it saves the steps as a skill.</span></div></div></div>;
+    else if (page === 'folder') body = <div className="sp-surface"><div className="sp-card"><form className="sp-row" onSubmit={e => { e.preventDefault(); patchLocal({folder:folder.trim()}); }}>
+      <input className="sp-input" value={folder} onChange={e => setFolder(e.target.value)} placeholder="Private bot folder, or an absolute path" aria-label="Working folder"/><button type="submit" className="sp-btn" disabled={folder.trim() === (local.folder || '')}>Save</button></form></div>
+      <p className="sp-help">{local.folder ? 'New conversations start in ' + local.folder + '.' : 'New conversations start in this bot’s private folder.'}</p></div>;
+    else if (tab === 'library') body = <div className="sp-empty"><Ic n="book" s={22}/><p>Pages, files, and apps this bot makes show up here</p></div>;
+    else if (tab === 'computer') body = <div>
+      <CardLabel>Computer</CardLabel>
+      <div className="sp-flat">
+        <NavRow icon="monitor" title={bot.name + '’s screen'} hint="Watch it work, or take over." onClick={onComputer}/>
+        <NavRow icon="sparkles" title={'Where ' + bot.name + ' works'} value={whereLabel(local.worksOn)} onClick={() => setPage('where')}/>
+        <NavRow icon="globe" title="Browser" value={local.browser === false ? 'Off' : 'On'} onClick={() => patchLocal({browser:local.browser === false})} drill={false}/>
+        <NavRow icon="folderInput" title="Working folder" value={local.folder ? local.folder.split(/[\\/]/).pop() : 'Private'} onClick={() => setPage('folder')}/>
+      </div>
+    </div>;
+    else body = <div>
+      <section className="sp-flat pt2">
+        <div className="sp-row"><RowIcon n="sparkles"/><span className="sp-row-text"><span className="sp-title">Model</span></span>
+          {user && (bot.engine || 'vellum') === 'vellum' ? <R.Select size="sm" aria-label="Model" value={bot.model || ''} onChange={e => onUpdate({model:e.target.value || null})}><option value="">Default</option>{(models || []).map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</R.Select> : <span className="sp-value">{model}</span>}</div>
+        <div className="sp-row"><RowIcon n="sparkles"/><span className="sp-row-text"><span className="sp-title">Reasoning</span></span>
+          <R.Select size="sm" aria-label="Reasoning" disabled={!user} value={bot.reasoning || 'default'} onChange={e => onUpdate({reasoning:e.target.value})}>{['default', 'low', 'medium', 'high'].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</R.Select></div>
+      </section>
+      <section className="sp-flat">
+        <NavRow icon="brain" title="What it remembers" value={local.memoryOff ? 'Off' : 'Nothing yet'} onClick={() => setPage('memory')}/>
+        <NavRow icon="zap" title="Skills" value="None" onClick={() => setPage('skills')}/>
+        <NavRow icon="folderInput" title="Working folder" value={local.folder ? local.folder.split(/[\\/]/).pop() : 'Private'} onClick={() => setPage('folder')}/>
+        <NavRow icon="calendarClock" title="Routines" value={on ? on + ' on' : 'None'} onClick={() => setPage('routines')}/>
+      </section>
+      <CardLabel>Conversations</CardLabel>
+      <button type="button" className="sp-action" onClick={props.onNewThread}><Ic n="squarePen" s={16}/>New conversation</button>
+      {(threads || []).length > 1 && <div className="sp-threads">{threads.slice(0, 8).map(t => <button key={t.id} type="button" className={cx('sp-thread', t.id === activeThreadId && 'on')} onClick={() => onOpenThread(t.id)}><span className="om-trunc">{t.title || 'New conversation'}</span></button>)}</div>}
+      <CardLabel>This conversation</CardLabel>
+      <div className="sp-flat">
+        <ItemRow icon="search" title="Find in conversation" kbd="Ctrl F" onClick={props.onFind}/>
+        <ItemRow icon="reload" title="Start fresh" kbd="Ctrl Shift K" onClick={props.onStartFresh}/>
+        <ItemRow icon="star" title="Set as main thread" disabled onClick={() => {}}/>
+        <ItemRow icon="clock" title="Usage" value="" onClick={() => setPage(null)}/>
+        <ItemRow icon="file" title="Activity" value="" onClick={props.onOpenActivity}/>
+        <ItemRow icon="settings" title="Inspector" value="" onClick={props.onOpenActivity}/>
+      </div>
+    </div>;
+    return <aside className="sp-panel om-root om-panel-in" aria-label={bot.name + "'s profile"}>
+      <div className="sp-top">
+        <div className="sp-share-wrap"><RoundButton icon="upload" label="Share" active={shareOpen} onClick={() => setShareOpen(v => !v)}/>
+          {shareOpen && <div className="og-add-menu right om-pop-in sp-share-menu" onMouseLeave={() => setShareOpen(false)}>
+            <button type="button" onClick={() => { setShareOpen(false); props.onCopyMarkdown && props.onCopyMarkdown(); }}><Ic n="file" s={14}/>Copy conversation</button>
+            <button type="button" onClick={() => { setShareOpen(false); props.onDownload && props.onDownload(); }}><Ic n="folderInput" s={14}/>Download conversation</button></div>}</div>
+        <RoundButton icon="settings" label="Bot settings" active={page === 'settings'} onClick={() => setPage('settings')}/>
+        <RoundButton icon="x" label="Close settings" onClick={onClose}/>
+      </div>
+      <div className="sp-body">
+        {page === null ? <>
+          <div className="sp-hero">
+            <span className="sp-hero-face">{Face && <Face bot={bot.id} face={bot.face} size={72} state="idle" label={bot.name}/>}{isChief && <span className="sp-hero-crown"><Ic n="crown" s={12}/></span>}</span>
+            <div className="sp-hero-name">{bot.name}</div>
+          </div>
+          <div role="tablist" aria-label="Bot settings" className="sp-tabs"><div className="sp-tabs-pill">
+            {[['details', 'Details'], ['library', 'Library'], ['computer', 'Computer']].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={cx('sp-tab', tab === id && 'on')} onClick={() => setTab(id)}>{label}</button>)}
+          </div></div>
+          <div role="tabpanel">{body}</div>
+        </> : <div>
+          <button type="button" className="sp-back" onClick={back}><Ic n="left" s={15}/>{tab === 'computer' ? 'Computer' : tab === 'library' ? 'Library' : 'Details'}</button>
+          <h3 className="sp-page-title">{title}</h3>{intro && <p className="sp-page-intro">{intro}</p>}
+          <div className="mt4">{body}</div>
+        </div>}
+      </div>
+    </aside>;
+  }
+  UI.BotPanelSimple = {Panel:SimplePanel};
+})();

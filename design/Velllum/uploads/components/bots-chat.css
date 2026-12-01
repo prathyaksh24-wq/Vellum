@@ -180,3 +180,57 @@
 .bc-think-opts{display:flex;gap:4px;padding:4px 12px 8px 41px}
 .bc-think-opts button{border:0;border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;background:color-mix(in srgb,var(--txt) 6%,transparent);color:var(--txt);cursor:pointer}
 .bc-think-opts button[aria-pressed="true"]{background:var(--txt);color:var(--bg)}
+
+/* ---------- Advanced vs Simple (OpenMausBot ChatView, ToolActivity, CodeBlock, chat-bubble.ts) ---------- */
+/* Advanced bubbles: rounded-2xl, px-4 py-2.5, 15px relaxed; no joined runs; a reply with block markdown reads as a document. */
+.bc-transcript.adv .bc-bubble{border-radius:16px;padding:10px 16px;line-height:1.625;max-width:min(560px,80%)}
+.bc-transcript.adv .bc-bubble .answer-md,.bc-transcript.adv .bc-bubble .md{line-height:1.625}
+.bc-transcript.adv .bc-bubble.bot.doc{background:none;background-image:none;box-shadow:none;padding:0 4px;width:100%;max-width:min(720px,100%)}
+.bc-transcript.adv .bc-row.stacked{margin-top:0}
+/* Advanced: Reply and Copy sit beside the ⋯ on hover (MessageActions); Simple keeps them in the ⋯ menu. */
+.bc-quick{color:var(--bc-ink3)}
+.bc-quick:hover{color:var(--txt);background:var(--hover)}
+/* Simple: a reply's tables are their own cards, apart from its prose (splitReplyBlocks). */
+.bc-blocks{display:flex;flex-direction:column;gap:4px;align-items:flex-start;min-width:0;max-width:min(720px,calc(100% - 40px))}
+.bc-table-card{max-width:100%;overflow-x:auto;border-radius:14px;background:var(--bc-card);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--txt) 8%,transparent);padding:4px 6px}
+.bc-table-card table{margin:0}
+/* Tool steps (ToolActivity.tsx): one row per step, opening to its status, tool, input and output. */
+.bc-steps{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:0 0 8px;max-width:100%}
+.bc-step{width:fit-content;max-width:100%;border-radius:12px;border:1px solid color-mix(in srgb,var(--txt) 10%,transparent);background:color-mix(in srgb,var(--txt) 3%,var(--bg,#111));font-size:13px}
+.bc-step[open]{width:min(38rem,100%)}
+.bc-step summary{display:flex;min-height:32px;align-items:center;gap:8px;border-radius:12px;padding:6px 12px;list-style:none;cursor:pointer;color:var(--bc-ink2)}
+.bc-step summary::-webkit-details-marker{display:none}
+.bc-step summary:hover{background:color-mix(in srgb,var(--txt) 6%,transparent)}
+.bc-step.failed summary{color:#ff5667}
+.bc-step-ic{display:flex;flex:none}.bc-step-ic .ok{display:flex;color:#38d591}
+.bc-step-label{min-width:0;max-width:30rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:20px;font-weight:500}
+.bc-step-label.mono{font-family:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,monospace);font-weight:400}
+.bc-step-sum{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono,ui-monospace,SFMono-Regular,Menlo,monospace)}
+.bc-step-chev{display:flex;margin-left:auto;flex:none;transition:transform .15s}
+.bc-step[open] .bc-step-chev{transform:rotate(90deg)}
+.bc-step-body{display:flex;flex-direction:column;gap:12px;border-top:1px solid color-mix(in srgb,var(--txt) 10%,transparent);padding:12px;color:var(--bc-ink2)}
+.bc-step-status{font-size:11px;font-weight:500}.bc-step-status.failed{color:#ff5667}
+.bc-step-k{margin-bottom:4px;font-size:11px;font-weight:500}
+.bc-step-mono{margin:0;overflow-wrap:anywhere;font-family:var(--font-mono,ui-monospace,monospace);font-size:12px;color:var(--txt)}
+.bc-step-body pre{margin:0;max-height:208px;overflow:auto;border-radius:8px;background:color-mix(in srgb,var(--txt) 5%,transparent);padding:10px;font-family:var(--font-mono,ui-monospace,monospace);font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--txt)}
+.bc-step-none{margin:0;font-size:12px}
+.bot-chat[data-tool-activity="off"] .bc-steps{display:none}
+/* Code blocks: Simple is a quiet tinted block (rounded-xl, ink 4%, secondary text); Advanced is a bordered inset block. */
+.bc-transcript.simple .bc-bubble pre:not(.bc-raw),.bc-transcript.simple .bc-table-card pre{margin:10px 0;border:0;border-radius:12px;background:color-mix(in srgb,var(--txt) 4%,transparent);padding:8px 12px;font-size:13px;line-height:20px;color:var(--bc-ink2);overflow-x:auto}
+.bc-transcript.adv .bc-bubble pre:not(.bc-raw){margin:8px 0;border:1px solid color-mix(in srgb,var(--txt) 12%,transparent);border-radius:8px;background:color-mix(in srgb,var(--txt) 3%,var(--bg,#111));padding:12px;font-size:13px;line-height:1.625;color:var(--txt);overflow-x:auto}
+/* Composer: Advanced stacks the field over one quiet tools row (+, the model chip, then mic and send on the right);
+   Simple keeps one row, with the model as a round button in the header (OpenMausBot Composer simpleDock / stacked). */
+.bot-chat.adv-composer .composer-wrap .cpill{border-radius:18px;padding:10px 10px 8px}
+.bot-chat.adv-composer .composer-wrap .cpill>.ta-wrap{order:-1;flex-basis:100%;padding:2px 6px 8px}
+.bot-chat.adv-composer .composer-wrap .crow>.cspace{display:block;order:1;flex:1}
+.bot-chat.adv-composer .composer-wrap .crow>.cbtn[data-command="files.add"]{order:0}
+.bot-chat.adv-composer .composer-wrap .crow>.bc-composer-model{order:0}
+.bot-chat.adv-composer .composer-wrap .crow>[data-command="model.open"]{display:none}
+.bot-chat.adv-composer .composer-wrap .crow>*:not(.cspace):not([data-command="files.add"]):not(.bc-composer-model){order:2}
+.bc-composer-model .bc-model-chip{height:28px;padding:0 8px;font-size:13px;background:none}
+.bc-composer-model .bc-model-chip:hover,.bc-composer-model .bc-model-chip.on{background:color-mix(in srgb,var(--txt) 8%,transparent)}
+.bc-composer-model .bc-model-menu{top:auto;bottom:calc(100% + 8px);left:0;right:auto}
+/* Simple header: the model is a round logo button (ModelPickerTrigger, simple). */
+.bot-chat.simple-composer .bm-hr .bc-model-chip{width:36px;height:36px;padding:0;justify-content:center;border-radius:50%}
+.bot-chat.simple-composer .bm-hr .bc-model-chip .t,.bot-chat.simple-composer .bm-hr .bc-model-chip svg:last-child{display:none}
+.bot-chat.simple-composer .bm-hr .bc-model-chip img{width:18px;height:18px}
