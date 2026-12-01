@@ -1753,7 +1753,8 @@ def _set_env_value(key: str, value: str) -> None:
 
 
 def _write_provider_credential(provider: str, secret: str) -> None:
-    env_name = _PROVIDER_KEY_ENV.get(provider)
+    from agent.llm.service_keys import credential_env
+    env_name = credential_env().get(provider)
     if env_name is None:
         raise ValueError(f"Unsupported provider: {provider}")
     path = _env_path()

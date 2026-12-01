@@ -21,12 +21,20 @@ ENGINES_UPDATE_ACTION_ID = "engines.update"
 ENGINES_IMPORT_ACTION_ID = "engines.import"
 INBOX_LIST_ACTION_ID = "inbox.list"
 INBOX_MARK_ACTION_ID = "inbox.mark"
+AI_PROVIDERS_LIST_ACTION_ID = "ai.providers.list"
+AI_PROVIDER_INSTALL_ACTION_ID = "ai.providers.install"
+AI_PROVIDER_TERMINAL_ACTION_ID = "ai.providers.terminal"
+AI_PROVIDER_CLI_PATH_ACTION_ID = "ai.providers.cli_path"
+AI_KEYS_LIST_ACTION_ID = "ai.keys.list"
+AI_KEYS_CHECK_ACTION_ID = "ai.keys.check"
+AI_ACTION_IDS = frozenset({AI_PROVIDERS_LIST_ACTION_ID, AI_PROVIDER_INSTALL_ACTION_ID, AI_PROVIDER_TERMINAL_ACTION_ID,
+                           AI_PROVIDER_CLI_PATH_ACTION_ID, AI_KEYS_LIST_ACTION_ID, AI_KEYS_CHECK_ACTION_ID})
 
 BOT_ACTION_IDS = frozenset({BOT_CREATE_ACTION_ID, BOT_UPDATE_ACTION_ID, BOT_CHIEF_SET_ACTION_ID,
                             BOT_PAUSE_ALL_ACTION_ID, BOT_DELETE_ACTION_ID, BOT_LIST_ACTION_ID,
                             ENGINES_LIST_ACTION_ID, ENGINES_UPDATE_ACTION_ID, ENGINES_IMPORT_ACTION_ID,
-                            INBOX_LIST_ACTION_ID, INBOX_MARK_ACTION_ID})
-BOT_CONFIRMED_ACTION_IDS = frozenset({BOT_DELETE_ACTION_ID})
+                            INBOX_LIST_ACTION_ID, INBOX_MARK_ACTION_ID}) | AI_ACTION_IDS
+BOT_CONFIRMED_ACTION_IDS = frozenset({BOT_DELETE_ACTION_ID, AI_PROVIDER_INSTALL_ACTION_ID})
 _UPDATABLE = ("name", "job", "instructions", "face", "engine", "model", "reasoning", "approval", "paused", "pinned", "role")
 _ENGINE_ALIASES = {"claude": "claude", "claude code": "claude", "claude-code": "claude", "codex": "codex", "openai codex": "codex"}
 
@@ -61,11 +69,86 @@ def bot_target(arguments: dict[str, Any]) -> tuple[str, str]:
     return bot["id"], bot["name"]
 
 
+def confirmation_target(action_id: str, arguments: dict[str, Any]) -> tuple[str, str, str]:
+    """(target kind, target id, question) for an action that waits on the user's yes."""
+    if action_id == AI_PROVIDER_INSTALL_ACTION_ID:
+        provider, name = _provider_id(arguments)
+        return "ai_provider", provider, f"Install {name} on this computer? Vellum runs {name}'s own installer."
+    bot_id, bot_name = bot_target(arguments)
+    return "bot", bot_id, f"Delete {bot_name}? Its chats go to your archive."
+
+
+def bound_arguments(action_id: str, arguments: dict[str, Any], target: str) -> dict[str, Any]:
+    key = "provider" if action_id == AI_PROVIDER_INSTALL_ACTION_ID else "bot_id"
+    return {**arguments, key: target}
+
+
+def _provider_id(arguments: dict[str, Any]) -> tuple[str, str]:
+    from agent.cli_engines.providers import PROVIDERS
+    wanted = str(arguments.get("provider") or "").strip().casefold()
+    match = None
+    if wanted:
+        match = wanted if wanted in PROVIDERS else next((pid for pid, r in PROVIDERS.items() if r["name"].casefold().startswith(wanted)), None)
+    if not match:
+        raise BotActionError("INVALID_ACTION_ARGUMENTS", "Say which provider: grok, kimi, cursor, antigravity or mistral.")
+    return match, PROVIDERS[match]["name"]
+
+
+_KEY_CHECK_MESSAGES = {"works": "The key works.", "rejected": "The provider rejected the key.",
+                       "unreachable": "Couldn't reach the provider to check it.", "saved": "Saved. This one can't be checked from here."}
+
+
+def _ai_action(action_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """AI providers that run through your own account's app, and keys for other services."""
+    from agent.cli_engines import providers
+    from agent.llm import service_keys
+    if action_id == AI_PROVIDERS_LIST_ACTION_ID:
+        found = providers.detect_all()
+        ready = [p["name"] for p in found if p["status"] == "ready"]
+        return {"changed": False, "providers": found, "_target_kind": "ai_providers", "_target_id": "providers",
+                "_message": ("Ready: " + ", ".join(ready) + ".") if ready else "None of these is set up yet."}
+    if action_id == AI_KEYS_LIST_ACTION_ID:
+        listing = service_keys.listing()
+        count = sum(1 for k in listing["keys"] if k["configured"])
+        return {"changed": False, **listing, "_target_kind": "ai_keys", "_target_id": "keys", "_message": f"{count} keys set."}
+    if action_id == AI_KEYS_CHECK_ACTION_ID:
+        key_id = str(arguments.get("key") or "")
+        try:
+            result = service_keys.check(key_id)
+        except KeyError as exc:
+            raise BotActionError("INVALID_ACTION_ARGUMENTS", "There is no key called that.") from exc
+        state = (result.get("check") or {}).get("state")
+        return {"changed": True, "key": result, "_target_kind": "ai_key", "_target_id": key_id,
+                "_message": _KEY_CHECK_MESSAGES.get(state, "No key saved.")}
+    provider, name = _provider_id(arguments)
+    if action_id == AI_PROVIDER_INSTALL_ACTION_ID:
+        result = providers.install(provider)
+        if not result["ok"]:
+            raise BotActionError("PROVIDER_INSTALL_FAILED", result["message"])
+        return {"changed": True, "provider": result["provider"], "_target_kind": "ai_provider", "_target_id": provider, "_message": result["message"]}
+    if action_id == AI_PROVIDER_TERMINAL_ACTION_ID:
+        kind = str(arguments.get("kind") or "install")
+        try:
+            done = providers.open_terminal(provider, kind)
+        except ValueError as exc:
+            raise BotActionError("TERMINAL_UNAVAILABLE", str(exc)) from exc
+        return {"changed": False, "command": done["command"], "_target_kind": "ai_provider", "_target_id": provider,
+                "_message": "Terminal opened. Paste the command and press Enter."}
+    try:
+        found = providers.set_cli_path(provider, arguments.get("path"))
+    except ValueError as exc:
+        raise BotActionError("INVALID_ACTION_ARGUMENTS", str(exc)) from exc
+    return {"changed": True, "provider": found, "_target_kind": "ai_provider", "_target_id": provider,
+            "_message": f"{name} now uses {found['path']}." if arguments.get("path") else f"{name} finds its CLI on its own again."}
+
+
 def execute_bot_action(action_id: str, arguments: dict[str, Any], context: AppActionContext) -> dict[str, Any]:
     if action_id in (INBOX_LIST_ACTION_ID, INBOX_MARK_ACTION_ID):
         return _inbox_action(action_id, arguments)
     if action_id in (ENGINES_LIST_ACTION_ID, ENGINES_UPDATE_ACTION_ID, ENGINES_IMPORT_ACTION_ID):
         return _engine_action(action_id, arguments)
+    if action_id in AI_ACTION_IDS:
+        return _ai_action(action_id, arguments)
     from agent.bots import BotError
     store = _store()
     try:
@@ -209,6 +292,9 @@ def bot_action_definitions() -> list[AppActionDefinition]:
     bot_ref = {"bot_id": {"type": "string", "description": "The bot's id or its name."}}
     engines_common = {**common, "owner": "engines", "ui_reference": "settings.engines"}
     inbox_common = {**common, "owner": "inbox", "ui_reference": "bots.inbox"}
+    ai_common = {**common, "owner": "ai_providers", "ui_reference": "settings.ai"}
+    provider_arg = {"provider": {"enum": ["grok", "kimi", "cursor", "antigravity", "mistral"],
+                                 "description": "Grok, Kimi, Cursor, Google Gemini (Antigravity) or Mistral (Vibe)."}}
     engine_arg = {"engine": {"enum": ["claude", "codex"], "description": "Claude Code or Codex."}}
     return [
         AppActionDefinition(id=BOT_LIST_ACTION_ID, title="List bots", description="List the user's own bots and which one is Chief of Staff.",
@@ -262,6 +348,31 @@ def bot_action_definitions() -> list[AppActionDefinition]:
                             argument_schema={"type": "object", "required": [], "properties": {
                                 "line_id": {"type": "string"}, "mark": {"enum": ["read", "unread", "done"]}, "all": {"type": "boolean"}}},
                             audit_label="inbox.mark", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **inbox_common),
+        AppActionDefinition(id=AI_PROVIDERS_LIST_ACTION_ID, title="Check AI providers",
+                            description="Whether Grok, Kimi, Cursor, Google Gemini (Antigravity) and Mistral (Vibe) are installed on this computer and signed in, "
+                                        "with each one's install and sign-in command. Claude Code and Codex are in engines.list.",
+                            argument_schema={"type": "object", "properties": {}, "required": []}, audit_label="ai.providers.list",
+                            access_class=CapabilityAccess.READ.value, confirmation_rule="none", idempotent=True, **ai_common),
+        AppActionDefinition(id=AI_PROVIDER_INSTALL_ACTION_ID, title="Install an AI provider here",
+                            description="Install a provider's command-line app on this computer with its own installer, after the user confirms.",
+                            argument_schema={"type": "object", "required": ["provider"], "properties": provider_arg}, audit_label="ai.providers.install",
+                            access_class=CapabilityAccess.WRITE.value, confirmation_rule="operation_bound", idempotent=True, **ai_common),
+        AppActionDefinition(id=AI_PROVIDER_TERMINAL_ACTION_ID, title="Open a provider's install or sign-in in Terminal",
+                            description="Open a terminal for the user and give them the install or sign-in command to paste. It runs nothing itself.",
+                            argument_schema={"type": "object", "required": ["provider"], "properties": {**provider_arg, "kind": {"enum": ["install", "sign_in"]}}},
+                            audit_label="ai.providers.terminal", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **ai_common),
+        AppActionDefinition(id=AI_PROVIDER_CLI_PATH_ACTION_ID, title="Set a provider's CLI path",
+                            description="Use this executable for a provider when Vellum doesn't find it. An empty path goes back to finding it automatically.",
+                            argument_schema={"type": "object", "required": ["provider"], "properties": {**provider_arg, "path": {"type": ["string", "null"]}}},
+                            audit_label="ai.providers.cli_path", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **ai_common),
+        AppActionDefinition(id=AI_KEYS_LIST_ACTION_ID, title="List keys for AI and other services",
+                            description="Which keys are set for AI providers, model servers, voices, computers, apps and helpers, and whether each works. Never the keys themselves.",
+                            argument_schema={"type": "object", "properties": {}, "required": []}, audit_label="ai.keys.list",
+                            access_class=CapabilityAccess.READ.value, confirmation_rule="none", idempotent=True, **ai_common),
+        AppActionDefinition(id=AI_KEYS_CHECK_ACTION_ID, title="Check a saved key",
+                            description="Check a saved key with a read-only call to its own provider. Saving or clearing a key is provider.credential.configure.",
+                            argument_schema={"type": "object", "required": ["key"], "properties": {"key": {"type": "string"}}}, audit_label="ai.keys.check",
+                            access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **ai_common),
         AppActionDefinition(id=BOT_DELETE_ACTION_ID, title="Delete a bot",
                             description="Delete one of the user's bots after they confirm. Its chats go to the archive; its computer's files are kept.",
                             argument_schema={"type": "object", "required": ["bot_id"], "properties": bot_ref},

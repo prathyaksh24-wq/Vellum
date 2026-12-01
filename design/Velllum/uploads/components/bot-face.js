@@ -65,20 +65,68 @@
     return 'idle';
   }
 
+  // A bot's look beyond shape and colour (facial features, finish, resting expression), chosen in its panel's
+  // Identity section. Kept on this device until the bots store saves it: {[botId]: {eyes, finish, expression}}.
+  var LOOKS_KEY = 'vellum-bot-looks';
+  function readLooks() { try { return JSON.parse(window.localStorage.getItem(LOOKS_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function lookFor(id) { var all = readLooks(); return all[String(id || '')] || {}; }
+  function setLook(id, patch) {
+    var all = readLooks(), key = String(id || ''), next = {}, k;
+    var cur = all[key] || {};
+    for (k in cur) next[k] = cur[k];
+    for (k in patch) { if (patch[k] == null) delete next[k]; else next[k] = patch[k]; }
+    all[key] = next;
+    try { window.localStorage.setItem(LOOKS_KEY, JSON.stringify(all)); } catch (e) { /* storage full or blocked */ }
+    try { window.dispatchEvent(new CustomEvent(LOOKS_KEY, { detail: { id: key } })); } catch (e) { /* old browser */ }
+  }
+  var uid = 0;
+
   function BotFace(props) {
     var React = window.React, h = React.createElement;
     var d = shapeFor(props.bot, props.face), size = props.size || 24;
-    var state = STATES.indexOf(props.state) >= 0 ? props.state : 'idle';
+    var look = props.look || lookFor(props.bot);
+    if (look.image && look.crop && look.crop !== 'mascot') {
+      var r = look.crop === 'circle' ? 50 : look.crop === 'rounded' ? 22 : 4;
+      return h('img', { className: 'bot-face bf-image' + (props.className ? ' ' + props.className : ''), src: look.image, width: size, height: size,
+        alt: props.label || '', 'aria-hidden': props.label ? undefined : true, draggable: false,
+        style: { width: size, height: size, objectFit: 'cover', borderRadius: (r / 100 * size) + 'px', display: 'block' } });
+    }
+    var rest = STATES.indexOf(look.expression) >= 0 ? look.expression : 'idle';
+    var state = STATES.indexOf(props.state) >= 0 && props.state !== 'idle' ? props.state : rest;
+    var ink = look.eyes === 'white' ? '#ffffff' : '#151515';
     var x = d.e[0], y = d.e[1], sp = d.e[2];
     var eyes;
     if (state === 'done') {
-      eyes = h('path', { d: 'M' + (x - sp - 5) + ' ' + (y + 2) + 'q5-7 10 0M' + (x + sp - 5) + ' ' + (y + 2) + 'q5-7 10 0', stroke: '#151515', strokeWidth: 3.6, fill: 'none', strokeLinecap: 'round' });
+      eyes = h('path', { d: 'M' + (x - sp - 5) + ' ' + (y + 2) + 'q5-7 10 0M' + (x + sp - 5) + ' ' + (y + 2) + 'q5-7 10 0', stroke: ink, strokeWidth: 3.6, fill: 'none', strokeLinecap: 'round' });
     } else if (state === 'blocked') {
-      eyes = h('path', { d: 'M' + (x - sp - 5) + ' ' + y + 'h10M' + (x + sp - 5) + ' ' + y + 'h10', stroke: '#151515', strokeWidth: 3.8, strokeLinecap: 'round' });
+      eyes = h('path', { d: 'M' + (x - sp - 5) + ' ' + y + 'h10M' + (x + sp - 5) + ' ' + y + 'h10', stroke: ink, strokeWidth: 3.8, strokeLinecap: 'round' });
     } else {
       eyes = h('g', { className: 'bf-lids' }, h('g', { className: 'bf-pupils' },
-        h('ellipse', { cx: x - sp, cy: y, rx: 4.6, ry: 6.6, fill: '#151515' }),
-        h('ellipse', { cx: x + sp, cy: y, rx: 4.6, ry: 6.6, fill: '#151515' })));
+        h('ellipse', { cx: x - sp, cy: y, rx: 4.6, ry: 6.6, fill: ink }),
+        h('ellipse', { cx: x + sp, cy: y, rx: 4.6, ry: 6.6, fill: ink })));
+    }
+    // Finish: matte is a soft top light, metallic a bright banded sheen, fluffy a fur-edged body.
+    var finish = look.finish, defs = null, overlay = null, bodyFilter;
+    if (finish === 'matte' || finish === 'metallic' || finish === 'fluffy') {
+      var id = 'bf' + (++uid);
+      if (finish === 'matte') {
+        defs = h('defs', null, h('radialGradient', { id: id + 'g', cx: '38%', cy: '28%', r: '75%' },
+          h('stop', { offset: '0', stopColor: '#fff', stopOpacity: 0.28 }), h('stop', { offset: '1', stopColor: '#000', stopOpacity: 0.22 })));
+        overlay = h('path', { d: d.p, fill: 'url(#' + id + 'g)', pointerEvents: 'none' });
+      } else if (finish === 'metallic') {
+        defs = h('defs', null, h('linearGradient', { id: id + 'g', x1: '0', y1: '0', x2: '1', y2: '1' },
+          h('stop', { offset: '0', stopColor: '#fff', stopOpacity: 0.55 }), h('stop', { offset: '.35', stopColor: '#fff', stopOpacity: 0.05 }),
+          h('stop', { offset: '.55', stopColor: '#fff', stopOpacity: 0.35 }), h('stop', { offset: '1', stopColor: '#000', stopOpacity: 0.35 })));
+        overlay = h('path', { d: d.p, fill: 'url(#' + id + 'g)', pointerEvents: 'none' });
+      } else {
+        defs = h('defs', null, h('filter', { id: id + 'f', x: '-10%', y: '-10%', width: '120%', height: '120%' },
+          h('feTurbulence', { type: 'fractalNoise', baseFrequency: 0.9, numOctaves: 2, seed: 3 }),
+          h('feDisplacementMap', { in: 'SourceGraphic', scale: 4.5 })),
+          h('radialGradient', { id: id + 'g', cx: '40%', cy: '30%', r: '80%' },
+            h('stop', { offset: '0', stopColor: '#fff', stopOpacity: 0.18 }), h('stop', { offset: '1', stopColor: '#000', stopOpacity: 0.18 })));
+        bodyFilter = 'url(#' + id + 'f)';
+        overlay = h('path', { d: d.p, fill: 'url(#' + id + 'g)', filter: bodyFilter, pointerEvents: 'none' });
+      }
     }
     var fx = h('g', { className: 'bf-fx' },
       h('circle', { className: 'bf-t1', cx: 74, cy: 10, r: 4, fill: d.c }),
@@ -94,10 +142,10 @@
       width: size, height: size, viewBox: '0 0 100 100', 'aria-hidden': props.label ? undefined : true,
       role: props.label ? 'img' : undefined, 'aria-label': props.label || undefined,
       'data-bot-state': state,
-    }, h('g', { className: 'bf-body' }, h('path', { d: d.p, fill: props.color || d.c }), eyes), fx);
+    }, defs, h('g', { className: 'bf-body' }, h('path', { d: d.p, fill: props.color || d.c, filter: bodyFilter }), overlay, eyes), fx);
   }
 
   window.VellumUI = window.VellumUI || {};
   window.VellumUI.BotFace = BotFace;
-  window.VellumUI.BotFaces = { shapeFor: shapeFor, userShapes: USER_SHAPES.slice(), colors: COLORS.slice(), stateFromMessages: stateFromMessages, states: STATES.slice() };
+  window.VellumUI.BotFaces = { shapeFor: shapeFor, userShapes: USER_SHAPES.slice(), colors: COLORS.slice(), stateFromMessages: stateFromMessages, states: STATES.slice(), lookFor: lookFor, setLook: setLook, LOOKS_KEY: LOOKS_KEY };
 })();

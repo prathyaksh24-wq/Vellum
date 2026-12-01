@@ -180,6 +180,19 @@
       extras:{providerSources:[], onProviderChange:undefined, onReasoningChange:undefined}};
   }
 
+  // Every ready app's models for the Bots model menu: [{engine, label, provider, models:[{id,label}], default}].
+  let readyCache = null;
+  function useEngineModels() {
+    const [groups, setGroups] = useState(() => readyCache || []);
+    useEffect(() => { let live = true;
+      api().list(false).then(res => Promise.all((res.engines || []).filter(e => e.installed && e.status === 'ready' && VENDOR[e.id]).map(e =>
+        (modelCache[e.id] ? Promise.resolve(modelCache[e.id]) : api().models(e.id).then(m => (modelCache[e.id] = {models:m.models || [], default:m.default || null})))
+          .then(m => ({engine:e.id, label:ENGINE_NAMES[e.id], provider:VENDOR[e.id], models:m.models, default:m.default})).catch(() => null))))
+        .then(list => { readyCache = list.filter(Boolean); if (live) setGroups(readyCache); }).catch(() => {});
+      return () => { live = false; }; }, []);
+    return groups;
+  }
+
   window.VellumUI = window.VellumUI || {};
-  window.VellumUI.EnginesSettings = {Section, BotEngine, EngineLogo, ENGINE_NAMES, useEngineComposer};
+  window.VellumUI.EnginesSettings = {Section, EngineCard, Usage, BringIn, BotEngine, EngineLogo, ENGINE_NAMES, INSTALL, SIGN_IN, useEngineComposer, useEngineModels};
 })();

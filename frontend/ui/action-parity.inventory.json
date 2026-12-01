@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1105,
-      "sha256": "a0dc183d2c3bee76ff40b0896ca6fbf2195adaa093188e25ad7fbc1ccf1fda2f"
+      "count": 1121,
+      "sha256": "4d38274c3d7732f76ed6a9ce3a2cae24944d71eb597b3bb7743ad3f870a61a1f"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -347,11 +347,15 @@
     },
     "design/Velllum/uploads/components/bots-shell.jsx": {
       "count": 64,
-      "sha256": "57bdeed6dffd87f51645ba89ba67a515ae1865f387821fcf4ef72b45bdb7c5b5"
+      "sha256": "5accbc9a2b44d924207aa9fbdac29d33873a254f8f6e6a377a20e165b221223b"
+    },
+    "design/Velllum/uploads/components/bot-panel.jsx": {
+      "count": 111,
+      "sha256": "ca483485ee32b12de323c9f22be24097b7fdb06e1e631c41647283f3fb7ce023"
     },
     "design/Velllum/uploads/components/settings-shell.jsx": {
-      "count": 18,
-      "sha256": "d38e1bec12d8b9d8257d77e2a46eab0eb3d50a018ed26778ccf5f656e207ed6c"
+      "count": 62,
+      "sha256": "3bcae22d879c988a90d43172fa0e00b495ea1f4b7b576b4745e0de8fc6ffa778"
     },
     "design/Velllum/uploads/components/engines-settings.jsx": {
       "count": 12,
@@ -360,6 +364,10 @@
     "design/Velllum/uploads/components/inbox-panel.jsx": {
       "count": 33,
       "sha256": "e3a99bc904439dbe1bddba76d4f44f6d00715bb8392a33780f90c11a60589d60"
+    },
+    "design/Velllum/uploads/components/bots-chat.jsx": {
+      "count": 34,
+      "sha256": "88ec304517df0d7adf2c9c86f20a01335e42ef52c47b3225268aae2658e963c6"
     }
   },
   "covered": [
@@ -2711,6 +2719,78 @@
         "path": "design/Velllum/uploads/components/inbox-panel.jsx",
         "text": "api().view().then(view =>"
       }
+    },
+    {
+      "surface": "Bots Settings: AI › Providers",
+      "name": "Provider status and Check again",
+      "actionId": "ai.providers.list",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "act('ai.providers.list')"
+      }
+    },
+    {
+      "surface": "Bots Settings: AI › Providers",
+      "name": "Install X here",
+      "actionId": "ai.providers.install",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "act('ai.providers.install', {provider:p.id})"
+      }
+    },
+    {
+      "surface": "Bots Settings: AI › Providers",
+      "name": "Open install or sign-in in Terminal",
+      "actionId": "ai.providers.terminal",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "act('ai.providers.terminal', {provider, kind})"
+      }
+    },
+    {
+      "surface": "Bots Settings: AI › Providers",
+      "name": "CLI path and updates: Set CLI and Use automatic",
+      "actionId": "ai.providers.cli_path",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "act('ai.providers.cli_path', {provider, path:value})"
+      }
+    },
+    {
+      "surface": "Bots Settings: AI › Other services",
+      "name": "Key list and connected counts",
+      "actionId": "ai.keys.list",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "act('ai.keys.list')"
+      }
+    },
+    {
+      "surface": "Bots Settings: AI › Other services",
+      "name": "Check a saved key",
+      "actionId": "ai.keys.check",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "act('ai.keys.check', {key:entry.id})"
+      }
+    },
+    {
+      "surface": "Bots Settings: AI › Other services",
+      "name": "Save a key",
+      "actionId": "provider.credential.configure",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "act('provider.credential.configure', {provider:entry.id, secret:value.trim()})"
+      }
+    },
+    {
+      "surface": "Bots Settings: AI › Other services",
+      "name": "Clear a key",
+      "actionId": "provider.credential.configure",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "act('provider.credential.configure', {provider:entry.id, clear:true})"
+      }
     }
   ],
   "exemptions": [
@@ -3001,6 +3081,10 @@
     {
       "scope": "Inbox approval answers: Allow once and Deny on an approval line and in its reading view",
       "reason": "Deliberately user-only: they answer the same harness approval as the chat's approval card (already exempt), so Vellum can never approve its own request. inbox.mark refuses approvals."
+    },
+    {
+      "scope": "Bots chat message rows: hover time and ··· tray, message menus, clipboard copy, raw Markdown view, inline edit drafts, ‹ n/m › version switch, Retry, NEW unread line, day stamps, the working line and the header model menu",
+      "reason": "Local presentation of the bot's existing conversation. Copy uses the clipboard; raw view, drafts, unread state (localStorage seen time) and versions kept on the user message are client-only. Edit and Retry send through the existing bot chat send path (streamBackendAgentReply) and do not rewind the backend thread. The header model menu reuses the composer's existing model, provider and reasoning selection handlers; Manage AI accounts opens Settings › AI."
     }
   ],
   "deferred": [

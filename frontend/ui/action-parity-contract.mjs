@@ -65,6 +65,8 @@ export const SOURCE_FILES = [
 
   "design/Velllum/uploads/Vellum Default Re-designed.html",
   "design/Velllum/uploads/components/bots-shell.jsx",
+  "design/Velllum/uploads/components/bot-panel.jsx",
+  "design/Velllum/uploads/components/bots-chat.jsx",
   "design/Velllum/uploads/components/settings-shell.jsx",
   "design/Velllum/uploads/components/inbox-panel.jsx",
   "design/Velllum/uploads/components/engines-settings.jsx",

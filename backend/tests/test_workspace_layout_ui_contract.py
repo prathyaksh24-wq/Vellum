@@ -20,11 +20,24 @@ def test_registered_surfaces_expose_stable_ui_references_and_accessible_settings
     settings = ui_source.split('const SettingsModal =', 1)[1].split('const AUTOMATION_DESTINATIONS', 1)[0]
     assert "className={'settings-page" in settings
     assert 'aria-label="Settings" data-ui-reference="settings"' in settings
-    # The section list and the close button live in the Settings shell (components/settings-shell.jsx).
-    settings_nav = SETTINGS_SHELL_PATH.read_text(encoding="utf-8")
-    assert "<window.VellumUI.SettingsShell.Nav" in settings
-    assert 'aria-label="Settings sections"' in settings_nav
-    assert 'settings-back' in settings_nav
+    # Vellum mode keeps the full-screen Settings with its own section list and Back to Vellum.
+    assert 'aria-label="Settings sections"' in settings
+    assert 'Back to Vellum' in settings
+    assert "mb-settings" not in settings
+    # Bots mode has its own window (components/settings-shell.jsx) with bot pages only.
+    assert "<SettingsModal botsMode={shellMode==='bots'}" in ui_source
+    assert "if (botsMode) return <window.VellumUI.SettingsShell.BotsSettings" in settings
+    settings_shell = SETTINGS_SHELL_PATH.read_text(encoding="utf-8")
+    assert 'aria-label="Settings sections"' in settings_shell
+    assert 'data-ui-reference="settings"' in settings_shell
+    # Its pages are OpenMausBot's own, never Vellum mode's (Voice, Shortcuts, Petdex, Personalization, ...).
+    for vellum_page in ("Dictation.Settings", "Petdex", "Personalization", "sections={SECTIONS}", "'Voice'", "'Shortcuts'"):
+        assert vellum_page not in settings_shell
+    for page in ("['devices', 'Devices'", "['vault', 'Vault'", "['usage', 'Spending'", "['transfer', 'Import & export'", "['plan', 'Plan & billing'"):
+        assert page in settings_shell
+    # Advanced mode alone shows these pages, as in OpenMausBot.
+    for page in ("['bots', 'You and your bots', 'bot', true]", "['desktops', 'Desktops & browser', 'monitor', true]", "['data', 'Data', 'archive', true]", "['general', 'General', 'sliders', true]"):
+        assert page in settings_shell
     assert 'role="dialog"' not in settings
     assert 'aria-modal="true"' not in settings
     assert "aria-label={sendLabel}" in ui_source
