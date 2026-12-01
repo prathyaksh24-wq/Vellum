@@ -115,6 +115,8 @@ from agent.app_actions.bots import (
     BOT_CONFIRMED_ACTION_IDS,
     BotActionError,
     bot_action_definitions,
+    bound_arguments,
+    confirmation_target,
     bot_target,
     execute_bot_action,
 )
@@ -1833,6 +1835,7 @@ class AppActionRuntime:
             requires_confirmation = request.action_id in CONFIRMED_SETTINGS_RUNTIME_ACTION_IDS and (
                 request.action_id != PROVIDER_CREDENTIAL_CONFIGURE_ACTION_ID
                 or bool(str(request.arguments.get("secret") or request.arguments.get("api_key") or "").strip())
+                or request.arguments.get("clear") is True
             )
             if requires_confirmation:
                 if request.action_id == MEMORY_SETTINGS_UPDATE_ACTION_ID:
@@ -1869,7 +1872,7 @@ class AppActionRuntime:
                 else:
                     target_kind = "application_credential"
                     target_reference = f"provider-credential:{str(request.arguments.get('provider') or '').strip().casefold()}"
-                    confirmation_message = "Confirm saving this provider credential. The secret will not appear in the receipt."
+                    confirmation_message = "Confirm clearing this provider credential." if request.arguments.get("clear") is True else "Confirm saving this provider credential. The secret will not appear in the receipt."
                 return self._domain_confirmation_receipt(
                     request,
                     context,
@@ -1909,13 +1912,13 @@ class AppActionRuntime:
         if request.action_id in BOT_ACTION_IDS:
             if request.action_id in BOT_CONFIRMED_ACTION_IDS:
                 try:
-                    bot_id, bot_name = bot_target(dict(request.arguments))
+                    target_kind, target_id, question = confirmation_target(request.action_id, dict(request.arguments))
                 except BotActionError as exc:
                     return self._error_receipt(request=request, context=context, status="unavailable" if exc.unavailable else "failed",
                                                access_class=definition.access_class, error_code=exc.code, message=str(exc),
                                                authorized=not exc.unavailable)
-                return self._domain_confirmation_receipt(request, context, definition, target_kind="bot", target_reference=bot_id,
-                                                         message=f"Delete {bot_name}? Its chats go to your archive.")
+                return self._domain_confirmation_receipt(request, context, definition, target_kind=target_kind, target_reference=target_id,
+                                                         message=question)
             return self._dispatch_bot_action(request, context, definition)
         if request.action_id in TERMINAL_SETTING_ACTION_IDS:
             try:
@@ -3589,7 +3592,7 @@ class AppActionRuntime:
             return self._dispatch_knowledge_source(request, context, definition, confirmed=True)
         if request.action_id in BOT_CONFIRMED_ACTION_IDS:
             self._receipt_store.remove_confirmation(token)
-            bound = request.model_copy(update={"arguments": {**request.arguments, "bot_id": record.target_reference}})
+            bound = request.model_copy(update={"arguments": bound_arguments(request.action_id, dict(request.arguments), record.target_reference)})
             return self._dispatch_bot_action(bound, context, definition)
         if request.action_id in TERMINAL_ACTION_IDS:
             self._receipt_store.remove_confirmation(token)

@@ -115,6 +115,8 @@
 <script src="api/engines.js"></script>
 <script src="api/inbox.js"></script>
 <script type="text/babel" data-presets="react" src="components/bots-shell.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/bot-panel.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/bots-chat.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/inbox-panel.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/settings-shell.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/engines-settings.jsx"></script>
@@ -139,6 +141,8 @@
 <link rel="stylesheet" href="components/books-view.css?v=20261030-vellum-polish"/>
 <link rel="stylesheet" href="components/bots-mode.css"/>
 <link rel="stylesheet" href="components/bots-shell.css"/>
+<link rel="stylesheet" href="components/bot-panel.css"/>
+<link rel="stylesheet" href="components/bots-chat.css"/>
 <link rel="stylesheet" href="components/inbox-panel.css"/>
 <link rel="stylesheet" href="components/settings-shell.css"/>
 <link rel="stylesheet" href="components/engines-settings.css"/>
@@ -3715,7 +3719,7 @@ const BotComputerPanel = ({name, computer, full, onFull, onClose}) => {
 };
 
 const BotChatView = ({agent, convos, activeConvoId, enabled, onToggleEnabled, model, setModel, models = MODELS, onSend, onStop, onRegen, onViewImage, onSettings, onNewConvo, composerExtras, onAnswerNow, onOpenActivity, bookDraft, onBookDraftConsumed, computerActive, onComputer, embedded,
-  userBot, isChief, botsAdvanced = true, botPanel = {open:false}, onBotPanel, activity = {routine:true, tools:true}, onActivity, roles = [], onGreetPick, onGreetDismiss, onUpdateBot, onChiefToggle, onDeleteBot, onOpenThread, onFind, botModels}) => {
+  userBot, isChief, botsAdvanced = true, botPanel = {open:false}, onBotPanel, activity = {routine:true, tools:true}, onActivity, roles = [], onGreetPick, onGreetDismiss, onUpdateBot, onChiefToggle, onDeleteBot, onOpenThread, onFind, botModels, onRetry, onEditUser, onSwitchBranch, onManageAccounts, onRunHistory}) => {
   const [text, setText] = useState('');
   useEffect(() => { if (!bookDraft) return; setText(current => current ? current + '\n\n' + bookDraft.text : bookDraft.text); onBookDraftConsumed?.(); }, [bookDraft]);
   useBotClock();
@@ -3744,8 +3748,28 @@ const BotChatView = ({agent, convos, activeConvoId, enabled, onToggleEnabled, mo
     : enabled
     ? <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} ph={'Message ' + name + '…'} onViewImage={onViewImage} {...composerExtras}/>
     : <div className="bot-off-note"><Face bot={agent.id} size={30} state="idle"/><div><div>{name} is turned off</div><div className="bot-chat-label">Turn it on to message it.</div></div><button type="button" className="btn primary" onClick={onToggleEnabled}>Turn on</button></div>;
-  return <section className="bot-chat" aria-label={name} data-tool-activity={activity.tools === false ? 'off' : undefined}>
-    {!embedded && <BotsUI.ChatHeader bot={shownBot} isChief={!!isChief} user={!!userBot} advanced={botsAdvanced} panelOpen={!!botPanel.open} computerOpen={computerOpen} computerOn={computerOn} hasMessages={msgs.length > 0}
+  // OpenMausBot-style chat: your bubbles take the bot's colour; the model menu sits in the header.
+  const BotsChat = window.VellumUI.BotsChat;
+  const tone = faces.shapeFor(agent.id, userBot?.face).c;
+  const toneInk = (() => { const hex = String(tone).replace('#', ''); if (hex.length !== 6) return '#fff'; const [r, g, b] = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4)); return .2126 * r + .7152 * g + .0722 * b > .45 ? '#151515' : '#fff'; })();
+  // The header menu lists Vellum's models and every ready app's (Claude Code, Codex). Picking an app's model moves a bot
+  // you made onto that app; picking a Vellum model moves it back. Built-in bots stay on Vellum for now.
+  const engineApps = window.VellumUI.EnginesSettings?.useEngineModels?.() || [];
+  const onEngine = userBot && ['claude', 'codex'].includes(userBot.engine) ? userBot.engine : null;
+  const engineDefault = onEngine ? engineApps.find(app => app.engine === onEngine)?.default : null;
+  const chip = enabled && !(userBot && userBot.paused) ? {
+    model, models, apps:engineApps,
+    appModel:onEngine ? {engine:onEngine, id:userBot.model || engineDefault?.id || ''} : null,
+    onPick:id => { if (onEngine) Promise.resolve(onUpdateBot({engine:'vellum', model:null})).catch(() => {}); setModel(id); },
+    onPickApp:userBot ? (engine, id) => { const def = engineApps.find(app => app.engine === engine)?.default; Promise.resolve(onUpdateBot({engine, model:id === def?.id ? null : id})).catch(() => {}); } : undefined,
+    appNote:'Only bots you make can run on Claude Code or Codex for now. Make one with New bot.',
+    reasoningMode:composerExtras?.reasoningMode, onReasoningChange:onEngine ? undefined : composerExtras?.onReasoningChange,
+    providerSources:composerExtras?.providerSources, modelProvider:composerExtras?.modelProvider, onProviderChange:composerExtras?.onProviderChange} : null;
+  const modelSlot = chip && BotsChat ? <BotsChat.ModelChip {...chip} botName={name} Logo={ModelLogo} onManage={onManageAccounts}/> : null;
+  // Routine updates off hides automation runs in the chat, except the ones that need you or failed (ChatActivity).
+  const shownMsgs = activity.routine === false ? msgs.filter(m => !(m.automation || m.routine_run) || m.needs_you || m.error || m.responseStatus === 'error') : msgs;
+  return <section className={'bot-chat' + (modelSlot && !embedded ? ' head-model' : '')} aria-label={name} data-tool-activity={activity.tools === false ? 'off' : undefined} data-busy={busy ? 'true' : undefined} style={{'--bot-tone':tone, '--bot-tone-ink':toneInk}}>
+    {!embedded && <BotsUI.ChatHeader modelSlot={modelSlot} onRunHistory={onRunHistory} bot={shownBot} isChief={!!isChief} user={!!userBot} advanced={botsAdvanced} panelOpen={!!botPanel.open} computerOpen={computerOpen} computerOn={computerOn} hasMessages={msgs.length > 0}
       activity={activity} onActivity={onActivity} onOpenPanel={() => onBotPanel({open:!botPanel.open, section:botPanel.section})} onRename={() => onBotPanel({open:true, section:'Identity'})}
       onComputer={() => setComputerOpen(open => !open)} onNewThread={onNewConvo} onFind={onFind}
       onCopyMarkdown={() => { navigator.clipboard?.writeText(markdown()); }} onDownload={() => { const url = URL.createObjectURL(new Blob([markdown()], {type:'text/markdown'})); const link = document.createElement('a'); link.href = url; link.download = (convo?.title || name).replace(/[\\/:*?"<>|]+/g, ' ').trim() + '.md'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }}
@@ -3761,16 +3785,16 @@ const BotChatView = ({agent, convos, activeConvoId, enabled, onToggleEnabled, mo
       <p>Send a message to start the conversation.</p>
       <div className="proj-comp">{composer}</div>
     </div> : <div className="thread-wrap"><div className="thread-col">
-      <div className="msgs"><div className="msgs-inner">
-        {msgs.map(m => m.role === 'user' ? (
+      <div className="msgs"><div className="msgs-inner bc-inner">
+        {BotsChat ? <BotsChat.Transcript msgs={shownMsgs} convoId={convo.id} bot={agent.id} face={userBot?.face} botName={name} busy={busy} showTools={activity.tools !== false}
+          onRegen={onRegen} onRetry={onRetry || onRegen} onEditUser={onEditUser} onSwitchBranch={onSwitchBranch} onOpenActivity={onOpenActivity} onAnswerNow={onAnswerNow} onViewImage={onViewImage} endRef={endRef}/>
+        : <>{msgs.map(m => m.role === 'user' ? (
           <div key={m.id} id={'m-' + m.id} data-preview-message-id={String(m.id)} className="bubble-wrap">
-            {m.attachments && m.attachments.length > 0 && (<div className="attach-strip">{m.attachments.map((a, i) => a.url ? <span key={i} className="msg-att-img" onClick={() => onViewImage && onViewImage(a.url)}><img src={a.url} alt={a.name}/></span> : <span key={i} className="attach-chip"><IcFile size={12}/>{a.name}</span>)}</div>)}
             <div className="bubble">{m.text}</div>
           </div>
         ) : (
           <div key={m.id} id={'m-' + m.id}><AssistantTurn msg={m} onRegen={() => onRegen(m.id)} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/></div>
-        ))}
-        <div ref={endRef}/>
+        ))}<div ref={endRef}/></>}
       </div></div>
       <div className="composer-dock">{composer}</div>
     </div></div>}
@@ -7281,8 +7305,9 @@ const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='to
   return <React.Fragment>{page}{renderDock ? renderDock(compact, open, () => setOpen(false)) : compact}</React.Fragment>;
 };
 
-const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, onClose}) => {
-  const tab = ['Reflections','Saved','Feeds'].includes(initialTab) ? 'General' : ['Accounts','Profile'].includes(initialTab) ? 'Account' : initialTab || 'Overview';
+const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
+  // Vellum mode has the full-screen Settings; Bots mode has its own window with bot pages only (settings-shell.jsx).
+  const tab = ['Reflections','Saved','Feeds'].includes(initialTab) ? 'General' : initialTab === 'Accounts' ? 'Account' : ['Overview','Bots'].includes(initialTab) || !initialTab ? 'General' : initialTab;
   const setTab = onTabChange;
   const selectSettingsTab = next => setTab(next);
   const [settingsQuery, setSettingsQuery] = useState('');
@@ -7382,21 +7407,26 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
     {k: 'Browser', ic: <IcGlobe size={14}/>},
     {k: 'Computer use', ic: <IcTerminal size={14}/>},
     {k: 'Shortcuts', ic: <I d="M3 6h18v12H3z M7 10h.01 M11 10h.01 M15 10h.01 M7 14h10" size={14}/>},
-    {k: 'Bots', ic: <I d="M4 8h16v12H4z M12 8V4 M9 13h.01 M15 13h.01" size={14}/>},
   ];
+  if (botsMode) return <window.VellumUI.SettingsShell.BotsSettings initialTab={initialTab} onClose={onClose} profile={profile} theme={theme} onTheme={onTheme} onConnectApps={onConnectApps}/>;
   return (
     <React.Fragment>
-      <section className={'settings-page mb-settings'+(tab==='Plugins'?' settings-plugins':tab==='Configuration'?' settings-configuration':tab==='General'?' settings-general':tab==='Analytics'?' settings-analytics':tab==='Archive'?' settings-archive':'')} ref={settingsPageRef} aria-label="Settings" data-ui-reference="settings">
+      <section className={'settings-page'+(tab==='Plugins'?' settings-plugins':tab==='Configuration'?' settings-configuration':tab==='General'?' settings-general':tab==='Analytics'?' settings-analytics':tab==='Archive'?' settings-archive':'')} ref={settingsPageRef} aria-label="Settings" data-ui-reference="settings">
         <div className="set-nav" ref={settingsNavRef}>
-          <window.VellumUI.SettingsShell.Nav tab={tab} onTab={selectSettingsTab} sections={SECTIONS} query={settingsQuery} onQuery={setSettingsQuery} onClose={onClose} profileName={profile?.displayName} pluginKeys={SECTIONS.filter(section=>section.record).map(section=>section.k)}/>
+          <button className="settings-back" onClick={onClose}><IcChevR size={15}/>Back to Vellum<span>Esc</span></button>
+          <div className="sn-title">Settings</div>
+          <label className="settings-search"><IcSearch size={15}/><input type="search" aria-label="Search settings" placeholder="Search settings" value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></label>
+          <nav aria-label="Settings sections">{[['Personal',['General','Profile','Appearance','Account','Responses','Personalization','Voice','Shortcuts','Petdex']],['Workspace',['Configuration','Automations','Archive']],['Integrations',['Plugins','Browser','Computer use']]].map(([label,keys])=>{
+            const groupKeys=[...keys,...SECTIONS.filter(section=>section.record&&section.group===label).map(section=>section.k)];
+            const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase()));
+            return sections.length>0 && <div className="settings-nav-group" key={label}><h2>{label}</h2>{sections.map(s=><button key={s.k} className={'set-item'+(tab===s.k?' on':'')} aria-current={tab===s.k?'page':undefined} onClick={()=>selectSettingsTab(s.k)}><span className="sb-ic">{s.ic}</span>{s.k}</button>)}</div>;
+          })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status">No settings found.</p>}</nav>
         </div>
         <div className="set-body">
           <div className="settings-content">
           {SECTIONS.filter(section=>section.record&&section.k===tab).map(section=><section.record.component key={section.k} app={{analyticsControl, onAnalyticsAction}} slotOptions={section.record.options}/>)}
-          {tab === 'Overview' && <window.VellumUI.SettingsShell.Overview onTab={selectSettingsTab} providerKeys={backendSettings && backendSettings.provider_keys} apps={apps}/>}
-          {tab === 'Bots' && <window.VellumUI.SettingsShell.BotsPage/>}
           {tab === 'Archive' && <ArchiveView chats={chats} onRestore={onRestoreChat} onDelete={onDeleteChat} onDeleteAll={onDeleteArchivedChats}/>}
-          {tab === 'Account' && <window.VellumUI.Profile.Page key={profile.accountId} profile={profile} onSave={onProfileSave}/>}
+          {tab === 'Profile' && <window.VellumUI.Profile.Page key={profile.accountId} profile={profile} onSave={onProfileSave}/>}
           {tab === 'Account' && <window.VellumUI.Accounts.Settings details={<window.VellumUI.Profile.AccountDetails key={profile.accountId} profile={profile} onSave={onProfileSave}/>}/>}
 
           {tab === 'Voice' && <window.VellumUI.Dictation.Settings onAction={onDictationAction} onConfirm={onDictationConfirm} onCancel={onDictationCancel}/>}
@@ -9167,7 +9197,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   const [expandedProj, setExpandedProj] = useState({});
   const toggleSec = k => setSecOpen(s => ({...s, [k]: !s[k]}));
   const toggleProj = id => setExpandedProj(e => ({...e, [id]: !e[id]}));
-  const [settingsTab, setSettingsTab] = useState('Overview');
+  const [settingsTab, setSettingsTab] = useState('General');
   const [settingsPluginTarget,setSettingsPluginTarget]=useState(null);
   const [settingsProviderTarget,setSettingsProviderTarget]=useState(null);
   const [pluginDirectoryRevision,setPluginDirectoryRevision]=useState(0);
@@ -9908,6 +9938,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               refShown: FEATURE_FLAGS.realChat ? 0 : (m.refLines || []).length,
               leadIn: FEATURE_FLAGS.realChat ? '' : m.leadIn,
               streaming: false,
+              finished_at: m.finished_at || new Date().toISOString(),
             }));
           },
         }
@@ -9931,7 +9962,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     const existingConvo = cid ? (agentConvos[ag.id] || []).find(c => c.id === cid) : null;
     const turnReasoningMode = existingConvo ? existingConvo.reasoning_mode || '' : opts.reasoningMode ?? draftReasoningMode;
     const queuedBehindTurn = !!(existingConvo && existingConvo.messages.some(m => m.streaming));
-    const aMsg = {id: uid(), role: 'assistant', responseModel:responseModelSnapshot(selModel,models), text: '', full: reply, streaming: true, queued:queuedBehindTurn, activity: [], sources: act.sources, tools: [], phase:queuedBehindTurn ? 'queued' : 'thinking', refShown:0, refLines:act.refLines, steps:act.steps, duration:act.duration, leadIn:act.leadIn, suppressActivity: !!act.suppressActivity};
+    const aMsg = {id: uid(), role: 'assistant', responseModel:responseModelSnapshot(selModel,models), sent_at:new Date().toISOString(), text: '', full: reply, streaming: true, queued:queuedBehindTurn, activity: [], sources: act.sources, tools: [], phase:queuedBehindTurn ? 'queued' : 'thinking', refShown:0, refLines:act.refLines, steps:act.steps, duration:act.duration, leadIn:act.leadIn, suppressActivity: !!act.suppressActivity};
     if (!cid) {
       cid = uid();
       const title = (text.trim().replace(/\s+/g, ' ').slice(0, 42)) || 'New conversation';
@@ -9966,6 +9997,32 @@ const [slashSkills, setSlashSkills] = useState([]);
     } else {
       streamAgentReply(ag.id, cid, msgId, {...act, answer: reply});
     }
+  };
+
+  // Editing your message or retrying a reply starts a new version of that message; the earlier one stays reachable
+  // through its ‹ 1/2 › switch (OpenMausBot switchBranch). The backend thread is not rewound.
+  const branchAgentTurn = (kind, msgId, newText) => {
+    const Branches = window.VellumUI.BotsChat?.branches;
+    const ag = availableAgents.find(a => a.id === activeAgentId) || window.VellumUI.AgentCatalog.placeholder(activeAgentId, IcSparkle);
+    const cid = activeConvo[ag?.id];
+    const convo = ag && (agentConvos[ag.id] || []).find(c => c.id === cid);
+    if (!Branches || !convo || convo.messages.some(m => m.streaming)) return;
+    const user = kind === 'edit' ? convo.messages.find(m => m.id === msgId) : Branches.userBefore(convo.messages, msgId);
+    if (!user) return;
+    const text = kind === 'edit' ? newText : user.text;
+    const act = activitySeedForMode(text);
+    const reply = agentReply(ag, text);
+    const aMsg = {id: uid(), role: 'assistant', responseModel:responseModelSnapshot(selModel,models), sent_at:new Date().toISOString(), text: '', full: reply, streaming: true, activity: [], sources: act.sources, tools: [], phase:'thinking', refShown:0, refLines:act.refLines, steps:act.steps, duration:act.duration, leadIn:act.leadIn, suppressActivity: !!act.suppressActivity};
+    const next = kind === 'edit' ? Branches.edit(convo.messages, msgId, text, aMsg) : Branches.retry(convo.messages, msgId, aMsg);
+    setAgentConvos(ac => ({...ac, [ag.id]: ac[ag.id].map(cv => cv.id === cid ? {...cv, messages: next} : cv)}));
+    if (FEATURE_FLAGS.realChat) streamBackendAgentReply(ag, cid, aMsg.id, messageForBackend(text, user.attachments || [], convo), user.attachments || [], {submittedText:text});
+    else streamAgentReply(ag.id, cid, aMsg.id, {...act, answer: reply});
+  };
+  const switchAgentBranch = (userMsgId, to) => {
+    const Branches = window.VellumUI.BotsChat?.branches;
+    const cid = activeConvo[activeAgentId];
+    if (!Branches || !cid) return;
+    setAgentConvos(ac => ({...ac, [activeAgentId]: (ac[activeAgentId] || []).map(cv => cv.id === cid && !cv.messages.some(m => m.streaming) ? {...cv, messages: Branches.switchTo(cv.messages, userMsgId, to)} : cv)}));
   };
 
   const chatMenuAction = (id, action) => {
@@ -11839,7 +11896,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         {view !== '404' && <React.Fragment>
         <SkillNotificationStack onOpenSkills={() => nav('skills')} maxVisible={3}/>
         <div inert={settingsOpen?'':undefined} aria-hidden={settingsOpen?true:undefined} data-rail-preview={railPreview||''} className={'body app-shell' + (view==='music'?' music-active':'') + (browserPanelVisible && view !== 'music' ? ' browser-active' : '')} style={{'--workspace-sidebar-width':sidebarWidth+'px'}}>
-          <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={()=>openSearch()} onNotifications={openNotifications} unread={notificationState.unread} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('Overview');dispatchSurfacePresentation('settings',{visible:true});}}/>
+          <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={()=>openSearch()} onNotifications={openNotifications} unread={notificationState.unread} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
           <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={()=>openSearch()} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>railNav('apps')} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
@@ -11883,7 +11940,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {shellMode==='bots' && !botsHome && activeAgent && <BotsView userBot={userBotsById[activeAgentId] || null} isChief={activeAgentId === botRoster.chief} botsAdvanced={botsAdvanced} botPanel={botPanel} onBotPanel={setBotPanel} activity={botActivity} onActivity={setBotActivity} roles={botRoster.roles} onGreetPick={option => greetPick(activeAgentId, option)} onGreetDismiss={() => botRoster.update(activeAgentId, {greeted:true}).catch(botErr)} onUpdateBot={patch => botRoster.update(activeAgentId, patch)} onChiefToggle={() => botRoster.setChief(activeAgentId === botRoster.chief ? null : activeAgentId).catch(botErr)} onDeleteBot={() => deleteBot(activeAgentId)} onOpenThread={convoId => openBotThread(activeAgentId, convoId)} onFind={() => setSurfaceFindOpen(true)} botModels={models} booksSurface={booksSurface} agent={{...activeAgent, name:botDisplayName(activeAgent.name)}} convos={agentConvos[activeAgentId] || []} activeConvoId={botConvoId(activeAgentId)} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled !== false}
               onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled !== false)}}))}
               onNewConvo={() => setActiveConvo(a => ({...a, [activeAgentId]: ''}))} model={selModel} setModel={selectModel} models={models}
-              onSend={sendFromBotChat} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer}
+              onSend={sendFromBotChat} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onRunHistory={() => openBotsPage('triggers')} onRetry={id => branchAgentTurn('retry', id)} onEditUser={(id, text) => branchAgentTurn('edit', id, text)} onSwitchBranch={switchAgentBranch} onManageAccounts={() => { setSettingsTab('AI'); dispatchSurfacePresentation('settings', {visible:true}, {notify:false}); }} onViewImage={setViewer}
               onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onAppActionReceipt={applyAppActionReceipt} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}
               onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails({visible:true}, {notify:false,persistence:'session'}); }}
               computerActive={!!browserState.running} onComputer={() => { void openBrowser({mode:'split'}); }}
@@ -11970,7 +12027,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           compactVisible={view !== 'music'} onOpenMusic={() => nav('music')} onCloseMusic={() => nav('chat')}
           renderDock={(music, musicOpen, onDismissMusic) => !settingsOpen && view !== 'music' && <GlobalDock side={dockSide} browserVisible={browserPanelVisible} locked={dockLocked} onLockedChange={setDockLocked} view={view} activeAgentId={activeAgentId} settingsOpen={settingsOpen} agents={availableAgents}
             music={music} musicOpen={musicOpen} onDismissMusic={onDismissMusic} onNewChat={newChat} onSearch={() => openSearch()} onNav={navigateFromControl} onOpenAgent={openAgent}
-            onSettings={() => { setSettingsTab('Overview'); dispatchSurfacePresentation('settings', {visible:true}); }}/>} />
+            onSettings={() => { setSettingsTab('General'); dispatchSurfacePresentation('settings', {visible:true}); }}/>} />
         {view !== 'music' && !petHidden && activePetRecord && <PetFloater record={activePetRecord} state={petActivity.state} size={petSize} pos={petPos} onPos={petSetPosition} onJump={() => petActivity.trigger('jumping', 1200)} onHide={() => petSetHidden(true)} installed={petInstalled} active={petActive} onSwitch={petSetActive}/>}
         </React.Fragment>}
         {view === '404' && <NotFoundView onBack={leaveNotFound}/>}
@@ -12001,11 +12058,11 @@ const [slashSkills, setSlashSkills] = useState([]);
           onClose={() => setSpacePickerChatId(null)}/>}
         {menu && menu.type === 'profile' && <ProfilePopover profile={profile} pos={menu} hoverOwned={!!menu.fromHoverSidebar} onHoverStart={revealSidebar} onHoverEnd={hideSidebarPeek}
           onEditProfile={() => {setMenu(null);setSettingsTab('Profile');dispatchSurfacePresentation('settings',{visible:true});}}
-          onSettings={() => { setMenu(null); setSettingsTab('Overview'); dispatchSurfacePresentation('settings', {visible:true}); }}
+          onSettings={() => { setMenu(null); setSettingsTab('General'); dispatchSurfacePresentation('settings', {visible:true}); }}
           onPersonalization={() => { setMenu(null); setSettingsTab('Personalization'); dispatchSurfacePresentation('settings', {visible:true}); }}
           onAddAccount={() => { setMenu(null); accounts.add(); }}
           onClose={() => setMenu(null)}/>}
-        {settingsOpen && <SettingsModal followUpMode={followUpMode} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
+        {settingsOpen && <SettingsModal botsMode={shellMode==='bots'} onConnectApps={()=>{dispatchSurfacePresentation('settings',{visible:false});railNav('apps');}} followUpMode={followUpMode} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
           onBrowserSettings={async (actionId,args) => {
             const receipt = await dispatchConversationAction(actionId,args,{conversationId:activeChatId,notify:false});
             if (receipt?.status === 'applied' && args.operation === 'open_profile') { browserSuppressed.current=false; dispatchSurfacePresentation('right-panel',{visible:true,properties:{content:'browser'}},{notify:false,persistence:'session'}); }

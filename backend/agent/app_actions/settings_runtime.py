@@ -198,7 +198,12 @@ _MEMORY_SETTING_KEYS = frozenset({
     "delete_after_days",
 })
 _MEMORY_NUMERIC_SETTING_KEYS = frozenset({"archive_after_days", "delete_after_days"})
-_CREDENTIAL_PROVIDERS = frozenset(PROVIDER_KEY_ENV)
+def _credential_providers() -> frozenset[str]:
+    from agent.llm.service_keys import credential_env
+    return frozenset(credential_env())
+
+
+_CREDENTIAL_PROVIDERS = _credential_providers()
 _ROUTING_PROVIDERS = frozenset({"openrouter", "openai"})
 _DEVICE_SETTING_KEYS = frozenset({
     'streaming',
@@ -965,6 +970,23 @@ class SettingsRuntimeActionService:
     ) -> dict[str, Any]:
         provider = self._credential_provider(arguments)
         secret = str(arguments.get("secret") or arguments.get("api_key") or "").strip()
+        if arguments.get("clear") is True:
+            self._require_confirmation(confirmed)
+            try:
+                self._credential_writer(provider, "")
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise SettingsRuntimeActionError(
+                    "PROVIDER_CREDENTIAL_SAVE_FAILED",
+                    "The provider credential could not be cleared.",
+                ) from exc
+            return {
+                "changed": True,
+                "provider": provider,
+                "configured": False,
+                "_target_kind": "application_credential",
+                "_target_id": f"provider-credential:{provider}",
+                "_message": f"{provider} credential cleared.",
+            }
         if not secret:
             return {
                 "changed": False,
@@ -1440,13 +1462,14 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
         (
             PROVIDER_CREDENTIAL_CONFIGURE_ACTION_ID,
             "Configure a provider credential",
-            "Open the secure credential control or save a credential entered there. Secrets are never returned.",
+            "Open the secure credential control, save a credential entered there, or clear it. Secrets are never returned.",
             "device",
             "operation_bound",
             {
                 "provider": {"type": "string"},
                 "secret": {"type": "string", "writeOnly": True},
                 "api_key": {"type": "string", "writeOnly": True},
+                "clear": {"type": "boolean"},
             },
             "settings-provider-credentials",
         ),

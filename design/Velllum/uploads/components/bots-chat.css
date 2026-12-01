@@ -1,0 +1,182 @@
+/* Bots mode chat, after OpenMausBot (Apache-2.0): Simple-mode bubbles, hover tray, version switch, day stamps,
+   the NEW line, the bot at work, the composer pill and the header model menu. Sizes follow its chat-bubble.ts,
+   MessageActions.tsx, DaySeparator.tsx, NewMessagesDivider.tsx, TurnPresence.tsx and menu-recipe.ts. */
+.bot-chat{--bc-card:color-mix(in srgb,var(--txt) 7%,var(--bg,#151515));--bc-ink3:color-mix(in srgb,var(--txt) 57%,transparent);--bc-ink2:color-mix(in srgb,var(--txt) 66%,transparent);--bc-blue:#1084fe;--bc-blue-text:#7fc0ff;--bc-menu:var(--menu-solid,var(--modal,#1d1d1d))}
+
+/* ---------- transcript column ---------- */
+.bot-chat .msgs-inner.bc-inner{max-width:780px;margin:0 auto;padding:32px 24px 18px}
+.bc-transcript{display:flex;flex-direction:column;gap:16px}
+.bc-row{display:flex;flex-direction:column;width:100%;min-width:0}
+.bc-row.user{align-items:flex-end;animation:bc-in .18s cubic-bezier(.22,1,.36,1)}
+.bc-row.bot{align-items:flex-start}
+.bc-row.stacked{margin-top:-12px}
+@keyframes bc-in{from{transform:translateY(4px);opacity:0}}
+.bc-line{display:flex;align-items:center;gap:6px;width:100%;min-width:0}
+.bc-row.user .bc-line{justify-content:flex-end}
+.bc-row.bot .bc-line{justify-content:flex-start}
+
+/* ---------- bubbles: 18px round, 12 × 7 padding, 15/22 text, at most 560 wide and 82px short of the column ---------- */
+.bc-bubble{min-width:36px;width:fit-content;max-width:min(560px,80%,calc(100% - 82px));border-radius:18px;padding:7px 12px;font-size:15px;line-height:22px;overflow-wrap:anywhere}
+.bc-bubble.bot{background:var(--bc-card);color:var(--txt);background-image:linear-gradient(rgb(255 255 255 / .035),transparent);box-shadow:inset 0 .5px 0 rgb(255 255 255 / .08),inset 0 0 0 .5px color-mix(in srgb,var(--txt) 6%,transparent)}
+.bc-bubble.user{background:var(--bot-tone,#5a5a5a);color:var(--bot-tone-ink,#fff);white-space:pre-wrap;box-shadow:inset 0 .5px 0 rgb(255 255 255 / .16);-webkit-font-smoothing:antialiased}
+.bc-bubble.bot.joined{border-end-start-radius:6px}
+.bc-bubble.user.joined{border-end-end-radius:6px}
+.bc-bubble.bot.live{animation:bc-fade .2s ease-out}
+@keyframes bc-fade{from{opacity:.4}}
+.bc-bubble .answer-md,.bc-bubble .md{font-size:15px;line-height:22px}
+.bc-bubble.bot>*:first-child,.bc-bubble.bot>*:first-child>*:first-child{margin-top:0}
+.bc-bubble.bot>*:last-child,.bc-bubble.bot>*:last-child>*:last-child{margin-bottom:0}
+.bc-bubble.bot p{margin:0 0 8px}
+.bc-bubble.bot p:last-child{margin-bottom:0}
+.bc-raw{margin:0;white-space:pre-wrap;font:12.5px/1.5 var(--font-mono,ui-monospace,monospace)}
+.bc-note{margin-top:2px;font-size:12px;line-height:16px;opacity:.75}
+.bc-atts{display:flex;flex-wrap:wrap;gap:6px;margin:2px -6px 6px}
+.bc-atts:last-child{margin-bottom:2px}
+.bc-att-img{border:0;padding:0;background:none;border-radius:12px;overflow:hidden;cursor:zoom-in;display:block}
+.bc-att-img img{display:block;max-width:220px;max-height:180px;object-fit:cover}
+.bc-att-file{font-size:13px;padding:4px 10px;border-radius:10px;background:rgb(0 0 0 / .18)}
+
+/* ---------- the hover tray: ··· and the time, on the outside of the bubble ---------- */
+.bc-tray{position:relative;display:flex;align-items:center;gap:2px;align-self:flex-end;padding-bottom:2px;opacity:0;pointer-events:none;transition:opacity .15s}
+.bc-tray.user{flex-direction:row-reverse;order:-1}
+.bc-row:hover .bc-tray,.bc-row:focus-within .bc-tray,.bc-tray.open{opacity:1;pointer-events:auto}
+.bot-chat[data-busy="true"] .bc-row:last-of-type .bc-tray:not(.open){opacity:0}
+@media (hover:none){.bc-tray{opacity:1;pointer-events:auto}}
+.bc-time{font-size:12px;font-weight:500;line-height:16px;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--bc-ink3);padding:0 6px 3px}
+.bc-more{width:28px;height:28px;border-radius:50%;border:0;background:none;color:var(--bc-ink3);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s}
+.bc-more:hover,.bc-more.on{background:color-mix(in srgb,var(--txt) 10%,transparent);color:var(--txt)}
+.bc-more:focus-visible{outline:2px solid var(--bc-blue);outline-offset:1px}
+.bc-menu{position:absolute;z-index:40;top:100%;margin-top:4px;min-width:208px;max-width:calc(100vw - 32px);display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:12px;background:linear-gradient(var(--bc-menu),var(--bc-menu)),var(--bg,#151515);border:1px solid color-mix(in srgb,var(--line2,#333) 50%,transparent);box-shadow:0 12px 32px -12px rgb(0 0 0 / .5),0 4px 10px -4px rgb(0 0 0 / .25);animation:bc-pop .14s cubic-bezier(.22,1,.36,1)}
+.bc-menu.above{top:auto;bottom:100%;margin:0 0 4px}
+.bc-tray.bot .bc-menu{left:0}
+.bc-tray.user .bc-menu{right:0}
+.bc-tray.bot .bc-menu.flip{left:auto;right:0}
+.bc-tray.user .bc-menu.flip{right:auto;left:0}
+@keyframes bc-pop{from{opacity:0;transform:scale(.97)}}
+.bc-menu button{display:flex;align-items:center;gap:8px;min-height:30px;width:100%;padding:6px 8px;border:0;border-radius:6px;background:none;color:var(--txt);font:inherit;font-size:14px;line-height:18px;text-align:left;white-space:nowrap;cursor:pointer}
+.bc-menu button:hover:not(:disabled),.bc-menu button:focus-visible{background:color-mix(in srgb,var(--txt) 6%,transparent);outline:none}
+.bc-menu button:disabled{opacity:.6;cursor:not-allowed}
+.bc-mi-ic{width:16px;height:16px;display:grid;place-items:center;color:var(--bc-ink2);flex:none}
+.bc-mi-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- ‹ 2/2 › ---------- */
+.bc-ver{display:flex;align-items:center;gap:2px;margin-top:4px;padding-right:4px;font-size:12px;color:var(--bc-ink2);font-variant-numeric:tabular-nums}
+.bc-ver button{border:0;background:none;color:inherit;padding:2px;border-radius:4px;display:grid;place-items:center;cursor:pointer}
+.bc-ver button:hover:not(:disabled){background:var(--hover);color:var(--txt)}
+.bc-ver button:disabled{opacity:.3;cursor:default}
+
+/* ---------- editing your own message ---------- */
+.bc-editor{width:min(560px,100%);display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:18px;background:var(--bc-card);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--bot-tone,#888) 55%,transparent)}
+.bc-editor textarea{width:100%;resize:none;border:0;outline:0;background:none;color:var(--txt);font:inherit;font-size:15px;line-height:22px;min-height:44px}
+.bc-editor-row{display:flex;justify-content:flex-end;gap:6px}
+.bc-btn{border:0;border-radius:999px;padding:5px 14px;font:inherit;font-size:13px;background:color-mix(in srgb,var(--txt) 8%,transparent);color:var(--txt);cursor:pointer}
+.bc-btn:hover{background:color-mix(in srgb,var(--txt) 13%,transparent)}
+.bc-btn.primary{background:var(--bot-tone,#1084fe);color:var(--bot-tone-ink,#fff)}
+.bc-btn.primary:hover{filter:brightness(1.08)}
+.bc-btn:disabled{opacity:.4;cursor:default}
+
+/* ---------- stamps and the NEW line, centred ---------- */
+.bc-day{text-align:center;font-size:13px;line-height:18px;color:var(--bc-ink2);padding:20px 0 4px;margin-bottom:-12px;font-variant-numeric:tabular-nums}
+.bc-transcript>.bc-day:first-child{padding-top:4px}
+.bc-new{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .48s ease-out,opacity .48s ease-out,margin-bottom .48s ease-out;margin-bottom:-8px}
+.bc-new.fading{grid-template-rows:0fr;opacity:0;margin-bottom:-20px}
+.bc-new>div{min-height:0;overflow:hidden;display:flex;align-items:center;gap:12px;padding:2px 0;animation:bc-in .18s cubic-bezier(.22,1,.36,1)}
+.bc-new .l,.bc-new .r{height:1px;flex:1}
+.bc-new .l{background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--bc-blue) 60%,transparent))}
+.bc-new .r{background:linear-gradient(270deg,transparent,color-mix(in srgb,var(--bc-blue) 60%,transparent))}
+.bc-new b{font-size:11px;font-weight:600;line-height:16px;letter-spacing:.08em;text-transform:uppercase;color:var(--bc-blue-text)}
+
+/* ---------- replies that failed or were stopped ---------- */
+.bc-error{display:inline-flex;align-items:center;gap:8px;max-width:min(560px,100%);padding:8px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--txt) 12%,transparent);color:var(--txt);font-size:15px;line-height:22px}
+.bc-error svg{color:var(--bc-ink2);flex:none}
+.bc-stopped{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:15px;color:var(--bc-ink2)}
+.bc-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid color-mix(in srgb,var(--txt) 12%,transparent);border-radius:999px;background:none;color:var(--txt);font:inherit;font-size:15px;padding:4px 12px;cursor:pointer}
+.bc-chip:hover:not(:disabled){background:var(--hover)}
+.bc-chip:disabled{opacity:.45;cursor:default}
+.bc-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;background:var(--bc-card);font-size:13px;color:var(--bc-ink2)}
+.bc-toolsline{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:2px 6px;border:0;border-radius:6px;background:none;color:var(--bc-ink3);font:inherit;font-size:12.5px;cursor:pointer}
+.bc-toolsline:hover{color:var(--txt);background:var(--hover)}
+.bot-chat[data-tool-activity="off"] .bc-toolsline{display:none}
+
+/* ---------- the bot at work: face + one shimmering phrase ---------- */
+.bc-presence{display:flex;align-items:center;gap:8px;height:36px;padding-inline-start:8px;min-width:0;animation:bc-in .2s ease-out}
+.bc-phrase{display:grid;min-width:0;font-size:15px;line-height:22px;animation:bc-phrase-in .32s ease-out both}
+@keyframes bc-phrase-in{from{opacity:0}}
+.bc-shimmer{position:relative;color:var(--bc-ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bc-shimmer::after{content:attr(data-text);position:absolute;inset:0;color:var(--txt);-webkit-mask-image:linear-gradient(90deg,transparent 30%,#000 50%,transparent 70%);mask-image:linear-gradient(90deg,transparent 30%,#000 50%,transparent 70%);-webkit-mask-size:300% 100%;mask-size:300% 100%;animation:bc-sheen 2s linear infinite}
+@keyframes bc-sheen{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0 0;mask-position:0 0}}
+@media (prefers-reduced-motion:reduce){.bc-shimmer::after{animation:none;opacity:0}.bc-row.user,.bc-new>div,.bc-presence{animation:none}}
+
+/* ---------- the composer: one 44px pill, + on the left, mic and the bot's round button on the right ---------- */
+.bot-chat .composer-dock{max-width:780px;margin:0 auto;width:100%;padding:0 24px 18px}
+.bot-chat .composer-wrap{max-width:100%}
+.bot-chat .composer-wrap .cpill{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:0 6px;min-height:44px;padding:8px;border-radius:22px;background:var(--bc-card);border:0;box-shadow:0 0 0 .5px color-mix(in srgb,var(--txt) 14%,transparent),0 8px 24px -12px rgb(0 0 0 / .45);transition:border-radius .3s,box-shadow .15s}
+.bot-chat .composer-wrap .cpill:hover,.bot-chat .composer-wrap .cpill:focus-within{box-shadow:0 0 0 .5px color-mix(in srgb,var(--txt) 22%,transparent),0 8px 24px -12px rgb(0 0 0 / .45)}
+.bot-chat .composer-wrap .cpill:has(.attach-strip),.bot-chat .composer-wrap .cpill:has(.ta-wrap [contenteditable] br + *),.bot-chat .composer-wrap .cpill.tall{border-radius:18px}
+.bot-chat .composer-wrap .cpill>.attach-strip,.bot-chat .composer-wrap .cpill>.attach-error{order:-1;flex-basis:100%;margin:0 0 6px}
+.bot-chat .composer-wrap .cpill>.ta-wrap{order:1;flex:1 1 0;width:auto;min-width:0;padding:0 4px;align-self:center}
+/* The command-approval chip sits in the row as a small quiet pill, before the mic. */
+.bot-chat .composer-wrap .crow>.approval-picker{order:2}
+.bot-chat .composer-wrap .crow>.approval-picker .approval-pill{height:28px;font-size:12.5px;padding:0 10px;border-radius:999px}
+.bot-chat .composer-wrap .ta-wrap,.bot-chat .composer-wrap .ta-wrap *{font-size:15px;line-height:22px}
+.bot-chat .composer-wrap .crow{display:contents}
+.bot-chat .composer-wrap .crow>*{order:2}
+.bot-chat .composer-wrap .crow>.cbtn[data-command="files.add"]{order:0}
+.bot-chat .composer-wrap .crow>.cspace,.bot-chat.head-model .composer-wrap .crow>[data-command="model.open"]{display:none}
+.bot-chat .composer-wrap .crow>.cbtn{width:28px;height:28px;min-width:28px;padding:0;border-radius:50%;background:color-mix(in srgb,var(--txt) 6%,transparent);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--txt) 8%,transparent);color:var(--bc-ink3);display:grid;place-items:center}
+.bot-chat .composer-wrap .crow>.cbtn:hover:not(:disabled){background:color-mix(in srgb,var(--txt) 9%,transparent);color:var(--txt)}
+.bot-chat .composer-wrap .crow>.cbtn svg{width:16px;height:16px}
+.bot-chat .composer-wrap .crow>.csend{width:32px;height:32px;min-width:32px;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--bot-tone,var(--txt));color:var(--bot-tone-ink,var(--bg));border:0}
+.bot-chat .composer-wrap .crow>.csend.has-label{width:auto;padding:0 12px;border-radius:16px;display:flex;gap:6px}
+.bot-chat .composer-wrap .crow>.csend:hover:not(:disabled){filter:brightness(1.1)}
+.bot-chat .composer-wrap .crow>.csend:disabled{opacity:.4}
+.bot-chat .composer-wrap .crow>.csend.stop-btn{background:color-mix(in srgb,var(--txt) 12%,transparent);color:var(--txt)}
+
+/* ---------- the header model chip and its menu ---------- */
+.bc-model{position:relative}
+.bc-model-chip{display:inline-flex;align-items:center;gap:6px;height:34px;max-width:240px;padding:0 12px;border-radius:999px;border:0;background:color-mix(in srgb,var(--txt) 6%,transparent);color:var(--txt);font:inherit;font-size:14px;cursor:pointer}
+.bc-model-chip:hover,.bc-model-chip.on{background:color-mix(in srgb,var(--txt) 10%,transparent)}
+.bc-model-chip .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bc-model-chip svg:last-child{color:var(--bc-ink3);flex:none}
+.bc-model-chip img,.bc-model-menu img{width:15px;height:15px;flex:none}
+.bc-model-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:60;width:404px;max-width:calc(100vw - 24px);max-height:min(620px,calc(100vh - 120px));display:flex;flex-direction:column;border-radius:14px;background:linear-gradient(var(--bc-menu),var(--bc-menu)),var(--bg,#151515);border:1px solid color-mix(in srgb,var(--line2,#333) 50%,transparent);box-shadow:0 18px 44px -16px rgb(0 0 0 / .55),0 4px 12px -4px rgb(0 0 0 / .25);overflow:hidden;animation:bc-pop .14s cubic-bezier(.22,1,.36,1)}
+.bc-model-accounts{display:flex;flex-wrap:wrap;gap:4px;padding:10px 12px;border-bottom:.5px solid color-mix(in srgb,var(--txt) 10%,transparent)}
+.bc-acct{display:inline-flex;align-items:center;gap:7px;border:0;background:none;color:var(--txt);font:inherit;font-size:14px;padding:4px 8px;border-radius:8px;cursor:pointer}
+.bc-acct:hover{background:color-mix(in srgb,var(--txt) 6%,transparent)}
+.bc-acct.on{background:color-mix(in srgb,var(--txt) 8%,transparent)}
+.bc-ring{width:14px;height:14px;border-radius:50%;border:2px solid color-mix(in srgb,var(--txt) 20%,transparent);flex:none}
+.bc-acct.ok .bc-ring{border-color:#2fbf71;border-right-color:color-mix(in srgb,#2fbf71 25%,transparent)}
+.bc-ring.spin{animation:bf-spin .9s linear infinite}
+.bc-model-search{display:flex;align-items:center;gap:10px;padding:12px 18px;color:var(--bc-ink2);border-bottom:.5px solid color-mix(in srgb,var(--txt) 10%,transparent)}
+.bc-model-search input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--txt);font:inherit;font-size:15px}
+.bc-model-search input::placeholder{color:var(--bc-ink2)}
+.bc-model-list{flex:1;min-height:0;overflow:auto;padding:6px}
+.bc-model-cur{display:flex;align-items:center;gap:12px;width:100%;padding:8px 12px;border:0;border-radius:10px;background:none;color:var(--txt);font:inherit;text-align:left;cursor:pointer;margin-bottom:4px;border-bottom:.5px solid color-mix(in srgb,var(--txt) 10%,transparent);border-radius:10px 10px 0 0;padding-bottom:12px}
+.bc-model-cur:hover{background:color-mix(in srgb,var(--txt) 5%,transparent)}
+.bc-mc-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.bc-mc-t b{font-weight:500;font-size:15px;line-height:20px}
+.bc-mc-t small{font-size:13.5px;line-height:18px;color:var(--bc-ink2)}
+.bc-model-group{padding:4px 0}
+.bc-model-h{display:flex;align-items:center;gap:12px;padding:8px 12px 4px;font-size:14px;color:var(--bc-ink2)}
+.bc-model-sub{padding:8px 12px 4px 41px;font-size:14px;color:var(--bc-ink2)}
+.bc-model-row{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:6px 12px 6px 41px;border:0;border-radius:8px;background:none;color:var(--txt);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.bc-model-row:hover,.bc-model-row:focus-visible{background:color-mix(in srgb,var(--txt) 6%,transparent);outline:none}
+.bc-model-row.muted{color:var(--bc-ink2)}
+.bc-model-row.with-mark{padding-left:12px;gap:14px}
+.bc-mark{width:15px;height:15px;display:grid;place-items:center;flex:none}
+.bc-model .model-vendor-icon{width:15px;height:15px;flex:none;display:inline-block}
+.bc-model .model-monochrome-mark{background:currentColor;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center}
+.bc-model .model-letter-mark{display:grid;place-items:center;font-size:10px;border-radius:4px;background:color-mix(in srgb,var(--txt) 12%,transparent)}
+.bc-tag{font-size:11px;padding:0 6px;border-radius:999px;border:1px solid color-mix(in srgb,var(--txt) 18%,transparent);color:var(--bc-ink2)}
+.bc-model-note{padding:10px 14px;font-size:13px;color:var(--bc-ink2)}
+.bc-model-note.err{color:var(--danger,#f0716b)}
+.bc-model-foot{padding:6px;border-top:.5px solid color-mix(in srgb,var(--txt) 10%,transparent)}
+.bc-model-line{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:6px 12px;border:0;border-radius:8px;background:none;color:var(--txt);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.bc-model-line:hover{background:color-mix(in srgb,var(--txt) 6%,transparent)}
+.bc-model-line>span:not(.v){flex:1}
+.bc-model-line .v{color:var(--bc-ink2)}
+.bc-model-line>svg:first-child{color:var(--bc-ink2)}
+.bc-model-line>svg:last-child{color:var(--bc-ink2)}
+.bc-think-opts{display:flex;gap:4px;padding:4px 12px 8px 41px}
+.bc-think-opts button{border:0;border-radius:999px;padding:4px 12px;font:inherit;font-size:13px;background:color-mix(in srgb,var(--txt) 6%,transparent);color:var(--txt);cursor:pointer}
+.bc-think-opts button[aria-pressed="true"]{background:var(--txt);color:var(--bg)}
