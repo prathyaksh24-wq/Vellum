@@ -245,7 +245,15 @@ async def list_automations(response: Response) -> ScheduledTasks:
             deadline = None
         record["next_run_at"] = next_run
         record["schedule_ended"] = bool(deadline and deadline <= now and not next_run)
-    return ScheduledTasks(automations=records, scheduler_available=_NEXT_RUN_LOOKUP is not None)
+    from agent.automations.runner import default_automation_model
+    from agent.computer_use.model_choice import model_label
+
+    try:
+        default_model = await asyncio.to_thread(default_automation_model)
+    except Exception:  # noqa: BLE001 - the list still loads without a default name
+        default_model = None
+    return ScheduledTasks(automations=records, scheduler_available=_NEXT_RUN_LOOKUP is not None,
+                          default_model=default_model, default_model_label=model_label(default_model))
 
 
 @router.get("/create-prompt")

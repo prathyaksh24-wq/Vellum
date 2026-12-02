@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="components/workspace-controller.css"/>
 <link rel="stylesheet" href="components/workspace-views.css"/>
 <script src="components/workspace-resources.js"></script>
-<script type="text/babel" data-presets="react" src="components/workspace-controller.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261202-stream2"></script>
 <script src="api/client.js?v=20260710-routing-actions"></script>
 <script src="api/accounts.js"></script>
 <script src="components/profile-sky.js"></script>
@@ -37,7 +37,7 @@
 <script type="text/babel" data-presets="react" src="components/accounts.jsx"></script>
 <link rel="stylesheet" href="components/onboarding.css"/>
 <script type="text/babel" data-presets="react" src="components/onboarding.jsx"></script>
-<script src="api/chat.js?v=20261123-harness2"></script>
+<script src="api/chat.js?v=20261202-stream2"></script>
 <script src="api/voice.js"></script>
 <script src="api/app-actions.js"></script>
 <script src="api/setup.js"></script>
@@ -86,25 +86,27 @@
 <link rel="stylesheet" href="components/music-page.css?v=20261107-mp3"/>
 <script type="text/babel" data-presets="react" src="components/music-page.jsx?v=20261107-mp3"></script>
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
-<script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261119-av1"></script>
+<script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261202-stream2"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
 <link rel="stylesheet" href="components/memory-page.css?v=20261119-av1"/>
 <script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261119-av1"></script>
 <script src="api/automations.js"></script>
 <link rel="stylesheet" href="components/automation-notifications.css"/>
-<script type="text/babel" data-presets="react" src="components/automation-notifications.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/automation-notifications.jsx?v=20261202-stream2"></script>
+<link rel="stylesheet" href="components/notification-toasts.css?v=20261202-stream2"/>
+<script type="text/babel" data-presets="react" src="components/notification-toasts.jsx?v=20261202-stream2"></script>
 <script src="api/settings.js?v=20261117-mem1"></script>
 <script src="api/observability.js?v=20261119-av1"></script>
 <script src="api/knowledge.js?v=20260710-wiki"></script>
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
 <script src="components/answer-markdown.js?v=20261021-streaming-v5"></script>
-<link rel="stylesheet" href="components/agent-response.css?v=20261117-mem1"/>
+<link rel="stylesheet" href="components/agent-response.css?v=20261202-stream2"/>
 <script src="components/morphic-ui.js?v=20261030-morphic-3"></script>
 <script src="components/streaming-text.js?v=20261030-orbs"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
-<script src="components/response-progress.js?v=20261123-harness1"></script>
-<script src="components/agent-response.js?v=20261123-harness2"></script>
+<script src="components/response-progress.js?v=20261202-stream2"></script>
+<script src="components/agent-response.js?v=20261202-stream2"></script>
 <script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
@@ -1408,9 +1410,9 @@ body{font-size:14px;font-family:var(--font-ui)}
 .linear-review-toast>.toast-action:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
 @media(max-width:420px){.toast.linear-review-toast{padding:16px;bottom:16px}.linear-action-preview dl>div{grid-template-columns:76px minmax(0,1fr);gap:8px}}
 .toast-action{border:0;background:color-mix(in srgb,var(--ember) 15%,transparent);color:var(--ember);font:inherit;font-weight:600;padding:5px 9px;border-radius:7px;cursor:pointer}.toast-action:hover{background:color-mix(in srgb,var(--ember) 24%,transparent)}
-.toast.notification-ping{left:auto;right:16px;top:16px;bottom:auto;transform:none;width:min(380px,calc(100% - 32px));padding:14px 16px;align-items:flex-start;animation:notificationPingIn .22s cubic-bezier(.16,1,.3,1)}
+.toast.notification-ping{left:auto;right:16px;top:auto;bottom:16px;transform:none;width:min(380px,calc(100% - 32px));padding:14px 16px;align-items:flex-start;animation:notificationPingIn .22s cubic-bezier(.16,1,.3,1)}
 .toast.notification-ping>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.5}
-.toast.notification-ping.browser-notification-ping{top:112px}
+.toast.notification-ping.browser-notification-ping{bottom:16px}
 @keyframes notificationPingIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.toast.notification-ping{animation:none}}
 @keyframes toastIn{from{opacity:0;transform:translateX(-50%) translateY(10px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}
@@ -1857,6 +1859,16 @@ body{font-size:14px;font-family:var(--font-ui)}
 .au-history-row:hover:not(:disabled){background:var(--hover)}
 .au-history-row:disabled{cursor:default}
 .au-history-row .au-unread-dot{margin-left:auto}
+.au-history-item{border-radius:10px;background:var(--glass)}
+.au-history-item .au-history-row{width:100%;background:transparent}
+.au-history-item.open .au-history-row{border-bottom-left-radius:0;border-bottom-right-radius:0}
+.au-history-chev{width:14px;height:14px;margin-left:auto;color:var(--txt3,var(--txt2));transition:transform .18s ease}
+.au-history-row .au-unread-dot+.au-history-chev{margin-left:8px}
+.au-history-item.open .au-history-chev{transform:rotate(90deg)}
+.au-history-body{padding:4px 16px 14px 32px;font-size:13.5px;line-height:1.55;max-height:420px;overflow:auto}
+.au-history-body .au-run-error{color:var(--danger,#d9534f);white-space:pre-wrap;margin:0}
+.au-history-open{margin-top:10px;padding:6px 12px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:8px;background:transparent;color:var(--txt);font:inherit;font-size:12.5px;cursor:pointer}
+.au-history-open:hover{background:var(--hover)}
 .au-set-summary{display:flex;align-items:center;gap:28px;flex-wrap:wrap;padding:14px 16px;margin-bottom:8px;border:1px solid var(--line);border-radius:12px;background:var(--glass)}
 .au-set-summary>div{display:flex;flex-direction:column;gap:2px}
 .au-set-summary strong{font-size:20px;font-weight:600;color:var(--txt)}
@@ -3835,12 +3847,8 @@ const BotChatView = ({agent, convos, activeConvoId, enabled, onToggleEnabled, mo
 };
 
 const BotEmbeddedChat = inner => <BotChatView {...inner} embedded/>;
-const BotsView = props => {
-  const BooksView = window.VellumUI.BooksView;
-  // Books keeps its Library shelf; its Chat tab is the same bot chat as every other bot.
-  if (props.agent?.id === 'books' && BooksView) return <section className="bot-chat bot-chat-books" aria-label="Books"><BooksView key={props.booksSurface?.nonce || 0} initialSurface={props.booksSurface?.surface} title="Books" agentProps={props} DefaultAgentView={BotEmbeddedChat} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/></section>;
-  return <BotChatView {...props}/>;
-};
+// Books is a bot like any other here; its shelf lives in Vellum's Library › Books.
+const BotsView = props => <BotChatView {...props}/>;
 
 // Mode changes and the @ hand-off use the View Transitions API (Motion Prompt #137 Push and #161 View transition).
 const runShellMotion = (kind, apply, from) => {
@@ -5452,13 +5460,8 @@ const DefaultAgentView = ({agent, convos, activeConvoId, enabled, onToggleEnable
   );
 };
 
-const AgentView = props => {
-  const BooksView = window.VellumUI.BooksView;
-  if (props.agent?.id === 'books' && BooksView) {
-    return <BooksView agentProps={props} DefaultAgentView={DefaultAgentView} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/>;
-  }
-  return <DefaultAgentView {...props}/>;
-};
+// The Books agent chats like the others; its shelf lives in Library › Books.
+const AgentView = props => <DefaultAgentView {...props}/>;
 
 const AgentSettingsModal = ({agent, cfg, onSave, onClose}) => {
   const [c, setC] = useState(cfg);
@@ -7766,9 +7769,9 @@ const AutomationDialog = ({label, onCancel, children, className=""}) => {
   return <dialog ref={dialog} className={("au-dialog "+className).trim()} aria-label={label} data-shell-overlay="true"
     onCancel={event=>{event.preventDefault();onCancel();}}>{children}</dialog>;
 };
-const AutomationForm = ({record, onSave, onCancel, projects = [], chats = [], models = MODELS}) => {
+const AutomationForm = ({record, onSave, onCancel, projects = [], chats = [], models = MODELS, defaultModelLabel = ''}) => {
   const isNew = !record;
-  const modelOptions = [{value: '', label: 'Default model'}, ...(models || []).map(model => ({value: model.id, label: model.label || model.id}))];
+  const modelOptions = [{value: '', label: defaultModelLabel ? 'Default · ' + defaultModelLabel : 'Default model'}, ...(models || []).map(model => ({value: model.id, label: model.label || model.id}))];
   const projectOptions = [{value: '', label: 'None'}, ...(projects || []).map(project => ({value: project.id, label: project.name}))];
   const pinnedChats = (chats || []).filter(chat => chat.pinned && !chat.archived);
   const chatOptions = [{value: '', label: 'Choose a pinned chat'}, ...pinnedChats.map(chat => ({value: chat.thread_id || chat.id, label: chat.title}))];
@@ -8040,6 +8043,7 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
   const [pageSort, setPageSort] = useState('next');
   const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const [openRunId, setOpenRunId] = useState(null);
   useEffect(()=>{
     if(!newMenuOpen)return;
     const outside=event=>{if(!event.target.closest?.('.au-new-wrap'))setNewMenuOpen(false);};
@@ -8055,6 +8059,7 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [schedulerAvailable, setSchedulerAvailable] = useState(false);
+  const [defaultModelLabel, setDefaultModelLabel] = useState("");
   const [busy, setBusy] = useState('');
   const pendingAction = useRef(false);
   const [editing, setEditing] = useState(null);
@@ -8081,6 +8086,7 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
       const next = Array.isArray(data?.automations) ? data.automations : [];
       onItemsChange?.(next);
       setSchedulerAvailable(data?.scheduler_available === true);
+      setDefaultModelLabel(String(data?.default_model_label || ""));
       setLoadError('');
     } catch (_) {
       if (requests.current.active && token === requests.current.version) {
@@ -8342,13 +8348,23 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
               <section><h3>History</h3>
                 {!(pageTask.run_history || []).length && <p className="au-dim">No runs yet.</p>}
                 <div className="au-history">{(pageTask.run_history || []).slice().sort((a,b)=>String(b.started_at).localeCompare(String(a.started_at))).slice(0, 30).map(run=>
-                  <button type="button" key={run.id} className="au-history-row" disabled={!run.conversation_id} title={run.error || ''}
-                    onClick={()=>run.conversation_id && onOpenChat(run.conversation_id, run.message_id)}>
-                    <span className={'au-run-dot ' + (run.status === 'failed' ? 'failed' : run.status === 'running' ? 'running' : 'ok')} aria-hidden="true"/>
-                    <span>{automationShortDate(run.started_at)}</span>
-                    {run.status === 'failed' && <span className="au-run-state">Failed</span>}
-                    {automationUnread(run) && <i className="au-unread-dot" aria-label="Unread"/>}
-                  </button>)}</div>
+                  <div key={run.id} className={'au-history-item' + (openRunId===run.id ? ' open' : '')}>
+                    <button type="button" className="au-history-row" aria-expanded={openRunId===run.id} disabled={run.status==='running' && !run.conversation_id}
+                      onClick={()=>setOpenRunId(id=>id===run.id ? null : run.id)}>
+                      <span className={'au-run-dot ' + (run.status === 'failed' ? 'failed' : run.status === 'running' ? 'running' : 'ok')} aria-hidden="true"/>
+                      <span>{automationShortDate(run.started_at)}</span>
+                      {run.status === 'failed' && <span className="au-run-state">Failed</span>}
+                      {run.status === 'running' && <span className="au-run-state">Running</span>}
+                      {automationUnread(run) && <i className="au-unread-dot" aria-label="Unread"/>}
+                      <svg className="au-history-chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                    </button>
+                    {openRunId===run.id && <div className="au-history-body">
+                      {run.error ? <p className="au-run-error">{run.error}</p>
+                        : run.output ? <window.VellumUI.AnswerMarkdown text={run.output}/>
+                        : <p className="au-dim">{run.status==='running' ? 'This run is still working.' : 'This run saved no output.'}</p>}
+                      {run.conversation_id && <button type="button" className="au-history-open" onClick={()=>onOpenChat(run.conversation_id, run.message_id)}>Open chat</button>}
+                    </div>}
+                  </div>)}</div>
               </section>
             </div>
           </div>
@@ -8423,7 +8439,7 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
       </div>
     </AutomationDialog>}
     {editing && <AutomationForm key={editing.mode+':'+(editing.record?.id || 'new')}
-      record={editing.record} projects={projects} chats={chats} models={models} onSave={saveAutomation} onCancel={()=>setEditing(null)}/>}
+      record={editing.record} projects={projects} chats={chats} models={models} defaultModelLabel={defaultModelLabel} onSave={saveAutomation} onCancel={()=>setEditing(null)}/>}
     {confirm && <AutomationConfirmModal record={confirm} builtin={!!confirm.builtin} busy={!!busy} error={error} onCancel={()=>{setConfirm(null);setError('');}} onConfirm={()=>removeAutomation(confirm)}/>}
   </>;
 };
@@ -9024,6 +9040,7 @@ const App = ({setupHandoff = null} = {}) => {
   const [botsPage, setBotsPage] = useState('home');
   // Books opens on its shelf from the roster, and on its chat from a thread or a hand-off.
   const [booksSurface, setBooksSurface] = useState({surface:'library', nonce:0});
+  const [booksDraft, setBooksDraft] = useState(null);
   const [activeAgentId, setActiveAgentId] = useState(() => {
     const requested = new URLSearchParams(window.location.search).get('agent');
     return AGENTS.some(agent => agent.id === requested) ? requested : null;
@@ -9128,6 +9145,19 @@ const [slashSkills, setSlashSkills] = useState([]);
   const [scheduledChatId, setScheduledChatId] = useState(null);
   const scheduledChatScopes = useRef(new Map());
   const [scheduledSidebarTarget, setScheduledSidebarTarget] = useState(null);
+  // The Scheduled list is a portal: React routes its pointer enter/leave through
+  // the portal's owner, so the sidebar slot never hears the cursor leave it.
+  // Native listeners on the host keep the hover preview closing on time.
+  const sidebarHoverHandlers=useRef({});
+  sidebarHoverHandlers.current={enter:revealSidebar,leave:hideSidebarPeek};
+  useEffect(()=>{
+    if(!scheduledSidebarTarget)return undefined;
+    const enter=()=>sidebarHoverHandlers.current.enter();
+    const leave=event=>sidebarHoverHandlers.current.leave(event);
+    scheduledSidebarTarget.addEventListener('pointerenter',enter);
+    scheduledSidebarTarget.addEventListener('pointerleave',leave);
+    return()=>{scheduledSidebarTarget.removeEventListener('pointerenter',enter);scheduledSidebarTarget.removeEventListener('pointerleave',leave);};
+  },[scheduledSidebarTarget]);
   const [petManifest, setPetManifest] = useState(null);
   const [petLoading, setPetLoading] = useState(true);
   const [petError, setPetError] = useState('');
@@ -9181,7 +9211,18 @@ const [slashSkills, setSlashSkills] = useState([]);
   // Your own bots (/api/bots), after OpenMausBot. They join the agent list so chat, @ hand-off and the
   // roster treat them like any bot; the built-in agents stay as ready-made roles in New bot.
   const BotsUI = window.VellumUI.Bots;
-  const botRoster = BotsUI.useBotRoster();
+  const userRoster = BotsUI.useBotRoster();
+  // Built-in bots (Vellum, Books, Calendar…) get the same ··· menu as your own. The bot store only holds your
+  // bots, so their pin, pause, remove and Chief of Staff choices are kept on this device for now.
+  const [builtinPrefs, setBuiltinPrefs] = BotsUI.useStored('vellum-builtin-bots', {});
+  const [builtinChief, setBuiltinChief] = BotsUI.useStored('vellum-builtin-chief', null);
+  const setBuiltin = (id, patch) => setBuiltinPrefs(current => ({...current, [id]:{...(current[id] || {}), ...patch}}));
+  const botRoster = {...userRoster, chief:builtinChief || userRoster.chief,
+    setChief:id => {
+      if (id && !userRoster.bots.some(bot => bot.id === id)) { setBuiltinChief(id); return userRoster.chief ? userRoster.setChief(null) : Promise.resolve({chief:id}); }
+      setBuiltinChief(null); return userRoster.setChief(id);
+    },
+    pauseAll:paused => { setBuiltinPrefs(current => Object.fromEntries(Object.entries(current).map(([id, pref]) => [id, {...pref, paused}]).concat(availableBuiltinIds().filter(id => !current[id]).map(id => [id, {paused}])))); return userRoster.pauseAll(paused); }};
   const [botsAdvanced, setBotsAdvanced] = BotsUI.useStored(BotsUI.ADV_KEY, true);
   const [botActivity, setBotActivity] = BotsUI.useStored(BotsUI.ACT_KEY, {routine:true, tools:true});
   const [botPanel, setBotPanel] = useState({open:false, section:null});
@@ -9605,6 +9646,28 @@ const [slashSkills, setSlashSkills] = useState([]);
     applyOpenChatNavigation(id, messageId);
     if (messageId) setTimeout(()=>{if(navigationEpochRef.current===epoch+1)scrollToConversationMessage(messageId);},80);
   };
+  // Notification clicks (in-app cards and native Windows notifications) open what they are about.
+  const openScheduledRunChatRef = useRef(openScheduledRunChat);
+  const setScheduledFocusRef = useRef(null);
+  const appNavRef = useRef(null);
+  openScheduledRunChatRef.current = openScheduledRunChat;
+  useEffect(() => {
+    const open = event => {
+      const target = String(event.detail?.target || '');
+      if (target.startsWith('chat:')) {
+        const [id, messageId] = target.slice(5).split('#');
+        if (id) openScheduledRunChatRef.current(id, messageId || undefined);
+      } else if (target.startsWith('automation:')) {
+        // A run with no chat of its own: show its task, where History expands the result.
+        setScheduledFocusRef.current?.({id:target.slice(11) || null, nonce:Date.now()});
+        appNavRef.current?.('scheduled');
+      } else if (/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(target)) {
+        window.open(target, '_blank', 'noopener,noreferrer');
+      }
+    };
+    window.addEventListener('vellum:open-target', open);
+    return () => window.removeEventListener('vellum:open-target', open);
+  }, []);
   const openSearch = (preset = null) => { setSearchPreset(preset); setSearchOpen(true); };
   // Right after first-run setup, open the first connector the user picked so they can sign in to it.
   useEffect(() => {
@@ -9679,6 +9742,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   // A message from the Bots home page goes to the bot it names.
   const openBotThread = (botId, convoId) => { setActiveConvo(current => ({...current, [botId]: convoId})); openBot(botId); setBooksSurface(current => ({surface:'chat', nonce:current.nonce + 1})); };
   const openBotFromRoster = botId => { openBot(botId); setBooksSurface(current => ({surface:'library', nonce:current.nonce + 1})); };
+  const addBookToChat = draft => { setBooksDraft(draft); if (shellMode === 'bots') openBot('books'); else applyAgentSelection('books'); };
   const openBotsPage = page => { setBotsPage(page); setBotsHome(true); };
   // ---- your own bots: new bot, threads, the bot menu, greeting, delete ----
   const botErr = err => pushToast(String(err?.detail?.message || err?.message || err || 'Something went wrong.'));
@@ -9704,8 +9768,30 @@ const [slashSkills, setSlashSkills] = useState([]);
   const duplicateBot = bot => botRoster.create({name:bot.name + ' 2', job:bot.job, instructions:bot.instructions, chief:false})
     .then(copy => botRoster.update(copy.id, {face:bot.face, greeted:true, ...(bot.model ? {model:bot.model} : {})}).then(() => { openBot(copy.id); pushToast('Duplicated ' + bot.name); }))
     .catch(botErr);
+  const availableBuiltinIds = () => ['vellum', ...availableAgents.filter(a => !a.user && a.id !== 'vellum').map(a => a.id)];
+  // Removing a built-in bot takes it out of the sidebar; its chats are kept. Vellum's row follows Settings' "Show Vellum in the sidebar".
+  const removeBuiltinBot = id => setBotConfirm({title:'Remove ' + botLabel(id) + ' from the sidebar?', body:id === 'vellum' ? 'Vellum keeps working and search still finds it. Turn it back on in Settings › This computer.' : 'Its chats are kept. Message it again, with @ from any chat, and it comes back.', confirm:'Remove', onConfirm:() => {
+    setBotConfirm(null);
+    if (id === 'vellum') { try { localStorage.setItem(window.VellumUI.SettingsShell.HELPER_KEY, 'false'); } catch (_) {} } else setBuiltin(id, {removed:true});
+    if (builtinChief === id) setBuiltinChief(null);
+    if (activeAgentId === id) openBot(botRoster.chief && botRoster.chief !== id ? botRoster.chief : (botRoster.bots[0]?.id || 'vellum'));
+    pushToast('Removed ' + botLabel(id));
+  }});
+  const duplicateBuiltin = bot => botRoster.create({name:bot.name + ' 2', chief:false, ...(botRoster.roles?.some(r => r.id === bot.id) ? {role:bot.id} : {})})
+    .then(copy => { openBot(copy.id); pushToast('Duplicated ' + bot.name); }).catch(botErr);
   const botMenuFor = bot => {
     const user = !!userBotsById[bot.id], isChief = bot.id === botRoster.chief;
+    if (!user) return BotsUI.botMenuItems(bot, {isChief, user:true,
+      onNewThread:() => botNewThread(bot.id),
+      onDeleteThreads:() => deleteBotThreads(bot.id),
+      onPin:() => setBuiltin(bot.id, {pinned:!bot.pinned}),
+      onChief:() => botRoster.setChief(isChief ? null : bot.id).then(() => pushToast(isChief ? 'No Chief of Staff' : bot.name + ' is now your Chief of Staff')).catch(botErr),
+      onEdit:() => { openBot(bot.id); setBotPanel({open:true, section:'Identity'}); },
+      onDuplicate:() => duplicateBuiltin(bot),
+      onPause:() => { setBuiltin(bot.id, {paused:!bot.paused}); pushToast((bot.paused ? 'Resumed ' : 'Paused ') + bot.name); },
+      onPauseAll:() => botRoster.pauseAll(true).then(() => pushToast('Every bot is paused')).catch(botErr),
+      onCopyId:() => { navigator.clipboard?.writeText(botConvoId(bot.id) || bot.id); pushToast('Copied'); },
+      onDelete:() => removeBuiltinBot(bot.id), deleteLabel:'Remove from sidebar'});
     return BotsUI.botMenuItems(bot, {isChief, user,
       onNewThread:() => botNewThread(bot.id),
       onDeleteThreads:() => deleteBotThreads(bot.id),
@@ -9727,9 +9813,11 @@ const [slashSkills, setSlashSkills] = useState([]);
     const faces = window.VellumUI.BotFaces;
     const helper = {id:'vellum', name:'Vellum', helper:true};
     let showHelper = true; try { showHelper = JSON.parse(localStorage.getItem(window.VellumUI.SettingsShell.HELPER_KEY) ?? 'true') !== false; } catch (_) {}
-    const builtins = availableAgents.filter(a => !a.user && a.id !== 'vellum' && (agentConvos[a.id] || []).some(c => (c.messages || []).length || c.updated_at)).map(a => ({id:a.id, name:botDisplayName(a.name), builtin:true}));
-    const mine = botRoster.bots.slice().sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
-    return [...(showHelper || activeAgentId === 'vellum' ? [helper] : []), ...mine, ...builtins].map(bot => {
+    const builtins = availableAgents.filter(a => !a.user && a.id !== 'vellum' && !builtinPrefs[a.id]?.removed && (agentConvos[a.id] || []).some(c => (c.messages || []).length || c.updated_at))
+      .map(a => ({id:a.id, name:botDisplayName(a.name), builtin:true, pinned:!!builtinPrefs[a.id]?.pinned, paused:!!builtinPrefs[a.id]?.paused}));
+    const mine = [...botRoster.bots, ...builtins].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+    const shownHelper = {...helper, pinned:!!builtinPrefs.vellum?.pinned, paused:!!builtinPrefs.vellum?.paused};
+    return [...(showHelper || activeAgentId === 'vellum' ? [shownHelper] : []), ...mine].map(bot => {
       const convo = (agentConvos[bot.id] || []).find(c => c.id === botConvoId(bot.id)), msgs = convo?.messages || [], last = botLastMessage(convo), state = faces.stateFromMessages(msgs);
       const greeting = bot.greeted === false && !msgs.length ? 'Hi, I’m ' + bot.name + '. What would you like me to do?' : '';
       const preview = last && String(last.text || '').replace(/\s+/g, ' ').trim();
@@ -9980,6 +10068,9 @@ const [slashSkills, setSlashSkills] = useState([]);
   };
   const sendToAgent = (text, attach, opts = {}) => {
     const targetAgentId = opts.agentId || activeAgentId;
+    // The backend refuses a paused bot of your own; a paused built-in bot is stopped here.
+    if (builtinPrefs[targetAgentId]?.paused) { pushToast(botLabel(targetAgentId) + ' is paused. Resume it to chat.'); return; }
+    if (builtinPrefs[targetAgentId]?.removed) setBuiltin(targetAgentId, {removed:false});
     const ag = availableAgents.find(a => a.id === targetAgentId)
       || window.VellumUI.AgentCatalog.placeholder(targetAgentId, IcSparkle);
     if (!ag) return;
@@ -10562,6 +10653,12 @@ const [slashSkills, setSlashSkills] = useState([]);
           },
           done: final => {
             finishTurn(assistantId);
+            if (window.VellumNotify?.away()) {
+              const asked = String(opts.submittedText || message || '').replace(/s+/g,' ').trim();
+              const answer = String(final.text || '').replace(/[#*_`>]+/g,'').replace(/s+/g,' ').trim();
+              window.VellumNotify.push({kind:'done', source:'Vellum', title: asked ? 'Finished: ' + (asked.length > 70 ? asked.slice(0,69) + '…' : asked) : 'Vellum finished',
+                body: answer.slice(0,160), target:'chat:' + chatId, actionLabel:'Open chat'});
+            }
             if (autoTitleChats.current.has(chatId) && final.text) autoTitleChat(chatId, opts.submittedText || message, final.text);
             const liveSources = normalizeSources(final.sources || []);
             updateChat(chatId, c => ({
@@ -10592,6 +10689,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       const aborted = err && (err.name === 'AbortError' || String(err.message || '').toLowerCase().includes('abort'));
       turnAborted = !!aborted;
       updateTurn(chatId, assistantId, m => ({...m, text: m.text || '', error: aborted ? '' : API.chat.failureMessage(err), responseStatus:aborted ? 'cancelled' : 'error', phase:'done', streaming: false}), true);
+      if (!aborted && window.VellumNotify?.away()) window.VellumNotify.push({kind:'failed', source:'Vellum', title:'A reply could not finish', body: API.chat.failureMessage(err), target:'chat:' + chatId, actionLabel:'Open chat'});
     } finally {
       activeRunsRef.current.delete(chatId);
       setTimeout(() => { void releaseFollowUps(chatId, {aborted: turnAborted}); }, 0);
@@ -11586,6 +11684,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   const workspaceProperties=workspaceLayout.surfaces['right-panel'].properties;
   const workspaceItems=Array.isArray(workspaceProperties.items)?workspaceProperties.items:[];
   const workspaceActiveItem=workspaceItems.find(item=>item.id===workspaceProperties.active_item);
+  const workspaceSeenRef=useRef(false);
   const workspacePanelVisible=rightPanelVisible && ['browser','workspace'].includes(workspaceProperties.content) && !['music','apps'].includes(view);
   const workspaceBrowserSelected=workspaceProperties.content==='browser';
   const workspaceBrowserVisible=workspacePanelVisible && workspaceBrowserSelected && browserFeature;
@@ -11616,6 +11715,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     }
     sidebarHoverSuppressed.current=sidebarPinned&&!!document.querySelector('.app-destination-rail:hover');setSidebarPeeking(false);dispatchSidebarVisibility(!sidebarPinned,{learn:true});
   };
+  setScheduledFocusRef.current = setScheduledFocus;
+  appNavRef.current = nav;
   // Scheduled follows the main sidebar's pin preference: with hover mode on,
   // its sidebar hides when the cursor leaves, like every other sidebar. Its own
   // toggle still pins or collapses it for the current session.
@@ -11799,7 +11900,11 @@ const [slashSkills, setSlashSkills] = useState([]);
     :workspaceActiveItem?{content:'workspace'}
     :workspaceItems.length?{content:'workspace',active_item:workspaceItems[0].id}
     :{content:'browser',active_item:''};
+  // Tabs only count as "left open" after the user has shown the workspace: background
+  // jobs (YouTube history refresh, agent browsing) start the browser on their own.
+  if(workspacePanelVisible)workspaceSeenRef.current=true;
   const workspaceViews={
+    seen:workspaceSeenRef.current,
     tabs:workspaceTabs,activeId:pendingBrowserTabs?'browser:pending-'+(pendingBrowserTabs-1):closingWorkspaceTabs.includes(workspaceBrowserSelected?'browser:'+browserState.active_tab_id:workspaceProperties.active_item)?workspaceCloseSelection.current:(workspaceBrowserSelected?'browser:'+browserState.active_tab_id:workspaceProperties.active_item),
     visible:workspacePanelVisible,mode:workspaceMode,error:workspaceError,browserAvailable:browserFeature,terminalAvailable:workspaceTerminalAvailable,
     open:openWorkspace,select:showWorkspaceItem,close:closeWorkspaceItem,hide:workspaceController.hide,showMain:workspaceController.hide,
@@ -11957,7 +12062,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             onShare={()=>activeChatId && dispatchConversationAction('conversation.share',{conversation_id:activeChatId})}
             onOptions={event=>setMenu({type:'chathead',x:event.currentTarget.getBoundingClientRect().right,y:event.currentTarget.getBoundingClientRect().bottom})}
             contextMeter={workspaceConversation && window.VellumUI.ContextMeter ? <window.VellumUI.ContextMeter threadId={workspaceConversation.thread_id || workspaceConversation.id || ''}
-              refreshKey={(workspaceConversation.messages || []).some(message => message.streaming) ? 'busy' : 'idle'} openSignal={contextSignal} model={selModel} placement="below"/> : null}/>}
+              refreshKey={(workspaceConversation.messages || []).some(message => message.streaming) ? 'busy' : 'idle'} openSignal={contextSignal} model={selModel} contextWindow={(models.find(entry=>entry.id===selModel) || {}).context} placement="below"/> : null}/>}
           <div className="workspace-panels">
           <window.VellumUI.BrowserSplitView active={workspacePanelVisible} mode={workspaceMode} onMotionChange={setWorkspaceMotion} value={workspaceLayout.surfaces['right-panel'].properties.chat_ratio || 38}
             onChange={chat_ratio=>dispatchSurfacePresentation('right-panel',{properties:{chat_ratio}},{notify:false})} onDismiss={workspaceController.hide}>
@@ -11986,7 +12091,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='home' && !botRosterRows.length && window.VellumUI.BotsOrg && <window.VellumUI.BotsOrg.NoBots/>}
             {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='home' && (botRosterRows.length > 0 || !window.VellumUI.BotsOrg) && <BotsHome bots={availableAgents} convosFor={id=>(agentConvos[id]||[]).find(c=>c.id===botConvoId(id))} onQuick={quickStartBot} onSend={sendFromBotsHome} model={selModel} setModel={selectModel} models={models}
               composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openBot, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
-            {shellMode==='bots' && !botsHome && activeAgent && <BotsView userBot={userBotsById[activeAgentId] || null} isChief={activeAgentId === botRoster.chief} botsAdvanced={botsAdvanced} botPanel={botPanel} onBotPanel={setBotPanel} activity={botActivity} onActivity={setBotActivity} roles={botRoster.roles} onGreetPick={option => greetPick(activeAgentId, option)} onGreetDismiss={() => botRoster.update(activeAgentId, {greeted:true}).catch(botErr)} onUpdateBot={patch => botRoster.update(activeAgentId, patch)} onChiefToggle={() => botRoster.setChief(activeAgentId === botRoster.chief ? null : activeAgentId).catch(botErr)} onDeleteBot={() => deleteBot(activeAgentId)} onOpenThread={convoId => openBotThread(activeAgentId, convoId)} onFind={() => setSurfaceFindOpen(true)} botModels={models} booksSurface={booksSurface} agent={{...activeAgent, name:botDisplayName(activeAgent.name)}} convos={agentConvos[activeAgentId] || []} activeConvoId={botConvoId(activeAgentId)} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled !== false}
+            {shellMode==='bots' && !botsHome && activeAgent && <BotsView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} userBot={userBotsById[activeAgentId] || null} isChief={activeAgentId === botRoster.chief} botsAdvanced={botsAdvanced} botPanel={botPanel} onBotPanel={setBotPanel} activity={botActivity} onActivity={setBotActivity} roles={botRoster.roles} onGreetPick={option => greetPick(activeAgentId, option)} onGreetDismiss={() => botRoster.update(activeAgentId, {greeted:true}).catch(botErr)} onUpdateBot={patch => botRoster.update(activeAgentId, patch)} onChiefToggle={() => botRoster.setChief(activeAgentId === botRoster.chief ? null : activeAgentId).catch(botErr)} onDeleteBot={() => deleteBot(activeAgentId)} onOpenThread={convoId => openBotThread(activeAgentId, convoId)} onFind={() => setSurfaceFindOpen(true)} botModels={models} booksSurface={booksSurface} agent={{...activeAgent, name:botDisplayName(activeAgent.name)}} convos={agentConvos[activeAgentId] || []} activeConvoId={botConvoId(activeAgentId)} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled !== false}
               onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled !== false)}}))}
               onNewConvo={() => setActiveConvo(a => ({...a, [activeAgentId]: ''}))} model={selModel} setModel={selectModel} models={models}
               onSend={sendFromBotChat} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onRunHistory={() => openBotsPage('triggers')} onRetry={id => branchAgentTurn('retry', id)} onEditUser={(id, text) => branchAgentTurn('edit', id, text)} onSwitchBranch={switchAgentBranch} onManageAccounts={() => { setSettingsTab('AI'); dispatchSurfacePresentation('settings', {visible:true}, {notify:false}); }} onViewImage={setViewer}
@@ -12016,7 +12121,8 @@ const [slashSkills, setSlashSkills] = useState([]);
               onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }}
               onHeadMenu={e => setMenu({type: 'chathead', x: e.clientX, y: e.clientY})}
               composerExtras={{followUps: followUps[activeChatId] || [], followUpMode, onSteerFollowUp: id => steerFollowUp(activeChatId, id), onDeleteFollowUp: id => removeFollowUp(activeChatId, id), pluginDraft, onPluginDraftConsumed:consumePluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), memoryEnabled:!activeChat || activeChat.store_to_memory !== false, onMemoryChange:setConversationMemory, onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider, onOpenContext:workspaceHasHeader && workspaceConversation ? () => setContextSignal(n => n + 1) : undefined}}/>}
-            {view === 'library' && <LibraryView projects={projects} items={libraryProjection} section={librarySection} onSection={setLibrarySection} onUpdate={updateLibraryItems} onUpload={uploadLibraryFiles} onOpenChat={openChat}/>}
+            {view === 'library' && librarySection === 'books' && window.VellumUI.BooksView && <section className="library-books" aria-label="Books"><window.VellumUI.BooksView libraryOnly title="Books" agentProps={{onKnowledgeAction:dispatchKnowledgeAction, onAppActionReceipt:applyAppActionReceipt, onTheme:nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}} onAddToChat={addBookToChat} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/></section>}
+            {view === 'library' && librarySection !== 'books' && <LibraryView projects={projects} items={libraryProjection} section={librarySection} onSection={setLibrarySection} onUpdate={updateLibraryItems} onUpload={uploadLibraryFiles} onOpenChat={openChat}/>}
             {view === 'projects' && <ProjectsView projects={projects} chats={chats} onNewProject={newProject} onOpenProject={openProject}/>}
             {view === 'project' && activeProject && <ProjectPage project={activeProject} chats={chats}
               model={selModel} setModel={selectModel} models={models}
@@ -12035,7 +12141,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {view === 'music' && <div className="music-page-mount" ref={setMusicPageTarget}/>}
             {pluginPage(view) && <window.VellumHarness.VellumSlot name="shell.view" entryKey={view} props={{app:{view, nav, analyticsControl:observabilityControl, onAnalyticsAction:dispatchObservabilityAction}}}/>}
             {view === 'memory' && <window.VellumUI.MemoryPage onMemoryAction={dispatchMemoryAction} onOpenChat={prompt => sendMessage(prompt, [], {forceNew:true, projectId:null})} onOpenSettings={() => {setSettingsTab('Personalization');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}}/>}
-            {view === 'agent' && activeAgentId && <AgentView agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={models} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
+            {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={models} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
           </div>
 
             {(workspaceItems.length>0 || browserState.running || browserPanelVisible) && <aside className="workspace-side" aria-label="Workspace content" data-side-chat={!workspaceBrowserSelected&&workspaceActiveItem?.kind==='chat'}>
@@ -12164,7 +12270,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           onAction={dispatchKnowledgeAction}
           onConnected={status => { setYtConn(status); refreshYouTubeIntelligence(); setYtConnectOpen(false); pushToast('YouTube connected'); }}/>
         }
-        <div hidden={settingsOpen}><AutomationNotificationCenter suspended={settingsOpen} onAction={dispatchAutomationAction} onOpenChat={openScheduledRunChat} onPing={pushToast} onStateChange={setNotificationState} browserVisible={browserPanelVisible && view !== 'music'} sidebarPinned={sidebarPinned && view!=='apps'}/></div>{toast && <div className={'toast'+(toast.notificationPing?' notification-ping'+(browserPanelVisible && view !== 'music'?' browser-notification-ping':''):'')+(toast.googleReview?' google-review-toast':toast.linearReview?' linear-review-toast':'')} role="status">{toast.googleReview&&window.VellumUI.GoogleActionReview?<window.VellumUI.GoogleActionReview review={toast.googleReview}/>:toast.linearReview&&window.VellumUI.LinearActionReview?<window.VellumUI.LinearActionReview review={toast.linearReview}/>:<span>{toast.message}</span>}{toast.notificationPing && <span aria-hidden="true"><IcBell size={18}/></span>}{toast.undoReceipt && <button type="button" className="toast-action" onClick={() => undoAppAction(toast.undoReceipt)}>Undo</button>}{toast.adaptiveRuleReceipt && <button type="button" className="toast-action" onClick={() => dispatchAdaptiveRuleAction('ui.adaptive.rule.suppress', {rule_id:toast.adaptiveRuleReceipt.result.adaptive_rule.id})}>Don't learn this</button>}{toast.confirmationReceipt && <React.Fragment><button type="button" className="toast-action" onClick={() => cancelAppAction(toast.confirmationReceipt)}>Cancel</button><button type="button" className="toast-action" onClick={() => confirmAppAction(toast.confirmationReceipt)}>{toast.confirmationLabel || 'Confirm'}</button></React.Fragment>}</div>}
+        {window.VellumNotify && <window.VellumNotify.NotificationToasts/>}<div hidden={settingsOpen}><AutomationNotificationCenter suspended={settingsOpen} onAction={dispatchAutomationAction} onOpenChat={openScheduledRunChat} onPing={pushToast} onStateChange={setNotificationState} browserVisible={browserPanelVisible && view !== 'music'} sidebarPinned={sidebarPinned && view!=='apps'}/></div>{toast && <div className={'toast'+(toast.notificationPing?' notification-ping'+(browserPanelVisible && view !== 'music'?' browser-notification-ping':''):'')+(toast.googleReview?' google-review-toast':toast.linearReview?' linear-review-toast':'')} role="status">{toast.googleReview&&window.VellumUI.GoogleActionReview?<window.VellumUI.GoogleActionReview review={toast.googleReview}/>:toast.linearReview&&window.VellumUI.LinearActionReview?<window.VellumUI.LinearActionReview review={toast.linearReview}/>:<span>{toast.message}</span>}{toast.notificationPing && <span aria-hidden="true"><IcBell size={18}/></span>}{toast.undoReceipt && <button type="button" className="toast-action" onClick={() => undoAppAction(toast.undoReceipt)}>Undo</button>}{toast.adaptiveRuleReceipt && <button type="button" className="toast-action" onClick={() => dispatchAdaptiveRuleAction('ui.adaptive.rule.suppress', {rule_id:toast.adaptiveRuleReceipt.result.adaptive_rule.id})}>Don't learn this</button>}{toast.confirmationReceipt && <React.Fragment><button type="button" className="toast-action" onClick={() => cancelAppAction(toast.confirmationReceipt)}>Cancel</button><button type="button" className="toast-action" onClick={() => confirmAppAction(toast.confirmationReceipt)}>{toast.confirmationLabel || 'Confirm'}</button></React.Fragment>}</div>}
       </div>
       </window.VellumUI.Droplets>
     </div>

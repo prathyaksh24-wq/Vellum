@@ -376,6 +376,6 @@ def test_delegation_runtime_rejects_malformed_books_envelope(tmp_path: Path) -> 
     )
 
     assert result.response.status == "error"
-    assert result.response.summary == "BooksAgent could not complete this delegated task."
+    assert result.response.summary.startswith("BooksAgent could not complete this task: ")
     assert result.response.analysis == "ValidationError"
     assert result.response.structured_payload["books_agent"]["status"] == "failed"

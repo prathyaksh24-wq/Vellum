@@ -1,7 +1,7 @@
 const {contextBridge, ipcRenderer} = require('electron');
 
 // No IPC object, filesystem access, or arbitrary channel names cross this seam.
-const commands = new Set(['backend_health', 'workspace_ready', 'protected_audio_ready', 'open_vellum_window', 'open_conversation_window', 'set_overlay', 'skill_file', 'workspace_files', 'local_files', 'open_plugin_oauth']);
+const commands = new Set(['backend_health', 'workspace_ready', 'protected_audio_ready', 'open_vellum_window', 'open_conversation_window', 'set_overlay', 'skill_file', 'workspace_files', 'local_files', 'open_plugin_oauth', 'notify']);
 contextBridge.exposeInMainWorld('VellumDesktop', Object.freeze({
   runtime: 'electron',
   backendURL: 'http://127.0.0.1:8000',
@@ -30,6 +30,16 @@ contextBridge.exposeInMainWorld('VellumDesktop', Object.freeze({
       const handler=(_event,state)=>callback(state);
       ipcRenderer.on('vellum:update-state',handler);
       return ()=>ipcRenderer.removeListener('vellum:update-state',handler);
+    },
+  }),
+  // Native OS notifications (Windows toasts, bottom-right). A click brings Vellum
+  // forward and hands the notification's target back to the page.
+  notifications: Object.freeze({
+    show(data) { return ipcRenderer.invoke('vellum:desktop', 'notify', data); },
+    subscribe(callback) {
+      const handler=(_event,target)=>callback(target);
+      ipcRenderer.on('vellum:notification-click',handler);
+      return ()=>ipcRenderer.removeListener('vellum:notification-click',handler);
     },
   }),
   invoke(command, args = {}) {

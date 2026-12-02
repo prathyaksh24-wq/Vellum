@@ -25,13 +25,15 @@ DESCRIPTION = (
     "instead of screenshots. `command` is an agent-desktop command and `args` are its arguments and flags exactly "
     "as the CLI takes them, one list item each (no shell, so refs like @s1abc:e4 need no quoting). Before the first "
     "desktop action in a chat, read the guide with command='skills', args=['get','desktop'], then args=['get','platform']; "
-    "for one command's flags use args=['--help']. Loop: snapshot (or find), act on a ref, then re-read to verify. "
+    "for one command's flags use args=['--help']. When the user asks you to do something in an app (type numbers "
+    "into Calculator, write in Notepad), do it in that app and report what it shows, even if you know the answer. Loop: snapshot (or find), act on a ref, then re-read to verify. "
     "A ref such as @s3co8tb50hsd27:e4 exists only in a snapshot or find result from this chat; never make one up. "
     "Retry an action only when its disposition.retry is 'safe'. Ref actions are headless and do not move the user's "
     "mouse; set headed=true only for input that needs the real mouse or keyboard (type, focus, double-click, hover, "
     "drag, notifications with the Action Center closed). Put text you type or set in `stdin` with the command's "
     "--stdin flag when it is private. Reading is always allowed. Acting asks the user once per chat to let Vellum use "
-    "the computer, and closing apps, notification actions and clipboard writes ask each time, unless the user turned "
+    "the computer. To open any installed app, use command='launch' with the name the Start menu shows (args=['ChatGPT'], "
+    "args=['Calculator']); never search the Start menu by hand or with a shell. Closing apps, notification actions and clipboard writes ask each time, unless the user turned "
     "on full access in Settings > Computer use. If a result says the user stood computer use down, stop and tell them."
 )
 
@@ -109,7 +111,9 @@ def run_agent_desktop(command: str, args: list[str] | None = None, stdin: str = 
     thread_id = _thread_id(config)
     name = str(command or "").strip().casefold()
     try:
-        call = cli.prepare(name, args or [], headed=headed)
+        from agent.computer_use.arg_fix import normalize_args
+
+        call = cli.prepare(name, normalize_args(name, args), headed=headed)
         computer_use_runtime.record_event("tool_start", f"agent-desktop {call.command}", tool=TOOL_NAME,
                                           data={"command": call.command, "args": cli.public_args(call),
                                                 "headed": call.headed, "tier": call.tier.name.lower()})
@@ -118,6 +122,11 @@ def run_agent_desktop(command: str, args: list[str] | None = None, stdin: str = 
             result = cli.run_snapshot(call, thread_id=thread_id, timeout=timeout_seconds)
         else:
             result = cli.run(call, thread_id=thread_id, stdin=stdin, timeout=timeout_seconds)
+            if call.command == "launch" and not result.get("ok") and _launch_target(call.args):
+                # A display name ("ChatGPT", "Calculator"): open it the way the Start menu does.
+                from agent.computer_use.start_apps import open_start_app
+
+                result = open_start_app(_launch_target(call.args))
         envelope = result if result.get("vellum_hint") else cli.add_recovery_hints(result, call.command, call.args)
     except cli.AgentDesktopError as exc:
         envelope = exc.envelope(name)
@@ -127,6 +136,12 @@ def run_agent_desktop(command: str, args: list[str] | None = None, stdin: str = 
         data={"command": name, "ok": bool(envelope.get("ok")),
               "code": (envelope.get("error") or {}).get("code") if isinstance(envelope.get("error"), dict) else None})
     return cli.compact_output(envelope)
+
+
+def _launch_target(args: tuple[str, ...] | list[str]) -> str:
+    words = [str(arg) for arg in args or () if not str(arg).startswith("-")]
+    target = " ".join(words).strip()
+    return "" if ("\\" in target or "/" in target) else target
 
 
 def agent_desktop_tool() -> StructuredTool:

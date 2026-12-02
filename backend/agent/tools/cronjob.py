@@ -198,6 +198,12 @@ def cronjob(
 ) -> str:
     """Create, list, update, pause, resume, run-now, or remove automations (scheduled reasoning tasks) from this chat.
 
+    Use this whenever the user wants something to happen on a schedule or repeatedly ("every morning",
+    "daily", "each week", "remind me", "schedule", "automate"), whatever the topic (sports, news, F1,
+    email...). Create the automation; do not do the task now and do not delegate it to a specialist —
+    each run does the task itself. When the user asked directly or already confirmed, create it in this
+    turn instead of describing it again.
+
     Actions:
     - create — needs name, instructions, and schedule; optional destination
       ('new_chat' or 'existing_chat' with thread_id), model, tier ('primary' or
@@ -212,8 +218,10 @@ def cronjob(
     Schedule formats: '30m' (one-shot delay), 'every 2h' (elapsed interval),
     '0 9 * * 1-5 @ Asia/Kolkata' (local weekdays, optional ' until YYYY-MM-DD'),
     '2027-01-12T09:00 @ Asia/Kolkata' (one local date), or an ISO timestamp
-    with a UTC offset. Cron without a time zone uses UTC. Confirm the plan
-    before creating or removing. Set full_access only after explicit opt-in.
+    with a UTC offset. Cron without a time zone uses UTC. For "every day at 8am"
+    use cron ('0 8 * * * @ Asia/Kolkata'), not an interval. notifications is one of
+    'all', 'important', 'failures', 'none'. Leave model empty for the default model.
+    Set full_access only after explicit opt-in.
     Validation errors are returned in the result, never thrown."""
     normalized = action.strip().casefold().replace("-", "_")
     payload: dict[str, Any] = {

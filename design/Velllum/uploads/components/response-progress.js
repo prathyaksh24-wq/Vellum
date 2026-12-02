@@ -48,7 +48,18 @@
     if(name==='memory_orchestrator')return done?'Checked memory':'Checking memory';
     if(name==='delegate_to_agent') {
       const target=item.metadata?.input?.agent_id;
-      return (done?'Delegated':'Delegating')+(target?' to '+human(target):' to an agent');
+      return (done?'Asked ':'Asking ')+(target?human(target).replace(/ ?Agent$/,' agent'):'an agent');
+    }
+    if(name==='tool_search')return done?'Searched tools':'Searching tools';
+    if(name==='tool_describe')return done?'Read tool details':'Reading tool details';
+    if(name==='tool_call') {
+      const inner=item.metadata?.input?.name || item.metadata?.input?.tool_name;
+      if(inner)return workLabel({...item,name:inner});
+    }
+    if(name==='cronjob')return done?'Updated scheduled task':'Scheduling task';
+    if(name==='agent_desktop' || name==='computer_use') {
+      const command=item.metadata?.input?.command;
+      return (done?'Used the computer':'Using the computer')+(command?' · '+command:'');
     }
     if(/sub.?agent/.test(type))return human(name) || item.label || 'Agent';
     if(/model_reasoning|reasoning_summary/.test(type))return 'Thinking';
@@ -82,7 +93,22 @@
     const lastAnswer=Math.max(0,...(msg.trace?.steps || []).filter(item=>/^final_answer/.test(item.type || '')).map(stamp));
     const lastWork=Math.max(0,...all.map(stamp));
     if((answering || answerStart) && lastAnswer>=lastWork)return {active:true,state:'working',label:'Writing answer'};
-    return {active:true,state:'working',label:'Working'};
+    return lifecycleState(msg,all);
+  }
+  // Between tool steps the model is preparing, reading context or thinking: name
+  // that real phase instead of a generic "Working".
+  function lifecycleState(msg,work) {
+    const events=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(Boolean);
+    const newest=events.slice().sort((a,b)=>stamp(b)-stamp(a))[0];
+    const type=String(newest?.type || ''), name=String(newest?.name || '');
+    const local=String(responseModel(msg).id || '').startsWith('ollama/');
+    if(!newest)return {active:true,state:'working',label:local?'Loading model':'Starting'};
+    if(type==='runtime_preparing')return {active:true,state:'working',label:local?'Loading model':'Starting'};
+    if(type==='runtime_prepared' || type==='context_preparing')return {active:true,state:'working',label:'Gathering context'};
+    if(/^(tool_call_preparing|function_call_preparing|function_call_prepared)$/.test(type) || type==='function_call' && !ended(newest.status))
+      return {active:true,state:'working',label:name?workLabel({...newest,status:'in_progress'}):'Choosing a tool'};
+    if(work.length && ended(newest.status) && !internal.test(type))return {active:true,state:'reasoning',label:'Reviewing results'};
+    return {active:true,state:'reasoning',label:'Thinking'};
   }
   function responseModel(msg) {
     const snapshot=msg.responseModel || {};

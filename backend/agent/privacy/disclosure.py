@@ -1034,3 +1034,73 @@ def _dedupe_replacements(replacements: Sequence[Replacement]) -> list[Replacemen
     for item in replacements:
         unique.setdefault(item.token, item)
     return list(unique.values())
+
+
+_ECHOED_PROTECTED = re.compile(r"<PROTECTED>.*?</PROTECTED>\s*", re.DOTALL)
+_ECHOED_TAG = re.compile(r"</?(?:QUERY|PROTECTED)>[ \t]*\n?")
+_TAG_NAMES = ("<QUERY>", "</QUERY>", "<PROTECTED>", "</PROTECTED>")
+
+
+def strip_echoed_privacy_tags(text: str) -> str:
+    """Remove privacy envelope tags a model copied into its own reply."""
+    if not text or "<" not in text:
+        return text
+    return _ECHOED_TAG.sub("", _ECHOED_PROTECTED.sub("", text))
+
+
+class PrivacyTagStreamFilter:
+    """Drop echoed ``<QUERY>``/``<PROTECTED>`` tags from streamed text, even when
+    a tag is split across chunks. A ``<PROTECTED>`` block is dropped whole."""
+
+    def __init__(self) -> None:
+        self.pending = ""
+        self.inside_protected = False
+
+    def feed(self, text: str) -> str:
+        data = self.pending + (text or "")
+        self.pending = ""
+        out: list[str] = []
+        while data:
+            if self.inside_protected:
+                end = data.find("</PROTECTED>")
+                if end < 0:
+                    keep = _partial_suffix(data, ("</PROTECTED>",))
+                    self.pending = data[-keep:] if keep else ""
+                    return "".join(out)
+                data = data[end + len("</PROTECTED>"):].lstrip("\n")
+                self.inside_protected = False
+                continue
+            start = data.find("<")
+            if start < 0:
+                out.append(data)
+                break
+            out.append(data[:start])
+            data = data[start:]
+            tag = next((name for name in _TAG_NAMES if data.startswith(name)), None)
+            if tag == "<PROTECTED>":
+                self.inside_protected = True
+                data = data[len(tag):]
+                continue
+            if tag:
+                data = data[len(tag):]
+                if data.startswith("\n"):
+                    data = data[1:]
+                continue
+            if any(name.startswith(data) for name in _TAG_NAMES):
+                self.pending = data  # an incomplete tag at the end of this chunk
+                break
+            out.append("<")
+            data = data[1:]
+        return "".join(out)
+
+    def flush(self) -> str:
+        rest, self.pending = ("" if self.inside_protected else self.pending), ""
+        return rest
+
+
+def _partial_suffix(text: str, names: tuple[str, ...]) -> int:
+    for name in names:
+        for size in range(min(len(name) - 1, len(text)), 0, -1):
+            if text.endswith(name[:size]):
+                return size
+    return 0

@@ -612,6 +612,9 @@ def build_tool_call_bridge(tools_by_name: dict[str, StructuredTool]) -> Structur
         tool = tools_by_name.get(name)
         if tool is None:
             return _bridge_result({"error": f"Unknown tool '{name}'."})
+        from agent.graph.tool_args import coerce_tool_args, repair_tool_args
+
+        arguments = coerce_tool_args(tool, repair_tool_args(tool, arguments))
         try:
             output = tool.invoke(arguments, config=config)
             return _bridge_result({"name": name, "output": output})

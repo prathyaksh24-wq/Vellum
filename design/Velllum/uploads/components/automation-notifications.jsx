@@ -118,7 +118,24 @@
           const fresh = next.items.filter(item => isRecentUnread(item) && !seen.has(item.id) && new Date(item.created_at).getTime() >= lastPollAt);
           next.items.forEach(item => seen.add(item.id));
           // Reopening Vellum exposes retained unread items without replaying old pings.
-          if (initialized && fresh.length) callbacks.current.onPing({message:fresh.length === 1 ? fresh[0].message.split('\n')[0] : fresh.length + ' new upload notifications', duration:4500, notificationPing:true});
+          if (initialized && fresh.length) {
+            if (window.VellumNotify) {
+              const shown = fresh.slice(0, 3);
+              shown.forEach(item => {
+                const [first, ...rest] = String(item.message || '').split('\n');
+                const video = /^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(item.url || '');
+                const failed = !!item.failed;
+                window.VellumNotify.push({
+                  kind: failed ? 'failed' : video ? 'video' : 'done',
+                  source: video ? 'YouTube' : (item.title || 'Automation'),
+                  title: first || 'New notification', body: rest.join(' ').trim(),
+                  target: item.conversation_id ? 'chat:' + item.conversation_id + '#' + item.id : video ? item.url : item.automation_id ? 'automation:' + item.automation_id : '',
+                  actionLabel: item.conversation_id ? 'Open chat' : video ? 'Watch video' : item.automation_id ? 'View task' : undefined,
+                });
+              });
+              if (fresh.length > shown.length) window.VellumNotify.push({title: (fresh.length - shown.length) + ' more notifications', body:'Open Notifications to see them all.'});
+            } else callbacks.current.onPing({message:fresh.length === 1 ? fresh[0].message.split('\n')[0] : fresh.length + ' new upload notifications', duration:4500, notificationPing:true});
+          }
           initialized = true;
           lastPollAt=startedAt;
           // Keep this projection bounded; durable deduplication belongs to the backend.
@@ -128,7 +145,8 @@
       }
       refreshRef.current = refresh;
       refresh();
-      const timer = setInterval(() => {if (document.visibilityState !== 'hidden') refresh();},15000);
+      // Keep checking while Vellum is minimized so you are still notified when away.
+      const timer = setInterval(() => refresh(), document.visibilityState === 'hidden' ? 30000 : 15000);
       const focus = () => refresh();
       const visibility = () => {if (document.visibilityState === 'visible') refresh();};
       window.addEventListener('focus',focus);

@@ -239,8 +239,8 @@ def parse_schedule(expression: str) -> ScheduleRecord:
         record = _parse_relative(body)
     else:
         record = _parse_iso(body, zone if zone_name else None)
-    if zone_name and record.kind not in {"cron", "iso"}:
-        raise ScheduleParseError("Use a time zone with a calendar schedule or a one-time date.")
+    # Intervals and relative delays mean the same in every time zone, so a zone
+    # that a model adds to them is simply not needed.
     end_at = None
     if end_date:
         if record.kind != "cron" or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", end_date.strip()):
@@ -251,4 +251,5 @@ def parse_schedule(expression: str) -> ScheduleRecord:
             raise ScheduleParseError("Choose a valid end date.") from exc
     if record.kind == "cron":
         cron_trigger(body, zone=zone, end_at=end_at)
+    zone_name = zone_name if record.kind in {"cron", "iso"} else ""
     return replace(record, time_zone=zone_name or None, end_at=end_at.isoformat() if end_at else None)

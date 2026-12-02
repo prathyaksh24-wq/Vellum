@@ -54,3 +54,10 @@ test('workspace files expose only bounded read operations through the desktop br
   for(const args of [{operation:'write',relativePath:'a'},{operation:'read',relativePath:42},
     {operation:'read',relativePath:'a',command:'execute'}])assert.throws(()=>validateCommand('workspace_files',args));
 });
+
+test('notifications take only a bounded title, text and chat target', () => {
+  assert.deepEqual(validateCommand('notify', {title: 'Done', body: 'Reply ready', target: 'chat:abc'}), {title: 'Done', body: 'Reply ready', target: 'chat:abc'});
+  assert.throws(() => validateCommand('notify', {title: ''}), /notification/);
+  assert.throws(() => validateCommand('notify', {title: 'x'.repeat(201)}), /notification/);
+  assert.throws(() => validateCommand('notify', {title: 'Done', command: 'calc'}), /Unexpected/);
+});

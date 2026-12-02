@@ -175,7 +175,7 @@ def _match_player_text(t: str) -> PlayerCommand | None:
     control = match_music_control(t)
     if control:
         return PlayerCommand(op=control)
-    if t in {'play', 'continue', 'unpause', 'keep playing', 'resume playing', 'resume playback', 'continue playing'}:
+    if t in {'play', 'unpause', 'keep playing', 'resume playing', 'resume playback', 'continue playing'}:
         return PlayerCommand(op='resume')
     if t in {'stop music', 'stop playing', 'stop playback', 'pause playback', 'pause it', 'pause this'}:
         return PlayerCommand(op='pause')

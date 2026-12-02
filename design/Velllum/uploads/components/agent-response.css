@@ -11,7 +11,7 @@
 .agent-work>.agent-progress{margin:0}
 .agent-work-heading{border:0;background:none;padding:0;text-align:left;font:inherit;color:inherit;cursor:pointer;max-width:100%}
 .agent-work-heading:focus-visible,.agent-work-source:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:4px;border-radius:3px}
-.agent-work-heading:hover .agent-progress-label,.agent-work-source:hover{text-decoration:underline;text-underline-offset:3px}
+.agent-work-source:hover{color:var(--txt,inherit)}
 .agent-work-status{width:24px;display:grid;place-items:center;flex:0 0 24px;color:var(--txt,var(--agent-muted))}
 .agent-work-chevron{display:flex;color:var(--txt,var(--agent-muted));transition:transform .16s ease-out}
 .agent-work[data-state=open] .agent-work-chevron{transform:rotate(180deg)}
@@ -158,3 +158,79 @@
 .agent-preview-nav button,.agent-preview-viewer-close{width:32px;height:32px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:20px;line-height:1;cursor:pointer}
 .agent-preview-nav button:disabled{opacity:.35;cursor:default}
 .agent-preview-viewer-close{position:absolute;top:16px;right:16px}
+/* One work timeline per reply (2026-12-02): Vellum's face and a shimmering live
+   status while it works, narration and thinking folded into the steps, and only
+   the final answer below. Mirrors the Bots-mode presence row. */
+.agent-work{margin:0 0 18px}
+.agent-work-heading,.agent-work>.agent-progress{display:flex;align-items:center;gap:10px;min-height:32px}
+.agent-work-avatar{flex:0 0 26px;width:26px;height:26px;display:grid;place-items:center;border-radius:8px;overflow:visible}
+.agent-work-avatar svg{width:26px;height:26px;display:block}
+.agent-work-avatar:not(.is-active){opacity:.85;filter:saturate(.75)}
+.agent-work-avatar.is-failed{filter:grayscale(1);opacity:.6}
+.agent-progress-label{font-size:13px;font-weight:500;color:var(--txt2,var(--t1,inherit))}
+.agent-shimmer{position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:min(520px,70vw)}
+.agent-shimmer::after{content:attr(data-text);position:absolute;inset:0;color:var(--txt,currentColor);white-space:nowrap;-webkit-mask-image:linear-gradient(90deg,transparent 30%,#000 50%,transparent 70%);mask-image:linear-gradient(90deg,transparent 30%,#000 50%,transparent 70%);-webkit-mask-size:300% 100%;mask-size:300% 100%;animation:agent-sheen 2s linear infinite}
+@keyframes agent-sheen{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0 0;mask-position:0 0}}
+.agent-elapsed{color:var(--dim,var(--agent-muted))}
+.agent-work-viewport{max-height:360px;margin:4px 0 0 12px;padding:6px 6px 4px 14px;border-left:1px solid var(--line,var(--agent-border))}
+.agent-work-step:not(:last-child)::before{display:none}
+.agent-work-step{min-height:30px;padding:5px 0;gap:10px;font-size:13px}
+.agent-work-marker{color:var(--txt2,var(--agent-muted))}
+.agent-work-step[data-status=failed] .agent-work-marker,.agent-work-step[data-status=failed] .agent-work-step-status{color:var(--danger,#e5534b)}
+.agent-work-step[data-current=true] .agent-work-copy{color:var(--txt,inherit)}
+.agent-work-note .agent-work-copy{color:var(--txt2,var(--agent-muted));font-size:13px;line-height:1.55}
+.agent-work-note .agent-work-copy .answer-markdown>p{margin:0}
+.agent-work-note .agent-work-copy .answer-markdown>p+p{margin-top:6px}
+.agent-note-dot{width:5px;height:5px;margin:6px 0 0 4px;border-radius:50%;background:var(--dim,var(--agent-muted));opacity:.7}
+.agent-work-steps .agent-work-thought{padding:4px 0}
+.agent-thought-heading{font-size:13px}
+.agent-thought-text{border-left:0;padding-left:24px;font-size:12.5px;line-height:1.6;color:var(--dim,var(--agent-muted))}
+@media(prefers-reduced-motion:reduce){.agent-shimmer::after{animation:none;opacity:0}}
+.agent-work-note .answer-markdown,.agent-work-note .answer-markdown *{color:var(--dim,var(--agent-muted));font-weight:400}
+.agent-work-step[data-current=true] .agent-work-marker{color:var(--txt2,inherit)}
+
+/* ---- Work block, 2026-12-02 redesign ----------------------------------------
+   One quiet line while Vellum works: the face, then the current phase
+   (Thinking → Searching tools → Asking Sports agent → Writing answer), each
+   phase sliding in as it starts. Steps stay folded until asked for and open
+   with a height transition; no underlines, no layout jumps. */
+.agent-work{margin:0 0 18px}
+.agent-work-heading{display:inline-flex;align-items:center;gap:10px;min-height:32px;padding:3px 10px 3px 3px;margin-left:-3px;border-radius:999px;transition:background-color .18s ease}
+.agent-work-heading:hover{background:var(--hover,rgba(127,127,127,.08))}
+.agent-work-heading:hover .agent-progress-label,.agent-work-heading:hover .agent-work-chevron{color:var(--txt,inherit)}
+.agent-label-slot{position:relative;display:inline-grid;min-width:0;overflow:hidden}
+.agent-label-slot>.agent-progress-label{grid-area:1/1;animation:agent-label-in .32s cubic-bezier(.16,1,.3,1) both}
+.agent-progress-label{font-size:13.5px;font-weight:500;letter-spacing:-.005em;color:var(--txt2,var(--t1,inherit));transition:color .18s ease}
+.agent-progress-label.is-live{color:var(--txt2,inherit)}
+@keyframes agent-label-in{from{opacity:0;transform:translateY(60%);filter:blur(2px)}to{opacity:1;transform:none;filter:none}}
+.agent-elapsed{font-size:12px;color:var(--dim,var(--agent-muted));font-variant-numeric:tabular-nums}
+.agent-work-chevron{width:16px;height:16px;display:grid;place-items:center;color:var(--dim,var(--agent-muted));transform:rotate(-90deg);transition:transform .22s cubic-bezier(.16,1,.3,1),color .18s ease}
+.agent-work[data-state=open] .agent-work-chevron{transform:rotate(0deg)}
+.agent-work-avatar{flex:0 0 24px;width:24px;height:24px}
+.agent-work-avatar svg{width:24px;height:24px}
+
+/* Smooth open/close without measuring heights. */
+.agent-work-body{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .28s cubic-bezier(.16,1,.3,1),opacity .2s ease}
+.agent-work-body[data-open=true]{grid-template-rows:1fr;opacity:1}
+.agent-work-clip{min-height:0;overflow:hidden}
+.agent-work-viewport{max-height:380px;margin:6px 0 0 11px;padding:2px 8px 2px 0;border-left:0}
+
+/* Timeline: a hairline rail joins small markers; the current step breathes. */
+.agent-work-steps{position:relative;margin:0;padding:0}
+.agent-work-step{position:relative;gap:12px;min-height:30px;padding:5px 0;font-size:13px;line-height:1.55;color:var(--txt2,var(--agent-muted))}
+.agent-work-step:not(:last-child)::before{display:block;content:'';position:absolute;left:6.5px;top:24px;bottom:-5px;width:1px;background:var(--line,rgba(127,127,127,.22))}
+.agent-work-marker{flex:0 0 14px;width:14px;padding-top:3px;justify-content:center;color:var(--dim,var(--agent-muted))}
+.agent-work-step[data-status=completed] .agent-work-marker,.agent-work-step[data-status=complete] .agent-work-marker{color:var(--txt2,inherit)}
+.agent-work-step[data-current=true] .agent-work-marker{color:var(--accent,#b59877);animation:agent-step-breathe 1.8s ease-in-out infinite}
+.agent-work-step[data-current=true] .agent-work-copy{color:var(--txt,inherit)}
+@keyframes agent-step-breathe{0%,100%{opacity:1}50%{opacity:.4}}
+.agent-work-query{margin-top:1px;font-size:12px;color:var(--dim,var(--agent-muted))}
+.agent-work-step-status:empty{display:none}
+.agent-work-note .agent-work-copy{font-size:13px;color:var(--dim,var(--agent-muted))}
+.agent-work-steps .agent-work-thought{padding:4px 0 4px 26px}
+.agent-work-steps .agent-work-thought .agent-thought-process{margin:0}
+
+@media(prefers-reduced-motion:reduce){
+  .agent-label-slot>.agent-progress-label,.agent-work-step[data-current=true] .agent-work-marker{animation:none}
+  .agent-work-body,.agent-work-chevron,.agent-work-heading{transition:none}
+}

@@ -143,15 +143,19 @@ def test_notification_history_filters_before_pagination_and_exposes_query_bounds
         assert client.get('/api/automations/notifications?query='+'x'*201).status_code==422
 
 
-def test_reasoning_automation_can_deliver_a_ping_without_creating_a_chat(tmp_path, monkeypatch):
+def test_notification_automation_run_opens_its_own_chat(tmp_path, monkeypatch):
     store = AutomationStore(tmp_path)
     record = job(store)
     async def execute(_):
         return 'A new result'
     monkeypatch.setattr(runner, '_execute_reasoning_turn', execute)
-    def no_chat(*_):
-        raise AssertionError('Notification destinations must not create conversations')
-    monkeypatch.setattr(runner, '_deliver_result', no_chat)
+    delivered = []
+    def run_chat(automation, answer, run_id):
+        delivered.append(answer)
+        return 'automation-run-chat'
+    monkeypatch.setattr(runner, '_deliver_result', run_chat)
     result = asyncio.run(runner.run_automation_now(record, store))
-    assert result['status'] == 'complete'
-    assert store.notification_snapshot()['items'][0]['message'] == 'A new result'
+    assert result['status'] == 'complete' and result['conversation_id'] == 'automation-run-chat'
+    item = store.notification_snapshot()['items'][0]
+    assert item['message'] == 'A new result' and item['conversation_id'] == 'automation-run-chat'
+    assert delivered == ['A new result']

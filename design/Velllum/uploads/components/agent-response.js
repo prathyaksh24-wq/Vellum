@@ -7,6 +7,8 @@
   const terminal = value => ['completed','complete','done','failed','error','blocked','cancelled','interrupted','waiting'].includes(value);
   const time = value => {const n = typeof value === 'number' ? value : Date.parse(value); return Number.isFinite(n) ? n : null;};
   const duration = seconds => {const n = Math.max(0, Math.round(seconds || 0)); return n < 60 ? `${n}s` : `${Math.floor(n/60)}m ${n%60}s`;};
+  // Older replies may carry privacy envelope tags a model copied into its text.
+  const cleanText = value => String(value || '').replace(/<PROTECTED>[\s\S]*?<\/PROTECTED>\s*/g,'').replace(/<\/?(?:QUERY|PROTECTED)>[ \t]*\n?/g,'');
   const safeUrl = value => /^https?:\/\//i.test(String(value || '')) ? value : undefined;
   function Icon({kind='step', size=15}) {
     const paths = {
@@ -225,19 +227,26 @@
         preview.url && h('button',{type:'button',className:'agent-browser-card-open',onClick:()=>openPage(preview.url)},'Open')));
   }
 
-  function ResponseProgress({msg,run,latest=true,previews=[],onPreview}) {
+  function ResponseProgress({msg,run,runs,latest=true,previews=[],onPreview}) {
     const whole=window.VellumUI.responseProgress(msg),identity=window.VellumUI.responseModel(msg);
     // An earlier run is finished even while the turn keeps working.
     const progress=latest?whole:{...whole,active:false};
     const prefs=window.VellumUI.useResponsePreferences();
     const allItems=window.VellumUI.workItems(msg),items=run?allItems.filter(item=>run.ids.has(item.id)):allItems;
-    const steps=visibleSteps(items.filter(item=>!['model_reasoning','reasoning_summary'].includes(item.type)),prefs);
-    const hasReasoning=items.some(item=>['model_reasoning','reasoning_summary'].includes(item.type) && String(item.detail || '').trim());
-    const hasDetails=steps.length>0 || hasReasoning;
+    const notReasoning=item=>!['model_reasoning','reasoning_summary'].includes(item.type);
+    const steps=visibleSteps(items.filter(notReasoning),prefs);
+    // One ordered timeline: what Vellum said it would do, then the steps and
+    // thinking that followed, for every stretch of work in this reply.
+    const groups=runs?.length?runs.map(group=>({note:group.note,items:items.filter(item=>group.ids.has(item.id))})):[{note:'',items}];
+    const timeline=groups.flatMap((group,index)=>[...(group.note?[{kind:'note',text:group.note,key:'note-'+index}]:[]),
+      ...workTimeline(visibleSteps(group.items.filter(notReasoning),prefs),group.items,prefs)]);
+    const hasDetails=timeline.length>0;
     const [expanded,setExpanded]=window.React.useState(null);
     const region='response-work-'+window.React.useId().replace(/:/g,'');
     const viewport=window.React.useRef(null),following=window.React.useRef(true);
-    const open=expanded ?? (progress.active || msg.responseStatus==='error');
+    // Collapsed by default: the live status line says what is happening now;
+    // the steps open smoothly on request (and on errors, so failures are visible).
+    const open=expanded ?? (latest && msg.responseStatus==='error');
     const [now,setNow]=window.React.useState(Date.now());
     window.React.useEffect(()=>{
       if(!progress.active)return;
@@ -254,17 +263,28 @@
     const finished=run && !latest?runEnd:time(msg.trace?.completedAt);
     const elapsed=started===null?0:((finished || now)-started)/1000;
     const stopped=latest && ['cancelled','interrupted'].includes(msg.responseStatus || msg.trace?.status);
-    const label=progress.active?progress.label:stopped?'Stopped':latest && msg.responseStatus==='error'?'Response interrupted':elapsed>=1?'Worked for '+duration(elapsed):'Work details';
+    const stepCount=steps.length;
+    const doneLabel=(elapsed>=1?'Worked for '+duration(elapsed):'Worked')+(stepCount?` · ${stepCount} ${stepCount===1?'step':'steps'}`:'');
+    const label=progress.active?progress.label:stopped?'Stopped':latest && msg.responseStatus==='error'?'Response interrupted':doneLabel;
+    const failedState=progress.failed || (latest && msg.responseStatus==='error');
+    const Face=window.VellumUI.VellumFace;
     const heading=[
-      progress.active && !progress.failed ? h(window.VellumUI.ThinkingOrb,{key:'orb',state:progress.state,size:24,className:'agent-thinking-orb'}) : h('span',{key:'status',className:'agent-work-status'},h(Icon,{kind:progress.failed || msg.responseStatus==='error'?'error':stopped?'step':'step',size:16})),
-      h('span',{key:'label',className:'agent-progress-label',role:'status','aria-live':'polite'},label),
+      h('span',{key:'avatar',className:'agent-work-avatar'+(progress.active?' is-active':'')+(failedState?' is-failed':'')},
+        Face?h(Face,{animated:!!progress.active,interactive:false,label:'Vellum'}):h(window.VellumUI.ThinkingOrb,{state:progress.state,size:22,className:'agent-thinking-orb'})),
+      h('span',{key:'label-slot',className:'agent-label-slot',role:'status','aria-live':'polite'},
+        // Keyed by text: each new phase slides in instead of the old one being rewritten.
+        h('span',{key:label,className:'agent-progress-label'+(progress.active?' agent-shimmer is-live':''),'data-text':progress.active?label:undefined},label)),
       progress.active && elapsed>=1 && h('span',{key:'time',className:'agent-elapsed','aria-hidden':true},duration(elapsed)),
-      hasDetails && h('span',{key:'chevron',className:'agent-work-chevron'},h(Icon,{kind:'chevron',size:12}))
+      hasDetails && h('span',{key:'chevron',className:'agent-work-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:12}))
     ];
     return h('section',{className:'agent-work','data-state':open?'open':'closed','data-vendor':identity.vendor,'data-model':identity.id,'data-provider':identity.provider,'data-orb-state':progress.state},
       hasDetails?h('button',{type:'button',className:'agent-progress agent-work-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setExpanded(!open)},...heading):h('div',{className:'agent-progress'},...heading),
-      open && hasDetails && h('div',{id:region,className:'agent-work-viewport',ref:viewport,onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
-        h('ol',{className:'agent-work-steps','aria-label':'Work steps'},workTimeline(steps,items,prefs).map((entry,index)=>{
+      hasDetails && h('div',{className:'agent-work-body','data-open':open?'true':'false','aria-hidden':!open,inert:open?undefined:''},h('div',{className:'agent-work-clip'},
+      h('div',{id:region,className:'agent-work-viewport',ref:viewport,onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
+        h('ol',{className:'agent-work-steps','aria-label':'Work steps'},timeline.map((entry,index)=>{
+          if(entry.kind==='note')return h('li',{key:entry.key,className:'agent-work-step agent-work-note'},
+            h('span',{className:'agent-work-marker','aria-hidden':true},h('span',{className:'agent-note-dot'})),
+            h('div',{className:'agent-work-copy'},h(window.VellumUI.AnswerMarkdown,{text:entry.text})));
           if(entry.kind==='thought')return h('li',{key:'thought-'+entry.items[0].id,className:'agent-work-step agent-work-thought'},h(ThoughtProcess,{msg,items:entry.items}));
           const item=entry.item;
           const failed=['failed','error','blocked'].includes(item.status),running=progress.active && !terminal(item.status);
@@ -279,7 +299,7 @@
               typeof query==='string' && h('span',{className:'agent-work-query'},query)),
             h('span',{className:'agent-work-step-status'},failed?'Failed':status==='cancelled'?'Stopped':status==='interrupted'?'Interrupted':''),
             (()=>{const at=previews.findIndex(preview=>preview.id===item.id);return at>=0 && onPreview ? h(StepThumb,{previews,index:at,onOpen:onPreview}) : null;})());
-        }))));
+        }))))));
   }
   // Tool steps and thinking in the order they happened. Thinking that happens
   // between two tool calls stays between them instead of collecting at the end.
@@ -421,8 +441,8 @@
     const generatedId=window.React.useId();
     const prefix='response-'+String(msg.id || generatedId).replace(/[^\w-]/g,'-');
     const status=msg.responseStatus || msg.trace?.status || (msg.streaming ? 'answering':'done');
-    const textBlock=(text,key,animate)=>text.trim() && h('div',{key,className:'agent-response-content agent-text-'+prefs.style,'aria-busy':!!msg.streaming || reveal.pending},
-      h(window.VellumUI.AnswerMarkdown,{text,sources,idPrefix:prefix+'-'+key,onCitation:id=>setActiveId(id),animate,pencil:prefs.pencil}));
+    const textBlock=(raw,key,animate)=>{const text=cleanText(raw);return text.trim() && h('div',{key,className:'agent-response-content agent-text-'+prefs.style,'aria-busy':!!msg.streaming || reveal.pending},
+      h(window.VellumUI.AnswerMarkdown,{text,sources,idPrefix:prefix+'-'+key,onCitation:id=>setActiveId(id),animate,pencil:prefs.pencil}));};
     // Text and work in the order they happened: narration, then the work it led
     // to, then more text. Older replies without positions keep work on top.
     const previews=responsePreviews(msg);
@@ -433,14 +453,13 @@
       body.push(h(ResponseProgress,{key:'work',msg,previews,onPreview:setViewer}));
       if(msg.text)body.push(textBlock(reveal.text,'text',reveal.animated));
     } else {
+      // Narration between steps ("Calculator's open, typing the sum now") belongs
+      // to the work, so it joins the timeline; only the final answer stays below.
+      const full=String(msg.text || '');
       let position=0;
-      runs.forEach((run,index)=>{
-        const latest=index===runs.length-1;
-        if(run.offset>position)body.push(textBlock(reveal.text.slice(position,run.offset),'text-'+index,false));
-        if(reveal.text.length>=run.offset || !msg.streaming)body.push(h(ResponseProgress,{key:'work-'+index,msg,run,latest,previews,onPreview:setViewer}));
-        position=Math.max(position,run.offset);
-      });
-      body.push(textBlock(reveal.text.slice(position),'text-end',reveal.animated));
+      const notes=runs.map(run=>{const note=cleanText(full.slice(position,run.offset)).trim();position=Math.max(position,run.offset);return {...run,note};});
+      body.push(h(ResponseProgress,{key:'work',msg,runs:notes,previews,onPreview:setViewer}));
+      body.push(textBlock(reveal.text.length>position?reveal.text.slice(position):'','text-end',reveal.animated));
     }
     body.push(h(BrowserPreviewCard,{key:'browser-card',previews,onOpen:setViewer}));
     if(viewer!==null)body.push(h(PreviewViewer,{key:'viewer',previews,index:Math.min(viewer,previews.length-1),onIndex:setViewer,onClose:()=>setViewer(null)}));

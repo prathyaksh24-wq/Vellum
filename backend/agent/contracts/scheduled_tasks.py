@@ -21,6 +21,8 @@ class ScheduledTask(BaseModel):
 class ScheduledTasks(BaseModel):
     automations: list[ScheduledTask]
     scheduler_available: bool
+    default_model: str | None = None
+    default_model_label: str = ""
 
 
 class ScheduledTaskSuggestion(BaseModel):

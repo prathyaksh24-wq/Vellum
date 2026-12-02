@@ -237,6 +237,10 @@
         const act = normalizeAgentActivity(data.activity || data);
         if (!act) return;
         if (act.type==='runtime_prepared' && act.metadata?.model)trace.model=act.metadata.model;
+        if ((act.type==='context_ready' || act.type==='context_compacted') && act.metadata && act.metadata.context) {
+          // The context meter updates as soon as this turn's context is built, not after the reply.
+          try { window.dispatchEvent(new CustomEvent('vellum:context-live', {detail:{thread_id:threadId || payload.thread_id, model:payload.model, context:act.metadata.context}})); } catch (_) {}
+        }
         if (act.source) addSource(act.source);
         // Answer deltas have their own channel; do not duplicate every token in the activity ledger.
         if (act.type === 'final_answer_delta') {emitTrace('answering'); return;}

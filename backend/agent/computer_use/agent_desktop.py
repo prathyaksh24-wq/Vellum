@@ -484,12 +484,16 @@ def add_recovery_hints(envelope: dict[str, Any], command: str, args: tuple[str, 
     hints = []
     if _REF_ERROR.search(text):
         hints.append("Refs come only from a snapshot or find result in this chat. Take one now, for example "
-                      "snapshot --app <app> -i --compact, and pass a ref_id from it exactly as written.")
+                      "snapshot --app <app> -i --compact, and pass a ref_id from it exactly as written: the "
+                      "snapshot id and the eN number must come from the same, latest result.")
+    if error.get("code") == "AMBIGUOUS_TARGET":
+        hints.append("Several elements match. Narrow it with find --app <app> --role <role> --name <exact name>, "
+                     "or use the app's keyboard shortcut with press <combo> --app <app> (for a new chat in most "
+                     "chat apps: ctrl+n or ctrl+shift+o).")
     if error.get("code") == "APP_NOT_FOUND" and command == "launch":
-        hints.append("launch takes a program that exists under System32 or the Windows folder (calc, notepad, "
-                     "mspaint, explorer) or an absolute path to its .exe, not its display name. For any other app, "
-                     "open the Start menu with open-system-surface start-menu (headed=true), snapshot --surface "
-                     "start-menu, then find and click the app.")
+        hints.append("launch also opens apps by the name the Start menu shows (ChatGPT, Calculator, Spotify). "
+                     "If that name was not found, the app is likely not installed: tell the user instead of "
+                     "searching the Start menu or running shell commands.")
     if error.get("code") == "INVALID_ARGS" and command not in {"batch"}:
         help_text = usage(command)
         if help_text:
