@@ -175,6 +175,21 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
         if (!workspaceRoot || !trustedWorkspace(event.senderFrame.url,workspace)) throw new Error('Workspace files are unavailable here.');
         return require('./workspace-files.cjs').readWorkspaceFiles(workspaceRoot,args);
       }
+      case 'notify': {
+        const {Notification} = electron;
+        if (!Notification || !Notification.isSupported()) return {shown:false};
+        const owner=[...windows.values()].find(win=>win.webContents===event.sender);
+        const note=new Notification({title:args.title.trim(), body:String(args.body||'').trim(), silent:!!args.silent,
+          icon:path.join(root,'assets','icon.png')});
+        note.on('click',()=>{
+          if (!owner || owner.isDestroyed()) return;
+          if (owner.isMinimized()) owner.restore();
+          owner.show(); owner.focus();
+          if (args.target) owner.webContents.send('vellum:notification-click', args.target);
+        });
+        note.show();
+        return {shown:true};
+      }
       case 'workspace_ready': {
         const state=await (typeof workspaceReady==='function'?workspaceReady():workspaceReady);
         return {ready:true,reused:state.reused};

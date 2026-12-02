@@ -299,14 +299,33 @@
   // Composer pill: a ring with this chat's fill, opening the Context Window card.
   // placement 'below' sits in the chat's top-right and opens downward; hideButton
   // shows only the card (used by /context before a chat exists).
-  function ContextMeter({threadId, refreshKey, openSignal, model, placement = 'above', hideButton = false}) {
+  function ContextMeter({threadId, refreshKey, openSignal, model, contextWindow, placement = 'above', hideButton = false}) {
     const [data, setData] = useState(null);
+    // Which model the shown numbers were measured with; another picked model shows its own window.
+    const measuredModel = useRef(model), currentModel = useRef(model);
+    currentModel.current = model;
+    useEffect(() => {
+      const live = event => {
+        const detail = event.detail || {}, context = detail.context || {};
+        if (!threadId || detail.thread_id !== threadId || !context.window) return;
+        measuredModel.current = detail.model || measuredModel.current;
+        setData(current => {
+          const latest = {...((current && current.latest) || {}), context_window: context.window, input_used: context.used || 0,
+            input_limit: context.limit || 0, output_reserved: context.output_reserved || 0, safety_margin: context.margin || 0,
+            layers: context.layers || {}, compacted: !!context.compacted, removed_messages: context.removed_messages || 0, live: true};
+          return {...(current || {history: [], compactions: 0}), thread_id: threadId, latest};
+        });
+      };
+      window.addEventListener('vellum:context-live', live);
+      return () => window.removeEventListener('vellum:context-live', live);
+    }, [threadId]);
     const [open, setOpen] = useState(false);
     const ref = useRef(null);
     const api = window.VellumApi && window.VellumApi.observability;
     const load = useCallback(() => {
       if (!threadId || !api) { setData(null); return; }
-      api.threadContext(threadId).then(setData).catch(() => setData(null));
+      const asked = currentModel.current;
+      api.threadContext(threadId).then(next => { measuredModel.current = asked; setData(next); }).catch(() => setData(null));
     }, [threadId]);
     useEffect(() => { load(); }, [load, refreshKey]);
     useEffect(() => { if (openSignal) { setOpen(true); load(); } }, [openSignal]);
@@ -317,7 +336,11 @@
       document.addEventListener('mousedown', down); document.addEventListener('keydown', key);
       return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
     }, [open]);
-    const latest = data && data.latest;
+    const recorded = data && data.latest;
+    // A model picked in the picker has its own window: show it right away, before the next turn.
+    const latest = recorded && contextWindow && model && measuredModel.current && model !== measuredModel.current && contextWindow !== recorded.context_window
+      ? {...recorded, context_window: contextWindow, input_limit: Math.max(0, contextWindow - (recorded.output_reserved || 0) - (recorded.safety_margin || 0))}
+      : recorded;
     const fill = latest ? Math.min(1, latest.input_used / latest.context_window) : 0;
     const tone = fill >= 0.85 ? 'hot' : fill >= 0.65 ? 'warm' : 'calm';
     const r = 6.5, c = 2 * Math.PI * r;

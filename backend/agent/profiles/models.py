@@ -90,6 +90,7 @@ def _profile(
     cache: CachePolicy | None = None,
     cache_first: bool = True,
     version: int = 2,
+    source_egress: str = "local",
 ) -> AgentProfile:
     return AgentProfile(
         id=profile_id,
@@ -104,6 +105,7 @@ def _profile(
             cache_first=cache_first,
         ),
         cache=cache or CachePolicy(),
+        source_egress=source_egress,
     )
 
 
@@ -154,6 +156,8 @@ def builtin_profiles() -> dict[str, AgentProfile]:
             instructions="Resolve the sport, league, team and requested time from the task and relevant context. Use live sports capabilities for scores and schedules; distinguish live, final and postponed games. Convert source times to the user's timezone. For analysis, cite the observed games or reports and explain uncertainty; never substitute a different sport or prior task.",
             tools=["sports.web_search"],
             skills=["skill-route-sports-agent-v1", "skill-sports-memory-v1"],
+            # Public scores and schedules: runs on the chat's model, local or cloud.
+            source_egress="external",
         ),
         "XAgent": _profile(
             "XAgent",

@@ -4795,10 +4795,12 @@ def _agent_message_for_runtime_mode(clean_message: str) -> str:
     if not status.get("enabled") or status.get("paused"):
         return clean_message
     return (
-        "Computer use mode is enabled. Treat the user's message as a live "
-        "computer/browser automation instruction. Use computer_use or browser "
-        "tools when action is needed, narrate concise progress, and ask for a "
-        "missing runtime permission instead of pretending the action happened.\n\n"
+        "Computer use mode is enabled. When the user's message asks for something "
+        "on the computer, do it on screen with agent_desktop or browser tools, even "
+        "when you could answer directly, and verify each step; ask for a missing "
+        "runtime permission instead of pretending the action happened. Requests that "
+        "do not involve the screen (questions, automations, settings) are handled "
+        "normally with their own tools.\n\n"
         f"User instruction: {clean_message}"
     )
 
@@ -5035,7 +5037,9 @@ def _should_passthrough_live_result(live_result: LiveAgentResult | None) -> bool
 
 def _clean_answer_body(text: str | None, *, preserve_youtube_links: bool = False) -> str:
     """Preserve the model's rich answer and citation references across stream completion."""
-    value = str(text or "").strip()
+    from agent.privacy.disclosure import strip_echoed_privacy_tags
+
+    value = strip_echoed_privacy_tags(str(text or "")).strip()
     if preserve_youtube_links:
         # Account-result cards own reference sources; keep only genuine video
         # and channel links in this specialist's answer without flattening prose.
@@ -5426,6 +5430,8 @@ async def _stream_agent_turn_scoped(
         stream_skill_usage.activate(direct_skill.group(1), "direct_slash")
     async with _agent_turns.hold(active_thread_id), _steering_turn(active_thread_id):
         answer_parts: list[str] = []
+        from agent.privacy.disclosure import PrivacyTagStreamFilter
+        privacy_tag_filter = PrivacyTagStreamFilter()
         tool_names: list[str] = list(delegated_tools)
         sources: list[dict] = list(live_sources)
         seen_urls: set[str] = {str(source.get("url") or "") for source in live_sources if source.get("url")}
@@ -5627,7 +5633,7 @@ async def _stream_agent_turn_scoped(
                                 item_id=str(item["id"]),
                                 name=str(item.get("name") or "function"),
                             )
-                    text = _chunk_text(chunk)
+                    text = privacy_tag_filter.feed(_chunk_text(chunk))
                     if app_action_result_guard() or app_action_read_only_google_turn():
                         text = ''
                     if text and not (specialist_gap and not sources):

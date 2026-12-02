@@ -117,6 +117,13 @@ def reuse_tool_node(tools, *, before_call=None):
             return metadata['vellum_access'] == 'read'
         return metadata.get('read_only') is True
 
+    def _repaired(call):
+        from agent.graph.tool_args import coerce_tool_args, repair_tool_args
+        tool = by_name.get(call['name'])
+        args = call.get('args') or {}
+        fixed = coerce_tool_args(tool, repair_tool_args(tool, args))
+        return call if fixed == args else {**call, 'args': fixed}
+
     def plan(state):
         messages = state['messages']
         cache, calls, unsafe = {}, {}, set()
@@ -152,7 +159,7 @@ def reuse_tool_node(tools, *, before_call=None):
             elif batch_read and identity in first and identity[0] != 'delegate_to_agent':
                 aliases[call['id']] = first[identity]
             else:
-                pending.append(call)
+                pending.append(_repaired(call))
                 first[identity] = call['id']
         subset = {**state, 'messages': [*messages[:-1], messages[-1].model_copy(update={'tool_calls': pending})]}
         return requested, subset, reused, aliases

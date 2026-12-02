@@ -242,6 +242,8 @@ def test_unauthorized_handoff_is_blocked_before_execution(tmp_path):
 def test_contextual_packet_answers_are_not_written_to_global_response_cache(tmp_path,monkeypatch,explicit):
     runtime,_=build_runtime(tmp_path)
     runtime.agent_catalog._builtins=builtin_profiles()
+    # Memory handoffs only reach profiles that keep data local.
+    runtime.agent_catalog._builtins["SportsAgent"]=runtime.agent_catalog._builtins["SportsAgent"].model_copy(update={"source_egress":"local"})
     writes=[]
     monkeypatch.setattr(type(runtime.memory_orchestrator), "store_specialist_response", lambda self,**kwargs:writes.append(kwargs))
     class Executor:

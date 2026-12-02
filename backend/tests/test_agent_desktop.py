@@ -274,9 +274,27 @@ def test_agent_permission_covers_one_chat_but_user_enable_covers_all(runtime, mo
     assert len(asked) == 2
 
 
-def test_launch_not_found_points_to_start_menu():
+def test_launch_not_found_says_app_is_likely_missing():
     result = cli.add_recovery_hints({"ok": False, "error": {"code": "APP_NOT_FOUND", "message": "x"}}, "launch")
-    assert "start-menu" in result["vellum_hint"]
+    assert "not installed" in result["vellum_hint"]
+    assert "start-menu" not in result["vellum_hint"]
+
+
+def test_launch_by_display_name_opens_the_start_menu_app(monkeypatch):
+    from agent.computer_use import start_apps
+
+    apps = [{"name": "ChatGPT", "app_id": "OpenAI.ChatGPT!App"}, {"name": "Calculator", "app_id": "Calc!App"},
+            {"name": "Uninstall ChatGPT", "app_id": "x"}]
+    assert start_apps.find_start_app("chatgpt app", apps)["app_id"] == "OpenAI.ChatGPT!App"
+    assert start_apps.find_start_app("the calculator", apps)["app_id"] == "Calc!App"
+    assert start_apps.find_start_app("spotify", apps) is None
+
+    opened = []
+    monkeypatch.setattr(start_apps, "list_start_apps", lambda refresh=False: apps)
+    monkeypatch.setattr(start_apps.subprocess, "Popen", lambda argv, **kw: opened.append(argv))
+    result = start_apps.open_start_app("ChatGPT")
+    assert result["ok"] and opened == [["explorer.exe", r"shell:AppsFolder\OpenAI.ChatGPT!App"]]
+    assert start_apps.open_start_app("Spotify")["error"]["code"] == "APP_NOT_FOUND"
 
 
 def test_untargeted_reads_and_launch_get_next_step_hints():

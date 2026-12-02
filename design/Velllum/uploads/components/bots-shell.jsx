@@ -174,7 +174,7 @@
   }
 
   // The bot ··· menu, after OpenMausBot's SidebarBotMenu. Actions that need later phases are left out, not faked.
-  function botMenuItems(bot, {isChief, user, onNewThread, onDeleteThreads, onPin, onChief, onEdit, onDuplicate, onPause, onPauseAll, onCopyId, onDelete}) {
+  function botMenuItems(bot, {isChief, user, onNewThread, onDeleteThreads, onPin, onChief, onEdit, onDuplicate, onPause, onPauseAll, onCopyId, onDelete, deleteLabel='Delete'}) {
     return [
       {icon:'edit', label:'New thread', kbd:'Ctrl Shift N', onClick:onNewThread},
       {icon:'trash', label:'Delete all threads…', danger:true, onClick:onDeleteThreads},
@@ -189,7 +189,7 @@
       '-',
       {icon:'clip', label:'Copy conversation ID', onClick:onCopyId},
       user && '-',
-      user && {icon:'trash', label:'Delete', danger:true, onClick:onDelete},
+      user && {icon:'trash', label:deleteLabel, danger:true, onClick:onDelete},
     ].filter((it, i, all) => it && !(it === '-' && (all[i - 1] === '-' || i === 0)));
   }
 

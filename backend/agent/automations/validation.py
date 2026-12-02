@@ -52,6 +52,7 @@ def validate_model_profile(
         if tier not in ("primary", "fast"):
             raise ValueError(f"invalid model tier: {tier!r}")
         fields["tier"] = tier
+    model = normalize_model_id(model)
     if model:
         fields["model"] = model
     if reasoning_mode:
@@ -62,9 +63,37 @@ def validate_model_profile(
     return fields
 
 
+_LEVEL_ALIASES = {
+    "true": "all", "yes": "all", "on": "all", "enabled": "all", "always": "all", "every": "all",
+    "false": "none", "no": "none", "off": "none", "disabled": "none", "never": "none",
+    "errors": "failures", "error": "failures", "failure": "failures", "on_failure": "failures",
+    "failed": "failures", "important_only": "important",
+}
+
+
+def normalize_model_id(model: str | None) -> str | None:
+    """Map what models write ("default", a free model without ":free") to a real model id."""
+    text = str(model or "").strip()
+    if not text or text.casefold() in {"default", "auto", "none", "null"}:
+        return None
+    try:
+        from agent.llm.providers import available_models
+
+        ids = {entry.id for entry in available_models()}
+    except Exception:  # noqa: BLE001 - catalog unavailable: keep what was given
+        return text
+    if not ids or text in ids:
+        return text
+    if f"{text}:free" in ids:
+        return f"{text}:free"
+    lowered = {entry.casefold(): entry for entry in ids}
+    return lowered.get(text.casefold(), text)
+
+
 def validate_notifications_level(level: str | None = None) -> dict[str, str]:
     """Validate the notification preference shared by the API and cronjob tool."""
-    value = (level or "all").strip().casefold()
+    value = str(level if level is not None else "all").strip().casefold() or "all"
+    value = _LEVEL_ALIASES.get(value, value)
     if value not in NOTIFICATION_LEVELS:
         raise ValueError(f"invalid notifications level: {level!r}")
     return {"level": value}

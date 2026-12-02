@@ -74,8 +74,9 @@ async def run_automation_now(
         if not str(answer or "").strip() or answer == "No response.":
             raise RuntimeError("The model returned no answer for this run.")
         destination = (automation.get("destination") or {}).get("kind")
-        if destination != "notification":
-            conversation_id = _deliver_result(execution, answer, run["id"])
+        # Every run is viewable: notification-only tasks still get a run chat under
+        # the task, which the notification and the History entry open.
+        conversation_id = _deliver_result(execution, answer, run["id"])
         finished = store.finish_run(automation["id"], run["id"], status="complete", output=answer,
                                     conversation_id=conversation_id, message_id=run["id"] if conversation_id else None)
     except Exception as exc:
@@ -89,7 +90,7 @@ async def run_automation_now(
             store.deliver_notification(automation["id"], run["id"], f"The task failed: {finished.get('error') or 'unknown error'}"[:500],
                                        failed=True, conversation_id=conversation_id or "")
         elif destination == "notification":
-            store.deliver_notification(automation["id"], run["id"], answer)
+            store.deliver_notification(automation["id"], run["id"], answer, conversation_id=conversation_id or "")
         elif (automation.get("notifications") or {}).get("level", "all") == "all":
             store.deliver_notification(automation["id"], run["id"], _preview(answer), conversation_id=conversation_id or "")
     except (OSError, ValueError) as exc:
@@ -107,11 +108,9 @@ async def _execute_reasoning_turn(automation: dict[str, Any]) -> str:
 
         model = get_settings().fast_model
     if not model:
-        # Use the model chat uses (the picker's active, available model) rather than the
-        # configured primary, which may name a model that is not installed.
         import asyncio
 
-        model = await asyncio.to_thread(active_chat_model)
+        model = await asyncio.to_thread(default_automation_model)
     reasoning_mode = _resolve_reasoning_mode(model_profile.get("reasoning_mode"))
     thread_id = automation.get("_execution_thread_id") or _fresh_thread_id(automation)
 
@@ -141,6 +140,19 @@ ASK_FIRST_APPROVAL = (
 )
 # Kept for callers that still import it.
 ASK_FIRST_NOTE = RUN_NOTE.replace("{approval}", ASK_FIRST_APPROVAL)
+
+
+def default_automation_model() -> str | None:
+    """Unattended runs default to a capable free OpenRouter model (the user's choice,
+    2026-12-02: small local models are not reliable enough), then the chat's model."""
+    try:
+        from agent.computer_use.model_choice import free_cloud_model
+
+        model = free_cloud_model("VELLUM_AUTOMATION_MODEL")
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[AUTOMATIONS] could not resolve a free cloud model: %s", exc)
+        model = None
+    return model or active_chat_model()
 
 
 def active_chat_model() -> str | None:
@@ -292,7 +304,7 @@ def _deliver_result(automation: dict[str, Any], answer: str, run_id: str) -> str
 def _deliver_failure(automation: dict[str, Any], error: str, run_id: str) -> str | None:
     """A failed run is visible where its result would have been, so nothing fails silently."""
     kind = (automation.get("destination") or {}).get("kind")
-    if kind in {"notification", "existing_chat"}:
+    if kind == "existing_chat":
         return None  # the notification and Previous runs carry the error
     if automation.get("builtin"):
         if automation.get("_unattended"):

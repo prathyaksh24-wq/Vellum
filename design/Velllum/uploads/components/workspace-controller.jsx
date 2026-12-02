@@ -140,10 +140,10 @@
   function WorkspaceToolbar({controller:c,workspace:w,sidebar,title,titlePrefix=null,conversation,project,sidebarVisible=true,onNewChat,onOpenProject,onDetails,detailsOpen,onOptions,contextMeter=null}) {
     const full=w.mode==='full'&&w.tabs.length>0;
     const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
-    const count=w.tabs.length,showRetained=!w.visible&&count>0;
+    const count=w.tabs.filter(tab=>!(tab.kind==='browser'&&(!tab.url||tab.url==='about:blank'))).length,showRetained=!w.visible&&w.seen!==false&&count>0;
     const fullSideChat=full&&w.visible&&w.tabs.some(tab=>tab.id===w.activeId&&tab.kind==='chat');
     const newTab=<button ref={c.trigger} type="button" className="tbtn workspace-new-tab" aria-label={showRetained?'Show tabs':'New workspace tab'} data-tip={showRetained?'Show tabs':'New tab'} {...pressAction(()=>showRetained?w.reveal():w.open('launcher',w.mode==='full'?'full':'split'))}>
-      <Icon name={full&&!showRetained?'Plus':count?'Tabs':'PlusSquareAdd'} size={18}/>{showRetained&&<span className="workspace-tab-count" aria-hidden="true">{count>9?'9+':count}</span>}
+      <Icon name={full&&!showRetained?'Plus':showRetained?'Tabs':'PlusSquareAdd'} size={18}/>{showRetained&&<span className="workspace-tab-count" aria-hidden="true">{count>9?'9+':count}</span>}
     </button>;
     const actions=<div className="workspace-header-actions">
       {full&&!fullSideChat&&<><button type="button" className="tbtn" aria-label="Restore split view" data-tip="Restore split view" onClick={()=>w.layout('split')}><Icon name="Restore" size={17}/></button><button type="button" className="tbtn" aria-label="Hide workspace views" onClick={w.hide}><Icon name="X" size={17}/></button></>}

@@ -322,7 +322,7 @@ class DelegationRuntime:
             response = _runtime_response(
                 profile=profile,
                 status="error",
-                summary=f"{profile.id} could not complete this delegated task.",
+                summary=_failure_summary(profile.id, exc),
                 analysis=exc.__class__.__name__,
             )
 
@@ -755,7 +755,7 @@ class DelegationRuntime:
                 skill_text.append(f"Allowed skill {name}:\n" + self._skill_for(profile, name)[:2000])
             except (KeyError, ValueError, OSError):
                 skill_text.append(f"Allowed skill {name} is unavailable; do not claim it ran.")
-        model_id = profile.model or get_provider_registry().current_model().id
+        model_id = _profile_model_id(profile, get_provider_registry())
         return profile_execution(ProfileExecution(profile.id, model_id, profile.reasoning_mode or self.reasoning_mode,
             self.agent_catalog.instructions_for(profile), "\n".join(skill_text), packet, context, thread_id,
             context_length=profile.context_length))
@@ -1040,3 +1040,34 @@ def _text_hash(text: str) -> str:
     import hashlib
 
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _profile_model_id(profile, registry) -> str:
+    """The model a specialist runs on.
+
+    Profiles whose sources must stay on this computer (``source_egress`` local)
+    cannot run on a cloud model. When the chat uses a cloud model, such a profile
+    runs on the installed local model instead of failing; with no local model the
+    routing layer blocks it and the failure summary says why.
+    """
+    from agent.llm.routing.models import provider_for_model
+    model_id = profile.model or registry.current_model().id
+    if profile.source_egress != "local" or provider_for_model(model_id) == "ollama":
+        return model_id
+    try:
+        local = next((m.id for m in registry.list_models() if m.provider == "ollama"), None)
+    except Exception:  # noqa: BLE001 - inventory unavailable: routing explains the block
+        local = None
+    return local or model_id
+
+
+def _failure_summary(profile_id: str, exc: BaseException) -> str:
+    """Say what failed and why, in words the model can relay to the user."""
+    from agent.privacy.disclosure import DisclosureBlocked
+    detail = " ".join(str(exc).split())[:300]
+    if isinstance(exc, DisclosureBlocked):
+        return (f"{profile_id} keeps its data on this computer and needs a local model, "
+                "but none is installed or running. Start Ollama with a model, or switch the chat to a local model.")
+    if isinstance(exc, TimeoutError) or "timeout" in exc.__class__.__name__.casefold() or "timed out" in detail.casefold():
+        return f"{profile_id} timed out before it finished ({detail or exc.__class__.__name__})."
+    return f"{profile_id} could not complete this task: {detail or exc.__class__.__name__}."

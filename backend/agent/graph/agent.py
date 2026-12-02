@@ -742,7 +742,9 @@ def _change_confirmed_this_turn(state) -> bool:
             return True
     return False
 _ANNOUNCEMENT = re.compile(
-    r"\b(?:I'?ll|I will|let me|I'm going to|I am going to|I'll start|first,? I)\b", re.IGNORECASE)
+    r"\b(?:I'?ll|I will|let me|I'm going to|I am going to|I'll start|first,? I|"
+    r"I(?:'m| am) (?:now )?(?:proceeding|going ahead|initiating|starting|opening|creating|setting up|typing)|"
+    r"proceeding to|going ahead (?:and|to))\b", re.IGNORECASE)
 # "Would you like me to do that?" after naming a step the agent can take itself.
 # A write still goes through Vellum's own confirmation, so acting is safe.
 _PERMISSION_ASK = re.compile(
@@ -840,7 +842,7 @@ def _runtime_tools_snapshot() -> tuple[list[StructuredTool], set[str]]:
     # Spotify's raw tools and skill belong to MusicAgent. Preserve other portables.
     portables = [tool for tool in portable_agent_tools() if not tool.name.startswith("spotify_")]
     tools = [*core_tools(), *portables]
-    directly_visible = {"conversation_history", "web_search", "delegate_to_agent", "app_action", "google_workspace_read", "plugins_list", "skills_list",
+    directly_visible = {"conversation_history", "web_search", "delegate_to_agent", "app_action", "cronjob", "google_workspace_read", "plugins_list", "skills_list",
                         "context_status", "search_context", "decompress", "compress",
                         "harness_inspect", "plugin_manager", "workspace_files", "skill_view", "skill_manage"}
     deferred_names = {tool.name for tool in tools if tool.name not in directly_visible}
@@ -859,11 +861,19 @@ def _source_labels_for(deferred_names: set[str]) -> dict[str, str]:
     return labels
 
 
-def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for_state=None, final_answer=False):
+FINAL_ANSWER_INSTRUCTION = ('Answer the current user using the observed results already in this turn. The repeated identical read added no new evidence. Do not request more tools or claim an unobserved action succeeded. State any remaining gap briefly.')
+FAILURE_INSTRUCTION = ('Tool calls in this turn kept failing, so Vellum stopped retrying. Do not call any tool. '
+    'Tell the user plainly, in a few short sentences: what you were trying to do, what was actually done, '
+    'the error the tools returned (quote the error code or message), the most likely cause, and one concrete '
+    'thing the user can do next. Do not claim anything succeeded unless a tool result in this turn shows it.')
+
+
+def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for_state=None, final_answer=False,
+                     instruction: str | None = None):
     def prompt(state, config):
         messages = vellum_prompt(state, config, runtime_model=runtime_model)
         if final_answer:
-            messages.append(SystemMessage(content='Answer the current user using the observed results already in this turn. The repeated identical read added no new evidence. Do not request more tools or claim an unobserved action succeeded. State any remaining gap briefly.'))
+            messages.append(SystemMessage(content=instruction or FINAL_ANSWER_INSTRUCTION))
         history = list(state.get("messages", []))
         if (state.get("vellum_nudged_for") and state.get("vellum_nudged_for") == _latest_human_id(state)
                 and history and getattr(history[-1], "type", "") == "ai" and not getattr(history[-1], "tool_calls", None)):
@@ -1142,6 +1152,102 @@ def _repeated_tool_failure(messages) -> bool:
     return repeated
 
 
+FAILURE_BUDGET = 3
+
+
+def _tool_group(call) -> str:
+    name = str(call.get('name') or '')
+    args = call.get('args') or {}
+    if name == 'tool_call' and isinstance(args, dict):
+        name = str(args.get('name') or args.get('tool_name') or name)
+    return name
+
+
+def _failure_budget_spent(messages) -> bool:
+    """True once one tool has failed FAILURE_BUDGET times in the current turn.
+
+    Differing arguments still count: three failed attempts at the same tool
+    mean the approach is wrong, and the user gets an explanation instead of a loop.
+    """
+    calls, failures = {}, {}
+    for message in messages:
+        if message.type == 'human':
+            calls, failures = {}, {}
+        elif message.type == 'ai':
+            for call in message.tool_calls:
+                calls[call['id']] = _tool_group(call)
+        elif message.type == 'tool':
+            group = calls.get(message.tool_call_id)
+            if not group:
+                continue
+            try:
+                result = json.loads(message.content)
+            except (ValueError, TypeError):
+                result = {}
+            if isinstance(result, dict) and isinstance(result.get('error'), dict) and str(
+                    result['error'].get('code', '')).startswith(('APPROVAL_', 'STOPPED_BY_USER', 'PAUSED')):
+                continue  # the user's own decision, not a failing approach
+            failed = message.status == 'error' or isinstance(result, dict) and (
+                bool(result.get('error')) or result.get('ok') is False or
+                result.get('success') is False or result.get('status') in ('failed', 'error'))
+            if failed:
+                failures[group] = failures.get(group, 0) + 1
+                if failures[group] >= FAILURE_BUDGET:
+                    return True
+    return False
+
+
+def _failure_node(llm, runtime_model):
+    explain = _make_model_node(llm, runtime_model=runtime_model, final_answer=True, instruction=FAILURE_INSTRUCTION)
+    fallback = ("The tool calls kept failing, so I stopped retrying and couldn't finish this. "
+                "Nothing after the last successful step is confirmed; check the error above before retrying.")
+
+    def _safe(message):
+        content = getattr(message, 'content', '')
+        if getattr(message, 'tool_calls', None) or not str(content).strip():
+            return AIMessage(content=fallback)
+        return message
+
+    def run(state, config):
+        try:
+            update = explain.invoke(state, config)
+            return {'messages': [_safe(update['messages'][-1])]}
+        except Exception:  # noqa: BLE001 - the explanation must never fail the turn
+            __import__('logging').getLogger(__name__).exception('Failure explanation could not be generated.')
+            return {'messages': [AIMessage(content=fallback)]}
+
+    async def arun(state, config):
+        try:
+            update = await explain.ainvoke(state, config)
+            return {'messages': [_safe(update['messages'][-1])]}
+        except Exception:  # noqa: BLE001
+            __import__('logging').getLogger(__name__).exception('Failure explanation could not be generated.')
+            return {'messages': [AIMessage(content=fallback)]}
+
+    return RunnableLambda(run, afunc=arun)
+
+
+def _computer_use_handoff(base_model_for_state, bound_model, tool_defs_for_state, default_defs):
+    handoff_llms: dict[str, Any] = {}
+
+    def model_for_state(state):
+        from agent.computer_use.model_choice import computer_use_model, computer_used_this_turn
+
+        if computer_used_this_turn(state.get("messages", [])):
+            target = computer_use_model()
+            if target:
+                try:
+                    if target not in handoff_llms:
+                        handoff_llms[target] = build_llm(target)
+                    defs = tool_defs_for_state(state) if tool_defs_for_state else default_defs
+                    return handoff_llms[target].bind_tools(defs) if defs else handoff_llms[target]
+                except Exception:  # noqa: BLE001 - keep the local model when the cloud route is unavailable
+                    handoff_llms.pop(target, None)
+        return base_model_for_state(state) if base_model_for_state else bound_model
+
+    return model_for_state
+
+
 def _build_agent_runtime(
     *,
     llm,
@@ -1188,6 +1294,11 @@ def _build_agent_runtime(
             return [*visible, *(entry.tool_def for entry in catalog if entry.name in seeded and entry.name not in present)]
         def model_for_state(state):
             return llm.bind_tools(tool_defs_for_state(state))
+    if runtime_tools and active_model.provider in {"ollama", "local", "lmstudio", "llamacpp"}:
+        # Local models loop on desktop control; once this turn uses the computer,
+        # a free OpenRouter model drives the rest of it.
+        model_for_state = _computer_use_handoff(
+            model_for_state, bound_model, tool_defs_for_state, assembled.tool_defs)
     graph = StateGraph(AgentState)
     context_node = _make_context_node(llm=llm, tool_defs=assembled.tool_defs, runtime_model=runtime_model,
                                       tool_defs_for_state=tool_defs_for_state)
@@ -1215,9 +1326,9 @@ def _build_agent_runtime(
                 return END
             if repeated_read_batch(state):
                 return 'final_answer'
-            return 'tool_failure' if _repeated_tool_failure(state.get('messages', [])) else "context"
-        graph.add_node('tool_failure', lambda state: {'messages': [AIMessage(content=
-            "The tool calls repeated without making progress, so I stopped retrying. I couldn't complete the request. These repeated calls do not confirm a change; check any earlier action receipt before retrying a write.")]})
+            messages = state.get('messages', [])
+            return 'tool_failure' if _repeated_tool_failure(messages) or _failure_budget_spent(messages) else "context"
+        graph.add_node('tool_failure', _failure_node(llm, runtime_model))
         graph.add_edge('tool_failure', END)
         graph.add_conditional_edges("tools", after_tools, {END: END, "context": "context", 'tool_failure': 'tool_failure', 'final_answer':'final_answer'})
     else:
