@@ -2,20 +2,26 @@
    owner and Advanced mode at the bottom of the list. Colours are Vellum's own tokens. */
 .settings-page.mb-settings,
 .desktop-chrome-on .win>.settings-page.mb-settings{
-  /* OpenMausBot's size: a centered window, about 1150 by 900 on a big screen. It holds bot pages only. */
+  /* OpenMausBot's size as it looks on screen: a centered window about 920 by 720. It holds bot pages only. */
   inset:50% auto auto 50%;transform:translate(-50%,-50%);
-  width:min(1150px,calc(100vw - 48px));height:min(900px,calc(100vh - 48px));
+  width:min(920px,calc(100vw - 48px));height:min(720px,calc(100vh - 48px));
   border:1px solid var(--line2);border-radius:16px;
   background:var(--modal,var(--settings-bg));
-  box-shadow:0 0 0 100vmax rgba(0,0,0,.5),0 40px 120px rgba(0,0,0,.55);
+  box-shadow:0 30px 90px rgba(0,0,0,.35);
   animation:ss-pop .2s cubic-bezier(.22,1,.36,1)}
-/* In the desktop app the window starts below the title bar, never under it. */
 /* In the desktop app the window stays below the title bar, never under it. */
-.desktop-chrome-on .win>.settings-page.mb-settings{top:calc(50% + var(--desktop-chrome-height,0px)/2);height:min(900px,calc(100vh - var(--desktop-chrome-height,0px) - 48px))}
+.desktop-chrome-on .win>.settings-page.mb-settings{top:calc(50% + var(--desktop-chrome-height,0px)/2);height:min(720px,calc(100vh - var(--desktop-chrome-height,0px) - 48px))}
+/* The app stays in view behind the window, dimmed, as in OpenMausBot; a click on it closes Settings. */
+.win>.ss-scrim{position:fixed;inset:0;z-index:59;background:rgba(0,0,0,.42);animation:ss-fade .2s ease-out}
+.desktop-chrome-on .win>.ss-scrim{top:var(--desktop-chrome-height,0px)}
+[data-theme="light"] .win>.ss-scrim{background:rgba(20,30,30,.28)}
+[data-background] .win:has(>.ss-scrim)>.body[aria-hidden="true"]{visibility:visible}
+@keyframes ss-fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.win>.ss-scrim{animation:none}}
 @keyframes ss-pop{from{opacity:0;transform:translate(-50%,-50%) scale(.985)}}
 .settings-page.mb-settings>.set-nav,
 .desktop-chrome-on .win>.settings-page.mb-settings>.set-nav{
-  width:240px;flex:none;display:flex;flex-direction:column;gap:1px;padding:14px 12px 12px;overflow:hidden;
+  width:220px;flex:none;display:flex;flex-direction:column;gap:1px;padding:14px 10px 12px;overflow:hidden;
   background:color-mix(in srgb,var(--modal,var(--bg)) 82%,var(--txt) 3%);border-right:1px solid var(--line);border-radius:16px 0 0 16px}
 .settings-page.mb-settings .sn-title{display:none}
 .settings-page.mb-settings .ss-close{position:absolute;top:14px;right:16px;z-index:2;width:34px;height:34px;border-radius:50%;border:0;background:none;color:var(--txt);display:grid;place-items:center;cursor:pointer;padding:0}
@@ -40,7 +46,7 @@
 .settings-page.mb-settings .set-item.on{background:var(--active);color:var(--txt2,var(--txt))}
 .ss-adv{margin-left:auto;font-size:11.5px;color:var(--dim);border:1px solid var(--line2);border-radius:999px;padding:0 7px}
 .ss-adv-row{flex:none;margin-top:auto;display:flex;align-items:center;justify-content:space-between;padding:12px 10px 2px;border-top:1px solid var(--line);color:var(--txt2,var(--txt));font-weight:500}
-.settings-page.mb-settings>.set-body{padding:26px 40px 40px;min-width:0;overflow-y:auto}
+.settings-page.mb-settings>.set-body{padding:24px 32px 32px;min-width:0;overflow-y:auto}
 .ss-for{display:flex;align-items:center;gap:6px}
 .ss-for b{font-weight:500;color:var(--txt2,var(--txt))}
 .ss-seg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;padding:2px;gap:2px}

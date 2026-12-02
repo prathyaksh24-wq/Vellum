@@ -644,7 +644,9 @@
       : page === 'app' ? <AppPage advanced={advanced} onShortcuts={onShortcuts}/> : page === 'general' ? <GeneralPage/>
       : page === 'appearance' ? <AppearancePage theme={theme} onTheme={onTheme} advanced={advanced}/>
       : <Overview go={go} advanced={advanced} onConnectApps={onConnectApps}/>;
-    return <section className="settings-page mb-settings" aria-label="Settings" data-ui-reference="settings">
+    // A click on the dimmed app around the window closes Settings, as in OpenMausBot.
+    return <><div className="ss-scrim" aria-hidden="true" onMouseDown={e => { if (e.button === 0 && !document.querySelector('.ss-dialog')) onClose?.(); }}/>
+    <section className="settings-page mb-settings" aria-label="Settings" data-ui-reference="settings">
       <div className="set-nav">
         <label className="settings-search ss-search"><Ic n="search" s={15}/><input type="search" aria-label="Search settings" placeholder="Search settings" value={query} onChange={e => setQuery(e.target.value)}/><kbd>/</kbd></label>
         <nav aria-label="Settings sections">{PAGES.map(g => <div className="ss-group" key={g.page}>
@@ -659,7 +661,7 @@
         <button type="button" className="settings-back ss-close" aria-label="Close settings" title="Close  Esc" onClick={onClose}><Ic n="x" s={16}/></button>
         <div className="settings-content" key={page + (searching ? ':q' : '')}>{body}</div>
       </div>
-    </section>;
+    </section></>;
   }
 
   window.VellumUI = window.VellumUI || {};

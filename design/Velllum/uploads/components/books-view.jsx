@@ -105,7 +105,8 @@
     </dialog>;
   }
 
-  function BooksView({agentProps, DefaultAgentView, icons, initialSurface = 'library', title = 'Books Agent'}) {
+  // libraryOnly: the shelf alone, as Vellum's Library › Books shows it. Add to Chat hands the book to onAddToChat.
+  function BooksView({agentProps, DefaultAgentView, icons, initialSurface = 'library', title = 'Books Agent', libraryOnly = false, onAddToChat}) {
     const actionHandlers = useRef({onAction:agentProps.onKnowledgeAction, onReceipt:agentProps.onAppActionReceipt});
     actionHandlers.current = {onAction:agentProps.onKnowledgeAction, onReceipt:agentProps.onAppActionReceipt};
     const controller = useMemo(() => window.VellumBooks.createController(window.VellumApi.books, {
@@ -121,7 +122,9 @@
     const detail = state.detail;
     const open = id => {setSelected(id); controller.open(id);};
     const attach = book => {
-      setDraft({text:`About the book "${book.title}" by ${author(book)}: `});
+      const text = `About the book "${book.title}" by ${author(book)}: `;
+      if (libraryOnly) { onAddToChat && onAddToChat({text}); return; }
+      setDraft({text});
       setSurface('chat');
     };
     const act = async () => {
@@ -134,13 +137,13 @@
     return <section className="bk-root" aria-label={title}>
       <header className="bk-header">
         <h1>{title}</h1>
-        <nav aria-label="Books sections">
+        {!libraryOnly && <nav aria-label="Books sections">
           <button className={surface === 'library' ? 'active' : ''} onClick={() => setSurface('library')}>Library</button>
           <button className={surface === 'chat' ? 'active' : ''} onClick={() => setSurface('chat')}>Chat</button>
-        </nav>
+        </nav>}
       </header>
-      <div className="bk-chat" hidden={surface !== 'chat'}><DefaultAgentView {...agentProps} bookDraft={draft} onBookDraftConsumed={() => setDraft(null)}/></div>
-      {surface === 'library' && <div className="bk-library">
+      {!libraryOnly && <div className="bk-chat" hidden={surface !== 'chat'}><DefaultAgentView {...agentProps} bookDraft={draft} onBookDraftConsumed={() => setDraft(null)}/></div>}
+      {(libraryOnly || surface === 'library') && <div className="bk-library">
         <div className="bk-toolbar">
           {detail || state.detailLoading ? <button className="bk-button" onClick={back}><icons.Back size={16}/>All books</button> : <label className="bk-search"><icons.Search size={15}/><input aria-label="Search installed books" placeholder="Search this page" value={query} onChange={event => setQuery(event.target.value)}/></label>}
           <span className="bk-total">{state.total} {state.total === 1 ? 'book' : 'books'}</span>

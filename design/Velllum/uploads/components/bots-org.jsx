@@ -205,15 +205,54 @@
   function SidebarBody({rows, chiefId, advanced, renderBot, page, onOpenGroup, openMenu, onNewBot}) {
     const o = useOrg();
     const [over, setOver] = useState(null);
+    // OpenMausBot's SidebarBotDrag: the bot being dragged, and where it would land (above or below a bot, or onto
+    // a bot outside any department to start a new department with it). The order is shared with the Team map.
+    const [dragging, setDragging] = useState(null), [rowDrop, setRowDrop] = useState(null);
     const byId = id => rows.find(r => r.bot.id === id)?.bot;
     const deptOf = id => (o.departments.includes(o.botDept[id]) ? o.botDept[id] : '');
+    const ordered = (list, dept) => { const order = o.mapOrder[dept || '__general'] || []; const rank = r => { const i = order.indexOf(r.bot.id); return i < 0 ? 1e6 + list.indexOf(r) : i; }; return list.slice().sort((a, b) => rank(a) - rank(b)); };
+    const listIds = (dept, without) => ordered(rows.filter(r => r.bot.id !== chiefId && r.bot.id !== without && deptOf(r.bot.id) === dept), dept).map(r => r.bot.id);
+    const endDrag = () => { setDragging(null); setRowDrop(null); setOver(null); };
+    const placeBot = (botId, targetId, place) => {
+      const dept = deptOf(targetId), ids = listIds(dept, botId), at = ids.indexOf(targetId);
+      ids.splice(place === 'before' ? at : at + 1, 0, botId);
+      if (deptOf(botId) !== dept) org.moveBot(botId, dept);
+      org.setOrder(dept, ids);
+    };
+    const startDepartment = (botId, targetId) => {
+      let name = 'New department', n = 2; while (o.departments.includes(name)) name = 'New department ' + n++;
+      org.addDepartment(name, [targetId, botId]); org.setOrder(name, [targetId, botId]);
+      openDialog('department', {section:name, rename:true});
+    };
     const drop = dept => ({
       onDragOver: e => { if (!e.dataTransfer.types.includes(DRAG) && !e.dataTransfer.types.includes(GDRAG)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (over !== dept) setOver(dept); },
       onDragLeave: e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setOver(cur => cur === dept ? null : cur); },
-      onDrop: e => { e.preventDefault(); setOver(null); const bot = e.dataTransfer.getData(DRAG), group = e.dataTransfer.getData(GDRAG); if (bot) org.moveBot(bot, dept); if (group) org.moveGroup(group, dept); },
+      onDrop: e => { e.preventDefault(); endDrag(); const bot = e.dataTransfer.getData(DRAG), group = e.dataTransfer.getData(GDRAG);
+        // Dropped on a department rather than on a bot: it joins the end of that list.
+        if (bot && bot !== chiefId && deptOf(bot) !== dept) { org.moveBot(bot, dept); org.setOrder(dept, [...listIds(dept, bot), bot]); }
+        if (group) org.moveGroup(group, dept); },
     });
-    const dragBot = id => ({draggable:true, onDragStart:e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData(DRAG, id); e.dataTransfer.setData('text/plain', id); }, onDragEnd:() => setOver(null)});
-    const botItem = r => <div key={r.bot.id} className="og-drag" {...dragBot(r.bot.id)}>{renderBot(r)}</div>;
+    const placeAt = (e, targetId) => { const box = e.currentTarget.getBoundingClientRect(), f = box.height ? (e.clientY - box.top) / box.height : .5;
+      const canGroup = targetId !== chiefId && dragging !== chiefId && !deptOf(targetId) && !deptOf(dragging);
+      return canGroup && f > .25 && f < .75 ? 'group' : f < .5 ? 'before' : 'after'; };
+    const dragBot = id => ({draggable:true,
+      onDragStart:e => { e.stopPropagation(); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData(DRAG, id); e.dataTransfer.setData('text/plain', id); setDragging(id); },
+      onDragEnd:endDrag,
+      onDragOver:e => { if (!e.dataTransfer.types.includes(DRAG) || !dragging || id === chiefId || dragging === chiefId) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move';
+        if (over) setOver(null);
+        const next = id === dragging ? null : {id, place:placeAt(e, id)};
+        if (next ? (!rowDrop || rowDrop.id !== next.id || rowDrop.place !== next.place) : rowDrop) setRowDrop(next); },
+      onDrop:e => { if (!e.dataTransfer.types.includes(DRAG)) return; const moving = e.dataTransfer.getData(DRAG);
+        if (moving === chiefId || id === chiefId) return; e.preventDefault(); e.stopPropagation(); const place = id === moving ? null : placeAt(e, id); endDrag();
+        if (!moving || !place) return; if (place === 'group') startDepartment(moving, id); else placeBot(moving, id, place); }});
+    // Alt + Up / Down moves the focused bot one place within its list, as in OpenMausBot.
+    const stepBot = (e, id) => { if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || id === chiefId) return; e.preventDefault();
+      const dept = deptOf(id), ids = listIds(dept), at = ids.indexOf(id), to = at + (e.key === 'ArrowUp' ? -1 : 1);
+      if (at < 0 || to < 0 || to >= ids.length) return; ids.splice(at, 1); ids.splice(to, 0, id); org.setOrder(dept, ids);
+      requestAnimationFrame(() => { const node = document.querySelector('[data-sidebar-bot="' + CSS.escape(id) + '"]'); if (node) node.focus(); }); };
+    const botItem = r => { const place = rowDrop && rowDrop.id === r.bot.id ? rowDrop.place : null;
+      return <div key={r.bot.id} data-sidebar-bot={r.bot.id} tabIndex={-1} className={cx('og-drag', dragging === r.bot.id && 'dragging', place === 'group' && 'group')} {...dragBot(r.bot.id)} onKeyDown={e => stepBot(e, r.bot.id)}>
+        {(place === 'before' || place === 'after') && <span aria-hidden="true" className={'og-drop-line ' + place}/>}{renderBot(r)}</div>; };
     const groupRow = g => { const members = g.memberIds.map(byId).filter(Boolean), sel = page === 'group:' + g.id;
       return <div key={g.id} role="listitem" draggable onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData(GDRAG, g.id); }} className={cx('bm-bot og-group-row', sel && 'sel')} onClick={() => onOpenGroup(g.id)}
         onContextMenu={e => { e.preventDefault(); openMenu(e, groupMenu(g)); }}>
@@ -237,11 +276,11 @@
     ];
     const chief = rows.find(r => r.bot.id === chiefId);
     const others = rows.filter(r => r.bot.id !== chiefId);
-    const general = others.filter(r => !deptOf(r.bot.id));
+    const general = ordered(others.filter(r => !deptOf(r.bot.id)), '');
     const generalGroups = o.groups.filter(g => !o.departments.includes(g.section));
     return <>
       {chief && (advanced ? botItem(chief) : null)}
-      {o.departments.map(name => { const bots = others.filter(r => deptOf(r.bot.id) === name), groups = o.groups.filter(g => g.section === name), collapsed = !!o.collapsed[name];
+      {o.departments.map(name => { const bots = ordered(others.filter(r => deptOf(r.bot.id) === name), name), groups = o.groups.filter(g => g.section === name), collapsed = !!o.collapsed[name];
         return <div key={name} className={cx('og-dept', over === name && 'drop')} {...drop(name)}>
           <SectionHeader name={name} count={bots.length + groups.length} collapsed={collapsed} onToggle={() => org.toggleCollapsed(name)} onMenu={e => openMenu(e, deptMenu(name))}/>
           {!collapsed && <>{bots.map(botItem)}{groups.map(groupRow)}{!bots.length && !groups.length && <p className="og-dept-empty">Drag bots here</p>}</>}
