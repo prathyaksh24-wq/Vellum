@@ -124,6 +124,7 @@ class AutomationStore:
             if automation_id not in data:
                 raise ValueError(f"automation not found: {automation_id}")
             record = data[automation_id]
+            before_schedule, before_state = record.get("schedule"), record.get("state")
             now = utc_now()
             for key, value in fields.items():
                 if key == "schedule":
@@ -133,6 +134,10 @@ class AutomationStore:
                     record[key] = _save_schedule(value, now)
                 else:
                     record[key] = dict(value) if isinstance(value, dict) else value
+            if record.get("schedule") != before_schedule or record.get("state") != before_state:
+                # Missed-run catch-up counts due times only from here on: a schedule
+                # change or a pause/resume should not replay older fires.
+                record["schedule_changed_at"] = now
             record["updated_at"] = now
             self._write(data)
         return dict(data[automation_id])
@@ -145,7 +150,7 @@ class AutomationStore:
             del data[automation_id]
             self._write(data)
 
-    def record_run(self, automation_id: str, run_id: str) -> dict[str, Any]:
+    def record_run(self, automation_id: str, run_id: str, *, trigger: str | None = None) -> dict[str, Any]:
         run: dict[str, Any] = {
             "id": run_id,
             "started_at": utc_now(),
@@ -155,6 +160,9 @@ class AutomationStore:
             "error": None,
             "read_at": None,
         }
+        if trigger:
+            # What started the run: "scheduled", "catch_up" or "manual" (Run now).
+            run["trigger"] = trigger
         with self._lock:
             data = self._read()
             if automation_id not in data:

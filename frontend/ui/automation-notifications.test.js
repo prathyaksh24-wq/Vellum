@@ -185,7 +185,7 @@ test('history displays ordered timestamps, durations, results, and failures',asy
   expect(document.body.textContent).toContain('latest 100 runs retained');
 });
 
-test('Scheduled search stays in its sidebar and a task opens its previous runs',async () => {
+test('Scheduled search stays in its sidebar and a task opens its page with its runs',async () => {
   const job={id:'creator-job',name:'Creator uploads',state:'active',instructions:'Check uploads',
     schedule:{kind:'interval',value:15,unit:'minutes'},destination:{kind:'notification'},
     run_history:[{id:'run-1',status:'complete',started_at:'2026-10-11T02:00:00Z',finished_at:'2026-10-11T02:00:02Z',output:'1 delivered upload'}]};
@@ -204,8 +204,10 @@ test('Scheduled search stays in its sidebar and a task opens its previous runs',
     return element;
   });
   window.VellumUI.SharedRowBackground=({children})=>React.createElement('div',null,children);
+  window.VellumUI.AnswerMarkdown=({text})=>React.createElement('div',{className:'md'},text);
+  window.VellumUI.AppIcon=window.VellumUI.AppIcon||(()=>null);
   const Scheduled=new Function('React','ReactDOM','API','AutomationRunHistory','Popover','clampMenuPosition','const {useState,useEffect,useLayoutEffect,useMemo,useRef}=React;const MODELS=[];'+icons+scheduledCompiled+';return ScheduledView;')(React,{createPortal},api,History,Popover,()=>({}));
-  onAction.mockImplementation(async action => ({status:action==='automation.run'?'confirmation_required':'applied',result:{runs:job.run_history}}));
+  onAction.mockImplementation(async () => ({status:'applied',result:{runs:job.run_history}}));
   const sidebarTarget=document.createElement('div');
   document.body.append(sidebarTarget);
   try {
@@ -226,13 +228,20 @@ test('Scheduled search stays in its sidebar and a task opens its previous runs',
     await act(async () => actions.click());
     await act(async () => [...document.querySelectorAll('button.ctx-item')].find(button=>button.textContent===name).click());
   };
+  // Run now is the user's own click: it runs without a second confirmation.
   await clickAction('Run now');
-  expect(onAction).toHaveBeenCalledWith('automation.run',{automation_id:job.id});
+  expect(onAction).toHaveBeenCalledWith('automation.run',{automation_id:job.id},{confirmedFromUi:true});
+  // Previous runs opens the task's page, where its runs are listed.
+  onOpenTask.mockClear();
   await clickAction('Previous runs');
-  expect(onAction).toHaveBeenCalledWith('automation.history',{automation_id:job.id},{notify:false});
-  const history=host.querySelector('dialog[aria-label="Previous runs"]');
-  expect(history.querySelector('time').getAttribute('datetime')).toBe('2026-10-11T02:00:00Z');
-  expect(history.textContent).toContain('1 delivered upload');
+  expect(onOpenTask).toHaveBeenCalledWith(job);
+  await act(async () => root.render(React.createElement(Scheduled,{automations:[job],onAction,onOpenTask,sidebarTarget,sidebarVisible:true,showPage:true,focusTask:{id:job.id,nonce:1}})));
+  // History keeps its dropdown rows: a run opens in place to its output.
+  const row=host.querySelector('.au-history-row');
+  expect(row.getAttribute('aria-expanded')).toBe('false');
+  await act(async () => row.click());
+  expect(host.querySelector('.au-history-row').getAttribute('aria-expanded')).toBe('true');
+  expect(host.querySelector('.au-history-body').textContent).toContain('1 delivered upload');
   } finally {
     sidebarTarget.remove();
   }

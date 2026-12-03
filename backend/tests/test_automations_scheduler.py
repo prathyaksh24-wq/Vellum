@@ -24,9 +24,17 @@ class FakeScheduler:
     def __init__(self) -> None:
         self.jobs: list[dict] = []
         self.removed: list[str] = []
+        self.sweep: dict | None = None
 
     def add_job(self, func, trigger, **kwargs) -> None:
-        self.jobs.append({"func": func, "trigger": trigger, **kwargs})
+        from agent.automations.scheduler import SWEEP_JOB_ID
+
+        job = {"func": func, "trigger": trigger, **kwargs}
+        if kwargs.get("id") == SWEEP_JOB_ID:
+            # The periodic missed-run sweep is kept apart from per-task jobs.
+            self.sweep = job
+            return
+        self.jobs.append(job)
 
     def remove_job(self, job_id: str) -> None:
         self.removed.append(job_id)
@@ -285,7 +293,7 @@ def test_daily_run_missed_while_closed_is_caught_up_once(tmp_path) -> None:
     automation_scheduler.install_all()
 
     jobs = _catch_up_jobs(scheduler)
-    assert [job["args"] for job in jobs] == [[automation["id"]]]
+    assert [job["args"] for job in jobs] == [[automation["id"], "catch_up"]]
     assert jobs[0]["trigger"].run_date > now
     assert automation_scheduler.missed_fire_at(store.get(automation["id"]), now) == due
 
@@ -471,3 +479,75 @@ def test_run_without_a_model_uses_the_active_chat_model(monkeypatch) -> None:
 
     assert seen["model"] == "ollama/gemma4:12b"
     assert seen["content"].startswith("[Automation run") and seen["content"].endswith("Summarize.")
+
+
+def test_own_tasks_catch_up_before_builtins_and_quickly(tmp_path) -> None:
+    from agent.automations.scheduler import CATCH_UP_BUILTIN_DELAY_SECONDS, CATCH_UP_DELAY_SECONDS
+
+    store = AutomationStore(tmp_path)
+    now = datetime.now(timezone.utc)
+    due = (now - timedelta(hours=3)).replace(second=0, microsecond=0)
+    daily = {"kind": "cron", "expression": f"{due.minute} {due.hour} * * *"}
+    builtin = _create(store, name="maintenance", schedule=dict(daily), builtin=True, builtin_key="nightly_digest")
+    _backdate(store, builtin["id"], now - timedelta(days=2))
+    mine = _create(store, name="mine", schedule=dict(daily))
+    _backdate(store, mine["id"], now - timedelta(days=2))
+
+    scheduler = FakeScheduler()
+    queued = AutomationScheduler(store, scheduler=scheduler).schedule_catch_up(now)
+
+    assert queued == [mine["id"], builtin["id"]]
+    when = {job["args"][0]: job["trigger"].run_date for job in _catch_up_jobs(scheduler)}
+    assert when[mine["id"]] == now + timedelta(seconds=CATCH_UP_DELAY_SECONDS)
+    assert when[builtin["id"]] >= now + timedelta(seconds=CATCH_UP_BUILTIN_DELAY_SECONDS)
+
+
+def test_sweep_is_installed_and_does_not_requeue_a_pending_catch_up(tmp_path) -> None:
+    store = AutomationStore(tmp_path)
+    now = datetime.now(timezone.utc)
+    due = (now - timedelta(hours=3)).replace(second=0, microsecond=0)
+    automation = _create(store, name="daily", schedule={"kind": "cron", "expression": f"{due.minute} {due.hour} * * *"})
+    _backdate(store, automation["id"], now - timedelta(days=2))
+
+    scheduler = FakeScheduler()
+    automation_scheduler = AutomationScheduler(store, scheduler=scheduler)
+    automation_scheduler.install_all()
+
+    assert scheduler.sweep is not None and scheduler.sweep["func"] == automation_scheduler.schedule_catch_up
+    assert automation_scheduler.schedule_catch_up() == []
+    assert len(_catch_up_jobs(scheduler)) == 1
+
+
+def test_editing_a_task_name_does_not_cancel_its_missed_run(tmp_path) -> None:
+    store = AutomationStore(tmp_path)
+    now = datetime.now(timezone.utc)
+    due = (now - timedelta(hours=3)).replace(second=0, microsecond=0)
+    automation = _create(store, name="daily", schedule={"kind": "cron", "expression": f"{due.minute} {due.hour} * * *"})
+    _backdate(store, automation["id"], now - timedelta(days=2))
+    store.update(automation["id"], name="renamed")
+    automation_scheduler = AutomationScheduler(store, scheduler=FakeScheduler())
+
+    assert automation_scheduler.missed_fire_at(store.get(automation["id"]), now) == due
+
+    # Pausing and resuming starts counting afresh: fires during the pause are not replayed.
+    store.update(automation["id"], state="paused")
+    store.update(automation["id"], state="active")
+    assert automation_scheduler.missed_fire_at(store.get(automation["id"]), now) is None
+
+
+def test_catch_up_and_scheduled_runs_record_their_trigger(tmp_path) -> None:
+    store = AutomationStore(tmp_path)
+    automation = _create(store, name="traced")
+    seen = []
+
+    async def fake_executor(record, _store):
+        seen.append(record["_trigger"])
+        return {"status": "complete"}
+
+    automation_scheduler = AutomationScheduler(store, scheduler=FakeScheduler(), executor=fake_executor)
+    asyncio.run(automation_scheduler._fire(automation["id"]))
+    asyncio.run(automation_scheduler._fire(automation["id"], "catch_up"))
+    assert seen == ["scheduled", "catch_up"]
+
+    run = store.record_run(automation["id"], "run-manual", trigger="manual")
+    assert run["trigger"] == "manual"

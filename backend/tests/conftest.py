@@ -51,6 +51,19 @@ def user_starts_idle():
     foreground._last_active = -1e12
 
 
+@pytest.fixture(autouse=True)
+def no_live_sports_scoreboard():
+    """SportsAgent reads ESPN's live scoreboard; tests never do. By default it
+    reports no scoreboard, so web-search tests behave as before; scoreboard tests
+    pass their own ``scoreboard`` or ``fetcher``."""
+    from agent.agents.sports import SportsAgent
+
+    real = SportsAgent._default_scoreboard
+    SportsAgent._default_scoreboard = staticmethod(lambda league: None)
+    yield
+    SportsAgent._default_scoreboard = real
+
+
 @pytest.fixture(autouse=True, scope="session")
 def no_live_ollama_model_list():
     """Memory model choice checks which models Ollama has installed; tests must not

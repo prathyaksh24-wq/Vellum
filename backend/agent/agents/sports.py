@@ -17,6 +17,8 @@ from agent.tools.web import extract_web_sources, web_search
 
 WebSearchResult = str | dict[str, Any]
 WebSearcher = Callable[[str], WebSearchResult]
+# (league key) -> scoreboard digest dict, or None when the league has no scoreboard.
+Scoreboard = Callable[[str], dict[str, Any] | None]
 
 
 class SportsAgent:
@@ -70,6 +72,33 @@ class SportsAgent:
         "mbappe",
         "mbappé",
         "haaland",
+        "wnba",
+        "nhl",
+        "hockey",
+        "mlb",
+        "baseball",
+        "la liga",
+        "laliga",
+        "serie a",
+        "bundesliga",
+        "ligue 1",
+        "mls",
+        "europa league",
+        "real madrid",
+        "barcelona",
+        "atletico madrid",
+        "juventus",
+        "inter milan",
+        "ac milan",
+        "napoli",
+        "bayern",
+        "bayern munich",
+        "dortmund",
+        "psg",
+        "paris saint-germain",
+        "inter miami",
+        "stanley cup",
+        "world series",
     )
     _NFL_TEAM_TERMS = (
         "chiefs", "cheifs", "kansas city chiefs", "kc chiefs", "bills", "ravens",
@@ -103,6 +132,15 @@ class SportsAgent:
         "underscore",
     )
     _LEAGUE_ALIASES: tuple[tuple[str, tuple[str, ...]], ...] = (
+        ("WNBA", ("wnba",)),
+        ("NHL", ("nhl", "hockey", "ice hockey", "stanley cup")),
+        ("MLB", ("mlb", "baseball", "world series")),
+        ("Europa-League", ("europa league", "uel")),
+        ("La-Liga", ("la liga", "laliga", "real madrid", "barcelona", "atletico madrid")),
+        ("Serie-A", ("serie a", "juventus", "inter milan", "ac milan", "napoli")),
+        ("Bundesliga", ("bundesliga", "bayern", "bayern munich", "dortmund")),
+        ("Ligue-1", ("ligue 1", "psg", "paris saint-germain")),
+        ("MLS", ("mls", "inter miami")),
         ("NBA", ("nba", "basketball", "knicks", "celtics", "lakers", "finals")),
         ("Formula-One", ("f1", "formula 1", "formula one", "grand prix", "gp")),
         ("Premier-League", ("premier league", "arsenal", "epl")),
@@ -120,9 +158,23 @@ class SportsAgent:
         self,
         web_searcher: WebSearcher | None = None,
         tool_registry: ToolRegistry | None = None,
+        scoreboard: Scoreboard | None = None,
     ) -> None:
         self.web_searcher = web_searcher or self._default_web_searcher
+        self.scoreboard = scoreboard or self._default_scoreboard
         self.tool_registry = tool_registry or ToolRegistry()
+        if "sports.scoreboard" not in self.tool_registry.names():
+            self.tool_registry.register(
+                CapabilityRecord(
+                    name="sports.scoreboard",
+                    namespace="sports",
+                    access=CapabilityAccess.READ,
+                    allowed_agents=frozenset({self.name}),
+                    stream_label="Checking scores",
+                    adapter=lambda payload: self.scoreboard(str(payload.get("league") or "")),
+                    input_schema={"type":"object","properties":{"league":{"type":"string"}},"required":["league"],"additionalProperties":False},
+                )
+            )
         if "sports.web_search" not in self.tool_registry.names():
             self.tool_registry.register(
                 CapabilityRecord(
@@ -160,6 +212,30 @@ class SportsAgent:
             )
 
         league = self.resolve_league(query)
+        scoreboard_note = ""
+        if self._game_day_intent(query):
+            board = self.tool_registry.invoke("sports.scoreboard", {"league": league}, agent_name=self.name)
+            if isinstance(board, dict) and board.get("ok"):
+                # Checked game data beats page fragments: answer from it alone.
+                return SpecialistResponse(
+                    agent=self.name,
+                    status="answered",
+                    summary=str(board.get("markdown") or board.get("text") or ""),
+                    # Checked data reaches the user exactly as written: no model
+                    # rewrites it, so no model can drop or invent games.
+                    structured_payload={"final_answer": True},
+                    analysis=f"Read the live {board.get('league') or league} scoreboard (ESPN) for the game days around now.",
+                    sources=[SpecialistSource(
+                        kind="web",
+                        title=f"{board.get('league') or league} scoreboard - ESPN",
+                        path_or_url=str(board.get("source_url") or ""),
+                        captured_at=datetime.now(timezone.utc).replace(microsecond=0).isoformat(),
+                        freshness="live",
+                    )],
+                    confidence=0.93,
+                )
+            if isinstance(board, dict):
+                scoreboard_note = str(board.get("text") or "")
         source_budget = self._source_budget(query)
         search_result = self.tool_registry.invoke(
             "sports.web_search",
@@ -189,6 +265,9 @@ class SportsAgent:
         now = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
         selected = self._rank_sources(query, sources)[:source_budget]
         summary = self._compose_answer(query, selected, search_output)
+        if scoreboard_note:
+            summary = (scoreboard_note + " These are unchecked web excerpts: give only scores and stats "
+                       "they state in full, and say which could not be confirmed.\n\n" + summary)
 
         return SpecialistResponse(
             agent=self.name,
@@ -211,6 +290,23 @@ class SportsAgent:
             ],
             confidence=0.78,
         )
+
+    _GAME_DAY_TERMS = (
+        "score", "scores", "result", "results", "game", "games", "box score", "box scores",
+        "last night", "tonight", "today", "yesterday", "update", "recap", "highlights",
+        "schedule", "upcoming", "fixture", "fixtures", "match", "matches", "who won",
+    )
+
+    def _game_day_intent(self, query: str) -> bool:
+        """Is this about recent or upcoming games (rather than history, trades or careers)?"""
+        lowered = query.lower()
+        return any(self._has_phrase(lowered, term) for term in self._GAME_DAY_TERMS)
+
+    @staticmethod
+    def _default_scoreboard(league: str) -> dict[str, Any] | None:
+        from agent.tools.sports_scoreboard import scoreboard_digest
+
+        return scoreboard_digest(league)
 
     def resolve_league(self, query: str) -> str:
         lowered = query.lower()

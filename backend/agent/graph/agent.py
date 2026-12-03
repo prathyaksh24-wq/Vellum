@@ -1116,6 +1116,48 @@ def _make_context_node(*, llm, tool_defs, runtime_model, tool_defs_for_state=Non
     return RunnableLambda(prepare, afunc=async_prepare)
 
 
+def _final_specialist_answers(messages) -> list[str]:
+    """Specialist answers to show as written when they settle the latest tool batch.
+
+    A specialist marks checked data (for example a league scoreboard) with
+    ``final_answer``. When every result in the newest batch of tool calls is
+    such an answer, the turn ends with that text: no model rewrites, shortens
+    or "corrects" verified games, so the output does not depend on which model
+    is running. Mixed batches go back to the model as usual.
+    """
+    index = len(messages) - 1
+    tool_messages = []
+    while index >= 0 and getattr(messages[index], 'type', '') == 'tool':
+        tool_messages.append(messages[index])
+        index -= 1
+    if not tool_messages or index < 0 or getattr(messages[index], 'type', '') != 'ai':
+        return []
+    if len(tool_messages) != len(getattr(messages[index], 'tool_calls', None) or []):
+        return []
+    answers = []
+    for message in reversed(tool_messages):
+        if getattr(message, 'name', '') != 'delegate_to_agent':
+            return []
+        try:
+            payload = json.loads(message.content if isinstance(message.content, str) else '')
+        except (TypeError, ValueError):
+            return []
+        if not isinstance(payload, dict):
+            return []
+        structured = payload.get('structured_payload')
+        summary = str(payload.get('summary') or '').strip()
+        if (payload.get('status') != 'answered' or not isinstance(structured, dict)
+                or structured.get('final_answer') is not True or not summary):
+            return []
+        answers.append(summary)
+    return list(dict.fromkeys(answers))
+
+
+def _specialist_final_node(state):
+    answers = _final_specialist_answers(state.get('messages', []))
+    return {'messages': [AIMessage(content="\n\n".join(answers))]} if answers else {}
+
+
 def _repeated_tool_failure(messages) -> bool:
     """Stop repeated errors or three identical Google reads without progress.
 
@@ -1327,10 +1369,15 @@ def _build_agent_runtime(
             if repeated_read_batch(state):
                 return 'final_answer'
             messages = state.get('messages', [])
+            if _final_specialist_answers(messages):
+                return 'specialist_final'
             return 'tool_failure' if _repeated_tool_failure(messages) or _failure_budget_spent(messages) else "context"
         graph.add_node('tool_failure', _failure_node(llm, runtime_model))
         graph.add_edge('tool_failure', END)
-        graph.add_conditional_edges("tools", after_tools, {END: END, "context": "context", 'tool_failure': 'tool_failure', 'final_answer':'final_answer'})
+        graph.add_node('specialist_final', _specialist_final_node)
+        graph.add_edge('specialist_final', END)
+        graph.add_conditional_edges("tools", after_tools, {END: END, "context": "context", 'tool_failure': 'tool_failure',
+                                                           'final_answer': 'final_answer', 'specialist_final': 'specialist_final'})
     else:
         graph.add_edge("agent", END)
     compiled = graph.compile(checkpointer=checkpointer)

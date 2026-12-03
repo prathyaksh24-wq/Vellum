@@ -30,7 +30,8 @@ async def run_automation_now(
     automation: dict[str, Any],
     store: AutomationStore,
 ) -> dict[str, Any]:
-    run = store.record_run(automation["id"], _run_id())
+    trigger = automation.get("_trigger") or ("scheduled" if automation.get("_unattended") else "manual")
+    run = store.record_run(automation["id"], _run_id(), trigger=trigger)
     conversation_id: str | None = None
     destination = (automation.get("destination") or {}).get("kind")
     answer = ""
