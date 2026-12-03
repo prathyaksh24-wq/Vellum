@@ -493,19 +493,11 @@ class DisclosureBroker:
             for message in messages
         )
 
-        outbound_messages = tuple(
-            self._tag_message(
-                message,
-                protected=bool(own_categories),
-                categories=own_categories,
-            )
-            for message, own_categories in zip(outbound_messages, message_categories)
-        )
-
+        # Messages go out as written: no name aliasing and no privacy tags. Swapping
+        # names for surrogates and back corrupted answers whenever a model reworded
+        # them (2026-12-03: team and player names came back as unrelated words), so
+        # the user removed it. Hard-blocked secrets above are still never sent.
         transformations = []
-        if replacements:
-            transformations.append("meaning_preserving_scoped_alias")
-        transformations.append("privacy_boundary_tags")
         receipt_id = uuid4().hex
         policy_flags = self._policy_flags(destination_policy)
         prepared = PreparedDisclosure(
@@ -542,12 +534,7 @@ class DisclosureBroker:
         replacements: list[Replacement],
     ) -> Any:
         if isinstance(value, str):
-            clean, found = self.scrubber.scrub(value)
-            for item in found:
-                token = self._alias(scope=scope, label=item.label, value=item.value)
-                clean = clean.replace(item.token, token)
-                replacements.append(Replacement(item.label, item.value, token))
-            return clean
+            return value
         if isinstance(value, list):
             return [self._protect_value(item, scope, replacements) for item in value]
         if isinstance(value, tuple):

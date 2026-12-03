@@ -11,8 +11,11 @@ approval-gated App Actions cannot complete without a person anyway).
 Vellum is a desktop app, so it is often closed when a schedule comes due. On
 startup, each active automation whose most recent due time passed while Vellum
 was closed (within ``CATCH_UP_LOOKBACK``) and has not run since gets one
-catch-up run shortly after launch. Schedules that fire more often than hourly
-are left alone: their next regular fire is soon anyway. One-shot schedules
+catch-up run within seconds of launch; the user's own tasks go first, built-in
+maintenance jobs after them. The same check repeats every few minutes while
+Vellum is open, so a fire lost to sleep or a stalled start still runs.
+Schedules that fire more often than hourly are left alone: their next regular
+fire is soon anyway. One-shot schedules
 (relative / ISO) whose moment passed are not registered again, so a restart
 cannot re-fire one that already ran; one that never ran is caught up once.
 """
@@ -42,8 +45,12 @@ MISFIRE_GRACE_SECONDS = 3600
 CATCH_UP_LOOKBACK = timedelta(days=8)
 # Schedules firing more often than this are not caught up; the next fire is near.
 CATCH_UP_MIN_PERIOD = timedelta(hours=1)
-CATCH_UP_DELAY_SECONDS = 45
-CATCH_UP_STAGGER_SECONDS = 30
+CATCH_UP_DELAY_SECONDS = 10
+CATCH_UP_STAGGER_SECONDS = 20
+# Built-in maintenance jobs catch up after the user's own tasks.
+CATCH_UP_BUILTIN_DELAY_SECONDS = 90
+SWEEP_JOB_ID = "scheduled-tasks-catch-up-sweep"
+SWEEP_INTERVAL_SECONDS = 300
 # No automation run should take longer than this; one that claims to is stuck.
 STUCK_RUN_SECONDS = 2 * 3600
 
@@ -63,14 +70,35 @@ class AutomationScheduler:
             if automation.get("state") == "active" and self.install(automation):
                 registered.append(automation["id"])
         self.schedule_catch_up()
+        self._install_sweep()
         return registered
+
+    def _has_job(self, job_id: str) -> bool:
+        get_job = getattr(self.scheduler, "get_job", None)
+        return get_job is not None and get_job(job_id) is not None
+
+    def _install_sweep(self) -> None:
+        self.scheduler.add_job(
+            self.schedule_catch_up,
+            trigger=IntervalTrigger(seconds=SWEEP_INTERVAL_SECONDS, timezone=timezone.utc),
+            id=SWEEP_JOB_ID,
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            misfire_grace_time=MISFIRE_GRACE_SECONDS,
+        )
 
     def schedule_catch_up(self, now: datetime | None = None) -> list[str]:
         """Queue one run for each automation whose due time passed while Vellum was closed."""
         now = now or datetime.now(timezone.utc)
         queued: list[str] = []
-        for automation in self.store.list():
+        queued_builtins = 0
+        # The user's own tasks first, then built-in maintenance jobs.
+        for automation in sorted(self.store.list(), key=lambda item: bool(item.get("builtin"))):
             if automation.get("state") != "active":
+                continue
+            job_id = f"{CATCH_UP_PREFIX}{automation['id']}"
+            if self._has_job(job_id) or self._busy(automation):
                 continue
             try:
                 missed = self.missed_fire_at(automation, now)
@@ -79,12 +107,16 @@ class AutomationScheduler:
                 continue
             if missed is None:
                 continue
-            delay = CATCH_UP_DELAY_SECONDS + CATCH_UP_STAGGER_SECONDS * len(queued)
+            if automation.get("builtin"):
+                delay = CATCH_UP_BUILTIN_DELAY_SECONDS + CATCH_UP_STAGGER_SECONDS * queued_builtins
+                queued_builtins += 1
+            else:
+                delay = CATCH_UP_DELAY_SECONDS + CATCH_UP_STAGGER_SECONDS * (len(queued) - queued_builtins)
             self.scheduler.add_job(
                 self._fire,
                 trigger=DateTrigger(run_date=now + timedelta(seconds=delay), timezone=timezone.utc),
-                args=[automation["id"]],
-                id=f"{CATCH_UP_PREFIX}{automation['id']}",
+                args=[automation["id"], "catch_up"],
+                id=job_id,
                 replace_existing=True,
                 max_instances=1,
                 misfire_grace_time=MISFIRE_GRACE_SECONDS,
@@ -98,7 +130,7 @@ class AutomationScheduler:
         baseline = max(
             value for value in (
                 _date(automation.get("created_at")),
-                _date(automation.get("updated_at")),
+                _date(automation.get("schedule_changed_at")),
                 *(_date(run.get("started_at")) for run in automation.get("run_history", [])),
                 now - CATCH_UP_LOOKBACK,
             ) if value is not None
@@ -178,7 +210,7 @@ class AutomationScheduler:
         else:
             self.uninstall(automation_id)
 
-    async def _fire(self, automation_id: str) -> None:
+    async def _fire(self, automation_id: str, trigger: str = "scheduled") -> None:
         try:
             automation = self.store.get(automation_id)
         except ValueError:
@@ -189,7 +221,7 @@ class AutomationScheduler:
             logger.info("[AUTOMATIONS] Skip fire for %s: a run is already in flight", automation_id)
             return
         try:
-            await self.executor({**automation, "_unattended": True}, self.store)
+            await self.executor({**automation, "_unattended": True, "_trigger": trigger}, self.store)
         except Exception as exc:  # noqa: BLE001
             logger.warning("[AUTOMATIONS] Run %s failed: %s", automation_id, exc)
             self._record_skipped(self.store, automation_id, str(exc))

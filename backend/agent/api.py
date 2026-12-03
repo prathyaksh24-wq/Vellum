@@ -2946,9 +2946,8 @@ async def _background_learn(
             if pending and memory_settings.get('dreaming_enabled', True):
                 await _maybe_run_dreaming(reason='music_user_feedback')
             return
-        scrubber = PrivacyScrubber()
-        clean_query = scrubber.scrub(query)[0] if data_class == DataClass.YELLOW else query
-        clean_answer = scrubber.scrub(answer)[0] if data_class == DataClass.YELLOW else answer
+        # Turns are remembered as said; scrubbing names out made memories unusable.
+        clean_query, clean_answer = query, answer
         settings = get_settings()
         honcho = HonchoMemory(
             base_url=settings.honcho_base_url,
@@ -5450,6 +5449,8 @@ async def _stream_agent_turn_scoped(
         expected_specialist_results = 0
         received_specialist_results = 0
         streamed_specialist_results = False
+        # A specialist's checked answer (e.g. a scoreboard) is shown as written.
+        final_specialist_answer = False
         message_item = {
             "id": message_item_id,
             "type": "message",
@@ -5807,6 +5808,10 @@ async def _stream_agent_turn_scoped(
                                 specialist_failure_summary = specialist_summary
                             completed_specialists.add(specialist_name)
                             received_specialist_results += 1
+                            payload_flags = specialist_result.get("structured_payload")
+                            if (specialist_status == "answered" and isinstance(payload_flags, dict)
+                                    and payload_flags.get("final_answer") is True and specialist_summary):
+                                final_specialist_answer = True
                             if expected_specialist_results > 1 and specialist_summary:
                                 if not message_item_started:
                                     yield _response_output_item_added(response_id=response_id, thread_id=active_thread_id, item=message_item)
@@ -6052,7 +6057,7 @@ async def _stream_agent_turn_scoped(
                     preserve_youtube_links="YoutubeAgent" in completed_specialists)
                 answer = (
                     specialist_answer
-                    if streamed_specialist_results or completed_specialists.intersection({"XAgent", "CalendarAgent"}) or _is_specialist_deferral(model_answer)
+                    if streamed_specialist_results or final_specialist_answer or completed_specialists.intersection({"XAgent", "CalendarAgent"}) or _is_specialist_deferral(model_answer)
                     else model_answer or specialist_answer
                 )
                 if not message_item_started:

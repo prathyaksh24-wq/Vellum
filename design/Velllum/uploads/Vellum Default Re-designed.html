@@ -7924,7 +7924,6 @@ const automationStatus = (task, schedulerAvailable) => {
   if (automationRunning(task)) return 'Running now';
   if (task.schedule_ended) return 'Schedule ended';
   if (task.state === 'paused') return 'Paused';
-  if (!task.permission?.full_access) return 'Unattended access off';
   if (!schedulerAvailable) return 'Scheduler unavailable';
   return task.next_run_at ? 'Active' : 'No run queued';
 };
@@ -8034,7 +8033,6 @@ const AutomationSettings = ({automations = [], onAction, onItemsChange, onOpenSc
 const ScheduledView = ({automations = [], projects = [], chats = [], models = MODELS, showPage, sidebarTarget,
   sidebarVisible, activeTaskId, activeChatId, focusTask, onEnsureContext, onStartChat, onOpenChat, onOpenTask, onItemsChange, onAction, onSidebarEnter, onSidebarLeave}) => {
   const [loading, setLoading] = useState(true);
-  const [runsOpen, setRunsOpen] = useState({});
   const [pageTab, setPageTab] = useState('yours');
   const [pageTaskId, setPageTaskId] = useState(null);
   const [pageQuery, setPageQuery] = useState('');
@@ -8055,7 +8053,6 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
   useEffect(()=>{if(focusTask){setPageTab('yours');setPageTaskId(focusTask.id||null);}},[focusTask?.nonce]);
   // A task deleted elsewhere closes its page.
   useEffect(()=>{if(pageTaskId && !automations.some(item=>item.id===pageTaskId))setPageTaskId(null);},[automations,pageTaskId]);
-  const [runsShown, setRunsShown] = useState({});
   const [loadError, setLoadError] = useState('');
   const [error, setError] = useState('');
   const [schedulerAvailable, setSchedulerAvailable] = useState(false);
@@ -8065,7 +8062,6 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
   const [editing, setEditing] = useState(null);
   const [menu, setMenu] = useState(null);
   const [confirm, setConfirm] = useState(null);
-  const [history, setHistory] = useState(null);
   const [filters, setFilters] = useState(['active','paused','ended']);
   const [collapsed, setCollapsed] = useState({});
   const [filterOpen, setFilterOpen] = useState(null);
@@ -8186,9 +8182,8 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
   const runNow = record => {
     closeMenu(true);
     return runAction(record.id, async()=>{
-      const receipt = await onAction('automation.run', {automation_id:record.id});
-      if (receipt?.status === 'confirmation_required') return;
-      requireApplied(receipt);
+      // Clicking Run now is the go-ahead; only runs the agent starts ask first.
+      requireApplied(await onAction('automation.run', {automation_id:record.id}, {confirmedFromUi:true}));
       await refresh();
     });
   };
@@ -8204,12 +8199,10 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
     setConfirm(null);
     await refresh();
   });
+  // Previous runs live on the task's page.
   const inspectHistory = record => {
     closeMenu(true);
-    return runAction(record.id, async()=>{
-      const receipt = requireApplied(await onAction('automation.history', {automation_id:record.id}, {notify:false}));
-      setHistory({id:record.id,runs:receipt.result?.runs || []});
-    });
+    onOpenTask(record);
   };
   const changeRunState = (record,run,operation) => runAction(run.id, async()=>{
     requireApplied(await onAction('automation.run.state', {automation_id:record.id, run_id:run.id, operation}, {notify:false}));
@@ -8230,12 +8223,12 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
       pendingAction.current=false;setBusy('');
     }
   };
-  const historyTask = history && automations.find(item=>item.id===history.id);
   const menuRecord = menu && automations.find(item=>item.id===menu.id);
   const search = query.trim().toLowerCase();
   const filtered = automations.filter(item=>filters.includes(automationGroup(item)) && item.name?.toLowerCase().includes(search));
   // Page view: the user's own tasks (built-in maintenance jobs stay in the sidebar).
   const pageTask = pageTaskId ? automations.find(item=>item.id===pageTaskId) || null : null;
+  const selectedTaskId = showPage ? pageTaskId : activeTaskId;
   const pageTasks = automations.filter(item=>!item.builtin && (pageFilter==='all' || automationGroup(item)===pageFilter)
       && (!pageQuery.trim() || (item.name + ' ' + (item.description || '') + ' ' + (item.instructions || '')).toLowerCase().includes(pageQuery.trim().toLowerCase())))
     .sort((a,b)=>pageSort==='name' ? String(a.name).localeCompare(String(b.name))
@@ -8264,9 +8257,11 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
       onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeSearch();}}}/></label>}
     <button type="button" className="au-sidebar-new" onClick={()=>newTask()}><AutomationIcon name="Plus"/>New task</button>
     <div className="au-task-list" aria-busy={loading}>
-      <window.VellumUI.SharedRowBackground activeSelector='[data-selected="true"]' refreshKey={activeTaskId+'|'+filtered.map(task=>task.id).join(',')+'|'+JSON.stringify(collapsed)} revealActive={false}>
+      <window.VellumUI.SharedRowBackground activeSelector='[data-selected="true"]' refreshKey={selectedTaskId+'|'+filtered.map(task=>task.id).join(',')+'|'+JSON.stringify(collapsed)} revealActive={false}>
       {AUTOMATION_GROUPS.map(([id,label])=>{
-        const tasks = filtered.filter(task=>automationGroup(task)===id);
+        // The user's own tasks first, newest at the top; built-in jobs after them.
+        const tasks = filtered.filter(task=>automationGroup(task)===id)
+          .sort((a,b)=>Number(!!a.builtin)-Number(!!b.builtin) || (Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0));
         if(!tasks.length)return null;
         const expanded = !!search || !collapsed[id];
         return <section className="au-task-group" key={id}><button type="button" className="au-group-label" aria-expanded={expanded} onClick={()=>setCollapsed(current=>({...current,[id]:!current[id]}))}>
@@ -8277,34 +8272,14 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
             const next = status === 'Active' ? automationRunDay(record.next_run_at,zone) : '';
             const exactNext = next && automationDate(record.next_run_at,zone);
             const unread = (record.run_history || []).some(automationUnread);
-            // Each run delivered to a new chat is listed under its task, newest first.
-            const runChats = (record.run_history || [])
-              .filter(run => run.conversation_id && run.conversation_id !== scheduledTaskConversationId(record.id) && !run.archived_at)
-              .sort((a,b) => String(b.started_at).localeCompare(String(a.started_at)));
-            const runsExpanded = runChats.length > 0 && (runsOpen[record.id] ?? runChats.some(run => run.conversation_id === activeChatId));
-            const shownRuns = runChats.slice(0, runsShown[record.id] || 8);
-            return <React.Fragment key={record.id}><div className="au-task" data-shared-row="" data-selected={record.id===activeTaskId && !runChats.some(run => run.conversation_id === activeChatId)} data-menu-open={menu?.id===record.id}>
-              {runChats.length > 0 && <button type="button" className="au-icon-btn au-runs-toggle" aria-expanded={runsExpanded}
-                aria-label={(runsExpanded ? 'Hide runs of ' : 'Show runs of ') + record.name} data-tip={runChats.length + (runChats.length === 1 ? ' run' : ' runs')}
-                onClick={() => setRunsOpen(current => ({...current, [record.id]: !runsExpanded}))}><AutomationIcon name={runsExpanded ? 'ChevronDown' : 'ChevronRight'} size={13}/></button>}
-              <button type="button" className="au-task-select" aria-label={unread ? record.name + ', unread runs' : undefined} aria-current={record.id===activeTaskId?'true':undefined} onClick={()=>onOpenTask(record)}>
+            return <div key={record.id} className="au-task" data-shared-row="" data-selected={record.id===selectedTaskId} data-menu-open={menu?.id===record.id}>
+              <button type="button" className="au-task-select" aria-label={unread ? record.name + ', unread runs' : undefined} aria-current={record.id===selectedTaskId?'true':undefined} onClick={()=>onOpenTask(record)}>
                 <span className="au-task-title" title={record.name}>{record.name}{unread && <i className="au-unread-dot" aria-hidden="true"/>}</span>
                 <span className="au-task-meta" title={exactNext ? 'Next run ' + exactNext + ' · ' + scheduleLabel(record.schedule) : scheduleLabel(record.schedule)}>{next ? next + ' · ' : status + ' · '}{scheduleLabel(record.schedule)}</span>
               </button>
               <button type="button" className="au-icon-btn au-task-menu" data-tip="Task actions" aria-label={'Actions for ' + record.name} aria-expanded={menu?.id===record.id}
                 onClick={event=>{const trigger=event.currentTarget,rect=trigger.getBoundingClientRect();setMenu(menu?.id===record.id?null:{id:record.id,trigger,x:rect.right+8,y:rect.top});setFilterOpen(false);}}><IcDots size={16}/></button>
-            </div>
-            {runsExpanded && <div className="au-runs" role="group" aria-label={'Runs of ' + record.name}>
-              {shownRuns.map(run => <button key={run.id} type="button" className="au-run-row" data-shared-row="" data-selected={run.conversation_id === activeChatId}
-                aria-current={run.conversation_id === activeChatId ? 'true' : undefined} onClick={() => onOpenChat(run.conversation_id, run.message_id)}>
-                <span className={'au-run-dot ' + (run.status === 'failed' ? 'failed' : run.status === 'running' ? 'running' : 'ok')} aria-hidden="true"/>
-                <span className="au-run-label">{automationRunDay(run.started_at, automationScheduleZone(record.schedule)) || 'Run'}{' · '}{new Date(run.started_at).toLocaleTimeString(undefined, {hour:'2-digit', minute:'2-digit'})}</span>
-                {run.status === 'failed' && <span className="au-run-state">Failed</span>}
-                {automationUnread(run) && <i className="au-unread-dot" aria-label="Unread"/>}
-              </button>)}
-              {runChats.length > shownRuns.length && <button type="button" className="au-run-more" onClick={() => setRunsShown(current => ({...current, [record.id]: shownRuns.length + 20}))}>Show {Math.min(20, runChats.length - shownRuns.length)} more</button>}
-            </div>}
-            </React.Fragment>;
+            </div>;
           })}
         </section>;
       })}
@@ -8350,7 +8325,7 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
                 <div className="au-history">{(pageTask.run_history || []).slice().sort((a,b)=>String(b.started_at).localeCompare(String(a.started_at))).slice(0, 30).map(run=>
                   <div key={run.id} className={'au-history-item' + (openRunId===run.id ? ' open' : '')}>
                     <button type="button" className="au-history-row" aria-expanded={openRunId===run.id} disabled={run.status==='running' && !run.conversation_id}
-                      onClick={()=>setOpenRunId(id=>id===run.id ? null : run.id)}>
+                      onClick={()=>{const opening=openRunId!==run.id;setOpenRunId(opening ? run.id : null);if(opening && automationUnread(run))changeRunState(pageTask, run, 'read');}}>
                       <span className={'au-run-dot ' + (run.status === 'failed' ? 'failed' : run.status === 'running' ? 'running' : 'ok')} aria-hidden="true"/>
                       <span>{automationShortDate(run.started_at)}</span>
                       {run.status === 'failed' && <span className="au-run-state">Failed</span>}
@@ -8427,17 +8402,6 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
       <div className="ctx-div"/><button type="button" className="ctx-item danger" onClick={()=>{onEnsureContext?.();closeMenu(true);setError('');setConfirm(menuRecord);}}><AutomationIcon name="Trash"/>{menuRecord.builtin?'Reset task':'Delete'}</button>
       </div>
     </Popover>}
-    {historyTask && <AutomationDialog label="Previous runs" onCancel={()=>setHistory(null)}>
-      <div className="au-form">
-        <header className="au-form-head"><h2>Previous runs</h2><button type="button" className="au-icon-btn" aria-label="Close previous runs" data-tip="Close" onClick={()=>setHistory(null)}><I d="M6 6l12 12M18 6L6 18" size={16}/></button></header>
-        <div className="au-form-body">
-          {error && <p className="au-form-error" role="alert">{error}</p>}
-          <AutomationRunHistory key={historyTask.id} runs={historyTask.run_history || history.runs} busy={busy}
-            onOpenChat={(id,messageId)=>{setHistory(null);onOpenChat(id,messageId);}}
-            onRunState={(run,operation)=>changeRunState(historyTask,run,operation)}/>
-        </div>
-      </div>
-    </AutomationDialog>}
     {editing && <AutomationForm key={editing.mode+':'+(editing.record?.id || 'new')}
       record={editing.record} projects={projects} chats={chats} models={models} defaultModelLabel={defaultModelLabel} onSave={saveAutomation} onCancel={()=>setEditing(null)}/>}
     {confirm && <AutomationConfirmModal record={confirm} builtin={!!confirm.builtin} busy={!!busy} error={error} onCancel={()=>{setConfirm(null);setError('');}} onConfirm={()=>removeAutomation(confirm)}/>}
@@ -9611,31 +9575,10 @@ const [slashSkills, setSlashSkills] = useState([]);
       return receipt;
     });
   };
+  // A scheduled task opens its page (status, instructions, runs); it has no chat of its own.
   const openScheduledTask = task => {
-    const id = scheduledTaskConversationId(task.id);
-    const existing = chats.find(chat=>chat.id===id);
-    if (existing) {
-      setScheduledChatId(id);
-      const navigated = applyOpenChatNavigation(id);
-      // The sidebar holds summaries; load this task's messages like any chat.
-      if (!(existing.messages || []).length && FEATURE_FLAGS.realConversations) {
-        dispatchConversationAction('conversation.open', {conversation_id:id}, {applyNavigation:false,notify:false});
-      }
-      return navigated;
-    }
-    const introId = id+'-intro';
-    const draft = {id,thread_id:id,title:task.name,created_at:task.created_at,messages:[
-      ...(task.instructions ? [{id:introId+'-prompt',role:'user',text:task.instructions}] : []),
-      {id:introId,role:'assistant',text:'This is the conversation for this scheduled task. Ask about the schedule, results, or changes you want to make.'},
-    ]};
-    setChats(current=>current.some(chat=>chat.id===id)?current:[draft,...current]);
-    setScheduledChatId(id);
-    applyOpenChatNavigation(id);
-    API.automations.openConversation(task.id).then(({conversation})=>{
-      if (!conversation) return;
-      setChats(current=>current.map(chat=>chat===draft?conversation:chat));
-      scheduleConversationLibraryRefresh();
-    }).catch(()=>{});
+    setScheduledFocus({id:task?.id || null, nonce:Date.now()});
+    nav('scheduled');
   };
   const openScheduledRunChat = async (id, messageId) => {
     const epoch = navigationEpochRef.current;

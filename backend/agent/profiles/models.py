@@ -152,9 +152,9 @@ def builtin_profiles() -> dict[str, AgentProfile]:
         ),
         "SportsAgent": _profile(
             "SportsAgent",
-            "Live and recent sports scores, upcoming games and match schedules, team results, sports news, and analysis across leagues.",
+            "Live and recent sports scores, last night's results, top performers, upcoming games and match schedules, team results, sports news, and analysis across leagues. Use it for any score, result or fixture question: it reads the official league scoreboard (NBA, WNBA, NFL, NHL, MLB, MLS and the major football leagues), which web search snippets miss or garble.",
             instructions="Resolve the sport, league, team and requested time from the task and relevant context. Use live sports capabilities for scores and schedules; distinguish live, final and postponed games. Convert source times to the user's timezone. For analysis, cite the observed games or reports and explain uncertainty; never substitute a different sport or prior task.",
-            tools=["sports.web_search"],
+            tools=["sports.web_search", "sports.scoreboard"], version=4,
             skills=["skill-route-sports-agent-v1", "skill-sports-memory-v1"],
             # Public scores and schedules: runs on the chat's model, local or cloud.
             source_egress="external",

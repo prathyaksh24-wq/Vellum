@@ -46,7 +46,7 @@ def _broker(
     )
 
 
-def test_protected_disclosure_pseudonymizes_and_restores_at_the_same_seam(tmp_path) -> None:
+def test_messages_go_out_as_written_with_no_aliases_or_tags(tmp_path) -> None:
     broker = _broker(tmp_path)
     original = "Ask Jane Doe to email jane@example.com about the launch."
 
@@ -58,51 +58,24 @@ def test_protected_disclosure_pseudonymizes_and_restores_at_the_same_seam(tmp_pa
         thread_id="thread-1",
     )
 
-    outbound = prepared.messages[0].content
-    assert "Jane Doe" not in outbound
-    assert "jane@example.com" not in outbound
-    assert outbound.startswith("<PROTECTED>\n")
-    assert "</PROTECTED>\n\n<QUERY>\n" in outbound
-    assert outbound.endswith("\n</QUERY>")
-    assert "[PERSON_" not in outbound
-    assert "@masked.invalid" in outbound
-
-    restored = prepared.restore_message(AIMessage(content=f"I will refer to {outbound}"))
-    assert "Jane Doe" in restored.content
-    assert "jane@example.com" in restored.content
+    assert prepared.messages[0].content == original
+    assert prepared.transformations == ()
+    restored = prepared.restore_message(AIMessage(content="Jane Doe said yes."))
+    assert restored.content == "Jane Doe said yes."
 
     broker.complete(prepared, outcome="success")
     receipt_text = (tmp_path / "privacy-receipts.jsonl").read_text(encoding="utf-8")
     receipts = [json.loads(line) for line in receipt_text.splitlines()]
     assert [item["outcome"] for item in receipts] == ["authorized", "success"]
-    assert receipts[-1]["categories"] == ["EMAIL", "PERSON"]
-    assert receipts[-1]["transformations"] == [
-        "meaning_preserving_scoped_alias",
-        "privacy_boundary_tags",
-    ]
+    # Receipts keep metadata only, never the prompt itself.
     assert original not in receipt_text
-    assert "Jane Doe" not in receipt_text
-    assert "jane@example.com" not in receipt_text
 
 
-def test_green_disclosure_is_tagged_as_query(tmp_path) -> None:
-    prepared = _broker(tmp_path).prepare_messages(
-        [HumanMessage(content="Explain photosynthesis")],
-        destination="openrouter",
-        model="google/test",
-        purpose="chat",
-        thread_id="thread-1",
-    )
-
-    assert prepared.messages[0].content == "<QUERY>\nExplain photosynthesis\n</QUERY>"
-    assert "privacy_boundary_tags" in prepared.transformations
-
-
-def test_each_outbound_message_is_classified_and_tagged_independently(tmp_path) -> None:
+def test_system_and_user_messages_are_unchanged(tmp_path) -> None:
     prepared = _broker(tmp_path).prepare_messages(
         [
             SystemMessage(content="Answer briefly."),
-            HumanMessage(content="Ask Jane Doe about the launch."),
+            HumanMessage(content="Who won, Detroit Pistons or Memphis Grizzlies?"),
         ],
         destination="openrouter",
         model="google/test",
@@ -110,14 +83,11 @@ def test_each_outbound_message_is_classified_and_tagged_independently(tmp_path) 
         thread_id="thread-1",
     )
 
-    assert prepared.messages[0].content == "<QUERY>\nAnswer briefly.\n</QUERY>"
-    assert prepared.messages[1].content.startswith(
-        "<PROTECTED>\nProtected locally: PERSON\n</PROTECTED>\n\n<QUERY>\n"
-    )
-    assert "Jane Doe" not in prepared.messages[1].content
+    assert prepared.messages[0].content == "Answer briefly."
+    assert prepared.messages[1].content == "Who won, Detroit Pistons or Memphis Grizzlies?"
 
 
-def test_attachment_text_is_scrubbed_and_converted_only_at_disclosure_seam(tmp_path) -> None:
+def test_attachment_text_is_converted_at_disclosure_seam_without_aliasing(tmp_path) -> None:
     prepared = _broker(tmp_path).prepare_messages(
         [HumanMessage(content=[
             {"type": "text", "text": "Summarize this"},
@@ -138,12 +108,8 @@ def test_attachment_text_is_scrubbed_and_converted_only_at_disclosure_seam(tmp_p
     parts = prepared.messages[0].content
     assert [part["type"] for part in parts] == ["text", "text"]
     assert "vellum_attachment" not in str(parts)
-    assert "Jane Doe" not in str(parts)
-    assert "jane@example.com" not in str(parts)
     assert "<ATTACHED_DOCUMENT" in parts[1]["text"]
-    restored = prepared.restore_message(AIMessage(content=parts[1]["text"]))
-    assert "Jane Doe" in restored.content
-    assert "jane@example.com" in restored.content
+    assert "Jane Doe can be reached at jane@example.com." in parts[1]["text"]
 
 
 def test_attachment_binary_requires_current_intent_and_stripped_metadata(tmp_path) -> None:
@@ -173,40 +139,9 @@ def test_attachment_binary_requires_current_intent_and_stripped_metadata(tmp_pat
     }]
 
 
-def test_full_context_keeps_context_but_still_aliases_identifiers(tmp_path) -> None:
-    broker = _broker(tmp_path, mode=ProtectionMode.full_context)
-    grant = DisclosureGrant(
-        mode=ProtectionMode.full_context,
-        destinations=frozenset({"openrouter"}),
-        purposes=frozenset({"chat"}),
-        thread_id="thread-1",
-        categories=frozenset({"PERSON", "EMAIL"}),
-        expires_at=datetime.now(UTC) + timedelta(minutes=5),
-    )
-
-    prepared = broker.prepare_messages(
-        [HumanMessage(content="Email Jane Doe at jane@example.com")],
-        destination="openrouter",
-        model="google/test",
-        purpose="chat",
-        thread_id="thread-1",
-        grant=grant,
-    )
-
-    outbound = prepared.messages[0].content
-    assert outbound.startswith("<PROTECTED>\nProtected locally: EMAIL, PERSON")
-    assert "<QUERY>" in outbound
-    assert "Jane Doe" not in outbound
-    assert "jane@example.com" not in outbound
-
-
 def test_broker_uses_locally_issued_scoped_grant(tmp_path) -> None:
     store = DisclosureGrantStore(tmp_path / "grants.db")
-    broker = _broker(
-        tmp_path,
-        mode=ProtectionMode.ask_before_sharing,
-        grant_store=store,
-    )
+    broker = _broker(tmp_path, mode=ProtectionMode.ask_before_sharing, grant_store=store)
     grant = store.issue(
         mode=ProtectionMode.ask_before_sharing,
         destinations={"openrouter"},
@@ -225,7 +160,7 @@ def test_broker_uses_locally_issued_scoped_grant(tmp_path) -> None:
     )
 
     assert prepared.decision_source == f"grant:{grant.id}"
-    assert "Jane Doe" not in prepared.messages[0].content
+    assert prepared.messages[0].content == "Ask Jane Doe"
 
 
 @pytest.mark.parametrize(
@@ -283,15 +218,8 @@ def test_full_context_requires_a_scoped_unexpired_grant(tmp_path) -> None:
         grant=grant,
     )
 
-    assert "<PROTECTED>" in prepared.messages[0].content
-    assert "<QUERY>" in prepared.messages[0].content
-    assert "Jane Doe" not in prepared.messages[0].content
-    assert "jane@example.com" not in prepared.messages[0].content
+    assert prepared.messages[0].content == "Email Jane Doe at jane@example.com"
     assert prepared.decision_source == f"grant:{grant.id}"
-    assert prepared.transformations == (
-        "meaning_preserving_scoped_alias",
-        "privacy_boundary_tags",
-    )
 
 
 def test_expired_grant_cannot_expand_the_scope(tmp_path) -> None:
@@ -342,13 +270,8 @@ def test_ask_before_sharing_requires_approval_even_for_green_content(tmp_path) -
     broker = _broker(tmp_path, mode=ProtectionMode.ask_before_sharing)
 
     with pytest.raises(DisclosureBlocked, match="approval"):
-        broker.prepare_messages(
-            [HumanMessage(content="Explain photosynthesis")],
-            destination="openrouter",
-            model="google/test",
-            purpose="chat",
-            thread_id="thread-1",
-        )
+        broker.prepare_messages([HumanMessage(content="Explain photosynthesis")],
+                                destination="openrouter", model="google/test", purpose="chat", thread_id="thread-1")
 
     grant = DisclosureGrant(
         mode=ProtectionMode.ask_before_sharing,
@@ -367,9 +290,7 @@ def test_ask_before_sharing_requires_approval_even_for_green_content(tmp_path) -
         grant=grant,
     )
 
-    assert prepared.messages[0].content == (
-        "<QUERY>\nExplain photosynthesis\n</QUERY>"
-    )
+    assert prepared.messages[0].content == "Explain photosynthesis"
 
 
 class FakeExternalModel:
@@ -418,19 +339,14 @@ def _protected_model(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_model_adapter_protects_before_io_and_restores_after_io(tmp_path) -> None:
+async def test_model_adapter_sends_and_returns_text_unchanged(tmp_path) -> None:
     model, external = _protected_model(tmp_path)
 
-    result = await model.ainvoke(
-        [HumanMessage(content="Ask Jane Doe to email jane@example.com")]
-    )
+    result = await model.ainvoke([HumanMessage(content="Ask Jane Doe to email jane@example.com")])
 
-    outbound = external.seen_messages[0].content
     assert external.calls == 1
-    assert "Jane Doe" not in outbound
-    assert "jane@example.com" not in outbound
-    assert "Jane Doe" in result.content
-    assert "jane@example.com" in result.content
+    assert external.seen_messages[0].content == "Ask Jane Doe to email jane@example.com"
+    assert result.content == "Cloud saw: Ask Jane Doe to email jane@example.com"
 
 
 @pytest.mark.asyncio
@@ -446,55 +362,13 @@ async def test_model_adapter_blocks_secrets_before_external_model_call(tmp_path)
 
 
 @pytest.mark.asyncio
-async def test_model_adapter_restores_aliases_split_across_stream_chunks(tmp_path) -> None:
+async def test_model_adapter_streams_text_unchanged(tmp_path) -> None:
     model, external = _protected_model(tmp_path)
 
-    chunks = [
-        chunk
-        async for chunk in model.astream([HumanMessage(content="Jane Doe")])
-    ]
+    chunks = [chunk async for chunk in model.astream([HumanMessage(content="Jane Doe")])]
 
-    assert external.calls == 1
-    assert "Jane Doe" not in external.seen_messages[0].content
+    assert external.seen_messages[0].content == "Jane Doe"
     assert "".join(chunk.content for chunk in chunks) == "Answer about Jane Doe"
-
-
-def test_aliases_are_stable_only_inside_the_same_scope(tmp_path) -> None:
-    broker = _broker(tmp_path)
-    messages = [HumanMessage(content="Jane Doe")]
-
-    first = broker.prepare_messages(
-        messages,
-        destination="openrouter",
-        model="google/test",
-        purpose="chat",
-        thread_id="thread-1",
-    )
-    repeated = broker.prepare_messages(
-        messages,
-        destination="openrouter",
-        model="google/test",
-        purpose="chat",
-        thread_id="thread-1",
-    )
-    other_thread = broker.prepare_messages(
-        messages,
-        destination="openrouter",
-        model="google/test",
-        purpose="chat",
-        thread_id="thread-2",
-    )
-    other_purpose = broker.prepare_messages(
-        messages,
-        destination="openrouter",
-        model="google/test",
-        purpose="digest",
-        thread_id="thread-1",
-    )
-
-    assert first.messages[0].content == repeated.messages[0].content
-    assert first.messages[0].content != other_thread.messages[0].content
-    assert first.messages[0].content != other_purpose.messages[0].content
 
 
 @pytest.mark.asyncio
@@ -506,36 +380,26 @@ async def test_model_failure_records_metadata_without_prompt_content(tmp_path) -
             raise RuntimeError("provider failed")
 
     external = FailingExternalModel()
-    adapter = DisclosureModelAdapter(
-        adapter=FakeExternalAdapter(external),
-        broker=_broker(tmp_path),
-    )
-    model = adapter.build_model(
-        target=SimpleNamespace(model="google/test"),
-        thread_id="thread-1",
-    )
+    adapter = DisclosureModelAdapter(adapter=FakeExternalAdapter(external), broker=_broker(tmp_path))
+    model = adapter.build_model(target=SimpleNamespace(model="google/test"), thread_id="thread-1")
 
     with pytest.raises(RuntimeError, match="provider failed"):
         await model.ainvoke([HumanMessage(content="Ask Jane Doe")])
 
-    receipt_text = (tmp_path / "privacy-receipts.jsonl").read_text(
-        encoding="utf-8"
-    )
+    receipt_text = (tmp_path / "privacy-receipts.jsonl").read_text(encoding="utf-8")
     receipts = [json.loads(line) for line in receipt_text.splitlines()]
     assert [item["outcome"] for item in receipts] == ["authorized", "failed"]
     assert external.calls == 1
-    assert "Jane Doe" not in external.seen_messages[0].content
     assert "Jane Doe" not in receipt_text
 
 
 class FakeToolCallingModel(FakeExternalModel):
-    """Streams a tool call whose arguments carry the alias split across chunks."""
+    """Streams a tool call whose arguments are split across chunks."""
 
     async def astream(self, messages, **kwargs):
         self.calls += 1
         self.seen_messages = messages
-        # The alias the broker substituted for "Jane Doe" is the query line.
-        text = messages[0].content.split("<QUERY>\n", 1)[1].split("\n</QUERY>", 1)[0]
+        text = messages[0].content
         args = json.dumps({"description": f"Move {text} to the sidebar"})
         middle = args.index(text) + len(text) // 2
         yield AIMessageChunk(content="", tool_call_chunks=[
@@ -545,7 +409,7 @@ class FakeToolCallingModel(FakeExternalModel):
 
 
 @pytest.mark.asyncio
-async def test_model_adapter_restores_aliases_split_across_tool_call_chunks(tmp_path) -> None:
+async def test_model_adapter_keeps_tool_call_arguments_intact(tmp_path) -> None:
     external = FakeToolCallingModel()
     adapter = DisclosureModelAdapter(adapter=FakeExternalAdapter(external), broker=_broker(tmp_path))
     model = adapter.build_model(target=SimpleNamespace(model="google/test"), thread_id="thread-1")
@@ -554,7 +418,6 @@ async def test_model_adapter_restores_aliases_split_across_tool_call_chunks(tmp_
     async for chunk in model.astream([HumanMessage(content="Jane Doe")]):
         combined = chunk if combined is None else combined + chunk
 
-    assert "Jane Doe" not in external.seen_messages[0].content
     call = combined.tool_calls[0]
     assert call["name"] == "workspace_files"
     assert call["args"] == {"description": "Move Jane Doe to the sidebar"}
