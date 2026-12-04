@@ -208,7 +208,7 @@
         if(/serpapi/i.test(evidence))return 'SerpAPI search failed. Check its connection, quota or account limits.';
         return humanToolName(failed.name || 'The tool')+' failed before the response could finish. Any text already shown stays in this chat.';
       }
-      return 'The connection to Vellum's backend dropped before the answer finished. Any text already shown stays in this chat. Try again.';
+      return "The connection to Vellum's backend dropped before the answer finished. Any text already shown stays in this chat. Try again.";
     }
     function receive(block) {
       const parsed = parseSseBlock(block);
