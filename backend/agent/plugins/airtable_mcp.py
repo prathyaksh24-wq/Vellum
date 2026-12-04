@@ -14,7 +14,7 @@ from langchain_core.tools import StructuredTool
 
 from agent.contracts.airtable import AirtableMcpOperation
 from agent.mcp.plugin_approvals import PluginMcpOperation
-from agent.mcp.plugin_runtime import PluginMcpRuntime, _privacy_safe_arguments
+from agent.mcp.plugin_runtime import PluginMcpRuntimeError, PluginMcpRuntime, _privacy_safe_arguments
 from agent.mcp.results import UNREACHABLE
 from agent.plugins.registry import get_plugin_registry
 from agent.plugins.airtable import AirtableError, airtable_service, tool_name
@@ -66,8 +66,10 @@ class AirtableMcpAdapter:
             Draft202012Validator(value["input_schema"]).validate(operation.arguments)
         except ValidationError as exc:
             raise AirtableError(schema_mismatch("Airtable", value["input_schema"], exc)) from None
-        if _privacy_safe_arguments(operation.arguments) != operation.arguments:
-            raise AirtableError("Airtable arguments contain protected data. Use the owning credential controls.")
+        try:
+            _privacy_safe_arguments(operation.arguments)
+        except PluginMcpRuntimeError as exc:
+            raise AirtableError(str(exc)) from None
         return value
 
     def read(self, operation):
@@ -98,7 +100,7 @@ class AirtableMcpAdapter:
             "workspace": str(args.get("baseId") or args.get("base_id") or "Authorized Airtable resources"), "description": description, "description_note": "Review the fields and target records below.", "fields": fields}
         return {"account_id": data["account_id"], "revision": data["revision"],
             "request_digest": digest(operation.model_dump()), "schema_digest": digest(tool), "approval_id": approval["id"],
-            "preview": preview, "message": f'Review {title} as {data["account_name"]}.'}
+            "preview": preview, "message": f'Review {title} as {data["account_name"]}. Waiting for the user to approve it on the review card in this Vellum chat; nothing has been sent yet.'}
 
     def execute(self, operation, *, binding=None, confirmed=False):
         if not confirmed or not binding:

@@ -7,9 +7,10 @@ import shutil
 import subprocess
 
 
-from agent.config import REPO_ROOT
 
-DEFAULT_CWD = REPO_ROOT
+# A terminal opens in the user's home folder, as every terminal app does; the
+# installed app's own folder is not a place the user works in.
+DEFAULT_CWD = Path.home()
 
 PROFILE_ALIASES = {
     "powershell": "powershell",

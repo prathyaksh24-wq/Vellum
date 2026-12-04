@@ -82,7 +82,7 @@ def classify_provider_exception(exc: BaseException) -> ProviderFailure:
             'attachment disclosure is not authorized':'This attachment is not approved for cloud processing.',
         }
         return ProviderFailure(kind=FailureKind.invalid_request,
-            summary=reasons.get(str(exc), "Cloud processing was blocked by Vellum's privacy settings."))
+            summary=(getattr(exc, "explanation", "") or "")[:1200] or reasons.get(str(exc), "Cloud processing was blocked by Vellum's privacy settings."))
     elif isinstance(exc, httpx.NetworkError):
         kind = FailureKind.network
         status = None
@@ -194,6 +194,8 @@ class OpenRouterAdapter:
         from agent.llm.reasoning import effective_reasoning_mode, reasoning_extra_body
 
         reasoning_mode = effective_reasoning_mode(reasoning_mode)
+        # The caller's own deadline, when longer, bounds this attempt instead.
+        timeout = max(self.request_timeout, float(kwargs.pop("attempt_timeout", None) or 0))
         if is_free_model(target.model):
             # Free endpoints are run by whichever provider donates them and none is
             # zero-data-retention: OpenRouter refuses them under zdr/data_collection
@@ -204,7 +206,7 @@ class OpenRouterAdapter:
                 model=target.model, api_key=secret, base_url=self.base_url, temperature=temperature,
                 max_tokens=max(256, max_tokens),
                 default_headers={"HTTP-Referer": "http://localhost", "X-Title": "Vellum"},
-                extra_body=extra, timeout=self.request_timeout, max_retries=0, **kwargs,
+                extra_body=extra, timeout=timeout, max_retries=0, **kwargs,
             )
         effective = enforce_provider_allowlist(
             policy
@@ -227,7 +229,7 @@ class OpenRouterAdapter:
                 "X-Title": "Vellum",
             },
             extra_body=extra,
-            timeout=self.request_timeout,
+            timeout=timeout,
             max_retries=0,
             **kwargs,
         )
@@ -275,10 +277,16 @@ class OllamaAdapter:
         from agent.llm.reasoning import effective_reasoning_mode, reasoning_profile
 
         model_id = target.model.removeprefix("ollama/")
-        # An explicit reasoning mode always asks for thinking; "think before every
-        # answer" only does for models that can think (others would error).
-        profile = reasoning_profile(reasoning_mode if reasoning_mode is not None
-                                    else effective_reasoning_mode(None) if thinking_capable else None)
+        # An explicit reasoning mode always asks for thinking. A local model that can
+        # think (Gemma 4, Qwen 3...) thinks lightly by default, like cloud reasoning
+        # models do, so its thinking streams into the Thinking dropdown instead of the
+        # dropdown staying empty; models that cannot think are never asked (they error).
+        from agent.llm.reasoning import ReasoningMode
+        default_mode = (effective_reasoning_mode(None) or ReasoningMode.light) if thinking_capable else None
+        profile = reasoning_profile(reasoning_mode if reasoning_mode is not None else default_mode)
+        if reasoning_mode is None and profile is not None:
+            # The engine budgeted for a plain answer; leave the thinking its own room.
+            max_tokens = profile.scaled_max_tokens(max_tokens)
         class LocalChatOllama(ChatOllama):
             num_batch: int = 1024
 

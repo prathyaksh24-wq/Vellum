@@ -178,7 +178,9 @@ class RoutingEngine:
         if not 0 < timeout <= 300:
             raise ValueError("Request timeout must be between zero and 300 seconds")
         # One deadline covers credential waits, all retries and fallbacks.
-        return await asyncio.wait_for(self._ainvoke(**kwargs), timeout=timeout)
+        # A caller that allows a long answer (a Books summary over many passages)
+        # lets one slow cloud attempt use it instead of the default 30-second cut.
+        return await asyncio.wait_for(self._ainvoke(attempt_timeout=timeout, **kwargs), timeout=timeout)
 
     async def _ainvoke(
         self,
@@ -192,6 +194,7 @@ class RoutingEngine:
         thread_id: str = "background",
         reasoning_mode: Any = None,
         context_role: str = "specialist",
+        attempt_timeout: float | None = None,
         **kwargs: Any,
     ):
         plan = self.build_plan(primary_model, primary_provider)
@@ -274,6 +277,7 @@ class RoutingEngine:
                         max_tokens=effective_max_tokens,
                         reasoning_mode=reasoning_mode,
                         **({"context_length": budget.window, "thinking_capable": self._thinking_capable(target.model)} if target.provider == "ollama" else {}),
+                        **({"attempt_timeout": attempt_timeout} if target.provider == "openrouter" and attempt_timeout else {}),
                     )
                     attempt_tools = () if retry_without_tools else tools
                     if attempt_tools:

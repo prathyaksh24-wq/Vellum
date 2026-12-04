@@ -9,6 +9,11 @@ def _connected_operation(action, arguments, *, write=False):
     from agent.plugins.github_mcp import GitHubMcpAdapter
     from agent.plugins.github_connection import GitHubConnectionError
     params = {key: value for key, value in arguments.items() if value not in ("", None)}
+    if params.get("repo") and not params.get("owner"):
+        # A repository named without an owner is the user's own.
+        from agent.plugins.github_connection import github_login
+        if login := github_login():
+            params["owner"] = login
     provider_name = {"get_file": "get_file_contents", "get_issue": "issue_read", "get_pull_request": "pull_request_read", "create_issue": "issue_write"}.get(action, action)
     if action in {"get_issue", "get_pull_request"}:
         params["method"] = "get"
@@ -48,12 +53,22 @@ def github_read(
     sha: str = "",
     pull_number: int | None = None,
     issue_number: int | None = None,
+    per_page: int | None = None,
+    state: str = "",
 ) -> str:
     """Read/search GitHub through gh, automatically falling back to GitHub MCP.
 
     Allowed actions include search_repositories, search_code, get_file,
     list_commits, get_commit, list_branches, list_releases, get_pull_request,
-    list_pull_requests, get_issue, and list_issues. Write actions are blocked.
+    list_pull_requests, get_issue, list_issues, search_pull_requests,
+    search_issues, search_users, get_me and list_notifications. Write actions
+    are blocked. For "my latest PR" without a repository, use
+    search_pull_requests with query "author:@me sort:updated-desc". When owner
+    is unknown, call get_me for the signed-in login instead of guessing; a repo
+    given without an owner is the signed-in user's own repository. per_page
+    limits list and search results (for "last 5 PRs" use per_page=5); state is
+    open, closed or all for pull requests and issues. List results carry the
+    readable fields only (number, title, state, author, dates, url).
     """
 
     from agent.mcp.github_tools import ACTION_TO_TOOL
@@ -69,6 +84,8 @@ def github_read(
             "sha": sha,
             "pull_number": pull_number,
             "issue_number": issue_number,
+            "per_page": per_page,
+            "state": state,
         }
     )
 

@@ -340,7 +340,7 @@ def test_routed_books_synthesizer_inherits_active_model_and_standard_reasoning()
     class FakeModel:
         def invoke(self, messages, **kwargs):
             assert kwargs["response_format"] == {"type":"json_object"}
-            assert kwargs["request_timeout"] == 60.0
+            assert kwargs["request_timeout"] == 180.0
             calls.append(messages)
             return SimpleNamespace(
                 content=(
@@ -422,7 +422,7 @@ def test_books_agent_discards_synthesis_with_unknown_evidence_references() -> No
     assert response.status == "error"
     assert envelope.status == "failed"
     assert envelope.claims == []
-    assert "retrieved the book passages" in response.summary
+    assert "found the matching passages in your book" in response.summary
     assert any(item["name"] == "books.synthesize" and item["status"] == "error" for item in response.activity_events)
 
 

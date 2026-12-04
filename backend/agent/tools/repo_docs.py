@@ -24,10 +24,13 @@ def repo_docs(
       - search_code: owner, repo, query, [page] → GitHub code search inside the repo.
       - fetch_url: url → fetch a single reference URL surfaced by the docs.
 
-    Use when the user asks for context on a specific GitHub project that the
-    vault does not cover. Output is public OSS documentation/code and is not
-    scrubbed. Prefer library_docs (Context7) for well-known libraries, and
-    github_read for structured PR/issue/commit data.
+    Use to explain or expand on a public GitHub project (a product, tool or
+    library the user mentions). Output is public OSS documentation/code and is
+    not scrubbed. When match finds no owner/repo, find the repository with
+    github_read search_repositories (a short name such as "createos" finds
+    more than a full product title), then fetch_docs it here. Prefer
+    library_docs (Context7) for well-known libraries, and github_read for
+    structured PR/issue/commit data.
     """
 
     return gitmcp_run(

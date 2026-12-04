@@ -5,7 +5,6 @@ import os
 import pytest
 from agent.terminal import profiles as terminal_profiles
 
-from agent.config import REPO_ROOT
 from agent.terminal.profiles import (
     DEFAULT_CWD,
     PROFILE_ALIASES,
@@ -20,10 +19,9 @@ def windows_catalog(monkeypatch):
     monkeypatch.setattr(terminal_profiles, "os", SimpleNamespace(name="nt", environ=os.environ))
 
 
-def test_default_cwd_points_at_repo_root():
-    assert DEFAULT_CWD == REPO_ROOT
-    assert (DEFAULT_CWD / "backend").exists()
-    assert (DEFAULT_CWD / "frontend").exists()
+def test_terminal_opens_in_the_users_home_folder():
+    from pathlib import Path
+    assert DEFAULT_CWD == Path.home()
 
 
 def test_catalog_contains_expected_profile_ids(monkeypatch, windows_catalog):

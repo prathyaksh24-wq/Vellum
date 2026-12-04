@@ -14,7 +14,7 @@ from langchain_core.tools import StructuredTool
 
 from agent.contracts.slack import SlackMcpOperation
 from agent.mcp.plugin_approvals import PluginMcpOperation
-from agent.mcp.plugin_runtime import PluginMcpRuntime, _privacy_safe_arguments
+from agent.mcp.plugin_runtime import PluginMcpRuntimeError, PluginMcpRuntime, _privacy_safe_arguments
 from agent.mcp.results import UNREACHABLE
 from agent.plugins.registry import get_plugin_registry
 from agent.plugins.slack import SlackError, slack_service, tool_name
@@ -63,8 +63,10 @@ class SlackMcpAdapter:
             Draft202012Validator(value["input_schema"]).validate(operation.arguments)
         except ValidationError as exc:
             raise SlackError(schema_mismatch("Slack", value["input_schema"], exc)) from None
-        if _privacy_safe_arguments(operation.arguments) != operation.arguments:
-            raise SlackError("Slack arguments contain protected data. Use the owning credential controls.")
+        try:
+            _privacy_safe_arguments(operation.arguments)
+        except PluginMcpRuntimeError as exc:
+            raise SlackError(str(exc)) from None
         return value
 
     def read(self, operation):
@@ -96,7 +98,7 @@ class SlackMcpAdapter:
             "workspace": data["workspace_name"], "description": description, "description_note": "No message body supplied.", "fields": fields}
         return {"account_id": data["account_id"], "workspace_id": data["workspace_id"], "revision": data["revision"],
             "request_digest": digest(operation.model_dump()), "schema_digest": digest(tool), "approval_id": approval["id"],
-            "preview": preview, "message": f'Review {title} in {data["workspace_name"]} as {data["account_name"]}.'}
+            "preview": preview, "message": f'Review {title} in {data["workspace_name"]} as {data["account_name"]}. Waiting for the user to approve it on the review card in this Vellum chat; nothing has been sent yet.'}
 
     def execute(self, operation, *, binding=None, confirmed=False):
         if not confirmed or not binding:

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 import random as random_module
@@ -31,7 +32,11 @@ class CredentialPool:
         self.clock = clock or (lambda: datetime.now(UTC))
         self.lease_ttl = lease_ttl
         self.random_choice = random_choice or random_module.choice
-        self._lock = asyncio.Lock()
+        # A thread lock, not asyncio.Lock: synchronous model calls (every specialist
+        # agent) each run on their own event loop, and parallel delegations shared
+        # one asyncio lock bound to the first loop ("bound to a different event loop").
+        # The critical section never awaits.
+        self._lock = threading.Lock()
 
     def set_strategy(self, provider: str, strategy: CredentialStrategy) -> None:
         self.store.set_pool_strategy(provider, strategy)
@@ -70,7 +75,7 @@ class CredentialPool:
         *,
         preferred_id: str | None = None,
     ) -> CredentialLease:
-        async with self._lock:
+        with self._lock:
             self._refresh_expired_cooldowns(provider)
             self.store.reap_expired_leases(self.clock())
             candidates = [

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 import logging
 import re
 from typing import Any
@@ -64,6 +65,9 @@ class BooksAgent:
             return "library"
         if re.search(r"\b(?:what|which)\s+books\s+(?:do\s+)?(?:you|u|we)\s+have\b", lowered):
             return "library"
+        if _library_order(lowered) and re.search(r"\b(?:books?|library)\b", lowered) and re.search(
+                r"\b(?:added|imported|uploaded|installed|my|i)\b", lowered):
+            return "library"
         return ""
 
     def execute_action_request(self, action_request: dict[str, Any]) -> SpecialistResponse:
@@ -106,19 +110,7 @@ class BooksAgent:
             books = list(result.get("books") or [])
             skills = list(result.get("skills") or [])
             if books:
-                lines = []
-                for book in books[:12]:
-                    title = str(book.get("title") or "Book import")
-                    error = str(book.get("error_code") or "")
-                    if error:
-                        lines.append(f"- {title}: import blocked ({error.replace('_', ' ').lower()}).")
-                    elif book.get("quality_outcome") == "OCR_REQUIRED":
-                        lines.append(f"- {title}: imported and scanned; image-only pages require local OCR before its Book skill can be built.")
-                    elif book.get("skill_status") == "compiled":
-                        lines.append(f"- {title}: Book skill ready.")
-                    else:
-                        lines.append(f"- {title}: Book skill has not been built yet.")
-                summary = "\n".join(lines)
+                summary = _library_summary(books, clean_query)
             elif skills and "books" not in result:
                 summary = "Matched Book skills: " + ", ".join(str(item.get("name")) for item in skills[:8]) + "."
             else:
@@ -129,6 +121,7 @@ class BooksAgent:
 
         activity: list[dict[str, Any]] = []
         errors: list[str] = []
+        synthesis_failure = ""
         knowledge_policy: dict[str, Any] = {}
         try:
             knowledge = self.tool_registry.invoke(
@@ -215,16 +208,19 @@ class BooksAgent:
                     activity_events=activity,
                     structured_payload={"books_agent": envelope.model_dump(mode="json")},
                 )
-            except Exception:
+            except Exception as exc:
                 emit_activity('agent_work_completed', 'books.synthesize', item_id=synthesis_id,
                               label='Book summary failed', status='failed', agent=self.name)
                 logger.exception("BooksAgent synthesis failed.")
+                synthesis_failure = _synthesis_failure(exc)
                 errors.append("books.synthesize")
                 activity.append({"name": "books.synthesize", "status": "error"})
 
         if evidence and errors:
             return self._response(status="error", envelope_status="failed",
-                summary="I retrieved the book passages, but could not produce a validated summary. Please try the question again.",
+                summary="I found the matching passages in your book, but could not write the summary: "
+                        + (synthesis_failure or "the model's answer did not pass Vellum's citation checks.")
+                        + " Ask again, or pick another model for Books.",
                 uncertainty=["Book synthesis failed validation."], sources=sources, activity=activity)
 
         if sources:
@@ -380,3 +376,89 @@ def _evidence_anchors(evidence: list[dict[str, Any]]) -> list[BookEvidenceAnchor
             )
         )
     return anchors
+
+
+_ORDER_LATEST = re.compile(
+    r"\b(?:latest|lastest|laetest|lateset|letest|newest|most\s+recent(?:ly)?|recent(?:ly)?|just\s+added"
+    r"|last(?:\s+\d+)?\s+(?:book|books|one|ones|added|imported|uploaded)"
+    r"|(?:added|add|imported|import|uploaded|upload)\s+(?:last|recently))\b")
+_ORDER_OLDEST = re.compile(
+    r"\b(?:oldest|earliest|first(?:\s+\d+)?\s+(?:book|books|one|ones|added|imported|uploaded)"
+    r"|(?:added|add|imported|import|uploaded|upload)\s+first)\b")
+
+
+def _library_order(query: str) -> str:
+    """Whether a Library question asks for the newest or the oldest additions."""
+    lowered = query.casefold()
+    if _ORDER_OLDEST.search(lowered):
+        return "oldest"
+    if _ORDER_LATEST.search(lowered):
+        return "latest"
+    return ""
+
+
+def _added_on(book: dict[str, Any]) -> str:
+    raw = str(book.get("date_added") or "")
+    try:
+        added = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return ""
+    return f"{added.day} {added:%b %Y}"
+
+
+def _book_status(book: dict[str, Any]) -> str:
+    error = str(book.get("error_code") or "")
+    if error:
+        return f"import blocked ({error.replace('_', ' ').lower()})"
+    if book.get("quality_outcome") == "OCR_REQUIRED":
+        return "imported and scanned; image-only pages require local OCR before its Book skill can be built"
+    if book.get("skill_status") == "compiled":
+        return "Book skill ready"
+    return "Book skill has not been built yet"
+
+
+def _book_line(book: dict[str, Any]) -> str:
+    added = _added_on(book)
+    return f"- {book.get('title') or 'Book import'}" + (f" (added {added})" if added else "") + f": {_book_status(book)}."
+
+
+def _library_summary(books: list[dict[str, Any]], query: str) -> str:
+    """The Library newest first; a latest/oldest question gets that book by name."""
+    ordered = sorted(books, key=lambda book: str(book.get("date_added") or ""), reverse=True)
+    order = _library_order(query)
+    if order:
+        if order == "oldest":
+            ordered.reverse()
+        count = re.search(r"\b(?:last|latest|newest|first|oldest|earliest|recent)\s+(\d{1,2})\b", query.casefold())
+        wanted = max(1, min(int(count[1]), 12)) if count else 1
+        if wanted == 1:
+            book = ordered[0]
+            added = _added_on(book)
+            lines = [f"The book you added {'most recently' if order == 'latest' else 'first'} is "
+                     f"{book.get('title') or 'Book import'}" + (f", added {added}" if added else "")
+                     + f". {_book_status(book)}."]
+            if len(ordered) > 1:
+                neighbour = ordered[1]
+                when = _added_on(neighbour)
+                lines.append(("Before that: " if order == "latest" else "After that: ")
+                             + str(neighbour.get("title") or "Book import") + (f" ({when})." if when else "."))
+            return "\n".join(lines)
+        shown = ordered[:wanted]
+        heading = f"The {len(shown)} books you added {'most recently' if order == 'latest' else 'first'}:"
+        return "\n".join([heading, *(_book_line(book) for book in shown)])
+    lines = [f"Your Library has {len(ordered)} book{'' if len(ordered) == 1 else 's'}, newest first:"]
+    lines += [_book_line(book) for book in ordered[:12]]
+    if len(ordered) > 12:
+        lines.append(f"...and {len(ordered) - 12} more in the Library.")
+    return "\n".join(lines)
+
+
+def _synthesis_failure(exc: Exception) -> str:
+    """Why the summary step failed, in words the user can act on."""
+    if isinstance(exc, TimeoutError):
+        return "the model took longer than three minutes to answer."
+    text = str(exc)
+    if "LLM routing failed" in text:
+        reason = text.split("): ", 1)[-1].split(";", 1)[0].split(". ", 1)[0].strip().rstrip(".")
+        return (reason[0].lower() + reason[1:] + ".") if reason else "the model could not be reached."
+    return "the model's answer did not pass Vellum's citation checks."

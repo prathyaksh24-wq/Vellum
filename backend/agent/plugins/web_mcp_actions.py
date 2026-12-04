@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator, ValidationError
 from langchain_core.tools import StructuredTool
 
 from agent.mcp.plugin_approvals import PluginMcpOperation
-from agent.mcp.plugin_runtime import PluginMcpRuntime, _privacy_safe_arguments, operation_read_only
+from agent.mcp.plugin_runtime import PluginMcpRuntimeError, PluginMcpRuntime, _privacy_safe_arguments, operation_read_only
 from agent.mcp.results import UNREACHABLE
 from agent.plugins.mcp_reviews import review_fields
 from agent.plugins.registry import get_plugin_registry
@@ -62,8 +62,10 @@ class WebMcpAdapter:
                 + '. Required fields: ' + json.dumps(schema.get('required', []))
                 + '; accepted fields: ' + json.dumps(sorted((schema.get('properties') or {}))[:30])
                 + '. Put them inside arguments and retry.') from None
-        if _privacy_safe_arguments(operation.arguments) != operation.arguments:
-            raise self.service.error_type('Arguments contain protected data. Use the owning credential controls.')
+        try:
+            _privacy_safe_arguments(operation.arguments)
+        except PluginMcpRuntimeError as exc:
+            raise self.service.error_type(str(exc)) from None
         return {**tool, 'read_only': operation_read_only(self.provider.plugin_id, tool, operation.arguments)}
 
     def run(self, awaitable):
@@ -103,7 +105,7 @@ class WebMcpAdapter:
             'fields': [{'label': 'Account', 'value': data['account_name']}, *review_fields(operation.arguments)]}
         return {'account_id': data['account_id'], 'revision': data['revision'],
             'request_digest': digest(operation.model_dump()), 'schema_digest': digest(tool),
-            'approval_id': approval['id'], 'preview': preview, 'message': f'Review {title} in {self.provider.name}.'}
+            'approval_id': approval['id'], 'preview': preview, 'message': f'Review {title} in {self.provider.name}. Waiting for the user to approve it on the review card in this Vellum chat; nothing has been sent yet.'}
 
     def execute(self, operation, *, binding=None, confirmed=False):
         if not confirmed or not binding:

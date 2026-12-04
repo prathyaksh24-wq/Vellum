@@ -97,9 +97,31 @@ _NAME_STOPWORDS = {
 }
 
 
+# A labelled value that is code, not a credential: an attribute of self/cls/this,
+# or a call or subscript (token = self._alias(...), password = get_password(),
+# secret = os.environ["X"]). Code diffs and PR reviews are full of these.
+_NOT_CODE = r"(?!(?:self|cls|this)\.)(?![A-Za-z_][A-Za-z0-9_.]*\s*[(\[])"
+
+
 class PrivacyScrubber:
     regex_patterns = (
-        ("SECRET", re.compile(r"\b(?:api[_ -]?key|secret|password|token)\b\s*[:=]\s*\S+", re.I), 1.0),
+        # Unambiguous credential labels block any real-looking value. A CSS custom
+        # property ("--light") is never a credential.
+        ("SECRET", re.compile(
+            r"\b(?:api[_ -]?key|access[_ -]?token|auth[_ -]?token|secret[_ -]?key|client[_ -]?secret|password|passwd|secret)\b"
+            r"\s*[:=]\s*[\"']?(?!--)" + _NOT_CODE + r"[^\s\"',;]{4,}", re.I), 1.0),
+        # "token" alone is common prose (theme tokens, token counts): its value must
+        # look like a credential, long and with a digit.
+        ("SECRET", re.compile(
+            r"\b(?:bearer|token)\b\s*[:=]?\s*[\"']?(?!--)" + _NOT_CODE + r"(?=[A-Za-z0-9_\-./+=~]*\d)(?=[A-Za-z0-9_\-./+=~]*[A-Za-z])"
+            r"[A-Za-z0-9_\-./+=~]{20,}", re.I), 1.0),
+        # "token=<value>" names its value outright; CSS variables (--light) and counts are not secrets.
+        ("SECRET", re.compile(
+            r"\btoken\b\s*[:=]\s*[\"']?(?!--)" + _NOT_CODE + r"(?=[A-Za-z0-9_\-./+=~]*[A-Za-z])[A-Za-z0-9_\-./+=~]{8,}", re.I), 1.0),
+        # Well-known credential formats, labelled or not.
+        ("SECRET", re.compile(
+            r"\b(?:sk-(?:proj-|or-v1-|ant-)?[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}"
+            r"|xox[abprs]-[A-Za-z0-9-]{20,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35})\b"), 1.0),
         ("CRYPTO_KEY", re.compile(r"\b(?:seed phrase|private key)\b\s*[:=]?\s*(?:\S+\s*){3,24}", re.I), 1.0),
         ("EMAIL", re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.I), 0.95),
         ("CREDIT_CARD", re.compile(r"\b(?:\d[ -]*){13,19}\b"), 0.85),
@@ -223,6 +245,19 @@ class PrivacyScrubber:
 _DATE_IN_NUMBER = re.compile(r"(?<!\d)(?:19|20)\d{2}-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?(?!\d)")
 
 
+_CARD_ISSUER = re.compile(
+    r"^(?:4\d{12}(?:\d{3}){0,2}"                      # Visa 13, 16, 19
+    r"|(?:5[1-5]\d{2}|222[1-9]|22[3-9]\d|2[3-6]\d{2}|27[01]\d|2720)\d{12}"  # Mastercard 16
+    r"|3[47]\d{13}"                                   # American Express 15
+    r"|3(?:0[0-5]|[68]\d)\d{11,16}"                   # Diners Club 14-19
+    r"|35(?:2[89]|[3-8]\d)\d{12,15}"                  # JCB 16-19
+    r"|6(?:011|5\d{2}|4[4-9]\d)\d{12,15}"             # Discover 16-19
+    r"|(?:60|65|81|82|508)\d{14}"                     # RuPay 16
+    r"|62\d{14,17}"                                   # UnionPay 16-19
+    r"|(?:5[06-9]|6\d)\d{10,17})$"                    # Maestro 12-19
+)
+
+
 def _looks_like_credit_card(text: str, match: re.Match[str]) -> bool:
     prefix = text[max(0, match.start() - 64):match.start()]
     if _ends_with_isbn_label(prefix):
@@ -233,6 +268,10 @@ def _looks_like_credit_card(text: str, match: re.Match[str]) -> bool:
     # Dates and date ranges ("2024-10-07 2029-10") are not card numbers, even
     # when their digits happen to pass the Luhn check (about 1 in 10 do).
     if _DATE_IN_NUMBER.search(match.group(0)):
+        return False
+    # Real card numbers start with an issuer prefix of the right length; Luhn alone
+    # lets about 1 in 10 timestamps and ids through.
+    if not _CARD_ISSUER.match(digits):
         return False
     checksum = 0
     parity = len(digits) % 2

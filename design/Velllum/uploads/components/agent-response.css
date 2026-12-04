@@ -15,7 +15,7 @@
 .agent-work-status{width:24px;display:grid;place-items:center;flex:0 0 24px;color:var(--txt,var(--agent-muted))}
 .agent-work-chevron{display:flex;color:var(--txt,var(--agent-muted));transition:transform .16s ease-out}
 .agent-work[data-state=open] .agent-work-chevron{transform:rotate(180deg)}
-.agent-work-viewport{max-height:260px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding:8px 4px 2px 5px;margin:0 0 0 6px}
+.agent-work-viewport{max-height:260px;overflow:auto;overscroll-behavior:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding:8px 4px 2px 5px;margin:0 0 0 6px}
 .agent-work-steps{list-style:none;margin:0;padding:0}
 .agent-work-step{position:relative;display:flex;align-items:flex-start;gap:11px;min-height:35px;padding:6px 0;color:var(--txt,var(--agent-muted));line-height:1.6}
 .agent-work-step:not(:last-child)::before{content:'';position:absolute;left:6px;top:25px;bottom:-6px;width:1px;background:var(--line,var(--agent-border))}
@@ -53,7 +53,7 @@
 .streaming-orb-preview{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--txt2,var(--t1,inherit))}
 .agent-activity[data-state=working] .agent-activity-viewport{margin-top:5px}
 @media(max-width:600px){.agent-activity-heading{flex-wrap:wrap;gap:8px}.agent-thinking-orb{flex-basis:24px}}
-.agent-activity-viewport{max-height:208px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:4px 4px 6px 0;scrollbar-color:var(--agent-border) transparent}
+.agent-activity-viewport{max-height:208px;overflow-y:auto;overscroll-behavior:auto;scrollbar-width:thin;padding:4px 4px 6px 0;scrollbar-color:var(--agent-border) transparent}
 .agent-activity[data-state=open] .agent-activity-viewport{max-height:420px}
 .agent-activity-trigger{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;padding:5px 6px;border-radius:6px;line-height:1.5}
 .agent-activity-trigger:hover,.agent-citation-trigger:hover{background:var(--hover,rgba(128,128,128,.08))}
@@ -74,7 +74,7 @@
 .agent-response-content .answer-markdown>p{margin:0 0 12px}.agent-response-content .answer-markdown h3{font-size:1.08em;line-height:1.5;margin:24px 0 10px;font-weight:600}
 .agent-response-content .answer-markdown ul,.agent-response-content .answer-markdown ol{padding-left:24px;margin:10px 0 16px}.agent-response-content .answer-markdown li{padding:3px 0}
 .agent-response-content .answer-markdown pre{overflow:auto;border:1px solid var(--agent-border);border-radius:8px;padding:14px 16px;font:12px/1.7 var(--mono,ui-monospace,monospace);background:var(--bg2,rgba(128,128,128,.04))}
-.agent-response-content .answer-markdown a{color:inherit;text-decoration:underline;text-underline-offset:3px}.agent-response-content .answer-markdown code{font-size:.86em}
+.agent-response-content .answer-markdown a{color:inherit;text-decoration:underline;text-underline-offset:3px}.answer-markdown a.answer-url{overflow-wrap:anywhere;cursor:pointer}.agent-response-content .answer-markdown code{font-size:.86em}
 .agent-response-content .answer-table{max-width:100%;overflow:auto}.agent-response-content table{border-collapse:collapse;width:100%}.agent-response-content th,.agent-response-content td{border-bottom:1px solid var(--agent-border);padding:9px 12px;text-align:left}
 .agent-citations{font-size:13px;color:var(--agent-muted);margin-top:16px}
 .agent-citations-heading{display:flex;align-items:center;gap:8px;min-height:34px;padding:2px 0}
@@ -234,3 +234,11 @@
   .agent-label-slot>.agent-progress-label,.agent-work-step[data-current=true] .agent-work-marker{animation:none}
   .agent-work-body,.agent-work-chevron,.agent-work-heading{transition:none}
 }
+
+/* 2026-12-04: thinking lives inside the work timeline as plain text (no nested
+   dropdown, no second scroll box), and the wheel always reaches the chat. */
+.agent-work-steps .agent-work-thought{display:flex;padding:4px 0}
+.agent-thought-inline{font-size:12.5px;line-height:1.6;color:var(--dim,var(--agent-muted))}
+.agent-thought-inline .answer-markdown>p{margin:0 0 8px}
+.agent-thought-inline .answer-markdown>:last-child{margin-bottom:0}
+.agent-work-thought[data-live=true] .agent-work-marker{animation:agent-attending 1.8s ease-in-out infinite}

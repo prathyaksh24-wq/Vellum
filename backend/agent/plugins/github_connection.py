@@ -334,3 +334,25 @@ def github_plugin_status():
         "metadata": {"connection": status.model_dump(), "provider": "GitHub", "website": "https://github.com",
             "integration": "GitHub CLI first · Official GitHub MCP fallback", "documentation_url": "https://github.com/github/github-mcp-server",
             "credential_storage": "Operating system credential store", "coverage": "Live official MCP catalog; access depends on the signed-in account, OAuth grant, organization policy and enabled toolsets."}}
+
+
+def github_login():
+    """The connected GitHub account's login, from the saved connection (no network)."""
+    try:
+        status = github_service().status()
+    except (GitHubConnectionError, OSError, RuntimeError):
+        return ""
+    return str(status.login or "") if status.connected else ""
+
+
+def github_connection_context():
+    """Who the user is on GitHub, so "my repo" never becomes a guessed owner."""
+    login = github_login()
+    if not login:
+        return ""
+    return ("## Current GitHub connection\n"
+            f"The user is signed in to GitHub as {login}. \"My\" repositories, pull requests and issues "
+            f"belong to {login}: a repository named without an owner (\"the Vellum repo\") is {login}/<name> "
+            "unless the user names another owner. Repository names are not case-sensitive. "
+            f"For the user's own pull requests across repositories, search with author:{login}. "
+            "Never guess an owner from the repository name.")

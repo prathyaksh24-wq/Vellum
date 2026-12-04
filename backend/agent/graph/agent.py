@@ -305,6 +305,10 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
         google_context = ""
     if google_context:
         sections.append(google_context)
+    from agent.plugins.github_connection import github_connection_context
+    github_context = github_connection_context()
+    if github_context:
+        sections.append(github_context)
     # Identity and expression defaults sit beneath the runtime contract (main.md).
     for name in ('SOUL.md', 'PERSONALITY.md'):
         document = load_instruction_doc(name)
@@ -321,6 +325,10 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
         'decompress(block_id) opens a summary\'s original messages. context_status shows how full the context is; '
         'compress(focus) frees room before a large step. Search the current chat first; search previous chats when relevant to the request. '
         'Use memory_orchestrator for durable personal knowledge. '
+        'When the user asks whether you already have, know or remember something you may have fetched before '
+        '(their last PRs, a list, an earlier result), check conversation_history scope=previous first; if an earlier '
+        'chat has it, answer from it, say when it was fetched, and offer to refresh. Fetch live only when nothing is saved '
+        'or the user wants it current. '
         'Questions about what the user previously said or asked belong to conversation recall even when they mention a specialist domain. '
         'Questions about an imported book, including follow-ups about that book, require fresh BooksAgent evidence; do not answer from an earlier unrelated passage. '
         'A message on another topic is not a book follow-up: answer it directly or with the tool or specialist it needs, never BooksAgent by default. '
@@ -331,7 +339,8 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
         'For corrections, recheck evidence, acknowledge the mistake and answer the original question. Lasting lessons the user states are captured by the memory owner automatically; do not write a separate note unless asked. '
         'Clock answers use the requested location and its current date. Calendar shorthand uses its local clock and sensible daytime hours; respect explicit AM/PM and show the exact date, time and timezone before confirmation. '
         'Use app_action to discover, inspect and execute Vellum setting values, personalization, pets and model/provider changes, including typos and bg shorthand. '
-        'Changes to Vellum itself that no App Action offers, such as where a page or tab appears, its layout, its background or its plugins, follow the vellum-harness skill. '
+        'Changes to Vellum itself that no App Action offers, such as where a page or tab appears, its layout, its background, its plugins, or removing or restoring a built-in feature such as Petdex, follow the vellum-harness skill. '
+        'Questions about your own interface or what changed in it are answered from harness_inspect (client Interface.describe for what is on screen now, host Changes.listChanges for its history since the first commit: git history, releases and runtime changes, all of them work the user did), never from memory. '
         'Use settings.device.inspect for current/previous backgrounds. Use model.select with provider; missing keys open secure entry and leave the switch pending. '
         'Never collect credentials in chat or claim a pending action completed.'
     )
@@ -1211,10 +1220,13 @@ def _failure_budget_spent(messages) -> bool:
     Differing arguments still count: three failed attempts at the same tool
     mean the approach is wrong, and the user gets an explanation instead of a loop.
     """
-    calls, failures = {}, {}
+    calls, failures, spent = {}, {}, False
     for message in messages:
         if message.type == 'human':
-            calls, failures = {}, {}
+            # A new user message starts a new turn: earlier turns' failures never
+            # cut short this one (returning on the first spent turn did, for the
+            # rest of the chat).
+            calls, failures, spent = {}, {}, False
         elif message.type == 'ai':
             for call in message.tool_calls:
                 calls[call['id']] = _tool_group(call)
@@ -1234,9 +1246,8 @@ def _failure_budget_spent(messages) -> bool:
                 result.get('success') is False or result.get('status') in ('failed', 'error'))
             if failed:
                 failures[group] = failures.get(group, 0) + 1
-                if failures[group] >= FAILURE_BUDGET:
-                    return True
-    return False
+                spent = spent or failures[group] >= FAILURE_BUDGET
+    return spent
 
 
 def _failure_node(llm, runtime_model):

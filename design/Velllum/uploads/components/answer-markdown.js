@@ -10,11 +10,14 @@
     return [words(text.slice(0,at),key+'-before',options),React.createElement('em',{key:key+'-claim',className:'agent-inferred',title:'BooksAgent interpretation'},words(claim.text,key+'-text',options)),plain(text.slice(at+claim.text.length),key+'-after',{...options,claims:claims.slice(1)})];
   };
   const inline = (text, options = {}) => {
-    const nodes = [], pattern = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^\]\n]+)\]\(([^\s)]+)\)|\[(\d+)\](?!\()/g;
+    // A bare web address is a link too: every model writes some links as plain text.
+    const nodes = [], pattern = /\*\*([^*\n]+)\*\*|`([^`\n]+)`|\[([^\]\n]+)\]\(([^\s)]+)\)|\[(\d+)\](?!\()|<?(https?:\/\/[^\s<>()[\]"'`]*[^\s<>()[\]"'`.,;:!?*])>?/g;
     let cursor = 0, match;
     while ((match = pattern.exec(text))) {
       if (match.index > cursor) nodes.push(plain(text.slice(cursor, match.index),cursor,options));
-      if (match[1]) nodes.push(React.createElement('strong', {key:match.index}, plain(match[1],match.index,options)));
+      if (match[6]) nodes.push(React.createElement('a', {key:match.index, href:match[6], target:'_blank', rel:'noopener noreferrer', className:'answer-url'}, match[6]));
+      else if (match[1]) nodes.push(React.createElement('strong', {key:match.index},
+        /https?:\/\//i.test(match[1]) ? inline(match[1], options) : plain(match[1],match.index,options)));
       else if (match[2]) nodes.push(React.createElement('code', {key:match.index}, match[2]));
       else if (/^https?:\/\//i.test(match[4])) nodes.push(React.createElement('a', {key:match.index, href:match[4], target:'_blank', rel:'noopener noreferrer'}, words(match[3],match.index,options)));
       else if (match[5]) {

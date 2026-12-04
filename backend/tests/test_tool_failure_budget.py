@@ -31,6 +31,15 @@ def test_user_decisions_and_new_turns_do_not_count():
     assert not _failure_budget_spent(messages)
 
 
+def test_a_spent_earlier_turn_does_not_stop_later_turns():
+    # A chat where GitHub failed three times once must still finish later turns.
+    fail = {"ok": False, "error": "GitHub did not complete the request"}
+    earlier = _turn([fail, fail, fail], name="github_read")
+    later = _turn([{"total_count": 1, "items": []}], name="github_read")
+    assert _failure_budget_spent(earlier)
+    assert not _failure_budget_spent(earlier + later)
+
+
 def test_agent_desktop_args_are_rewritten_to_cli_syntax():
     assert normalize_args("click", ["--ref", "@s1:e4"]) == ["@s1:e4"]
     assert normalize_args("focus-window", ["ChatGPT"]) == ["--title", "ChatGPT"]

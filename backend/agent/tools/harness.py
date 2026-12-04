@@ -48,6 +48,12 @@ _CLIENT_PROVIDERS = {
         "description": "Theme tokens (CSS custom properties) and the active light/dark mode of the connected page.",
         "methods": {"listTokens": {"description": "Token names and current values.", "input": {"type": "object", "properties": {}}}},
     },
+    "Interface": {
+        "description": ("What the connected Vellum window shows right now: navigation rail buttons, the current view, "
+                        "modes (Vellum, Bots), More destinations, Settings sections, fonts, the Petdex companion and "
+                        "which harness UI entries are mounted. Read live from the page, so it reflects every change."),
+        "methods": {"describe": {"description": "The live interface map.", "input": {"type": "object", "properties": {}}}},
+    },
 }
 
 
@@ -99,6 +105,8 @@ def _client_query(provider: str, method: str, arguments: Any) -> Any:
         return {"slots": slots}
     if provider == "Theme" and method == "listTokens":
         return manifest.get("theme") or {}
+    if provider == "Interface" and method == "describe":
+        return manifest.get("interface") or {"note": "The page has not reported its interface yet; reload it."}
     raise HarnessError("INSPECT_TARGET_NOT_FOUND", f"No client method {provider}.{method}. Omit query for the directory.")
 
 
@@ -275,7 +283,11 @@ def workspace_files(action: str, path: str = "", content: str = "") -> str:
 
 
 HARNESS_INSPECT_DESCRIPTION = (
-    "Inspect Vellum's running harness before writing or configuring plugins. Omit query to discover "
+    "Inspect Vellum's running harness before writing or configuring plugins, and answer questions about Vellum "
+    "itself: what its interface shows right now (client Interface.describe: navigation rail, modes, Settings "
+    "sections, fonts, Petdex) and what has changed about it since its first commit (host Changes.listChanges: the "
+    "git history of every commit and pull request, the release history of the interface and harness, and every "
+    "runtime plugin change; filter by since, until and query). Omit query to discover "
     "providers, methods, and input schemas; then query an exact entry from that directory. Read-only: "
     "cannot invoke application operations or modify the runtime. Client queries require a connected page. "
     "Author persistent changes as bundles and install them with plugin_manager."

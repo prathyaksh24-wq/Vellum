@@ -83,7 +83,46 @@ class ProtectionMode(StrEnum):
 
 
 class DisclosureBlocked(RuntimeError):
-    """Raised before network I/O when a disclosure cannot satisfy local policy."""
+    """Raised before network I/O when a disclosure cannot satisfy local policy.
+
+    ``explanation`` is a user-facing sentence naming what was found and where (never
+    the value itself), shown in place of the generic reason when present.
+    """
+
+    def __init__(self, message: str, *, explanation: str = "") -> None:
+        super().__init__(message)
+        self.explanation = explanation
+
+
+_HARD_BLOCK_NAMES = {
+    "SECRET": "a password, API key or access token",
+    "CRYPTO_KEY": "a crypto private key or seed phrase",
+    "GOVERNMENT_ID": "a government ID number",
+    "CREDIT_CARD": "a payment card number",
+    "FINANCIAL_ID": "a bank or financial account number",
+}
+
+
+def _hard_block_explanation(messages: Sequence[Any], message_categories: Sequence[frozenset[str]], model: str) -> str:
+    """Say which earlier message holds the blocked kind of data, counted from the latest."""
+
+    for index in range(len(messages) - 1, -1, -1):
+        found = sorted(message_categories[index] & HARD_BLOCKED_LABELS)
+        if not found:
+            continue
+        message = messages[index]
+        role = str(getattr(message, "type", "") or (message.get("role") if isinstance(message, Mapping) else "") or "")
+        who = {"human": "your message", "user": "your message", "ai": "a Vellum reply", "assistant": "a Vellum reply",
+               "tool": "a tool result", "system": "Vellum's instructions"}.get(role, "a message")
+        back = len(messages) - 1 - index
+        where = "your latest message" if back == 0 and who == "your message" else (
+            f"{who} {back} message{'s' if back != 1 else ''} back in this chat" if back else who)
+        kinds = " and ".join(_HARD_BLOCK_NAMES.get(label, label.lower()) for label in found)
+        name = model.split("/")[-1] or "the cloud model"
+        return (f"Vellum didn't send this chat to {name}: {where} contains what looks like {kinds}, and Vellum never "
+                f"sends that to cloud models. The whole chat goes with each request, so every new message here is held "
+                f"back too. Start a new chat, delete that message, or switch to a local model to continue here.")
+    return ""
 
 
 @dataclass(frozen=True)
@@ -432,7 +471,8 @@ class DisclosureBroker:
                 reason="hard_blocked_category",
                 destination_policy=destination_policy,
             )
-            raise DisclosureBlocked("sensitive content is blocked from external disclosure")
+            raise DisclosureBlocked("sensitive content is blocked from external disclosure",
+                                    explanation=_hard_block_explanation(messages, message_categories, model))
         if selected_mode is ProtectionMode.local_only:
             self._block(
                 destination=destination,

@@ -95,6 +95,14 @@ and completion checks are explicit.
   contract boundaries instead of duplicating implementation details.
 - Add a concise `CHANGELOG.md` entry under `[Unreleased]` for user-visible
   behavior, contract, security, or migration changes.
+- Vellum must know its own interface. Every change a user can see in the app (a
+  page, tab, mode, rail button, setting, font, streaming display, or a shipped
+  harness entry added, moved or removed) adds an entry to
+  `backend/agent/harness/interface_changes.yml` in the same change; Vellum reads it
+  through `harness_inspect` (`Changes.listChanges`). A new feature that users may
+  want gone ships as a harness entry so `plugin_manager` can turn it off, and a new
+  surface registers a `VellumHarness.describe()` describer when the rail/Settings
+  scan in `harness-client.js` cannot see it.
 - Recover from backup branches selectively, file by file or commit by commit.
   Never merge a migration backup wholesale without comparing it with current
   owners and tests.

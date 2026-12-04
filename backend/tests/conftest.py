@@ -42,6 +42,24 @@ def no_live_openrouter_catalog():
 
 
 @pytest.fixture(autouse=True)
+def no_real_gh_login():
+    """Tests never borrow the developer's own `gh auth login`: it is a real account.
+
+    GitHub CLI tests that need a login stub ``github_cli._cli_login`` themselves.
+    """
+    from agent.mcp import github_cli
+
+    real = github_cli._cli_login
+
+    async def no_login(timeout):
+        return ""
+
+    github_cli._cli_login = no_login
+    yield
+    github_cli._cli_login = real
+
+
+@pytest.fixture(autouse=True)
 def user_starts_idle():
     """Chat tests mark the user active; background-work tests must not inherit that."""
     from agent import foreground

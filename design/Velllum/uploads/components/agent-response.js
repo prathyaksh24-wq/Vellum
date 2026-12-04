@@ -227,6 +227,20 @@
         preview.url && h('button',{type:'button',className:'agent-browser-card-open',onClick:()=>openPage(preview.url)},'Open')));
   }
 
+  // The live phase line (Gathering context, Thinking, Reviewing results...) holds
+  // each phase long enough to read; phases that came and went meanwhile are skipped.
+  const PHASE_DWELL_MS=1400;
+  function useSteadyLabel(label,active) {
+    const [shown,setShown]=window.React.useState(label);
+    const since=window.React.useRef(Date.now()),wanted=window.React.useRef(label);
+    wanted.current=label;
+    window.React.useEffect(()=>{
+      if(!active || label===shown)return;
+      const timer=setTimeout(()=>{since.current=Date.now();setShown(wanted.current);},Math.max(0,PHASE_DWELL_MS-(Date.now()-since.current)));
+      return()=>clearTimeout(timer);
+    },[label,shown,active]);
+    return active?shown:label;
+  }
   function ResponseProgress({msg,run,runs,latest=true,previews=[],onPreview}) {
     const whole=window.VellumUI.responseProgress(msg),identity=window.VellumUI.responseModel(msg);
     // An earlier run is finished even while the turn keeps working.
@@ -253,9 +267,13 @@
       const timer=setInterval(()=>setNow(Date.now()),1000);
       return()=>clearInterval(timer);
     },[progress.active]);
+    // Follow live work only while the reader is at the bottom and not reading:
+    // hovering, touching or scrolling up pauses it so fast thinking can be read.
+    const reading=window.React.useRef(false);
     window.React.useEffect(()=>{
-      if(open && progress.active && following.current && viewport.current)viewport.current.scrollTop=viewport.current.scrollHeight;
+      if(open && progress.active && following.current && !reading.current && viewport.current)viewport.current.scrollTop=viewport.current.scrollHeight;
     },[open,progress.active,msg.activity,msg.trace]);
+    const phaseLabel=useSteadyLabel(progress.label,!!progress.active);
     if((!progress.active && !hasDetails) || msg.voice)return null;
     const runStart=run?Math.min(...items.map(item=>time(item.at) ?? Infinity)):null;
     const runEnd=run?Math.max(...items.map(item=>time(item.updatedAt ?? item.at) ?? 0)):null;
@@ -264,8 +282,11 @@
     const elapsed=started===null?0:((finished || now)-started)/1000;
     const stopped=latest && ['cancelled','interrupted'].includes(msg.responseStatus || msg.trace?.status);
     const stepCount=steps.length;
-    const doneLabel=(elapsed>=1?'Worked for '+duration(elapsed):'Worked')+(stepCount?` · ${stepCount} ${stepCount===1?'step':'steps'}`:'');
-    const label=progress.active?progress.label:stopped?'Stopped':latest && msg.responseStatus==='error'?'Response interrupted':doneLabel;
+    // When the model showed its thinking, the whole stretch reads as thinking.
+    const thought=timeline.some(entry=>entry.kind==='thought');
+    const verb=thought?'Thought':'Worked';
+    const doneLabel=(elapsed>=1?verb+' for '+duration(elapsed):verb)+(stepCount?` · ${stepCount} ${stepCount===1?'step':'steps'}`:'');
+    const label=progress.active?phaseLabel:stopped?'Stopped':latest && msg.responseStatus==='error'?'Response interrupted':doneLabel;
     const failedState=progress.failed || (latest && msg.responseStatus==='error');
     const Face=window.VellumUI.VellumFace;
     const heading=[
@@ -280,12 +301,19 @@
     return h('section',{className:'agent-work','data-state':open?'open':'closed','data-vendor':identity.vendor,'data-model':identity.id,'data-provider':identity.provider,'data-orb-state':progress.state},
       hasDetails?h('button',{type:'button',className:'agent-progress agent-work-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setExpanded(!open)},...heading):h('div',{className:'agent-progress'},...heading),
       hasDetails && h('div',{className:'agent-work-body','data-open':open?'true':'false','aria-hidden':!open,inert:open?undefined:''},h('div',{className:'agent-work-clip'},
-      h('div',{id:region,className:'agent-work-viewport',ref:viewport,onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
+      h('div',{id:region,className:'agent-work-viewport',ref:viewport,
+        onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;},
+        onWheel:event=>{if(event.deltaY<0)following.current=false;},
+        onPointerEnter:()=>{reading.current=true;},onPointerLeave:()=>{reading.current=false;}},
         h('ol',{className:'agent-work-steps','aria-label':'Work steps'},timeline.map((entry,index)=>{
           if(entry.kind==='note')return h('li',{key:entry.key,className:'agent-work-step agent-work-note'},
             h('span',{className:'agent-work-marker','aria-hidden':true},h('span',{className:'agent-note-dot'})),
             h('div',{className:'agent-work-copy'},h(window.VellumUI.AnswerMarkdown,{text:entry.text})));
-          if(entry.kind==='thought')return h('li',{key:'thought-'+entry.items[0].id,className:'agent-work-step agent-work-thought'},h(ThoughtProcess,{msg,items:entry.items}));
+          // Thinking is part of the work itself: its text sits in the timeline,
+          // not behind a second "Thinking" dropdown inside this one.
+          if(entry.kind==='thought')return h('li',{key:'thought-'+entry.items[0].id,className:'agent-work-step agent-work-thought','data-live':progress.active && entry.items.some(item=>!terminal(item.status))?'true':undefined},
+            h('span',{className:'agent-work-marker','aria-hidden':true},h(Icon,{kind:'reasoning',size:14})),
+            h('div',{className:'agent-work-copy agent-thought-inline'},entry.items.map(item=>h(window.VellumUI.AnswerMarkdown,{key:item.id,text:item.detail || ''}))));
           const item=entry.item;
           const failed=['failed','error','blocked'].includes(item.status),running=progress.active && !terminal(item.status);
           const status=failed?'failed':running?'running':terminal(item.status)?item.status:'interrupted';
@@ -381,7 +409,9 @@
     const last=items.reduce((max,item)=>Math.max(max,time(item.completedAt ?? item.at) ?? 0),0);
     window.React.useEffect(()=>{if(!thinking)return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[thinking]);
     // Follow the live text while it streams, like watching it think.
-    window.React.useEffect(()=>{if(open && thinking && textRef.current)textRef.current.scrollTop=textRef.current.scrollHeight;});
+    const follow=window.React.useRef(true);
+    const detail=items.map(item=>item.detail || '').join('');
+    window.React.useEffect(()=>{if(open && thinking && follow.current && textRef.current)textRef.current.scrollTop=textRef.current.scrollHeight;},[open,thinking,detail]);
     if(!items.length || !prefs.thinking)return null;
     const seconds=Number.isFinite(first)?Math.max(1,Math.round(((thinking?now:(last||now))-first)/1000)):0;
     const summaryOnly=!items.some(item=>item.type==='model_reasoning');
@@ -392,7 +422,10 @@
         h(Icon,{kind:'reasoning'}),
         thinking && window.VellumUI.AnimatedStatus ? h(window.VellumUI.AnimatedStatus,{text:label+(seconds?` · ${seconds}s`:''),variant:prefs.loading || 'cascade'}) : label,
         h(Icon,{kind:'chevron',size:12})),
-      open && h('div',{id:region,ref:textRef,className:'agent-thought-text','aria-live':thinking?'polite':undefined},
+      open && h('div',{id:region,ref:textRef,className:'agent-thought-text','aria-live':thinking?'polite':undefined,
+        onScroll:event=>{const el=event.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;},
+        onPointerEnter:()=>{follow.current=false;},
+        onPointerLeave:event=>{const el=event.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
         items.map(item=>h(window.VellumUI.AnswerMarkdown,{key:item.id,text:item.detail || ''}))));
   }
   function Citations({sources=[],idPrefix,activeId,onActivate}) {

@@ -106,12 +106,13 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
       if(providerFlow){openProviderAuth(win,url,providerFlow).catch(error=>{if(!win.isDestroyed())dialog.showMessageBox(win,{type:'error',title:'Could not open sign-in',message:error.message}).catch(()=>{});});return {action:'deny'};}
       // Only an explicit user-facing link can request an external web window;
       // no native bridge is ever loaded into third-party content.
-      if (/^https?:\/\//i.test(url)) {
-        dialog.showMessageBox(win, {
-          type: 'question', title: 'Open link', message: 'Open this link in your default browser?',
-          detail: url, buttons: ['Cancel', 'Open'], defaultId: 0, cancelId: 0,
-        }).then(({response}) => { if (response === 1) return shell.openExternal(url); }).catch(() => {});
-      }
+      // A clicked web link opens in the default browser at once, as in any desktop app.
+      // Vellum's own local pages and addresses carrying credentials never leave the app.
+      let target = null;
+      try { target = new URL(url); } catch {}
+      const local = target && /^(localhost|127(\.\d+){3}|\[::1\]|0\.0\.0\.0)$/i.test(target.hostname);
+      if (target && /^https?:$/.test(target.protocol) && !local && !target.username && !target.password)
+        shell.openExternal(target.href).catch(() => {});
       return {action: 'deny'};
     });
     win.webContents.on('will-attach-webview', event => event.preventDefault());

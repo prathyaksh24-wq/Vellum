@@ -197,7 +197,7 @@
       emitTrace();
     }
     function fail(message) {
-      if (/request could not finish|response was interrupted|before completion/i.test(message) && activity.some(item=>['failed','error','blocked'].includes(item.status))) message=interruptedMessage();
+      if (/request could not finish|response was interrupted|backend dropped|before completion/i.test(message) && activity.some(item=>['failed','error','blocked'].includes(item.status))) message=interruptedMessage();
       settle('error', message);
       if (handlers.error) handlers.error(message);
     }
@@ -206,9 +206,9 @@
       if(failed) {
         const evidence=[failed.name,failed.detail,failed.metadata?.output].map(value=>typeof value==='string'?value:JSON.stringify(value || '')).join(' ');
         if(/serpapi/i.test(evidence))return 'SerpAPI search failed. Check its connection, quota or account limits.';
-        return humanToolName(failed.name || 'The tool')+' failed before the response could finish. Your partial answer is preserved.';
+        return humanToolName(failed.name || 'The tool')+' failed before the response could finish. Any text already shown stays in this chat.';
       }
-      return 'The response stream was interrupted. Your partial answer is preserved. Try again.';
+      return 'The connection to Vellum's backend dropped before the answer finished. Any text already shown stays in this chat. Try again.';
     }
     function receive(block) {
       const parsed = parseSseBlock(block);

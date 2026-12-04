@@ -31,6 +31,7 @@ async def harness_client() -> dict[str, Any]:
 class ClientManifest(BaseModel):
     slots: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
     theme: dict[str, Any] = Field(default_factory=dict)
+    interface: dict[str, Any] = Field(default_factory=dict)
     revision: int = 0
 
 

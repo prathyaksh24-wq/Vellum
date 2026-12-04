@@ -93,3 +93,12 @@ test('external authorization is restricted to an exact local flow entry',()=>{
   ])f.owner.openHandler({url});
   assert.deepEqual(f.external,[]);assert.equal(f.instances.length,1);
 });
+
+test('a clicked web link opens in the default browser without a prompt',()=>{
+  const f=fixture();
+  f.owner.openHandler({url:'https://github.com/NodeOps-app/createos-sandbox'});
+  f.owner.openHandler({url:'http://localhost:8000/api/anything'});
+  f.owner.openHandler({url:'https://user:pw@example.com/'});
+  assert.deepEqual(f.external,['https://github.com/NodeOps-app/createos-sandbox']);
+  assert.equal(f.prompts.length,0);
+});

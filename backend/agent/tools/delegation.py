@@ -85,7 +85,7 @@ def delegate_to_agent(
     memory_from: list[str] | None = None,
     config: RunnableConfig = None,
 ) -> str:
-    """Delegate only to an existing specialist profile in the directory. Plugins and MCP servers are not agents; use their tools directly or find them with tool_search."""
+    """Delegate only to an existing specialist profile in the directory. Plugins and MCP servers are not agents; use their tools directly or find them with tool_search. Specialists run at most two at a time and only one drives the screen, so many calls queue rather than fail. To check that specialists work, give each a small read-only task that opens nothing on screen and changes nothing."""
     clean_agent_id = str(agent_id or "").strip()
     clean_task = str(task or "").strip()
     clean_context = str(context or "").strip()

@@ -194,7 +194,38 @@ class Harness:
 
     def set_full_access(self, enabled: bool) -> None:
         _atomic_write(self.permissions_file, json.dumps({"full_access": bool(enabled)}) + "\n")
+        self.record_change("permissions", f"Full access turned {'on' if enabled else 'off'} by the user.")
         self.publish("harness/permissions", {"full_access": bool(enabled)})
+
+    # ------------------------------------------------------------------ change journal
+    # Every change to the harness, applied or refused, so Vellum can tell what has
+    # changed about itself (harness_inspect Changes.listChanges).
+    @property
+    def journal_file(self) -> Path:
+        return self.profile_dir / "changes.jsonl"
+
+    def record_change(self, kind: str, summary: str, **details: Any) -> None:
+        entry = {"at": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "kind": kind, "summary": summary, **details}
+        try:
+            with self._lock, self.journal_file.open("a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
+        except OSError:
+            log.warning("could not journal harness change %s", kind, exc_info=True)
+
+    def read_changes(self, limit: int = 50) -> list[dict[str, Any]]:
+        try:
+            lines = self.journal_file.read_text(encoding="utf-8").splitlines()
+        except OSError:
+            return []
+        entries: list[dict[str, Any]] = []
+        for line in reversed(lines):
+            try:
+                entries.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+            if len(entries) >= limit:
+                break
+        return entries
 
     @property
     def profile_patch(self) -> Path:
@@ -397,6 +428,12 @@ class Harness:
                 "errors": {fid: f.error for fid, f in self.fibers.items() if f.phase == "error"},
                 "warnings": warnings,
             }
+        if changed and reason != "boot":
+            running = [i for i in started if self.fibers.get(i) and self.fibers[i].phase == "active"]
+            off = [i for i in started if self.fibers.get(i) and self.fibers[i].phase == "disabled"]
+            failed = [i for i in started if self.fibers.get(i) and self.fibers[i].phase == "error"]
+            self.record_change("recompose", _describe_recompose(reason, running, off, failed),
+                               reason=reason, running=running, turnedOff=off, failed=failed, stopped=stopped)
         if changed:
             self.publish("harness/changed", {"revision": self.revision, "reason": reason, "started": started, "stopped": stopped})
         return result
@@ -561,6 +598,21 @@ class Harness:
             shutil.rmtree(target)
         staging.rename(target)
         return target
+
+
+def _describe_recompose(reason: str, running: list[str], off: list[str], failed: list[str]) -> str:
+    action, _, target = reason.partition(":")
+    verb = {"set_plugin": "Changed plugin entry", "set_bundle": "Changed bundle",
+            "install": "Installed bundle", "remove": "Removed bundle",
+            "config": "Changed the config of entry"}.get(action, "Changed")
+    parts = [f"{verb} {target}".strip()]
+    if running:
+        parts.append("on: " + ", ".join(running))
+    if off:
+        parts.append("turned off: " + ", ".join(off))
+    if failed:
+        parts.append("failed to start: " + ", ".join(failed))
+    return "; ".join(parts) + "."
 
 
 def _atomic_write(path: Path, text: str) -> None:

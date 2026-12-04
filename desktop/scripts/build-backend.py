@@ -11,6 +11,7 @@ import importlib.metadata
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -90,6 +91,12 @@ def build() -> None:
             raise RuntimeError("Use the dedicated Windows backend virtual environment to build the release.")
         shutil.copytree(packages, python / "Lib/site-packages", ignore=ignored)
         app = staging / "app"
+        # Vellum's own development history ships with it: the installed app has no git checkout.
+        from agent.harness.history import write as write_change_history
+        try:
+            print(f"Recorded {write_change_history(ROOT)} commits of change history.")
+        except (OSError, subprocess.CalledProcessError) as exc:
+            print(f"Change history kept as committed: git log unavailable ({exc}).")
         files = source_files(ROOT)
         identity = source_build_id(ROOT)
         for source in files:

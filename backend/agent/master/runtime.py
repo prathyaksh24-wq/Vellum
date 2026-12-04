@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from contextvars import copy_context
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -34,6 +35,44 @@ from agent.profiles import AgentCatalog, AgentProfile, profile_policy
 
 
 logger = logging.getLogger(__name__)
+
+# Parallel delegate_to_agent calls arrive on separate threads. At most two
+# specialists work at once, and only one of them may drive the screen (the
+# browser or the desktop): several at once opened windows everywhere and fought
+# over the same browser. A nested delegation inside a running one never waits.
+MAX_PARALLEL_SPECIALISTS = 2
+_specialist_slots = threading.BoundedSemaphore(MAX_PARALLEL_SPECIALISTS)
+_screen_slot = threading.Lock()
+_held = threading.local()
+_SCREEN_TOOL_PREFIXES = ("browser", "computer", "desktop", "youtube.watch_history", "youtube.takeout")
+
+
+def uses_screen(binding) -> bool:
+    tools = getattr(getattr(getattr(binding, "profile", None), "tools", None), "allow", None) or []
+    return any(str(tool).startswith(_SCREEN_TOOL_PREFIXES) for tool in tools)
+
+
+@contextmanager
+def _delegation_slot(binding):
+    if getattr(_held, "depth", 0):
+        _held.depth += 1
+        try:
+            yield
+        finally:
+            _held.depth -= 1
+        return
+    screen = uses_screen(binding)
+    if screen:
+        _screen_slot.acquire()
+    _specialist_slots.acquire()
+    _held.depth = 1
+    try:
+        yield
+    finally:
+        _held.depth = 0
+        _specialist_slots.release()
+        if screen:
+            _screen_slot.release()
 _AUDIT_LOCK = threading.Lock()
 
 
@@ -161,6 +200,10 @@ class DelegationRuntime:
         self,
         request: DelegationRequest,
     ) -> DelegationRunResult:
+        with _delegation_slot(self.agent_catalog.try_resolve(request.agent_id)):
+            return self._delegate_now(request)
+
+    def _delegate_now(self, request: DelegationRequest) -> DelegationRunResult:
         from agent.observability.activity import activity_parent, emit_activity
         request = replace(request, task_id=request.task_id or str(uuid4()))
         item_id = 'delegation-' + request.task_id

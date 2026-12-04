@@ -15,6 +15,23 @@ from agent.harness.runtime import RUNTIME_VERSION, Context, HarnessError, Inspec
 log = logging.getLogger(__name__)
 
 
+INTERFACE_CHANGES = Path(__file__).with_name("interface_changes.yml")
+
+
+def shipped_interface_changes() -> list[dict[str, Any]]:
+    """The release history in interface_changes.yml, newest first."""
+
+    import yaml
+
+    try:
+        entries = yaml.safe_load(INTERFACE_CHANGES.read_text(encoding="utf-8")) or []
+    except (OSError, yaml.YAMLError):
+        log.warning("interface change history is unreadable", exc_info=True)
+        return []
+    rows = [{key: str(value) for key, value in entry.items()} for entry in entries if isinstance(entry, dict)]
+    return sorted(rows, key=lambda entry: entry.get("date", ""), reverse=True)
+
+
 # --------------------------------------------------------------------------- UI plugins
 # These have their client half in design/Velllum/uploads/components/harness-builtins.js.
 
@@ -233,6 +250,72 @@ def tool_harness_inspect() -> Plugin:
                     get_config),
             },
         ))
+        def list_changes(arguments: Any) -> dict[str, Any]:
+            arguments = arguments or {}
+            limit = int(arguments.get("limit") or 30)
+            if not 1 <= limit <= 200:
+                raise HarnessError("INVALID_ARGS", "limit is from 1 to 200.")
+            source = arguments.get("source") or "all"
+            if source not in {"all", "shipped", "runtime", "history"}:
+                raise HarnessError("INVALID_ARGS", "source is all, shipped, runtime or history.")
+            since = str(arguments.get("since") or "")
+            until = str(arguments.get("until") or "")
+            query = str(arguments.get("query") or "")
+            area = str(arguments.get("area") or "").casefold()
+
+            def in_range(stamp: str) -> bool:
+                day = stamp[:10]
+                return (not since or day >= since) and (not until or day <= until)
+
+            words = query.casefold().split()
+            result: dict[str, Any] = {}
+            if source in {"all", "shipped"}:
+                shipped = [entry for entry in shipped_interface_changes()
+                           if in_range(str(entry.get("date", "")))
+                           and (not area or str(entry.get("area", "")).casefold() == area)
+                           and all(word in " ".join(map(str, entry.values())).casefold() for word in words)]
+                result["shipped"] = shipped[:limit]
+            if source in {"all", "runtime"}:
+                runtime = [entry for entry in harness.read_changes(limit=200)
+                           if in_range(str(entry.get("at", "")))
+                           and all(word in json.dumps(entry).casefold() for word in words)]
+                result["runtime"] = runtime[:limit]
+            if source in {"all", "history"}:
+                from agent.harness.history import search
+                commits = search(since=since, until=until, query=query, area=area,
+                                 pull_requests_only=bool(arguments.get("pullRequestsOnly")))
+                result["history"] = commits[:limit]
+                result["historyTotal"] = len(commits)
+            result["note"] = ("All of these are the user's own work: the user builds Vellum, so a question about the "
+                              "changes they made means every source here, not only runtime. "
+                              "history: every commit and merged pull request in Vellum's git repository since the "
+                              "first commit (May 2026), newest first; historyTotal counts the matches, page with a "
+                              "narrower since/until or query when it exceeds limit. "
+                              "shipped: changes to Vellum's interface and harness released in the app, newest first. "
+                              "runtime: changes made to this harness while it ran (plugins and bundles installed, turned "
+                              "on or off, removed, configs edited, full access switched), newest first. For what is on "
+                              "screen right now, query the client Interface provider.")
+            return result
+
+        ctx.inspect(InspectProvider(
+            id="Changes",
+            description=("What has changed about Vellum itself since its first commit in May 2026: the user's git "
+                         "history (every commit and merged pull request: features added, removed, fixed), the release "
+                         "history of interface and harness changes (new, moved and removed pages, modes, rail buttons, "
+                         "fonts, streaming display, platform eras such as the TUI, Tauri, Obsidian and Kokoro voice), "
+                         "and a journal of every plugin change made at runtime."),
+            methods={"listChanges": InspectMethod(
+                "Vellum's changes, newest first.",
+                {"type": "object", "properties": {
+                    "source": {"enum": ["all", "shipped", "runtime", "history"]},
+                    "since": {"type": "string", "description": "ISO date; only changes on or after it."},
+                    "until": {"type": "string", "description": "ISO date; only changes on or before it (\"last month\" is since its 1st, until its last day)."},
+                    "query": {"type": "string", "description": "Words that must all appear, e.g. tauri, obsidian, voice, petdex."},
+                    "pullRequestsOnly": {"type": "boolean", "description": "history: only merged pull requests (one line per feature batch)."},
+                    "area": {"type": "string", "description": "Shipped area, e.g. navigation, modes, streaming, petdex."},
+                    "limit": {"type": "number"}}},
+                list_changes)},
+        ))
         ctx.inspect(InspectProvider(
             id="Runtime",
             description="The running Vellum harness.",
@@ -275,6 +358,18 @@ def tool_bot_computer() -> Plugin:
                               "Docker container, with Chromium, a shell and a /workspace folder.")
 
 
+def ui_petdex() -> Plugin:
+    return Plugin(
+        name="@vellum/ui-petdex",
+        description=(
+            "Petdex: the floating animated pet companion and the Settings > Petdex tab. Turning this entry "
+            "off removes Petdex from Vellum (no pet, no Petdex tab); turning it on brings it back. Choosing, "
+            "hiding, resizing or removing a single pet is an App Action (petdex.*), not this entry."
+        ),
+        client="builtin",
+    )
+
+
 def ui_self_changes() -> Plugin:
     return Plugin(
         name="@vellum/ui-self-changes",
@@ -288,6 +383,7 @@ def builtin_plugins(state_dir: Path) -> list[Plugin]:
         ui_background(),
         ui_analytics(),
         ui_self_changes(),
+        ui_petdex(),
         llm_provider(state_dir),
         app_actions(),
         tool_harness_inspect(),

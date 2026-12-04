@@ -58,9 +58,16 @@ describe("Vellum Petdex companion", () => {
 
   test("exposes Petdex as a Settings tab wired to the modal", () => {
     expect(html).toContain("{k: 'Petdex',");
-    expect(html).toContain("{tab === 'Petdex' && (");
+    expect(html).toContain("{petdexOn && tab === 'Petdex' && (");
     expect(html).toContain("<PetdexTab manifest={petManifest}");
     expect(html).toContain("onPetToggleInstall={petToggleInstall}");
+  });
+
+  test("the ui-petdex harness entry removes and restores Petdex", () => {
+    expect(html).toContain("window.__VellumModuleLoader__.load({id:'@vellum/ui-petdex'");
+    expect(html).toContain("window.VellumHarness.useEntryActive('ui-petdex')");
+    expect(html).toContain("petdexOn && {k: 'Petdex'");
+    expect(html).toContain("{petdexOn && view !== 'music' && !petHidden && activePetRecord && <PetFloater");
   });
 
   test("mounts a draggable floating pet with a hover menu", () => {

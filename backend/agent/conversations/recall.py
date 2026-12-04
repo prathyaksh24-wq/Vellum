@@ -51,8 +51,20 @@ def _text(message: dict) -> str:
     return value.strip() if isinstance(value, str) else ''
 
 
+# Short forms people type for what earlier answers spelled out ("my last 5 PRs"
+# finds "pull requests"). Plurals fold to one form so "request" meets "requests".
+_ALIASES = {'pr': ('pull', 'request'), 'prs': ('pull', 'request'), 'repo': ('repository',), 'repos': ('repository',),
+            'msg': ('message',), 'msgs': ('message',), 'cal': ('calendar',), 'yt': ('youtube',)}
+
+
+def _fold(term: str) -> str:
+    return term[:-1] if len(term) > 4 and term.endswith('s') and not term.endswith('ss') else term
+
+
 def _terms(text: str) -> set[str]:
-    return {t for t in re.findall(r'\w+', text.casefold()) if len(t) > 2 and t not in _STOP}
+    words = re.findall(r'\w+', text.casefold())
+    expanded = [part for word in words for part in _ALIASES.get(word, (word,))]
+    return {_fold(t) for t in expanded if len(t) > 2 and t not in _STOP}
 
 
 def is_conversation_recall(query: str) -> bool:

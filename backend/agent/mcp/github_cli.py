@@ -18,6 +18,10 @@ class CliLaunchError(OSError):
     """The CLI process could not start; no provider request was dispatched."""
 
 
+class CliRequestFailed(RuntimeError):
+    """GitHub definitely answered a read with an error; MCP would answer the same."""
+
+
 def _segment(value, name):
     value = str(value or "").strip()
     if not value or value in {".", ".."}:
@@ -27,12 +31,27 @@ def _segment(value, name):
 
 def request_plan(action, params):
     """Translate existing adapter operations; unsupported operations use MCP."""
-    if action in {"search_repositories", "search_code"}:
+    if action in {"search_repositories", "search_code", "search_pull_requests", "search_issues", "search_users"}:
         query = str(params.get("query") or "").strip()
         if not query:
             raise ValueError("GitHub requires a search query.")
-        kind = "repositories" if action == "search_repositories" else "code"
-        return "GET", "/search/" + kind + "?" + urlencode({"q": query, "per_page": 30}), None
+        kind = {"search_repositories": "repositories", "search_code": "code", "search_users": "users"}.get(action, "issues")
+        if action == "search_pull_requests" and "is:pr" not in query:
+            query += " is:pr"
+        if action == "search_issues" and "is:issue" not in query and "is:pr" not in query:
+            query += " is:issue"
+        search = {"q": query, "per_page": params.get("per_page") or 30}
+        if params.get("sort"):
+            search["sort"] = params["sort"]
+        if params.get("order"):
+            search["order"] = params["order"]
+        return "GET", "/search/" + kind + "?" + urlencode(search), None
+    if action == "get_me":
+        return "GET", "/user", None
+    if action == "list_notifications":
+        query = {key: params[key] for key in ("all", "participating", "since", "page", "per_page") if params.get(key) not in (None, "")}
+        query.setdefault("per_page", 30)
+        return "GET", "/notifications?" + urlencode(query), None
     if action not in {
         "get_file", "get_file_contents", "list_commits", "get_commit", "list_branches",
         "list_tags", "list_releases", "get_latest_release", "get_pull_request", "list_pull_requests",
@@ -50,7 +69,7 @@ def request_plan(action, params):
                 "list_releases": "/releases", "get_latest_release": "/releases/latest",
                 "list_pull_requests": "/pulls", "list_issues": "/issues"}
     if action in suffixes:
-        query = {key: params[key] for key in ("state", "since", "until", "author", "page", "per_page", "sha") if params.get(key) not in (None, "")}
+        query = {key: params[key] for key in ("state", "since", "until", "author", "page", "per_page", "sha", "sort", "direction") if params.get(key) not in (None, "")}
         query.setdefault("per_page", 30)
         return "GET", endpoint + suffixes[action] + "?" + urlencode(query), None
     if action in {"get_issue", "get_pull_request"}:
@@ -122,11 +141,50 @@ async def credential(token, *, timeout):
         return ""
 
 
+async def _cli_login(timeout):
+    """The user's own `gh auth login` credential, if gh is signed in."""
+    return await credential("", timeout=timeout)
+
+
+def _status(output):
+    statuses = re.findall(r"(?m)^HTTP/[\d.]+ (\d{3})", output)
+    return int(statuses[-1]) if statuses else None
+
+
+def _error_text(output):
+    body = re.split(r"\r?\n\r?\n", output, maxsplit=1)[-1].strip()
+    try:
+        return str(json.loads(body).get("message") or "")[:300]
+    except (ValueError, AttributeError):
+        return body[:300]
+
+
 async def run(action, params, *, token, timeout):
+    """Run through the GitHub CLI: the user's own gh login first, then Vellum's token."""
     plan = request_plan(action, params)
     executable = shutil.which("gh")
-    if plan is None or not executable or not token:
+    if plan is None or not executable:
         return None
+    own = await _cli_login(timeout) if plan[0] == "GET" else ""
+    # Reads use the user's own gh login first, then Vellum's token. A write
+    # only ever uses the credential it was reviewed and authorized with: it never
+    # switches to another sign-in, even when that one is rejected.
+    order = [own, token] if plan[0] == "GET" else [token]
+    credentials = [value for value in dict.fromkeys(order) if value]
+    if not credentials:
+        return None
+    for credential_value in credentials:
+        result = await _run_once(executable, action, plan, token=credential_value, timeout=timeout)
+        if result == _UNAUTHORIZED:
+            continue
+        return result
+    return None
+
+
+_UNAUTHORIZED = object()
+
+
+async def _run_once(executable, action, plan, *, token, timeout):
     method, endpoint, body = plan
     args = ["api", "--hostname", "github.com", "--include", "--method", method, endpoint,
             "-H", "Accept: application/vnd.github+json"]
@@ -145,12 +203,20 @@ async def run(action, params, *, token, timeout):
             return None
         return "GitHub CLI failed: the write outcome is unknown after a process error. Check GitHub before retrying; MCP was not called to avoid a duplicate."
     if code:
+        status = _status(output)
+        if status == 401:
+            return _UNAUTHORIZED
         if method == "GET":
+            # A definite answer (not found, invalid query, forbidden) is the answer:
+            # MCP would only repeat it, slower and with a vaguer error.
+            if status is not None and 400 <= status < 500:
+                detail = _error_text(output)
+                raise CliRequestFailed(f"GitHub answered {status}" + (f": {detail}" if detail else "") + "."
+                                       + (" Check the owner and repository name." if status == 404 else ""))
             return None
-        statuses = re.findall(r"(?m)^HTTP/[\d.]+ (\d{3})", output)
         # A provider rejection is definite. Transport failures and 5xx responses
         # can happen after a write committed and must never replay automatically.
-        if statuses and 400 <= int(statuses[-1]) < 500:
+        if status is not None and 400 <= status < 500:
             return None
         return "GitHub CLI failed: the write outcome is unknown. Check GitHub before retrying; MCP was not called to avoid a duplicate."
     parts = re.split(r"\r?\n\r?\n", output, maxsplit=1)

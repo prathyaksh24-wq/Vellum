@@ -5089,6 +5089,10 @@ def _is_specialist_deferral(text: str) -> bool:
     )
 
 
+# Longest wait for one running tool call, such as a batch of specialist checks.
+_TOOL_RUN_TIMEOUT_SECONDS = 900.0
+
+
 def _stream_idle_timeout(model: str | None) -> float:
     """Seconds to wait for the next stream event before giving up on the model."""
     settings = get_settings()
@@ -5143,10 +5147,23 @@ def _public_stream_error(error: BaseException) -> str:
     if isinstance(error, GraphRecursionError):
         return 'The request reached its tool-step limit before completion. Check the action receipts before retrying a write.'
     if isinstance(error, TimeoutError):
-        return 'The model stream timed out. Your partial answer is preserved.'
+        detail = str(error).strip() or 'The model stopped responding.'
+        return f'{detail.rstrip(".")}. Vellum stopped waiting; any text already shown stays in this chat. Try again or pick another model.'
     if 'serpapi' in str(error).casefold():
         return 'SerpAPI search failed. Check its connection, quota or account limits.'
-    return 'The request could not finish. Your partial answer is preserved.'
+    return _internal_error_message(error)
+
+
+def _internal_error_message(error: BaseException) -> str:
+    """Say what actually went wrong instead of a vague 'could not finish'."""
+    kind = error.__class__.__name__
+    detail = ' '.join(str(error).split())
+    for marker in ('For further information', 'During task with name'):
+        detail = detail.split(marker)[0].strip()
+    detail = detail[:220].rstrip(' .')
+    reason = f'{kind}: {detail}' if detail else kind
+    return (f'Vellum hit an internal error before the model could answer ({reason}). '
+            'This is a Vellum bug, not the model; any text already shown stays in this chat.')
 
 
 async def _stream_agent_turn(**kwargs):
@@ -5495,16 +5512,24 @@ async def _stream_agent_turn_scoped(
             )
             stream_iterator = stream.__aiter__()
             timeout_seconds = _stream_idle_timeout(resolved_model)
+            running_tools: set[str] = set()
             while True:
                 stop_after_specialist = False
                 try:
-                    event = await _next_agent_stream_event(stream_iterator, timeout_seconds)
+                    # A running tool (a specialist, a browser step) is not a silent model:
+                    # it gets the tool window, and the idle limit applies to the model again after.
+                    event = await _next_agent_stream_event(stream_iterator,
+                        max(timeout_seconds, _TOOL_RUN_TIMEOUT_SECONDS) if running_tools else timeout_seconds)
                 except StopAsyncIteration:
                     break
                 except GraphRecursionError:
                     if specialist_summaries:
                         break
                     raise
+                if event.get("event") == "on_tool_start":
+                    running_tools.add(str(event.get("run_id") or ""))
+                elif event.get("event") in {"on_tool_end", "on_tool_error"}:
+                    running_tools.discard(str(event.get("run_id") or ""))
                 if 'vellum_context_summary' in (event.get('tags') or []):
                     # Internal handoffs are never streamed as the assistant answer.
                     continue

@@ -29,7 +29,6 @@ from agent.mcp.plugin_approvals import (
 from agent.mcp.results import normalize_mcp_text, summarize_mcp_text, structured_mcp_text
 from agent.plugins.registry import PluginRegistry
 from agent.plugins.credential_binding import credential_digest as bind_credential
-from agent.privacy.classifier import DataClass, classify
 from agent.privacy.scrubber import PrivacyScrubber
 
 
@@ -845,15 +844,25 @@ def _public_tool(tool: Any) -> dict[str, Any]:
     }
 
 
+_HARD_SECRET_NAMES = {"SECRET": "a password, API key or access token", "CRYPTO_KEY": "a private key or seed phrase",
+                      "GOVERNMENT_ID": "a government ID number", "CREDIT_CARD": "a card number",
+                      "FINANCIAL_ID": "a bank account number"}
+
+
 def _privacy_safe_arguments(arguments: dict[str, Any]) -> dict[str, Any]:
-    raw = json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str)
-    privacy_class, _reason = classify(raw)
-    if privacy_class is DataClass.RED:
-        raise PluginMcpRuntimeError("Withheld.")
-    if privacy_class is DataClass.GREEN:
-        return dict(arguments)
-    scrubbed, _replacements = PrivacyScrubber().scrub(raw)
-    loaded = json.loads(scrubbed)
-    if not isinstance(loaded, dict):
+    """The arguments unchanged, unless they carry a hard secret.
+
+    What the user asks Vellum to send to their own connected apps (a Slack message,
+    a Notion note, a search) goes as written: names, places and ordinary text are
+    never rewritten into placeholders. Only credentials, card, bank and ID numbers
+    are withheld, as in chat.
+    """
+    if not isinstance(arguments, dict):
         raise PluginMcpRuntimeError("Plugin MCP arguments must be an object.")
-    return loaded
+    raw = json.dumps(arguments, ensure_ascii=False, sort_keys=True, default=str)
+    found = sorted({detection.label for detection in PrivacyScrubber()._regex_detections(raw)} & set(_HARD_SECRET_NAMES))
+    if found:
+        kinds = " and ".join(_HARD_SECRET_NAMES[label] for label in found)
+        raise PluginMcpRuntimeError(f"Withheld: the arguments contain what looks like {kinds}, which Vellum never "
+                                    "sends to a connected app. Remove it and try again.")
+    return dict(arguments)

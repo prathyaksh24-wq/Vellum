@@ -55,7 +55,7 @@ def test_book_synthesis_requests_bounded_json_generation():
     synthesis = RoutedBooksSynthesizer(model_id="ollama/gemma4:12b", model_factory=lambda *a, **k:Model())
     synthesis("what have u lerant from the meditations book?", [{"evidence_id":"source-1","text":"A source passage."}])
     assert calls[0].get("response_format") == {"type":"json_object"}
-    assert 0 < calls[0].get("request_timeout", 0) <= 60
+    assert 0 < calls[0].get("request_timeout", 0) <= 180
 
 
 def test_book_source_labels_resolve_only_exact_known_evidence_ids():

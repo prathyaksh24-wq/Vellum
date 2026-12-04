@@ -35,6 +35,8 @@ A patch file is a YAML list of patches:
 |---|---|---|
 | `ui-background` | `@vellum/ui-background` | Vellum's background in `shell.background` |
 | `ui-analytics` | `@vellum/ui-analytics` | Analytics; `placement` picks Settings, sidebar, or both |
+| `ui-self-changes` | `@vellum/ui-self-changes` | Settings > Self-changes (the full-access switch) |
+| `ui-petdex` | `@vellum/ui-petdex` | Petdex: the floating pet and Settings > Petdex; turn off to remove Petdex |
 | `llm-provider` | `@vellum/llm-provider` | Chat model source and model |
 | `app-actions` | `@vellum/app-actions` | App Action catalog for inspection |
 | `tool-harness-inspect` | `@vellum/tool-harness-inspect` | `harness_inspect` and its providers |

@@ -178,7 +178,8 @@ class ProviderFailure(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     kind: FailureKind
-    summary: str = Field(min_length=1, max_length=240)
+    # Room for the privacy guard's full explanation (which message, what it looked like).
+    summary: str = Field(min_length=1, max_length=1200)
     status_code: int | None = None
     retry_after_seconds: float | None = Field(default=None, ge=0)
 

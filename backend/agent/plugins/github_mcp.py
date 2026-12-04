@@ -15,7 +15,7 @@ from langchain_core.tools import StructuredTool
 from agent.contracts.github_connection import GitHubMcpOperation
 from agent.mcp import github_cli
 from agent.mcp.plugin_approvals import PluginMcpOperation
-from agent.mcp.plugin_runtime import PluginMcpRuntime, _privacy_safe_arguments
+from agent.mcp.plugin_runtime import PluginMcpRuntimeError, PluginMcpRuntime, _privacy_safe_arguments
 from agent.mcp.results import UNREACHABLE
 from agent.plugins.github_connection import GitHubConnectionError, github_service, native_tool_name
 from agent.plugins.registry import get_plugin_registry
@@ -29,8 +29,13 @@ def _digest(value):
 def _run(awaitable):
     try:
         return _run_async(asyncio.wait_for(awaitable, timeout=45))
+    except github_cli.CliRequestFailed as exc:
+        raise GitHubConnectionError(str(exc)) from None
     except Exception as exc:
         reason = " ".join(str(exc).split())[:400]
+        if "TaskGroup" in reason:
+            reason = ("GitHub's MCP server closed the connection; this usually means the GitHub sign-in in "
+                      "Settings > Plugins expired")
         raise GitHubConnectionError("GitHub did not complete the request" + (f" ({reason})" if reason else "") + ". Check GitHub before retrying a change; it was not automatically replayed.") from None
 
 
@@ -62,12 +67,20 @@ def cli_operation(operation):
             return None
         name = "create_issue"
     allowed = {"owner", "repo"}
+    if name in {"search_pull_requests", "search_issues"} and args.get("owner") and args.get("repo"):
+        args["query"] = f'{args.get("query") or ""} repo:{args.pop("owner")}/{args.pop("repo")}'.strip()
     if name in {"search_repositories", "search_code"}:
-        allowed = {"query"}
+        allowed = {"query", "sort", "order", "page", "per_page"}
+    elif name in {"search_pull_requests", "search_issues", "search_users"}:
+        allowed = {"query", "sort", "order", "page", "per_page"}
+    elif name == "get_me":
+        allowed = set()
+    elif name == "list_notifications":
+        allowed = {"all", "participating", "since", "page", "per_page", "filter"}
     elif name in {"get_issue", "get_pull_request"}:
         allowed |= {"issue_number" if name == "get_issue" else "pull_number"}
     elif name in {"list_commits", "list_branches", "list_tags", "list_releases", "get_latest_release", "list_pull_requests", "list_issues"}:
-        allowed |= {"state", "since", "until", "author", "page", "per_page", "sha"}
+        allowed |= {"state", "since", "until", "author", "page", "per_page", "sha", "sort", "direction"}
     elif name in {"get_file_contents"}:
         allowed |= {"path", "ref"}
     elif name == "get_commit":
@@ -102,8 +115,10 @@ class GitHubMcpAdapter:
     def _validate_arguments(operation):
         if len(json.dumps(operation.arguments).encode()) > 128_000:
             raise GitHubConnectionError("GitHub arguments exceed 128 KB. Use a smaller change.")
-        if _privacy_safe_arguments(operation.arguments) != operation.arguments:
-            raise GitHubConnectionError("GitHub arguments contain protected data. Use the owning credential controls.")
+        try:
+            _privacy_safe_arguments(operation.arguments)
+        except PluginMcpRuntimeError as exc:
+            raise GitHubConnectionError(str(exc)) from None
 
     def tool(self, operation):
         self.service.require()
@@ -127,7 +142,7 @@ class GitHubMcpAdapter:
                 # MCP catalog is only needed when the read falls back to MCP.
                 result = _run(github_cli.run(*operation_args, token=data["access_token"], timeout=8))
                 if result is not None:
-                    return _verified_result(result)
+                    return compact_collection(_verified_result(result))
             tool = self.tool(operation)
             if not tool["read_only"]:
                 raise GitHubConnectionError("This GitHub tool changes data. Use its reviewed change action.")
@@ -155,7 +170,7 @@ class GitHubMcpAdapter:
             "description_note": "No description supplied.", "fields": fields}
         return {"account_id": data["account_id"], "revision": data["revision"], "request_digest": _digest(operation.model_dump()),
             "schema_digest": _digest(tool), "approval_id": approval["id"], "preview": preview,
-            "message": f'Review GitHub change for {target}: {title}.'}
+            "message": f'Review GitHub change for {target}: {title}. Waiting for the user to approve it on the review card in this Vellum chat; nothing has been sent yet.'}
 
     def execute(self, operation, *, binding=None, confirmed=False):
         if not confirmed or not binding:
@@ -256,4 +271,61 @@ def agent_tools():
             description=item["description"] + (" Read GitHub through CLI-first transport with official MCP fallback." if item["read_only"] else
                 " Prepare a readable GitHub confirmation. This does not submit the change; never confirm your own review."),
             metadata={"read_only": item["read_only"], "plugin_id": "github"}))
+    return result
+
+
+def _short(text, limit):
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit].rstrip() + "…"
+
+
+def _compact_item(item):
+    """The fields a person reads in a GitHub list; GitHub sends ~100 more per item."""
+    if not isinstance(item, dict):
+        return item
+    if "full_name" in item and "stargazers_count" in item:  # repository
+        keep = {key: item.get(key) for key in ("full_name", "description", "html_url", "homepage", "language",
+                                               "stargazers_count", "forks_count", "open_issues_count", "updated_at",
+                                               "topics", "private", "archived", "fork")}
+        keep["license"] = (item.get("license") or {}).get("spdx_id")
+        return {key: value for key, value in keep.items() if value not in (None, "", [])}
+    if "number" in item and "title" in item:  # pull request or issue
+        keep = {key: item.get(key) for key in ("number", "title", "state", "draft", "created_at", "updated_at",
+                                               "closed_at", "merged_at", "html_url", "comments")}
+        keep["author"] = (item.get("user") or {}).get("login")
+        keep["labels"] = [label.get("name") for label in item.get("labels") or [] if isinstance(label, dict)]
+        if item.get("repository_url"):
+            keep["repository"] = "/".join(str(item["repository_url"]).split("/")[-2:])
+        if isinstance(item.get("head"), dict):
+            keep["branch"] = item["head"].get("ref")
+            keep["base"] = (item.get("base") or {}).get("ref")
+        if "pull_request" in item or "head" in item:
+            keep["kind"] = "pull_request"
+            keep["merged_at"] = keep.get("merged_at") or (item.get("pull_request") or {}).get("merged_at")
+        keep["body"] = _short(item.get("body"), 300)
+        return {key: value for key, value in keep.items() if value not in (None, "", [])}
+    if isinstance(item.get("commit"), dict) and "sha" in item:  # commit
+        commit = item["commit"]
+        return {"sha": str(item["sha"])[:10], "message": _short(str(commit.get("message") or "").split("\n")[0], 200),
+                "author": (item.get("author") or {}).get("login") or (commit.get("author") or {}).get("name"),
+                "date": (commit.get("author") or {}).get("date"), "html_url": item.get("html_url")}
+    if "tag_name" in item:  # release
+        return {"tag_name": item.get("tag_name"), "name": item.get("name"), "published_at": item.get("published_at"),
+                "prerelease": item.get("prerelease"), "html_url": item.get("html_url"), "body": _short(item.get("body"), 400)}
+    if "login" in item and "html_url" in item and "type" in item:  # user
+        return {key: item.get(key) for key in ("login", "html_url", "type")}
+    return item
+
+
+def compact_collection(result):
+    """Trim GitHub REST list and search results to readable fields; single items stay whole."""
+    try:
+        parsed = json.loads(result)
+    except (TypeError, ValueError):
+        return result
+    if isinstance(parsed, list):
+        return json.dumps([_compact_item(item) for item in parsed], ensure_ascii=False)
+    if isinstance(parsed, dict) and isinstance(parsed.get("items"), list):
+        return json.dumps({"total_count": parsed.get("total_count"), "incomplete_results": parsed.get("incomplete_results"),
+                           "items": [_compact_item(item) for item in parsed["items"]]}, ensure_ascii=False)
     return result

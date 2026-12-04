@@ -211,6 +211,7 @@
   var configListeners = new Set();
   var revision = -1;
   var syncing = null;
+  var synced = false;
 
   function entryKey(entry) { return JSON.stringify([entry.name, entry.module, entry.config]); }
 
@@ -264,6 +265,7 @@
           mounted.delete(id);
         }
       });
+      synced = true;
       setConfigs(payload.entries);
       for (var i = 0; i < payload.entries.length; i += 1) {
         var entry = payload.entries[i];
@@ -329,11 +331,40 @@
     var mode = document.documentElement.dataset.theme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
     return { mode: mode, tokens: tokens };
   }
+  // What the page looks like right now, so Vellum can answer questions about its
+  // own interface from what is actually on screen, never from an old memory.
+  // Parts of the app add their own description with VellumHarness.describe().
+  var describers = new Map();
+  function labels(selector) {
+    var seen = [];
+    Array.from(document.querySelectorAll(selector)).forEach(function (el) {
+      var label = (el.getAttribute('aria-label') || el.textContent || '').trim();
+      if (label && seen.indexOf(label) < 0) seen.push(label);
+    });
+    return seen;
+  }
+  function describeInterface() {
+    var style = getComputedStyle(document.documentElement);
+    var result = {
+      navigationRail: labels('nav.app-destination-rail [aria-label]'),
+      mode: (document.querySelector('.shell-mode-trigger') || {}).dataset ? (document.querySelector('.shell-mode-trigger').dataset.mode || '') : '',
+      fonts: {
+        ui: style.getPropertyValue('--font-ui').trim(),
+        body: getComputedStyle(document.body).fontFamily,
+      },
+      pluginEntries: Array.from(mounted.keys()),
+      features: {},
+    };
+    describers.forEach(function (describe, id) {
+      try { result.features[id] = describe(); } catch (error) { result.features[id] = { error: String(error) }; }
+    });
+    return result;
+  }
   function sendManifest() {
     var client = api();
     if (!client) return;
     client.request('/api/harness/client/manifest', client.jsonOptions('POST', {
-      slots: Slots.tree(), theme: themeTokens(), revision: revision,
+      slots: Slots.tree(), theme: themeTokens(), interface: describeInterface(), revision: revision,
     })).catch(function () {});
   }
 
@@ -364,6 +395,19 @@
     useSlot: useSlot,
     sync: sync,
     config: function (entryId) { return configs.get(entryId); },
+    // True while a harness entry is on. Before the first sync every shipped
+    // entry counts as on, so nothing flickers away at startup.
+    useEntryActive: function (entryId) {
+      React.useSyncExternalStore(function (listener) { configListeners.add(listener); return function () { configListeners.delete(listener); }; },
+        function () { return configs; });
+      return !synced || configs.has(entryId);
+    },
+    describe: function (id, describe) {
+      describers.set(id, describe);
+      scheduleManifest();
+      return function () { if (describers.get(id) === describe) { describers.delete(id); scheduleManifest(); } };
+    },
+    describeInterface: describeInterface,
     useConfig: function (entryId) {
       React.useSyncExternalStore(function (listener) { configListeners.add(listener); return function () { configListeners.delete(listener); }; },
         function () { return configs; });

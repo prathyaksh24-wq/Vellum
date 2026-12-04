@@ -1,0 +1,185 @@
+# Vellum's own change history: what changed in its interface and harness, newest first.
+# Vellum reads this through harness_inspect (host provider Changes, method listChanges),
+# so it can say what is new, what moved and what is gone instead of guessing.
+#
+# Every change that a user can see in the app (a page, tab, mode, rail button, setting,
+# font, streaming display, a shipped plugin entry) adds an entry here in the same commit.
+# Fields: date (YYYY-MM-DD), area, summary (what a user now sees), and optional
+# where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
+# to itself (plugins installed, turned off, removed) are journaled automatically.
+
+- date: 2026-12-04
+  area: chat
+  summary: When a reply fails, the message says why - the privacy guard's reason, how long the model was silent, or the internal error by name - instead of "Your partial answer is preserved". Cloud models no longer all fail on chats that contain code such as `token = self._alias(...)`, which the privacy guard had mistaken for a secret.
+- date: 2026-12-04
+  area: chat
+  summary: Local models that can think (Gemma 4, Qwen 3) think by default, so the Thinking dropdown shows their reasoning instead of staying empty.
+- date: 2026-12-04
+  area: memory
+  summary: Asking "do you have my last 5 PRs" (or anything fetched before) checks earlier chats first and answers from them with when it was fetched, offering to refresh; short forms like PRs and repo match the words used in the earlier answer.
+- date: 2026-12-04
+  area: agents
+  summary: Asking Vellum to check its specialist agents no longer crashes or times out. At most two specialists work at once and only one uses the screen (browser, desktop or YouTube history) at a time, so several checks queue instead of opening windows everywhere, and a turn waiting on running specialists gets up to 15 minutes instead of being cut off after 90 seconds of silence.
+- date: 2026-12-04
+  area: connectors
+  summary: Slack, Notion, Airtable, GitHub and other connected apps accept messages that name people or products; only hard secrets (passwords, keys, card and ID numbers) are held back, with a message saying what was found. When a change needs approval, Vellum says the review card is here in the chat, not in the connected app.
+- date: 2026-12-04
+  area: harness
+  summary: Vellum knows its whole development history. Every commit and merged pull request since the first commit on 8 May 2026 ships with the app (refreshed on each release) and is searchable by month and topic, alongside the release history, which now also covers the earlier eras - the Textual TUI, the web app, the Tauri desktop app, the Obsidian vault and Kokoro/Moonshine voice.
+- date: 2026-12-04
+  area: chat
+  summary: Clicking a web link in a reply opens it in your default browser right away, without an "Open link" confirmation.
+- date: 2026-12-04
+  area: github
+  summary: GitHub lists and searches return only the readable fields (number, title, state, author, dates, link), and "last N" requests ask GitHub for exactly N, so long results are no longer cut off.
+- date: 2026-12-04
+  area: chat
+  summary: Chat messages (Vellum's replies and your own) can be selected and copied again, and plain web addresses in any reply are clickable links that open in your browser.
+- date: 2026-12-04
+  area: terminal
+  summary: The in-app terminal opens in your home folder (C:/Users/<you>) instead of Vellum's own app folder.
+- date: 2026-12-04
+  area: github
+  summary: Vellum knows the connected GitHub account's login, so "my repo" or a repository named without an owner means your own repository (any letter case) instead of a guessed owner.
+- date: 2026-12-04
+  area: streaming
+  summary: Each status line while Vellum works (Working, Gathering context, Reviewing results and the rest) stays up for at least 1.4 seconds before the next one replaces it, so the phases can be read.
+- date: 2026-12-04
+  area: privacy
+  summary: When the privacy guard holds a chat back from a cloud model, the error now says which message triggered it, what kind of data it looked like, that every later message in that chat is held back too, and what to do (new chat, delete the message, or use a local model). Theme names and timestamps no longer trip it.
+- date: 2026-12-04
+  area: github
+  summary: GitHub reads go through the GitHub CLI first, with the user's own gh login, then Vellum's connected GitHub account, and only then the GitHub MCP server. Writes use only the account they were approved with. New read actions - search pull requests, search issues, search users, who am I, notifications.
+- date: 2026-12-04
+  area: books
+  summary: Asking for the latest (or first, or last N) book added to the Library names that book and its date instead of listing everything; the full Library list is newest first with dates. Book summaries work on free cloud models (shorter passages, three-minute limit), and a failed summary says why.
+- date: 2026-12-04
+  area: harness
+  summary: Vellum now knows its own interface and change history. harness_inspect has a client Interface provider (live navigation rail, modes, settings sections, fonts, Petdex state) and a host Changes provider (this history plus a journal of every plugin change made at runtime).
+- date: 2026-12-04
+  area: petdex
+  summary: Petdex (the floating animated pet and Settings > Petdex) is a built-in plugin entry, ui-petdex. Turning it off with plugin_manager set_plugin removes Petdex from Vellum; turning it on brings it back. Removing one pet stays an App Action (petdex.remove).
+  where: plugin entry ui-petdex
+- date: 2026-12-04
+  area: streaming
+  summary: While Vellum works, the model's thinking appears as plain text inside the single work dropdown, between the tool steps, instead of a second Thinking or Thought dropdown nested inside it. A finished reply reads "Thought for Ns" when the model showed its thinking, otherwise "Worked for Ns". Hovering or scrolling up in the dropdown pauses auto-follow so fast thinking can be read, and the mouse wheel scrolls the chat past the dropdown.
+- date: 2026-12-03
+  area: scheduled
+  summary: Scheduled sidebar and task pages reworked; a task opens its page, Run now runs at once, newest first. Sports answers come from the ESPN scoreboard; privacy aliasing was removed.
+- date: 2026-12-02
+  area: navigation
+  summary: Books moved into Library on the navigation rail; there is no separate Books destination. Bots sidebar entries can be reordered by dragging; Settings opens over a scrim.
+  where: navigation rail > Library
+  removed: Books as its own rail destination
+- date: 2026-12-02
+  area: streaming
+  summary: Agent streaming redesigned to one live status line with the Vellum face naming the real phase (Loading model, Gathering context, Thinking, Searching tools, Asking an agent, Reviewing results, Writing answer); steps stay folded in a dropdown.
+- date: 2026-12-01
+  area: bots
+  summary: Bots mode gained a computer panel, Automations, departments and a Team map, plus Bots Settings with AI provider setup and keys, and Bots chat.
+- date: 2026-11-29
+  area: modes
+  summary: Bots mode added. The mode menu at the top of the sidebar switches between Vellum (create, learn and explore) and Bots (your bots, each with its own private computer).
+  where: sidebar header mode menu
+- date: 2026-11-28
+  area: appearance
+  summary: The app font changed to Geist Serif.
+- date: 2026-11-28
+  area: computer-use
+  summary: Computer use runs through agent-desktop.
+- date: 2026-11-24
+  area: desktop
+  summary: Vellum installs as a desktop app with in-app updates; an Update available button appears on the navigation rail.
+- date: 2026-11-23
+  area: harness
+  summary: Vellum can change its own harness. Everything is a plugin entry; changes are bundles installed with plugin_manager; Settings > Self-changes holds the full-access switch.
+  where: Settings > Integrations > Self-changes
+- date: 2026-11-21
+  area: streaming
+  summary: Any model's thinking streams into the chat; Settings > Responses chooses what Vellum shows while it works (thinking, work steps, memory steps).
+  where: Settings > Responses
+- date: 2026-11-21
+  area: analytics
+  summary: Analytics lives in Settings by default (plugin entry ui-analytics, placement settings, sidebar or both).
+- date: 2026-11-18
+  area: onboarding
+  summary: First-run onboarding added for new users.
+- date: 2026-11-17
+  area: memory
+  summary: Memory page added with claude.ai-style memory settings and in-chat memory steps.
+  where: navigation rail > More destinations > Memory
+- date: 2026-11-15
+  area: appearance
+  summary: The animated Vellum cloud face became Vellum's avatar and Home rail icon.
+- date: 2026-11-10
+  area: scheduled
+  summary: Scheduled got its own sidebar and task chats.
+  where: navigation rail > Scheduled
+- date: 2026-11-05
+  area: modes
+  summary: The standalone coding mode was removed; coding and pull requests go through App Actions in a normal chat.
+  removed: Coding mode
+# --- Earlier eras (from the git history; every commit is searchable with source history) ---
+- date: 2026-11-17
+  area: knowledge
+  summary: The Obsidian vault was retired as Vellum's knowledge base. Memory moved to the Memory Orchestrator (Hindsight and Honcho running locally, no Docker) and sources to the Knowledge Core; Obsidian is now only an optional Plugins connector.
+  removed: Obsidian vault as the knowledge base
+- date: 2026-10-30
+  area: music
+  summary: Music was redesigned with local playback.
+- date: 2026-10-22
+  area: voice
+  summary: Dictation switched to local Whisper models (Whisper Small, Whisper Large v3 Turbo) in the composer's microphone button. The May voice stack (Kokoro speech and Moonshine transcription) is no longer what the app uses; only its old backend endpoints remain.
+  removed: Kokoro and Moonshine as the app's voice
+- date: 2026-10-18
+  area: desktop
+  summary: The desktop app moved from Tauri to Electron, with a native Chromium browser embedded in the window.
+  removed: Tauri desktop app
+- date: 2026-10-11
+  area: music
+  summary: A Music page was added, with sorting and confirmed playlist editing (Spotify and local music).
+  where: navigation rail > Music
+- date: 2026-08-06
+  area: petdex
+  summary: Petdex, a floating pet companion, was added to the redesigned interface.
+- date: 2026-08-04
+  area: scheduled
+  summary: Scheduled automations got a management surface in the default view.
+- date: 2026-07-10
+  area: knowledge
+  summary: A persistent Obsidian knowledge wiki and conversation export to the vault were added (retired on 2026-11-17).
+- date: 2026-06-24
+  area: memory
+  summary: Hindsight joined Honcho as a memory engine.
+- date: 2026-06-16
+  area: interface
+  summary: The redesigned default interface ("Vellum Default Re-designed") became the web app's main view; the earlier frontend was replaced.
+- date: 2026-06-04
+  area: modes
+  summary: A Coding mode with Codex-style streaming and subagents was added (removed on 2026-11-05).
+- date: 2026-06-03
+  area: memory
+  summary: The Qdrant vector database was replaced by embedded ChromaDB, and Hermes-style memory context was injected into every turn.
+  removed: Qdrant
+- date: 2026-05-26
+  area: desktop
+  summary: The first desktop app, built with Tauri, arrived together with the first computer-use mode.
+- date: 2026-05-22
+  area: voice
+  summary: Voice was added with Kokoro text-to-speech and Moonshine speech-to-text.
+- date: 2026-05-17
+  area: models
+  summary: The web interface got a live model picker; Honcho (user modeling) and FTS5 search backed memory, with Qdrant for vectors.
+- date: 2026-05-16
+  area: interface
+  summary: The Textual terminal interface (TUI) was removed in favour of the web interface; X polling every 15 minutes was added.
+  removed: Textual TUI
+- date: 2026-05-15
+  area: interface
+  summary: Vellum got a web interface (with a terminal surface) and its first MCP servers - Playwright, GitHub, Obsidian, Context7, GitMCP and Context Mode.
+- date: 2026-05-11
+  area: interface
+  summary: Vellum ran as a Textual terminal app (TUI) with vellum CLI subcommands.
+- date: 2026-05-08
+  area: origin
+  summary: First commit - Vellum began as a privacy-first LangGraph agent over the user's Obsidian vault, with OpenRouter models and a local privacy gate.

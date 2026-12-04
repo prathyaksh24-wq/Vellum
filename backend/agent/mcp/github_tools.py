@@ -12,7 +12,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
 from agent.config import get_settings
-from agent.mcp.github_cli import run as cli_run
+from agent.mcp.github_cli import CliRequestFailed, run as cli_run
 from agent.mcp.github_cli import credential as cli_credential
 from agent.plugins.registry import get_plugin_registry
 
@@ -33,6 +33,11 @@ ACTION_TO_TOOL = {
     "list_pull_requests": "list_pull_requests",
     "get_issue": "get_issue",
     "list_issues": "list_issues",
+    "search_pull_requests": "search_pull_requests",
+    "search_issues": "search_issues",
+    "search_users": "search_users",
+    "get_me": "get_me",
+    "list_notifications": "list_notifications",
 }
 
 WRITE_ACTION_TO_TOOL = {
@@ -159,6 +164,8 @@ async def _run_tool_inner(params: dict[str, Any]) -> str:
     try:
         cli_result = await cli_run(action, params, token=token, timeout=min(timeout / 3, 8))
     except ValueError as exc:
+        return f"GitHub failed: {exc}"
+    except CliRequestFailed as exc:
         return f"GitHub failed: {exc}"
     if cli_result is not None:
         return cli_result

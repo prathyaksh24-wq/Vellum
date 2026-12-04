@@ -9,6 +9,8 @@
         placement: settings
     - id: ui-self-changes
       name: '@vellum/ui-self-changes'
+    - id: ui-petdex
+      name: '@vellum/ui-petdex'
     - id: llm-provider
       name: '@vellum/llm-provider'
     - id: app-actions

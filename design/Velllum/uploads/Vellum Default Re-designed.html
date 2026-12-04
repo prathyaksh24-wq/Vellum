@@ -196,7 +196,7 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 #root{height:100vh}
 /* The desktop root already excludes the native title bar; fill that space. */
 .stage{height:100%;min-height:0;padding:0;background:var(--stage);position:relative;overflow:hidden;user-select:none;-webkit-user-select:none}
-.stage input,.stage textarea,.stage [contenteditable="true"],.stage .msg-body,.stage .code-block{user-select:text;-webkit-user-select:text}
+.stage input,.stage textarea,.stage [contenteditable="true"],.stage .answer-markdown,.stage .agent-response-content,.stage .user-message .bubble,.stage .code-block{user-select:text;-webkit-user-select:text}
 .stage::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1px);background-size:26px 26px;-webkit-mask-image:radial-gradient(circle at 50% 28%,#000 22%,transparent 78%);mask-image:radial-gradient(circle at 50% 28%,#000 22%,transparent 78%);opacity:.6}
 [data-theme="light"] .stage::after{background-image:radial-gradient(rgba(20,45,70,.07) 1px,transparent 1px)}
 .win{position:relative;z-index:1;height:100%;display:flex;flex-direction:column;background:var(--glass-win);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);border:0;border-radius:0;overflow:hidden;box-shadow:none}
@@ -3197,6 +3197,9 @@ const SelfChangesSettings = () => {
     <p style={{margin:'6px 0 0',color:'var(--dim)',fontSize:12,lineHeight:1.5}}>When on, Vellum installs, turns on or off, and removes its own plugins as soon as you ask, without an approval card. Every change can still be turned off or removed. Only you can change this switch.</p>
   </div>;
 };
+// @vellum/ui-petdex: the floating pet and Settings > Petdex. Turning the entry
+// off (plugin_manager set_plugin ui-petdex) removes Petdex from Vellum.
+window.__VellumModuleLoader__.load({id:'@vellum/ui-petdex', factory(){ return {apply(){}}; }});
 window.__VellumModuleLoader__.load({id:'@vellum/ui-self-changes', factory(){ return {apply(ctx){
   ctx.slots.inject('settings.sections', () => ctx.slots.register({name:'settings.sections', id:'self-changes', label:'Self-changes', group:'Integrations', icon:'ConnectApps', order:50}, SelfChangesSettings));
 }}; }});
@@ -7421,6 +7424,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
     } catch (_) { setSavingKey(''); }
   };
   const pluginSections = window.VellumHarness.useSlot('settings.sections');
+  const petdexOn = window.VellumHarness.useEntryActive('ui-petdex');
   const SECTIONS = [
     {k: 'General', ic: <IcSettings size={14}/>},
     {k: 'Profile', ic: <IcUser size={14}/>},
@@ -7435,11 +7439,12 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
     {k: 'Archive', ic: <IcArchive size={14}/>},
     // Plugin sections (settings.sections), for example Analytics from @vellum/ui-analytics.
     ...pluginSections.map(record => ({k: record.options.label, ic: <window.VellumUI.AppIcon name={record.options.icon || 'Plugins'} size={14}/>, group: record.options.group || 'Workspace', record})),
-    {k: 'Petdex', ic: <I d="M12 20s-7-4.6-9.2-8.6C1.2 8.6 3.2 5 6.6 5c2 0 3.6 1.1 4.6 2.7C12.2 6.1 13.8 5 15.8 5c3.4 0 5.4 3.6 3.6 6.4C19 15.4 12 20 12 20z" size={14}/>},
+    petdexOn && {k: 'Petdex', ic: <I d="M12 20s-7-4.6-9.2-8.6C1.2 8.6 3.2 5 6.6 5c2 0 3.6 1.1 4.6 2.7C12.2 6.1 13.8 5 15.8 5c3.4 0 5.4 3.6 3.6 6.4C19 15.4 12 20 12 20z" size={14}/>},
     {k: 'Browser', ic: <IcGlobe size={14}/>},
     {k: 'Computer use', ic: <IcTerminal size={14}/>},
     {k: 'Shortcuts', ic: <I d="M3 6h18v12H3z M7 10h.01 M11 10h.01 M15 10h.01 M7 14h10" size={14}/>},
-  ];
+
+  ].filter(Boolean);
   if (botsMode) return <window.VellumUI.SettingsShell.BotsSettings initialTab={initialTab} onClose={onClose} profile={profile} theme={theme} onTheme={onTheme} onConnectApps={onConnectApps}/>;
   return (
     <React.Fragment>
@@ -7448,7 +7453,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           <button className="settings-back" onClick={onClose}><IcChevR size={15}/>Back to Vellum<span>Esc</span></button>
           <div className="sn-title">Settings</div>
           <label className="settings-search"><IcSearch size={15}/><input type="search" aria-label="Search settings" placeholder="Search settings" value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></label>
-          <nav aria-label="Settings sections">{[['Personal',['General','Profile','Appearance','Account','Responses','Personalization','Voice','Shortcuts','Petdex']],['Workspace',['Configuration','Automations','Archive']],['Integrations',['Plugins','Browser','Computer use']]].map(([label,keys])=>{
+          <nav aria-label="Settings sections">{[['Personal',['General','Profile','Appearance','Account','Responses','Personalization','Voice','Shortcuts',...(petdexOn?['Petdex']:[])]],['Workspace',['Configuration','Automations','Archive']],['Integrations',['Plugins','Browser','Computer use']]].map(([label,keys])=>{
             const groupKeys=[...keys,...SECTIONS.filter(section=>section.record&&section.group===label).map(section=>section.k)];
             const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase()));
             return sections.length>0 && <div className="settings-nav-group" key={label}><h2>{label}</h2>{sections.map(s=><button key={s.k} className={'set-item'+(tab===s.k?' on':'')} aria-current={tab===s.k?'page':undefined} onClick={()=>selectSettingsTab(s.k)}><span className="sb-ic">{s.ic}</span>{s.k}</button>)}</div>;
@@ -7560,7 +7565,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           {tab === 'Automations' && <AutomationSettings automations={automations} onAction={onAutomationAction} onItemsChange={onAutomationsChange}
             onOpenScheduled={() => { onClose(); if (onOpenScheduled) onOpenScheduled(); }}
             onStartChat={() => { onClose(); if (onStartAutomationChat) onStartAutomationChat(); }}/>}
-          {tab === 'Petdex' && (
+          {petdexOn && tab === 'Petdex' && (
             <PetdexTab manifest={petManifest} loading={petLoading} error={petError} installed={petInstalled} active={petActive} size={petSize} hidden={petHidden} onToggleInstall={onPetToggleInstall} onSetActive={onPetSetActive} onSize={onPetSize} onHidden={onPetHidden}/>
           )}
           {tab === 'Browser' && <window.VellumUI.BrowserSettings onAction={onBrowserSettings} onConfirm={onConfirmBrowserSettings} onCancel={onCancelBrowserSettings} onRefresh={onRefreshBrowser}/>}
@@ -9170,6 +9175,28 @@ const [slashSkills, setSlashSkills] = useState([]);
     position: petPos || {},
     available: ['boba'].concat((petManifest && petManifest.pets || []).map(pet => pet.slug)),
   };
+  const petdexOn = window.VellumHarness.useEntryActive('ui-petdex');
+  // Describe the parts of this window Vellum's agent asks about (harness_inspect
+  // client Interface.describe), from live state rather than a stored map.
+  const describeRef = useRef(null);
+  describeRef.current = {petdexOn, petInstalled, petActive, petHidden, petSize, view};
+  useEffect(() => window.VellumHarness.describe('app', () => {
+    const live = describeRef.current;
+    return {
+      currentView: live.view,
+      modes: ['Vellum (Create, learn, and explore)', 'Bots (your bots, each with its own computer)'],
+      moreDestinations: ['Projects', 'Memory'],
+      settingsSections: {
+        Personal: ['General','Profile','Appearance','Account','Responses','Personalization','Voice','Shortcuts',...(live.petdexOn?['Petdex']:[])],
+        Workspace: ['Configuration','Automations','Archive'],
+        Integrations: ['Plugins','Browser','Computer use'],
+        note: 'Plugin sections (the settings.sections slot) are added to these groups.',
+      },
+      petdex: live.petdexOn
+        ? {on: true, harnessEntry: 'ui-petdex', installedPets: live.petInstalled, activePet: live.petActive, petHidden: live.petHidden, size: live.petSize}
+        : {on: false, harnessEntry: 'ui-petdex'},
+    };
+  }), []);
   const activePetRecord = petInstalled.includes(petActive) ? (pxPetRecord(petManifest, petActive) || (petActive === 'boba' ? PETDEX_FALLBACK : null)) : null;
   const [subagents, setSubagents] = useState(null);
   // Your own bots (/api/bots), after OpenMausBot. They join the agent list so chat, @ hand-off and the
@@ -12126,7 +12153,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           renderDock={(music, musicOpen, onDismissMusic) => !settingsOpen && view !== 'music' && <GlobalDock side={dockSide} browserVisible={browserPanelVisible} locked={dockLocked} onLockedChange={setDockLocked} view={view} activeAgentId={activeAgentId} settingsOpen={settingsOpen} agents={availableAgents}
             music={music} musicOpen={musicOpen} onDismissMusic={onDismissMusic} onNewChat={newChat} onSearch={() => openSearch()} onNav={navigateFromControl} onOpenAgent={openAgent}
             onSettings={() => { setSettingsTab('General'); dispatchSurfacePresentation('settings', {visible:true}); }}/>} />
-        {view !== 'music' && !petHidden && activePetRecord && <PetFloater record={activePetRecord} state={petActivity.state} size={petSize} pos={petPos} onPos={petSetPosition} onJump={() => petActivity.trigger('jumping', 1200)} onHide={() => petSetHidden(true)} installed={petInstalled} active={petActive} onSwitch={petSetActive}/>}
+        {petdexOn && view !== 'music' && !petHidden && activePetRecord && <PetFloater record={activePetRecord} state={petActivity.state} size={petSize} pos={petPos} onPos={petSetPosition} onJump={() => petActivity.trigger('jumping', 1200)} onHide={() => petSetHidden(true)} installed={petInstalled} active={petActive} onSwitch={petSetActive}/>}
         </React.Fragment>}
         {view === '404' && <NotFoundView onBack={leaveNotFound}/>}
         {menuChat && <ChatMenu chat={menuChat} projectName={menuChatProject ? menuChatProject.name : null} pos={menu} onAction={a => chatMenuAction(menu.id, a)} onClose={() => setMenu(null)}/>}
