@@ -139,13 +139,14 @@ test('a live run stretches open spans to now and marks the live edge',async()=>{
 test('numbers count up to their value and land when motion is allowed; the toggle has a sliding highlight',async()=>{
   const realMatch=window.matchMedia,realRaf=globalThis.requestAnimationFrame;
   window.matchMedia=()=>({matches:false});
-  // Each frame jumps 0.6 s ahead, so the 1.2 s count finishes in a few frames.
-  let clock=performance.now();
-  globalThis.requestAnimationFrame=cb=>setTimeout(()=>cb(clock+=600),0);
+  // Frames run only when the test steps them, each 0.6 s ahead, so the 1.2 s
+  // count finishes in a few frames and nothing starts before the first check.
+  let clock=performance.now(),frames=[];
+  globalThis.requestAnimationFrame=cb=>{frames.push(cb);return frames.length;};
   try{
     await render(React.createElement(A().CountUp,{value:2480}));
     expect(host.querySelector('.av-count-up').textContent).toBe('0');
-    await act(async()=>{await new Promise(r=>setTimeout(r,30));});
+    await act(async()=>{for(let i=0;i<10&&frames.length;i++){const due=frames;frames=[];clock+=600;due.forEach(cb=>cb(clock));}});
     const node=host.querySelector('.av-count-up');
     expect(node.textContent).toBe('2,480');
     expect(node.dataset.landed).toBe('true');
