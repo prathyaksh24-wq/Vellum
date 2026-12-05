@@ -294,10 +294,6 @@ The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Known issues
 
-- **CI on `main` is failing:**
-  - 2 of about 4,100 backend tests fail (`test_thinking_capability_does_not_force_reasoning_on_standard_turns`, `test_history_file_is_rebuilt_from_git`).
-  - 3 frontend tests fail (Books view wiring and two action-parity checks).
-  - `npm audit` fails for the frontend and the desktop app.
 - **Bots mode is partly design-only.** Automations, routines, Team map, Published apps and built-in bot pin/pause are stored in the browser, not the backend. Editing a bot message creates versions in the UI only.
 - **Local models aren't reliable enough** for computer use and unattended automations, so those use a free cloud model. A chat set to "Local only" can't use them.
 - **OpenRouter free models have no zero-data-retention option**; the provider may log prompts or use them for training.
@@ -316,7 +312,6 @@ The full list is in [CHANGELOG.md](CHANGELOG.md).
 
 - **Bots mode, phase 4:** backends for the Automations page and routines, Team map and Published apps, plus a command palette, keyboard shortcuts and a first-launch flow.
 - **Agent reliability:** clearer failure messages, fewer false alarms from the privacy guard, and Vellum answering correctly about itself.
-- **Getting CI back to green.**
 
 ### Independent bots
 
