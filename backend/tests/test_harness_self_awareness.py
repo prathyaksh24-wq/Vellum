@@ -123,10 +123,25 @@ def test_git_history_answers_what_changed_in_a_month_and_in_earlier_eras(live_ha
     assert first["history"][-1]["subject"].startswith("Initial commit")
 
 
-def test_history_file_is_rebuilt_from_git(tmp_path):
+def test_shipped_history_covers_commits_and_pull_requests():
     from agent.harness import history
 
-    entries = history.build(history.HISTORY_FILE.parents[3])
+    entries = history.load()
+    assert entries and entries[0]["date"] >= entries[-1]["date"]
+    assert any(entry.get("pr") for entry in entries)
+
+
+def test_history_file_is_rebuilt_from_git(tmp_path):
+    import subprocess
+
+    from agent.harness import history
+
+    root = history.HISTORY_FILE.parents[3]
+    shallow = subprocess.run(["git", "rev-parse", "--is-shallow-repository"], cwd=root,
+                             capture_output=True, text=True).stdout.strip()
+    if shallow != "false":
+        pytest.skip("needs the full git history; CI checks out only the latest commit")
+    entries = history.build(root)
     assert entries[0]["date"] >= entries[-1]["date"]
     assert any(entry.get("pr") for entry in entries)
     assert {"date", "sha", "subject"} <= set(entries[-1])

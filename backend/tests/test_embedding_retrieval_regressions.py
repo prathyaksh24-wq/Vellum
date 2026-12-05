@@ -96,10 +96,14 @@ def test_misdirected_browser_recall_never_opens_a_browser():
     assert browser.answer(query).status == "needs_fetch"
 
 
-@pytest.mark.parametrize("mode,expected", [(None, False), (ReasoningMode.high, True)])
-def test_thinking_capability_does_not_force_reasoning_on_standard_turns(mode, expected):
+@pytest.mark.parametrize("capable,mode,expected", [
+    (True, None, True),  # a model that can think thinks lightly by default
+    (True, ReasoningMode.high, True),
+    (False, None, False),  # a model that cannot think is never asked to
+])
+def test_thinking_follows_model_capability_and_reasoning_mode(capable, mode, expected):
     model = OllamaAdapter(base_url="http://127.0.0.1:11434").build_model(
         target=FallbackTarget(provider="ollama", model="ollama/gemma4:12b"),
-        secret="", temperature=0, thinking_capable=True, reasoning_mode=mode,
+        secret="", temperature=0, thinking_capable=capable, reasoning_mode=mode,
     )
     assert model._chat_params([])["think"] is expected

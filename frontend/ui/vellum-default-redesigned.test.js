@@ -57,7 +57,8 @@ describe("Vellum default redesigned frontend", () => {
     expect(html).toContain('<script src="components/books-state.js"></script>');
     expect(html).toContain('src="components/books-view.jsx"');
     expect(html).toContain('src="/books-entry.js"');
-    expect(html).toContain("DefaultAgentView={DefaultAgentView}");
+    // Books lives inside Library; its chat goes to the Books bot, not an embedded agent view.
+    expect(html).toContain("BooksView libraryOnly");
     expect(html).toContain("bookDraft.text");
     expect(html).not.toContain("IcArrowLeft");
   });

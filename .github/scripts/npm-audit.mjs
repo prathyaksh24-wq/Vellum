@@ -10,11 +10,12 @@ const exceptionsFile = resolve(dirname(fileURLToPath(import.meta.url)), "../npm-
 const lines = readFileSync(exceptionsFile, "utf8").split(/\r?\n/);
 const expires = (lines.find(line => line.startsWith("# expires=")) || "").slice("# expires=".length).trim();
 const today = new Date().toISOString().slice(0, 10);
-if (!/^\d{4}-\d{2}-\d{2}$/.test(expires) || today > expires) {
+const allowed = new Set(lines.map(line => line.trim()).filter(line => line && !line.startsWith("#")));
+// Exceptions must carry an unexpired review date; an empty list needs none.
+if (allowed.size && (!/^\d{4}-\d{2}-\d{2}$/.test(expires) || today > expires)) {
   console.error(`npm audit exceptions expired or have no expiry: ${expires || "(none)"}`);
   process.exit(1);
 }
-const allowed = new Set(lines.map(line => line.trim()).filter(line => line && !line.startsWith("#")));
 
 let report;
 try {

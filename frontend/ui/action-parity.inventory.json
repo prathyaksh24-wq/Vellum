@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1121,
-      "sha256": "4d38274c3d7732f76ed6a9ce3a2cae24944d71eb597b3bb7743ad3f870a61a1f"
+      "count": 1146,
+      "sha256": "5a50c3b950d2e2387c9543fa9e740dccf504374d940ccd1b8eeba206a127fba3"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -234,8 +234,8 @@
       "sha256": "aa421933da7fcaad79794270b6e13e47a05646a87a42f7fbd767473cc322866f"
     },
     "design/Velllum/uploads/components/agent-response.js": {
-      "count": 41,
-      "sha256": "4f6e1ae344fba9e53f9b8cb1af19c9bce9698a18c7997435b8735cbd7a6182a3"
+      "count": 47,
+      "sha256": "d4264dc7f8bf236149052e87674aefe8be846f67fedbf9867bb44fafc0e609bc"
     },
     "design/Velllum/uploads/components/streaming-text.js": {
       "count": 11,
@@ -346,16 +346,16 @@
       "sha256": "14f5ddfa4fc45fd9f7a59c4820e7b7943f7367a9dda909180fa9b30312f041f8"
     },
     "design/Velllum/uploads/components/bots-shell.jsx": {
-      "count": 64,
-      "sha256": "5accbc9a2b44d924207aa9fbdac29d33873a254f8f6e6a377a20e165b221223b"
+      "count": 75,
+      "sha256": "1b827bfd65a5758d62d28a62d500fe702e812bc6d740e918a8b64e81a450bb1e"
     },
     "design/Velllum/uploads/components/bot-panel.jsx": {
-      "count": 111,
-      "sha256": "ca483485ee32b12de323c9f22be24097b7fdb06e1e631c41647283f3fb7ce023"
+      "count": 109,
+      "sha256": "1d33fe36fd54158db4ec7438ff1ef1dd58701f9fe444161132b76c2e4e12da52"
     },
     "design/Velllum/uploads/components/settings-shell.jsx": {
-      "count": 62,
-      "sha256": "3bcae22d879c988a90d43172fa0e00b495ea1f4b7b576b4745e0de8fc6ffa778"
+      "count": 63,
+      "sha256": "5170b815dd9ee60bffc32ab659ed49d88af5bd709c55af9faa65af8a770a316d"
     },
     "design/Velllum/uploads/components/engines-settings.jsx": {
       "count": 12,
@@ -366,8 +366,28 @@
       "sha256": "e3a99bc904439dbe1bddba76d4f44f6d00715bb8392a33780f90c11a60589d60"
     },
     "design/Velllum/uploads/components/bots-chat.jsx": {
-      "count": 34,
-      "sha256": "88ec304517df0d7adf2c9c86f20a01335e42ef52c47b3225268aae2658e963c6"
+      "count": 37,
+      "sha256": "22b02dbb7c1d2867449924f7eb25127d9b38df76acd8908c627a3081c5c080ba"
+    },
+    "design/Velllum/uploads/components/notification-toasts.jsx": {
+      "count": 5,
+      "sha256": "920f03898504b5410d4c6b55727d412d0e8552e8a4354a63a4d6ef500ede05fa"
+    },
+    "design/Velllum/uploads/components/bots-routines.jsx": {
+      "count": 114,
+      "sha256": "971ff077eb75591dfedbc7662b9a663da9fe0fc1b8f99e87fe3e7dca135a56d9"
+    },
+    "design/Velllum/uploads/components/bot-computer.jsx": {
+      "count": 36,
+      "sha256": "befc8495ade7216e3be232a8597f255101b08ba44933bdbefb00f0472ce44f5c"
+    },
+    "design/Velllum/uploads/components/bots-org.jsx": {
+      "count": 105,
+      "sha256": "e149782e18ffb9e53e113b7f7f9630630361cd25b494ca9c1a18782c5aa5c094"
+    },
+    "design/Velllum/uploads/components/bot-panel-simple.jsx": {
+      "count": 52,
+      "sha256": "153b72259c83f7218cecb4e23a832a94363f8cc7e163b91fd2d3040a898c8e22"
     }
   },
   "covered": [
@@ -963,15 +983,6 @@
       "probe": {
         "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
         "text": "onAction('automation.remove'"
-      }
-    },
-    {
-      "surface": "Automations",
-      "name": "view automation history",
-      "actionId": "automation.history",
-      "probe": {
-        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
-        "text": "onAction('automation.history'"
       }
     },
     {
@@ -3085,6 +3096,42 @@
     {
       "scope": "Bots chat message rows: hover time and ··· tray, message menus, clipboard copy, raw Markdown view, inline edit drafts, ‹ n/m › version switch, Retry, NEW unread line, day stamps, the working line and the header model menu",
       "reason": "Local presentation of the bot's existing conversation. Copy uses the clipboard; raw view, drafts, unread state (localStorage seen time) and versions kept on the user message are client-only. Edit and Retry send through the existing bot chat send path (streamBackendAgentReply) and do not rewind the backend thread. The header model menu reuses the composer's existing model, provider and reasoning selection handlers; Manage AI accounts opens Settings › AI."
+    },
+    {
+      "scope": "Scheduled: task menu View history",
+      "reason": "Opens the task's own page, where previous runs are listed; navigation only. The automation.history App Action remains available to the agent."
+    },
+    {
+      "scope": "Notification toasts: bottom-right cards, Open and dismiss",
+      "reason": "Presentation only. Open dispatches vellum:open-target, which opens the run's existing chat or the task page through the existing conversation and Scheduled navigation; dismissing changes no stored state."
+    },
+    {
+      "scope": "Bots Automations page and routines (design only): List and Calendar views, + New, New event dialog, routine drawer, keep-awake switch",
+      "reason": "Design-only UI with no backend yet. Routines and the keep-awake preference live in localStorage (vellum-bots-routines, vellum-bots-keep-awake) and change nothing outside the browser. When the backend lands, each change must go through App Actions and be covered here."
+    },
+    {
+      "scope": "Bot computer panel tabs (design only): Screen, Routines, Browser and Data pills, Works on grid, panel width",
+      "reason": "Local presentation and design-only state in localStorage (vellum-bot-panel:<id>, vellum-bot-computer-width); the file makes no backend calls. Turning a computer on or off, Set up and Wipe stay with the existing bot computer panel and its /api/bot-computers routes."
+    },
+    {
+      "scope": "Bots organisation (design only): departments, group chats, drag and drop between them, + menu entries, Team map canvas, Published apps",
+      "reason": "Design-only organisation stored in localStorage (vellum-bots-org). The file makes no backend calls; + menu entries open the existing New bot and dialog flows through UI events. When the backend lands, each change must go through App Actions and be covered here."
+    },
+    {
+      "scope": "Simple-mode bot panel: share, settings and close buttons, Details, Library and Computer tabs and drill pages",
+      "reason": "Navigation and presentation over the bot's existing record; panel state is kept in localStorage and the file makes no backend calls."
+    },
+    {
+      "scope": "Bots sidebar hover menus, Tools section toggle, Automations, Team map and Published apps links, bot drag reorder; Bots chat quick-reply chips; closing Settings from its scrim",
+      "reason": "Navigation and presentation. Sidebar order is local layout shared with the Team map. Quick-reply chips send through the existing bot chat path. Pressing the scrim only closes Settings."
+    },
+    {
+      "scope": "Scheduled task page run rows, Open chat, App Action toast Undo, Confirm and Cancel, and adaptive-rule Don't suggest again",
+      "reason": "Run rows expand locally and Open chat navigates to the run's existing conversation. Undo, Confirm and Cancel act on existing App Action receipts; Don't suggest again dispatches ui.adaptive.rule.suppress."
+    },
+    {
+      "scope": "Streaming work dropdown: hover and scroll pause auto-follow",
+      "reason": "Presentation only over the current reply; nothing is stored."
     }
   ],
   "deferred": [
