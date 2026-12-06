@@ -26,6 +26,8 @@ from urllib.parse import urljoin, urlparse
 
 import httpx
 
+from agent.plugins.youtube_watch import parse_storyboard
+
 
 PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
 VISITOR_URL = "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false"
@@ -210,8 +212,10 @@ class YouTubePlayer:
 
     def playback(self, info: dict[str, Any]) -> dict[str, Any]:
         """The UI's view of a resolved video: metadata plus the local relay URL of its master playlist."""
-        public = {key: value for key, value in info.items() if key != "hls_url"}
-        return {**public, "hls": self.relay_url(info["hls_url"])}
+        public = {key: value for key, value in info.items() if key not in {"hls_url", "captions"}}
+        captions = [{key: value for key, value in track.items() if key != "url"} | {"src": self.relay_url(track["url"])}
+                    for track in info.get("captions") or [] if _allowed_upstream(track.get("url", ""))]
+        return {**public, "captions": captions, "hls": self.relay_url(info["hls_url"])}
 
     def relay_url(self, upstream: str) -> str:
         payload = _b64(upstream.encode())
@@ -233,10 +237,15 @@ class YouTubePlayer:
             absolute = urljoin(base, raw.strip())
             return self.relay_url(absolute) if _allowed_upstream(absolute) else raw
 
+        # Videos with dubs list every audio track (alphabetically) with DEFAULT=NO, so players
+        # would start in whichever language sorts first. Make the original track the default.
+        has_original = any(_original_audio(line) for line in text.splitlines())
         lines = []
         for line in text.splitlines():
             if line.startswith("#"):
                 line = re.sub(r'URI="([^"]+)"', lambda m: f'URI="{relay(m.group(1))}"', line)
+                if has_original and line.startswith("#EXT-X-MEDIA:") and "TYPE=AUDIO" in line:
+                    line = re.sub(r"DEFAULT=(YES|NO)", "DEFAULT=YES" if _original_audio(line) else "DEFAULT=NO", line)
             elif line.strip():
                 line = relay(line)
             lines.append(line)
@@ -284,6 +293,14 @@ class YouTubePlayer:
         return response.status_code, passthrough, body_stream()
 
 
+def _original_audio(line: str) -> bool:
+    """An audio rendition YouTube names "<language> - original" (the uploader's own audio)."""
+    if not (line.startswith("#EXT-X-MEDIA:") and "TYPE=AUDIO" in line):
+        return False
+    name = re.search(r'NAME="([^"]*)"', line)
+    return bool(name and name.group(1).lower().endswith("original"))
+
+
 def _hls_url(data: dict[str, Any]) -> str:
     return str((data.get("streamingData") or {}).get("hlsManifestUrl") or "")
 
@@ -305,7 +322,26 @@ def _player_info(video_id: str, data: dict[str, Any], source: str) -> dict[str, 
         "thumbnail": str(thumbs[-1].get("url") or "") if thumbs else f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
         "source": source,
         "hls_url": _hls_url(data),
+        "storyboard": parse_storyboard(str((data.get("storyboards") or {}).get("playerStoryboardSpecRenderer", {}).get("spec") or ""), length),
+        "captions": _caption_tracks(data),
     }
+
+
+def _caption_tracks(data: dict[str, Any]) -> list[dict[str, Any]]:
+    tracks = ((data.get("captions") or {}).get("playerCaptionsTracklistRenderer") or {}).get("captionTracks") or []
+    out = []
+    for track in tracks:
+        base = str(track.get("baseUrl") or "")
+        if not base:
+            continue
+        name = track.get("name") or {}
+        label = str(name.get("simpleText") or "".join(run.get("text", "") for run in name.get("runs") or []))
+        auto = track.get("kind") == "asr"
+        out.append({"label": label + (" (auto-generated)" if auto and "auto" not in label.lower() else ""),
+                    "lang": str(track.get("languageCode") or ""), "auto": auto,
+                    "url": re.sub(r"&fmt=[^&]*", "", base) + "&fmt=vtt"})
+    # Manually written tracks first, as YouTube lists them.
+    return sorted(out, key=lambda t: t["auto"])
 
 
 _player_singleton: YouTubePlayer | None = None

@@ -125,6 +125,7 @@ def test_youtube_manifest_registers_read_only_connector() -> None:
         "youtube.subscription_feed",
         "youtube.history.refresh",
         "youtube.history.configure",
+        "youtube.player",
         "youtube.account",
         "youtube.subscriptions",
         "youtube.liked_videos",

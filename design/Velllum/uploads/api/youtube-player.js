@@ -10,7 +10,21 @@
   }
   const get = (path, params, signal) => client.request(base+path+(params?'?'+new URLSearchParams(params):''),{cache:'no-store',signal});
   window.VellumApi.youtubePlayer = {
-    resolve: (video, signal) => get('/player',{video},signal).then(info => ({...info, hls: mediaBase()+info.hls})),
+    resolve: (video, signal) => get('/player',{video},signal).then(info => ({...info, hls: mediaBase()+info.hls,
+      captions: (info.captions||[]).map(track => ({...track, src: mediaBase()+track.src}))})),
+    watch: (video, signal) => get('/watch',{video},signal),
+    related: (token, signal) => get('/related',{token},signal),
+    session: signal => get('/session',null,signal),
+    report: body => client.request(base+'/session/report',client.jsonOptions('POST',body)),
+    home: signal => get('/home',null,signal),
+    search: ({q,sort,date,type,duration}, signal) => get('/search',Object.fromEntries(Object.entries({q,sort,date,type,duration}).filter(([,v]) => v)),signal),
+    more: (token, endpoint, signal) => get('/more',{token,endpoint},signal),
+    suggest: (q, signal) => get('/suggest',{q},signal),
+    channel: ({id,tab,query}, signal) => get('/channel',Object.fromEntries(Object.entries({id,tab,query}).filter(([,v]) => v)),signal),
+    playlist: (id, signal) => get('/playlist',{id},signal),
+    navigate: args => window.VellumApi.appActions.dispatch({action_id:'youtube.navigate',arguments:args},{source:'ui'}),
+    // Player commands go through the youtube.player App Action, the same one Vellum uses.
+    control: args => window.VellumApi.appActions.dispatch({action_id:'youtube.player',arguments:args},{source:'ui'}),
     feed: ({offset=0,limit=60,channelId=''}={}, signal) => get('/feed',{offset,limit,channel_id:channelId},signal),
     refresh: () => client.request(base+'/feed/refresh',{method:'POST'}),
     subscriptions: signal => get('/subscriptions',null,signal),

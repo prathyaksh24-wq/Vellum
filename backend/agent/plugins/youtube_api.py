@@ -311,6 +311,190 @@ async def get_youtube_subscriptions(response: Response) -> dict[str, Any]:
     return {"channels": channels, "total": len(channels)}
 
 
+def _with_progress(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    from agent.plugins.youtube_feed import subscription_feed
+
+    watched = subscription_feed().cache.progress([item["id"] for item in items])
+    for item in items:
+        seconds, duration = watched.get(item["id"], (0.0, 0.0))
+        item["progress"] = round(min(1.0, seconds / duration), 3) if duration else 0
+    return items
+
+
+@router.get("/watch")
+async def get_youtube_watch(response: Response, video: str = Query(min_length=1, max_length=2048)) -> dict[str, Any]:
+    """Watch page data: counts, date, channel, description, chapters, related videos and where to resume."""
+    from agent.plugins.youtube_feed import subscription_feed
+    from agent.plugins.youtube_player import parse_video_id
+    from agent.plugins.youtube_watch import watch_service
+
+    video_id = parse_video_id(video)
+    if not video_id:
+        raise HTTPException(status_code=400, detail="Not a YouTube video link or id.")
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        details = dict(await watch_service().watch(video_id))
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="YouTube did not return the watch page.") from exc
+    details["related"] = await asyncio.to_thread(_with_progress, [dict(item) for item in details["related"]])
+    details["resume_at"] = await asyncio.to_thread(subscription_feed().resume_at, video_id)
+    return details
+
+
+@router.get("/related")
+async def get_youtube_related(response: Response, token: str = Query(min_length=8, max_length=4096)) -> dict[str, Any]:
+    from agent.plugins.youtube_watch import watch_service
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        page = await watch_service().related(token)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="YouTube did not return more videos.") from exc
+    page["items"] = await asyncio.to_thread(_with_progress, page["items"])
+    return page
+
+
+def _youtube_upstream_error(exc: Exception, what: str) -> HTTPException:
+    return HTTPException(status_code=502, detail=f"YouTube did not return {what}.")
+
+
+def _annotate(page: dict[str, Any]) -> dict[str, Any]:
+    videos = [item for item in page.get("items") or [] if item.get("type") == "video"]
+    _with_progress(videos)
+    return page
+
+
+@router.get("/home")
+async def get_youtube_home(response: Response) -> dict[str, Any]:
+    """Videos related to what was watched and searched here; empty until there is history."""
+    from agent.plugins.youtube_browse import browse_service
+    from agent.plugins.youtube_feed import subscription_feed
+    from agent.plugins.youtube_watch import watch_service
+
+    response.headers["Cache-Control"] = "no-store"
+    cache = subscription_feed().cache
+    seeds = await asyncio.to_thread(cache.recent_watched, 6)
+    searches = await asyncio.to_thread(cache.recent_searches, 3)
+    if not seeds and not searches:
+        return {"items": [], "seeded": False}
+    watched = await asyncio.to_thread(cache.watched_ids)
+    items = await browse_service().home(seeds, searches, watch_service().watch, watched)
+    return _annotate({"items": [dict(item) for item in items][:120], "seeded": True})
+
+
+@router.get("/search")
+async def search_youtube(response: Response, q: str = Query(min_length=1, max_length=200),
+                         sort: Literal["relevance", "date", "views", "rating"] = "relevance",
+                         date: Literal["any", "hour", "today", "week", "month", "year"] = "any",
+                         type: Literal["any", "video", "channel", "playlist", "movie"] = "any",
+                         duration: Literal["any", "short", "medium", "long"] = "any") -> dict[str, Any]:
+    from agent.plugins.youtube_browse import browse_service
+    from agent.plugins.youtube_feed import subscription_feed
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        page = await browse_service().search(q, sort=sort, date=date, kind=type, duration=duration)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise _youtube_upstream_error(exc, "search results") from exc
+    feed = subscription_feed()
+    await asyncio.to_thread(feed.cache.save_search, " ".join(q.split()).lower(), feed.clock())
+    return await asyncio.to_thread(_annotate, page)
+
+
+@router.get("/more")
+async def more_youtube_items(response: Response, token: str = Query(min_length=8, max_length=8192),
+                             endpoint: Literal["search", "browse"] = "browse") -> dict[str, Any]:
+    """The next page of a search, channel tab or playlist."""
+    from agent.plugins.youtube_browse import browse_service
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        page = await browse_service().more(endpoint, token)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise _youtube_upstream_error(exc, "more results") from exc
+    return await asyncio.to_thread(_annotate, page)
+
+
+@router.get("/suggest")
+async def suggest_youtube(response: Response, q: str = Query(default="", max_length=200)) -> dict[str, Any]:
+    from agent.plugins.youtube_browse import browse_service
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return {"suggestions": await browse_service().suggestions(q)}
+    except (httpx.HTTPError, ValueError):
+        return {"suggestions": []}
+
+
+@router.get("/channel")
+async def get_youtube_channel(response: Response, id: str = Query(min_length=2, max_length=200),
+                              tab: str = Query(default="", max_length=200),
+                              query: str = Query(default="", max_length=200)) -> dict[str, Any]:
+    """A channel's header, tabs and the chosen tab's first page (id may be an @handle)."""
+    from agent.plugins.youtube_browse import browse_service
+
+    response.headers["Cache-Control"] = "no-store"
+    service = browse_service()
+    try:
+        channel_id = await service.resolve_channel(id)
+        if not channel_id:
+            raise HTTPException(status_code=404, detail="No YouTube channel by that name.")
+        page = await service.channel(channel_id, tab, query)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise _youtube_upstream_error(exc, "the channel") from exc
+    return await asyncio.to_thread(_annotate, page)
+
+
+@router.get("/playlist")
+async def get_youtube_playlist(response: Response, id: str = Query(min_length=2, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")) -> dict[str, Any]:
+    from agent.plugins.youtube_browse import browse_service
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        page = await browse_service().playlist(id)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise _youtube_upstream_error(exc, "the playlist") from exc
+    return await asyncio.to_thread(_annotate, page)
+
+
+class YouTubeSessionReport(BaseModel):
+    video_id: str = Field(default="", max_length=11)
+    title: str = Field(default="", max_length=300)
+    channel_name: str = Field(default="", max_length=200)
+    seconds: float = Field(default=0, ge=0)
+    duration: float = Field(default=0, ge=0)
+    paused: bool = True
+    rate: float = Field(default=1, gt=0, le=4)
+    theater: bool = False
+    applied_seq: int | None = Field(default=None, ge=0)
+    closed: bool = False
+
+
+@router.get("/session")
+async def get_youtube_session(response: Response) -> dict[str, Any]:
+    """Player commands queued by App Actions and what the YouTube page last reported."""
+    from agent.plugins.youtube_watch import player_session
+
+    response.headers["Cache-Control"] = "no-store"
+    return player_session().state()
+
+
+@router.post("/session/report")
+async def report_youtube_session(report: YouTubeSessionReport) -> dict[str, Any]:
+    from agent.plugins.youtube_feed import subscription_feed
+    from agent.plugins.youtube_player import valid_video_id
+    from agent.plugins.youtube_watch import player_session
+
+    session = player_session()
+    observed = report.model_dump(exclude={"applied_seq"})
+    if not valid_video_id(report.video_id):
+        observed["video_id"] = ""
+    session.report(applied_seq=report.applied_seq, **observed)
+    if observed["video_id"] and report.duration:
+        await asyncio.to_thread(subscription_feed().save_progress, report.video_id, report.seconds, report.duration)
+    return {"ok": True, "seq": session.seq}
+
+
 def _callback_page(ok: bool, message: str, *, status_code: int = 200) -> HTMLResponse:
     status = "complete" if ok else "failed"
     event = "true" if ok else "false"

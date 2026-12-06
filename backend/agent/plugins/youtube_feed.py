@@ -71,6 +71,9 @@ class FeedCache:
                 channel_id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', avatar TEXT NOT NULL DEFAULT '',
                 fetched_at REAL NOT NULL, source TEXT NOT NULL, items TEXT NOT NULL)""")
             db.execute("CREATE TABLE IF NOT EXISTS feed_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            db.execute("""CREATE TABLE IF NOT EXISTS watch_progress (
+                video_id TEXT PRIMARY KEY, seconds REAL NOT NULL, duration REAL NOT NULL, updated_at REAL NOT NULL)""")
+            db.execute("CREATE TABLE IF NOT EXISTS search_history (query TEXT PRIMARY KEY, searched_at REAL NOT NULL)")
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path, timeout=10)
@@ -97,6 +100,41 @@ class FeedCache:
                 for (raw,) in rows:
                     out.extend(json.loads(raw))
         return out
+
+    def save_progress(self, video_id: str, seconds: float, duration: float, at: float) -> None:
+        with self._lock, self._connect() as db:
+            db.execute("INSERT OR REPLACE INTO watch_progress VALUES (?, ?, ?, ?)", (video_id, seconds, duration, at))
+
+    def progress(self, video_ids: list[str]) -> dict[str, tuple[float, float]]:
+        if not video_ids:
+            return {}
+        out: dict[str, tuple[float, float]] = {}
+        with self._lock, self._connect() as db:
+            for start in range(0, len(video_ids), 500):
+                chunk = video_ids[start:start + 500]
+                rows = db.execute(f"SELECT video_id, seconds, duration FROM watch_progress WHERE video_id IN ({','.join('?' * len(chunk))})",
+                                  chunk).fetchall()
+                out.update({row[0]: (row[1], row[2]) for row in rows})
+        return out
+
+    def recent_watched(self, limit: int) -> list[str]:
+        with self._lock, self._connect() as db:
+            rows = db.execute("SELECT video_id FROM watch_progress ORDER BY updated_at DESC LIMIT ?", (limit,)).fetchall()
+        return [row[0] for row in rows]
+
+    def watched_ids(self) -> set[str]:
+        with self._lock, self._connect() as db:
+            return {row[0] for row in db.execute("SELECT video_id FROM watch_progress WHERE seconds >= 30 OR seconds >= duration")}
+
+    def save_search(self, query: str, at: float) -> None:
+        with self._lock, self._connect() as db:
+            db.execute("INSERT OR REPLACE INTO search_history VALUES (?, ?)", (query, at))
+            db.execute("DELETE FROM search_history WHERE query NOT IN (SELECT query FROM search_history ORDER BY searched_at DESC LIMIT 200)")
+
+    def recent_searches(self, limit: int) -> list[str]:
+        with self._lock, self._connect() as db:
+            rows = db.execute("SELECT query FROM search_history ORDER BY searched_at DESC LIMIT ?", (limit,)).fetchall()
+        return [row[0] for row in rows]
 
     def get_meta(self, key: str) -> str:
         with self._lock, self._connect() as db:
@@ -246,6 +284,15 @@ class SubscriptionFeed:
         at = self.refreshed_at()
         return at is None or self.clock() - at > STALE_AFTER
 
+    def save_progress(self, video_id: str, seconds: float, duration: float) -> None:
+        if duration > 0 and seconds >= 0:
+            # Within the last 15 seconds counts as finished: the bar fills and the video starts over.
+            self.cache.save_progress(video_id, duration if duration - seconds < 15 else seconds, duration, self.clock())
+
+    def resume_at(self, video_id: str) -> float:
+        seconds, duration = self.cache.progress([video_id]).get(video_id, (0.0, 0.0))
+        return seconds if 10 <= seconds < duration - 15 else 0.0
+
     def subscription_list(self) -> list[dict[str, Any]]:
         cached = self.cache.channels()
         out = [{"channel_id": s["channel_id"], "name": cached.get(s["channel_id"], {}).get("name") or s["title"],
@@ -264,7 +311,10 @@ class SubscriptionFeed:
                 unique.append(item)
         now = self.clock()
         page = unique[offset:offset + limit]
+        watched = self.cache.progress([item["id"] for item in page])
         for item in page:
+            seconds, duration = watched.get(item["id"], (0.0, 0.0))
+            item["progress"] = round(min(1.0, seconds / duration), 3) if duration else 0
             item["channel_avatar"] = innertube.avatar_url(item.get("channel_avatar") or "")
             item["published_text"] = item.get("published_text") or format_ago(item.get("published_ts"), now)
         return {"items": page, "total": len(unique), "offset": offset, "subscriptions": len(subs),

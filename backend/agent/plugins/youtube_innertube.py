@@ -136,8 +136,17 @@ _UNITS = {"second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 7 * 864
 
 def relative_seconds(value: str | None) -> int | None:
     """Seconds ago for English relative times ("3 days ago", "Streamed 2 weeks ago")."""
-    match = re.search(r"(\d+)\s*(second|minute|hour|day|week|month|year)s?\s+ago", (value or "").lower())
-    return int(match.group(1)) * _UNITS[match.group(2)] if match else None
+    low = (value or "").lower()
+    match = re.search(r"(\d+)\s*(second|minute|hour|day|week|month|year)s?\s+ago", low)
+    if match:
+        return int(match.group(1)) * _UNITS[match.group(2)]
+    # Compact form on the watch page's related list: "12h ago", "3mo ago", "1y ago".
+    match = re.search(r"(\d+)\s*(mo|min|yr|wk|hr|[smhdwy])\s+ago", low)
+    if not match:
+        return None
+    unit = {"s": "second", "m": "minute", "min": "minute", "h": "hour", "hr": "hour", "d": "day", "w": "week",
+            "wk": "week", "mo": "month", "y": "year", "yr": "year"}[match.group(2)]
+    return int(match.group(1)) * _UNITS[unit]
 
 
 def parse_relative_time(value: str | None, now: float | None = None) -> int | None:
@@ -208,6 +217,8 @@ def parse_lockup(node: dict[str, Any], now: float | None = None) -> dict[str, An
                 channel_name, channel_id = value, browse
             elif any(word in low for word in ("view", "watching", "waiting")):
                 views = value
+            elif re.fullmatch(r"[\d.,]+\s*[kmb]?", low):
+                views = f"{value} views"
             elif any(word in low for word in ("ago", "streamed", "premiere", "scheduled")):
                 published = value
             else:
@@ -215,7 +226,8 @@ def parse_lockup(node: dict[str, Any], now: float | None = None) -> dict[str, An
     avatar_vm = pointer(meta, "image", "decoratedAvatarViewModel") or {}
     channel_id = channel_id or str(pointer(avatar_vm, "rendererContext", "commandContext", "onTap", "innertubeCommand",
                                            "browseEndpoint", "browseId") or "")
-    channel_name = channel_name or (others[0] if others else "")
+    # Playlist cards put their kind ("Playlist", "Podcast") where a channel name would go.
+    channel_name = channel_name or next((o for o in others if o not in {"Playlist", "Podcast", "Course", "Mix"}), "")
     if content_type in {"LOCKUP_CONTENT_TYPE_VIDEO", "LOCKUP_CONTENT_TYPE_MUSIC", "LOCKUP_CONTENT_TYPE_SHORT"}:
         duration = next((b for b in badges if parse_duration(b) is not None), "")
         return _video(

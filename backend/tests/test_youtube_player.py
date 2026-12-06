@@ -107,6 +107,20 @@ def test_playlists_are_rewritten_to_signed_relay_urls():
     assert 'URI="/api/plugins/youtube/media/' in text
 
 
+def test_original_audio_track_becomes_the_default_over_dubs():
+    player, _ = make([player_response()])
+    track = '#EXT-X-MEDIA:URI="{u}",TYPE=AUDIO,GROUP-ID="233",LANGUAGE="{l}",NAME="{n}",DEFAULT=NO,AUTOSELECT=YES'
+    master = "\n".join([
+        "#EXTM3U",
+        track.format(u="https://manifest.googlevideo.com/ar.m3u8", l="ar", n="العربية - dubbed"),
+        track.format(u="https://manifest.googlevideo.com/en.m3u8", l="en", n="English - original"),
+        '#EXT-X-STREAM-INF:BANDWIDTH=1,AUDIO="233"', "https://manifest.googlevideo.com/v.m3u8"])
+    defaults = [line for line in player.rewrite_playlist(master, MASTER).splitlines() if "TYPE=AUDIO" in line]
+    assert ["DEFAULT=YES" in line for line in defaults] == [False, True]
+    single = track.format(u="https://manifest.googlevideo.com/a.m3u8", l="en", n="English").replace("DEFAULT=NO", "DEFAULT=YES")
+    assert "DEFAULT=YES" in player.rewrite_playlist("#EXTM3U\n" + single, MASTER)  # no dubs: left alone
+
+
 def test_segments_stream_through_and_wait_out_fresh_url_403s():
     player, upstream = make([player_response()])
     upstream.segment_status = [403, 403, 200]
