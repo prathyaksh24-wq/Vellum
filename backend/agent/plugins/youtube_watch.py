@@ -24,6 +24,7 @@ import httpx
 
 from agent.plugins import youtube_innertube as innertube
 from agent.plugins.youtube_comments import comments_entry, parse_comments
+from agent.plugins.youtube_extras import live_chat_tokens
 
 TIMESTAMP = re.compile(r"(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])")
 
@@ -156,6 +157,7 @@ def watch_details(response: dict[str, Any], video_id: str, now: float | None = N
         "related": [item for item in related["items"] if item["type"] == "video"],
         "related_continuation": related["continuation"],
         **comments_entry(response),
+        **live_chat_tokens(response),
     }
 
 

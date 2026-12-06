@@ -31,5 +31,18 @@
     feed: ({offset=0,limit=60,channelId=''}={}, signal) => get('/feed',{offset,limit,channel_id:channelId},signal),
     refresh: () => client.request(base+'/feed/refresh',{method:'POST'}),
     subscriptions: signal => get('/subscriptions',null,signal),
+    // Extras: SponsorBlock and DeArrow are asked by hash prefix; Return YouTube Dislike by video id.
+    sponsorblock: (video, categories, signal) => get('/sponsorblock',{video,categories:categories.join(',')},signal),
+    branding: (ids, signal) => get('/branding',{ids:ids.join(',')},signal),
+    votes: (video, signal) => get('/votes',{video},signal),
+    shorts: ({token='',seed=''}={}, signal) => get('/shorts',Object.fromEntries(Object.entries({token,seed}).filter(([,v]) => v)),signal),
+    liveChat: (token, signal) => get('/live-chat',{token},signal),
+    downloads: signal => get('/downloads',null,signal),
+    // Downloads start through the youtube.download App Action, the same one Vellum uses.
+    download: args => window.VellumApi.appActions.dispatch({action_id:'youtube.download',arguments:args},{source:'ui'}),
+    cancelDownload: id => client.request(base+'/downloads/'+encodeURIComponent(id)+'/cancel',{method:'POST'}),
+    removeDownload: id => client.request(base+'/downloads/'+encodeURIComponent(id),{method:'DELETE'}),
+    clearDownloads: () => client.request(base+'/downloads',{method:'DELETE'}),
+    revealDownload: id => client.request(base+'/downloads/reveal?'+new URLSearchParams({id:id||''}),{method:'POST'}),
   };
 })();

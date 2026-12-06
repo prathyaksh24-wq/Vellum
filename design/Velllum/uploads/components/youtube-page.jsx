@@ -47,7 +47,77 @@
     mini: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.8"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor"/></svg>,
     queue: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 6h12M3 11h12M3 16h7M15 15v6M12 18h6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>,
     check: <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="var(--yt-bg)" strokeWidth="2" strokeLinecap="round"/></svg>,
+    dislike: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M16.5 13.5v-9h3v9zM16.5 13.5L12.5 21c-1.6 0-2.6-1.2-2.2-2.8l.8-3.2H5.7c-1.4 0-2.3-1.3-1.9-2.6l2-6.4c.3-.9 1.1-1.5 2-1.5h8.7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>,
+    download: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+    shorts: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M15.6 3.5c1.7-.9 3.8-.3 4.7 1.4.9 1.7.3 3.8-1.4 4.7l-1.3.7c1.2.3 2.2 1.1 2.6 2.3.7 1.8-.1 3.8-1.8 4.6l-8 4.3c-1.7.9-3.8.3-4.7-1.4-.9-1.7-.3-3.8 1.4-4.7l1.3-.7c-1.2-.3-2.2-1.1-2.6-2.3-.7-1.8.1-3.8 1.8-4.6z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/><path d="M10 9.5v5l4.3-2.5z" fill="currentColor"/></svg>,
+    downloads: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3.5v11M7.5 10l4.5 4.5 4.5-4.5M4.5 15v4.5h15V15" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+    settings: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 8.6a3.4 3.4 0 1 0 0 6.8 3.4 3.4 0 0 0 0-6.8z" fill="none" stroke="currentColor" strokeWidth="1.6"/><path d="M10.3 3.5h3.4l.5 2.3 1.8 1 2.2-.8 1.7 2.9-1.7 1.6v2l1.7 1.6-1.7 2.9-2.2-.8-1.8 1-.5 2.3h-3.4l-.5-2.3-1.8-1-2.2.8-1.7-2.9L5.8 13v-2L4.1 9.4l1.7-2.9 2.2.8 1.8-1z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round"/></svg>,
+    close: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>,
+    folder: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3.5 6.5h6l2 2h9v10h-17z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>,
   };
+
+  /* Preferences for the extras (Settings page), shared by every component that reads them. */
+  const SB_CATEGORIES = [
+    ['sponsor', 'Sponsor', '#00d400', 'Paid promotion, paid referrals and direct advertisements.'],
+    ['selfpromo', 'Unpaid/Self Promotion', '#ffff00', 'Merch, donations, or shout-outs to the creator\'s own things.'],
+    ['interaction', 'Interaction Reminder', '#cc00ff', 'Reminders to like, subscribe or follow.'],
+    ['intro', 'Intermission/Intro', '#00ffff', 'An interval or intro animation with no real content.'],
+    ['outro', 'Endcards/Credits', '#0202ed', 'Credits or end cards.'],
+    ['preview', 'Preview/Recap', '#008fd6', 'Clips of what is coming up or a recap of earlier episodes.'],
+    ['hook', 'Hook/Greetings', '#395699', 'Teasers and greetings at the start.'],
+    ['music_offtopic', 'Music: Non-Music', '#ff9900', 'Non-music parts of music videos.'],
+    ['filler', 'Filler Tangent', '#7300ff', 'Tangents and jokes not needed to follow the video.'],
+    ['poi_highlight', 'Highlight', '#ff1684', 'The part most people look for.'],
+    ['exclusive_access', 'Exclusive Access', '#008a5c', 'The whole video shows a product the creator was given.'],
+  ];
+  const SB_DEFAULTS = {sponsor: 'skip', selfpromo: 'skip', interaction: 'skip', intro: 'show', outro: 'show', preview: 'show', hook: 'show',
+    music_offtopic: 'skip', filler: 'show', poi_highlight: 'show', exclusive_access: 'show'};
+  const savedPrefs = store.get('prefs', {}) || {};
+  let prefs = {dearrow: true, dislikes: true, downloadFormat: '1080', ...savedPrefs, sponsorblock: {...SB_DEFAULTS, ...(savedPrefs.sponsorblock || {})}};
+  const prefListeners = new Set();
+  const setPrefs = change => { prefs = {...prefs, ...change}; store.set('prefs', prefs); prefListeners.forEach(listener => listener(prefs)); };
+  function usePrefs() {
+    const [value, setValue] = useState(prefs);
+    useEffect(() => { prefListeners.add(setValue); setValue(prefs); return () => { prefListeners.delete(setValue); }; }, []);
+    return value;
+  }
+  const compact = n => n >= 1e9 ? (n / 1e9).toFixed(n < 1e10 ? 1 : 0).replace(/\.0$/, '') + 'B' : n >= 1e6 ? (n / 1e6).toFixed(n < 1e7 ? 1 : 0).replace(/\.0$/, '') + 'M'
+    : n >= 1e3 ? (n / 1e3).toFixed(n < 1e4 ? 1 : 0).replace(/\.0$/, '') + 'K' : String(n);
+
+  /* DeArrow: community titles and thumbnails. Cards ask for theirs; the asks are gathered
+     for a moment and sent together, and each answer (or "none") is kept for the session. */
+  const brandCache = new Map(), brandPending = new Set(), brandListeners = new Map();
+  let brandTimer = 0;
+  const flushBranding = () => {
+    brandTimer = 0;
+    const ids = [...brandPending].slice(0, 60);
+    ids.forEach(id => brandPending.delete(id));
+    if (brandPending.size) brandTimer = setTimeout(flushBranding, 0);
+    if (!ids.length) return;
+    api().branding(ids).then(r => r.branding || {}).catch(() => ({})).then(found => ids.forEach(id => {
+      brandCache.set(id, found[id] || null);
+      (brandListeners.get(id) || new Set()).forEach(listener => listener(found[id] || null));
+    }));
+  };
+  function useBranding(id, enabled) {
+    const [value, setValue] = useState(() => brandCache.get(id) || null);
+    useEffect(() => {
+      if (!enabled || !id) return undefined;
+      if (brandCache.has(id)) { setValue(brandCache.get(id)); return undefined; }
+      const listeners = brandListeners.get(id) || new Set();
+      listeners.add(setValue); brandListeners.set(id, listeners);
+      brandPending.add(id);
+      if (!brandTimer) brandTimer = setTimeout(flushBranding, 60);
+      return () => { listeners.delete(setValue); };
+    }, [id, enabled]);
+    return enabled ? value : null;
+  }
+  /* A thumbnail that falls back to YouTube's own when DeArrow's is not ready. */
+  function Thumb({src, fallback}) {
+    const [failed, setFailed] = useState(false);
+    useEffect(() => setFailed(false), [src]);
+    return <img src={failed || !src ? fallback : src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => !failed && setFailed(true)}/>;
+  }
 
   function Avatar({src, name, size = 36}) {
     const [failed, setFailed] = useState(false);
@@ -66,7 +136,7 @@
   }
 
   /* The seek bar: chapter segments, buffered and played fill, hover preview, drag to scrub. */
-  function SeekBar({duration, time, buffered, chapters, storyboard, onSeek, onScrub}) {
+  function SeekBar({duration, time, buffered, chapters, storyboard, marks, onSeek, onScrub}) {
     const bar = useRef(null);
     const [hover, setHover] = useState(null);
     const [drag, setDrag] = useState(null);
@@ -104,11 +174,17 @@
             );
           })}
         </div>
+        {marks && marks.length > 0 && duration > 0 && <div className="yt-sb-layer" aria-hidden="true">
+          {marks.map(m => m.action === 'poi'
+            ? <i key={m.uuid} className="yt-sb-poi" style={{left: (m.start / duration * 100) + '%', background: m.color}} title={m.label}/>
+            : <i key={m.uuid} style={{left: (m.start / duration * 100) + '%', width: (Math.max(0.2, (Math.min(m.end, duration) - m.start) / duration * 100)) + '%', background: m.color}}/>)}
+        </div>}
         <i className="yt-seek-knob" style={{left: (duration ? shown / duration * 100 : 0) + '%'}}/>
         {preview && (
           <div className="yt-seek-preview" style={{left: Math.min(Math.max(preview.x, previewWidth / 2 + 4), preview.width - previewWidth / 2 - 4)}}>
             <Storyboard board={storyboard} time={preview.t}/>
             {previewChapter && previewChapter.title && <div className="yt-seek-chapter">{previewChapter.title}</div>}
+            {marks && (m => m && <div className="yt-seek-chapter yt-seek-sb"><i style={{background: m.color}}/>{m.label}</div>)(marks.find(m => m.action !== 'poi' && preview.t >= m.start && preview.t < m.end))}
             <div className="yt-seek-time">{clock(preview.t)}</div>
           </div>
         )}
@@ -142,7 +218,7 @@
 
   /* The player: hls.js in a <video>, with YouTube's controls, menus and keyboard shortcuts. */
   const Player = forwardRef(function Player({playback, chapters, startAt, theater, onTheater, onError, onReport, onEnded, onNext, nextTitle,
-    autoplay, onAutoplay, mini, onMini}, ref) {
+    autoplay, onAutoplay, mini, onMini, segments = []}, ref) {
     const shell = useRef(null);
     const videoRef = useRef(null);
     const hlsRef = useRef(null);
@@ -234,6 +310,40 @@
     }, [playing, report]);
     useEffect(() => () => report(), []);
 
+    // SponsorBlock: segments set to skip are jumped over once (with Undo); the rest offer a Skip button.
+    const segRef = useRef(segments);
+    segRef.current = segments;
+    const skipped = useRef(new Set());
+    const sbMuted = useRef(false);
+    const [skipNote, setSkipNote] = useState(null);
+    const [offer, setOffer] = useState(null);
+    useEffect(() => { skipped.current = new Set(); setSkipNote(null); setOffer(null); }, [playback.hls]);
+    useEffect(() => {
+      if (!skipNote) return undefined;
+      const timer = setTimeout(() => setSkipNote(null), 5000);
+      return () => clearTimeout(timer);
+    }, [skipNote]);
+    const sponsorCheck = t => {
+      const v = videoRef.current;
+      if (!v || !segRef.current.length) return;
+      let offered = null, muting = false;
+      for (const s of segRef.current) {
+        if (s.action === 'poi') { if (!offered && t < s.start - 2 && t < 30) offered = {...s, poi: true}; continue; }
+        if (s.action === 'full' || t < s.start || t >= s.end - 0.3) continue;
+        if (s.action === 'mute') { if (s.mode === 'skip') muting = true; continue; }
+        if (s.mode === 'skip' && !skipped.current.has(s.uuid)) {
+          skipped.current.add(s.uuid);
+          v.currentTime = s.end;
+          setSkipNote({segment: s, from: t});
+          setOffer(null);
+          return;
+        }
+        if (!offered) offered = s;
+      }
+      if (muting !== sbMuted.current) { sbMuted.current = muting; v.muted = muting || muted; }
+      setOffer(current => current && offered && current.uuid === offered.uuid ? current : offered);
+    };
+
     const showFlash = kind => { setFlash({kind, at: Date.now()}); };
     const toggle = () => { const v = videoRef.current; if (!v) return; if (v.paused || v.ended) { v.play().catch(() => {}); showFlash('play'); } else { v.pause(); showFlash('pause'); } };
     const seek = t => { const v = videoRef.current; if (!v) return; const end = isFinite(v.duration) ? v.duration : duration; v.currentTime = Math.max(0, Math.min(end ? end - 0.1 : t, t)); setTime(v.currentTime); };
@@ -318,7 +428,7 @@
     const events = {
       onPlay: () => { setPlaying(true); report({paused: false}); }, onPause: () => { setPlaying(false); report({paused:true}); },
       onWaiting: () => setWaiting(true), onPlaying: () => setWaiting(false), onCanPlay: () => setWaiting(false),
-      onTimeUpdate: event => setTime(event.currentTarget.currentTime),
+      onTimeUpdate: event => { const t = event.currentTarget.currentTime; setTime(t); sponsorCheck(t); },
       onDurationChange: event => { const d = event.currentTarget.duration; if (isFinite(d) && d > 0) setDuration(d); else if (d === Infinity) setDuration(Infinity); },
       onProgress: event => { const b = event.currentTarget.buffered, t = event.currentTarget.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) { setBuffered(b.end(i)); return; } },
       onRateChange: event => setRateState(event.currentTarget.playbackRate),
@@ -331,9 +441,13 @@
           {playback.captions.map(track => <track key={track.src} kind="subtitles" src={track.src} srcLang={track.lang} label={track.label}/>)}
         </video>
         {waiting && <div className="yt-spinner" aria-label="Loading"/>}
+        {skipNote && <div className="yt-sb-note" role="status"><span>Skipped {skipNote.segment.label.toLowerCase()}</span>
+          <button type="button" onClick={event => { event.stopPropagation(); seek(skipNote.from); setSkipNote(null); }}>Undo</button></div>}
+        {!skipNote && offer && !mini && <button type="button" className="yt-sb-skip" onClick={event => { event.stopPropagation(); seek(offer.poi ? offer.start : offer.end); setOffer(null); }}>
+          <i style={{background: offer.color}}/><span>{offer.poi ? 'Skip to highlight' : 'Skip ' + offer.label.toLowerCase()}</span>{Icon.skip}</button>}
         {flash && <div key={flash.at} className={'yt-flash yt-flash-' + flash.kind} aria-hidden="true">{flash.kind === 'pause' ? Icon.pause : flash.kind === 'play' ? Icon.play : flash.kind === 'fwd' ? '+5' : '−5'}</div>}
         <div className="yt-controls" onClick={event => event.stopPropagation()}>
-          {!live && duration > 0 && <SeekBar duration={duration} time={time} buffered={buffered} chapters={chapters} storyboard={playback.storyboard} onSeek={seek} onScrub={setScrub}/>}
+          {!live && duration > 0 && <SeekBar duration={duration} time={time} buffered={buffered} chapters={chapters} storyboard={playback.storyboard} marks={segments} onSeek={seek} onScrub={setScrub}/>}
           <div className="yt-control-row">
             <button type="button" className="yt-ctl" aria-label={playing ? 'Pause (k)' : 'Play (k)'} title={playing ? 'Pause (k)' : 'Play (k)'} onClick={toggle}>{playing ? Icon.pause : Icon.play}</button>
             {onNext && <button type="button" className="yt-ctl yt-ctl-next" aria-label="Next (SHIFT+n)" title={nextTitle ? 'Next: ' + nextTitle + ' (SHIFT+n)' : 'Next (SHIFT+n)'} onClick={onNext}>{Icon.skip}</button>}
@@ -488,7 +602,8 @@
       window.addEventListener('click', close);
       return () => window.removeEventListener('click', close);
     }, [menu]);
-    if (details.title && !details.comments_token) return <section className="yt-comments" aria-label="Comments"><div className="yt-comments-off">Comments are turned off.</div></section>;
+    // A live stream has its chat instead of comments, as on youtube.com.
+    if (details.title && !details.comments_token && !details.is_live) return <section className="yt-comments" aria-label="Comments"><div className="yt-comments-off">Comments are turned off.</div></section>;
     if (!details.comments_token) return null;
     return (
       <section className="yt-comments" aria-label="Comments">
@@ -559,13 +674,16 @@
 
   function VideoCard({video, onOpen, onChannel, onPlaylist, onQueue, compact = false, row = false}) {
     const hover = useHoverPreview(video, !compact);
+    const {dearrow} = usePrefs();
+    const brand = useBranding(video.type === 'video' && !video.is_short ? video.id : null, dearrow);
     if (video.type === 'channel') return <ChannelRow channel={video} onChannel={onChannel}/>;
     if (video.type === 'playlist') return <PlaylistCard playlist={video} onPlaylist={onPlaylist} onChannel={onChannel} row={row}/>;
     const meta = [video.views_text, video.published_text].filter(Boolean).join(' • ');
+    const title = brand && brand.title || video.title;
     return (
       <div className={'yt-card' + (compact ? ' yt-card-compact' : '') + (row ? ' yt-card-row' : '')} {...hover.handlers}>
-        <button type="button" className="yt-thumb" onClick={() => onOpen(video)} aria-label={video.title}>
-          <img src={video.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+        <button type="button" className="yt-thumb" onClick={() => onOpen(video)} aria-label={title}>
+          <Thumb src={brand && brand.thumbnail} fallback={video.thumbnail}/>
           {hover.previewing && <HoverPreview video={video}/>}
           {video.is_live ? <span className="yt-badge yt-badge-live">LIVE</span> : video.is_upcoming ? <span className="yt-badge">UPCOMING</span> : video.is_short ? <span className="yt-badge">SHORTS</span> : video.duration_text ? <span className="yt-badge">{video.duration_text}</span> : null}
           {video.progress > 0 && <span className="yt-watched" aria-label={'Watched ' + Math.round(video.progress * 100) + '%'}><i style={{width: Math.max(4, video.progress * 100) + '%'}}/></span>}
@@ -573,12 +691,12 @@
         <div className="yt-card-body">
           {!compact && !row && <button type="button" className="yt-card-avatar" onClick={() => onChannel(video)} aria-label={video.channel_name}><Avatar src={video.channel_avatar} name={video.channel_name}/></button>}
           <div className="yt-card-text">
-            <button type="button" className="yt-card-title" title={video.title} onClick={() => onOpen(video)}>{video.title}</button>
+            <button type="button" className="yt-card-title" title={title !== video.title ? title + ' (original: ' + video.title + ')' : title} onClick={() => onOpen(video)}>{title}</button>
             {row && meta && <div className="yt-card-meta">{meta}</div>}
             {video.channel_name && <button type="button" className="yt-card-channel" onClick={() => onChannel(video)}>{row && <Avatar src={video.channel_avatar} name={video.channel_name} size={24}/>}<span>{video.channel_name}</span></button>}
             {!row && meta && <div className="yt-card-meta">{meta}</div>}
           </div>
-          {onQueue && !video.is_live && <button type="button" className="yt-card-action" aria-label={'Add ' + video.title + ' to queue'} title="Add to queue" onClick={() => onQueue(video)}>{Icon.queue}</button>}
+          {onQueue && !video.is_live && !video.is_short && <button type="button" className="yt-card-action" aria-label={'Add ' + title + ' to queue'} title="Add to queue" onClick={() => onQueue(video)}>{Icon.queue}</button>}
         </div>
       </div>
     );
@@ -701,12 +819,110 @@
     );
   }
 
+  const failedReceipt = r => r && (r.status === 'failed' || r.status === 'unavailable' || r.status === 'rejected' || r.error_code);
+  const DOWNLOAD_FORMATS = [['1080', '1080p (recommended)'], ['mp4', 'MP4 (H.264 + AAC, 1080p)'], ['best', 'Best available (up to 4K)'],
+    ['720', 'Up to 720p'], ['480', 'Up to 480p'], ['audio', 'Audio only']];
+
+  /* Download with a format menu; the job then shows on the Downloads page. */
+  function DownloadButton({video, onShowDownloads}) {
+    const [menu, setMenu] = useState(false);
+    const [note, setNote] = useState('');
+    useEffect(() => {
+      if (!menu) return undefined;
+      const close = () => setMenu(false);
+      window.addEventListener('click', close);
+      return () => window.removeEventListener('click', close);
+    }, [menu]);
+    useEffect(() => { setNote(''); }, [video.id]);
+    const start = format => {
+      setMenu(false); setNote('Starting…');
+      setPrefs({downloadFormat: format});
+      api().download({video: video.id, format, title: video.title || undefined}).then(r => {
+        if (failedReceipt(r)) setNote(r.message || 'Could not start the download.');
+        else setNote('Downloading');
+      }).catch(err => setNote(err && err.message ? err.message : 'Could not start the download.'));
+    };
+    return (
+      <div className="yt-menu-anchor">
+        <button type="button" className="yt-pill" aria-haspopup="menu" aria-expanded={menu} onClick={event => { event.stopPropagation(); setMenu(!menu); }}>{Icon.download}<span>Download</span></button>
+        {menu && <div className="yt-sort-menu yt-download-menu" role="menu" onClick={event => event.stopPropagation()}>
+          {DOWNLOAD_FORMATS.map(([id, label]) => <button type="button" key={id} role="menuitem" className={'yt-menu-item' + (prefs.downloadFormat === id ? ' selected' : '')} onClick={() => start(id)}>{label}</button>)}
+        </div>}
+        {note && <div className="yt-download-note" role="status">
+          {note === 'Downloading' ? <button type="button" className="yt-link" onClick={onShowDownloads}>Downloading. See Downloads</button> : note}
+          <button type="button" className="yt-download-note-close" aria-label="Dismiss" onClick={() => setNote('')}>{Icon.close}</button></div>}
+      </div>
+    );
+  }
+
+  /* A live video's chat beside the player, polled at the pace YouTube asks for. */
+  function LiveChat({tokens}) {
+    const [mode, setMode] = useState('top');
+    const [open, setOpen] = useState(true);
+    const [messages, setMessages] = useState([]);
+    const [ended, setEnded] = useState(false);
+    const list = useRef(null);
+    const stick = useRef(true);
+    useEffect(() => {
+      if (!open) return undefined;
+      let stopped = false, timer = 0, token = tokens[mode] || tokens.top;
+      const controller = new AbortController();
+      setMessages([]); setEnded(false); stick.current = true;
+      const poll = () => api().liveChat(token, controller.signal).then(batch => {
+        if (stopped) return;
+        if (batch.messages.length) setMessages(current => {
+          const seen = new Set(current.map(m => m.id));
+          return [...current, ...batch.messages.filter(m => !seen.has(m.id))].slice(-250);
+        });
+        if (!batch.continuation) { setEnded(true); return; }
+        token = batch.continuation;
+        // YouTube asks for 10 s between polls when it would push updates; 5 s keeps the chat live.
+        timer = setTimeout(poll, Math.min(Math.max(batch.timeout_ms || 5000, 1000), 5000));
+      }).catch(() => { if (!stopped) timer = setTimeout(poll, 8000); });
+      poll();
+      return () => { stopped = true; clearTimeout(timer); controller.abort(); };
+    }, [tokens.top, mode, open]);
+    useEffect(() => { const node = list.current; if (node && stick.current) node.scrollTop = node.scrollHeight; }, [messages]);
+    return (
+      <section className={'yt-chat' + (open ? '' : ' closed')} aria-label="Live chat">
+        <div className="yt-chat-head">
+          <div className="yt-menu-anchor">
+            <select className="yt-chat-mode" value={mode} aria-label="Chat mode" onChange={event => setMode(event.target.value)}>
+              <option value="top">Top chat</option><option value="all">Live chat</option>
+            </select>
+          </div>
+          <button type="button" className="yt-icon-btn" aria-label={open ? 'Hide chat' : 'Show chat'} title={open ? 'Hide chat' : 'Show chat'} onClick={() => setOpen(!open)}>
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+        </div>
+        {open && <div className="yt-chat-list" ref={list} onScroll={event => { const n = event.currentTarget; stick.current = n.scrollHeight - n.scrollTop - n.clientHeight < 40; }}>
+          {!messages.length && !ended && <div className="yt-spinner yt-spinner-small" aria-label="Loading chat"/>}
+          {messages.map(m => (
+            <div key={m.id} className={'yt-chat-msg' + (m.paid ? ' paid' : '')}>
+              <Avatar src={m.author_photo} name={m.author.replace(/^@/, '')} size={24}/>
+              <div className="yt-chat-text">
+                {m.paid && <span className="yt-chat-paid">{m.paid}</span>}
+                <span className={'yt-chat-author ' + m.role}>{m.author}{m.verified && <span className="yt-verified" title="Verified">{Icon.check}</span>}</span>
+                {(m.parts && m.parts.length ? m.parts : [{text: m.text}]).map((part, i) => part.emoji
+                  ? <img key={i} className="yt-chat-emoji" src={part.emoji} alt={part.alt} title={part.alt} referrerPolicy="no-referrer"/>
+                  : <span key={i}>{part.text}</span>)}
+              </div>
+            </div>
+          ))}
+          {ended && <div className="yt-card-meta yt-chat-ended">Chat has ended.</div>}
+        </div>}
+      </section>
+    );
+  }
+
   // Autoplay picks the first related video that is a regular upload not already played this session.
   const autoplayPick = (related, played) => related.find(v => v.type !== 'playlist' && !v.is_short && !v.is_live && !v.is_upcoming && !played.has(v.id)) || null;
 
   function Watch({video, subscribed, theater, onTheater, onOpen, onChannel, onQueueAdd, playerRef, onReport, queue, onQueuePlay, onQueueRemove, onQueueClear,
-    autoplay, onAutoplay, mini, onMini, onClose, onNext, queueNext, played, onUpNext}) {
+    autoplay, onAutoplay, mini, onMini, onClose, onNext, queueNext, played, onUpNext, onShowDownloads}) {
+    const prefs = usePrefs();
     const [playback, setPlayback] = useState(null);
+    const [segments, setSegments] = useState([]);
+    const [votes, setVotes] = useState(null);
     const [details, setDetails] = useState(null);
     const [related, setRelated] = useState([]);
     const [more, setMore] = useState('');
@@ -729,6 +945,26 @@
       }).catch(err => { if (!controller.signal.aborted) { setError(err && err.message ? err.message : 'Could not play this video.'); watch.then(page => page && !controller.signal.aborted && (setDetails(page), setRelated(page.related || []))); } });
       return () => controller.abort();
     }, [video.id, video.nonce]);
+    // SponsorBlock segments for the categories not turned off, each with what to do with it.
+    const sbKey = SB_CATEGORIES.map(([id]) => id + ':' + prefs.sponsorblock[id]).join(',');
+    useEffect(() => {
+      const wanted = SB_CATEGORIES.map(([id]) => id).filter(id => prefs.sponsorblock[id] !== 'off');
+      setSegments([]);
+      if (!wanted.length) return undefined;
+      const controller = new AbortController();
+      api().sponsorblock(video.id, wanted, controller.signal)
+        .then(r => setSegments((r.segments || []).map(s => ({...s, mode: prefs.sponsorblock[s.category] || 'show'}))))
+        .catch(() => {});
+      return () => controller.abort();
+    }, [video.id, sbKey]);
+    useEffect(() => {
+      setVotes(null);
+      if (!prefs.dislikes) return undefined;
+      const controller = new AbortController();
+      api().votes(video.id, controller.signal).then(r => setVotes(r.votes || null)).catch(() => {});
+      return () => controller.abort();
+    }, [video.id, prefs.dislikes]);
+    const brand = useBranding(video.id, prefs.dearrow);
     useEffect(() => {
       const node = sentinel.current;
       if (!node || !more) return undefined;
@@ -753,7 +989,9 @@
     }, [playback, upNext && upNext.id]);
     const info = details || {};
     const channel = info.channel || {};
-    const title = info.title || video.title || (playback && playback.title) || '';
+    const originalTitle = info.title || video.title || (playback && playback.title) || '';
+    const title = brand && brand.title || originalTitle;
+    const whole = segments.find(s => s.action === 'full');
     const channelName = channel.name || video.channel_name || (playback && playback.author) || '';
     const channelId = channel.id || video.channel_id || (playback && playback.channel_id) || '';
     const avatar = channel.avatar || video.channel_avatar;
@@ -769,7 +1007,7 @@
       <div className="yt-stage">
         {playback ? <Player ref={playerRef} key={playback.hls + (video.nonce || '')} playback={playback} startAt={playback.start} chapters={info.chapters || []}
           theater={theater} onTheater={onTheater} onError={setError} onEnded={finished} onNext={upNext ? onNext : null} nextTitle={upNext ? upNext.title : ''}
-          autoplay={autoplay} onAutoplay={onAutoplay} mini={mini} onMini={onMini}
+          autoplay={autoplay} onAutoplay={onAutoplay} mini={mini} onMini={onMini} segments={segments}
           onReport={state => onReport({...state, video_id:video.id, title, channel_name:channelName, up_next: upNext ? upNext.title || '' : ''})}/>
           : <div className="yt-stage-msg">{error || <div className="yt-spinner" aria-label="Loading"/>}</div>}
         {ended && upNext && <UpNext key={upNext.id} video={upNext} seconds={mini ? 5 : 8} onPlay={() => { setEnded(false); onNext(); }} onCancel={() => setEnded(false)}/>}
@@ -791,7 +1029,8 @@
         </div>
         <div className="yt-watch-main">
           {playback && error && <div className="yt-error" role="alert">{error}</div>}
-          <h1 className="yt-watch-title">{title}</h1>
+          <h1 className="yt-watch-title" title={title !== originalTitle ? 'Original: ' + originalTitle : undefined}>
+            {whole && <span className="yt-sb-full" style={{'--sb': whole.color}} title={'The whole video is ' + whole.label.toLowerCase()}>{whole.label}</span>}{title}</h1>
           <div className="yt-owner">
             <button type="button" className="yt-owner-avatar" onClick={openChannel} aria-label={channelName}><Avatar src={avatar} name={channelName} size={40}/></button>
             <div className="yt-owner-text">
@@ -800,14 +1039,20 @@
             </div>
             {subscribed && <span className="yt-subscribed">Subscribed</span>}
             <div className="yt-actions">
-              {info.likes_text && <span className="yt-pill" title="Likes">{Icon.like}<span>{info.likes_text}</span></span>}
+              {(info.likes_text || votes) && <span className="yt-pill yt-votes">
+                <span className="yt-votes-like" title={votes ? votes.likes.toLocaleString() + ' likes' : 'Likes'}>{Icon.like}<span>{info.likes_text || compact(votes.likes)}</span></span>
+                {votes && <span className="yt-votes-dislike" title={votes.dislikes.toLocaleString() + ' dislikes (Return YouTube Dislike estimate)'}>{Icon.dislike}<span>{compact(votes.dislikes)}</span></span>}
+                {votes && <i className="yt-votes-ratio" aria-hidden="true"><b style={{width: (votes.likes + votes.dislikes ? votes.likes / (votes.likes + votes.dislikes) * 100 : 100) + '%'}}/></i>}
+              </span>}
               <button type="button" className="yt-pill" onClick={share}>{Icon.share}<span>{copied ? 'Link copied' : 'Share'}</span></button>
+              {!info.is_live && <DownloadButton video={{id: video.id, title: originalTitle}} onShowDownloads={onShowDownloads}/>}
             </div>
           </div>
           <Description details={info} fallback={[video.views_text, video.published_text].filter(Boolean).join('  ')} onSeek={seekTo}/>
           <Comments key={video.id} details={info} onSeek={seekTo} onChannel={onChannel}/>
         </div>
         <aside className="yt-watch-side" aria-label="Related videos">
+          {info.live_chat && !mini && <LiveChat key={video.id} tokens={info.live_chat}/>}
           {queue && queue.items.length > 0 && <QueuePanel queue={queue} onPlay={onQueuePlay} onRemove={onQueueRemove} onClear={onQueueClear}/>}
           {related.map(item => <VideoCard key={item.id} video={item} compact onOpen={onOpen} onChannel={onChannel} onQueue={onQueueAdd}/>)}
           {more && <div ref={sentinel} className="yt-sentinel" aria-hidden="true"/>}
@@ -1048,6 +1293,234 @@
     );
   }
 
+  /* One Short: plays (looping) only while it is the one in view; its neighbours warm up. */
+  function ShortSlide({item, active, near, muted, setMuted, onChannel}) {
+    const videoRef = useRef(null);
+    const [details, setDetails] = useState(null);
+    const [votes, setVotes] = useState(null);
+    const [paused, setPaused] = useState(false);
+    const [progress, setProgress] = useState(0);
+    const [error, setError] = useState('');
+    const {dislikes} = usePrefs();
+    useEffect(() => {
+      if (!near || details) return undefined;
+      const controller = new AbortController();
+      api().watch(item.id, controller.signal).then(setDetails).catch(() => {});
+      if (!active) api().prefetch(item.id).catch(() => {});
+      return () => controller.abort();
+    }, [near, item.id]);
+    useEffect(() => {
+      if (!active || !dislikes || votes) return undefined;
+      const controller = new AbortController();
+      api().votes(item.id, controller.signal).then(r => setVotes(r.votes || null)).catch(() => {});
+      return () => controller.abort();
+    }, [active, item.id]);
+    useEffect(() => {
+      if (!active) return undefined;
+      const controller = new AbortController();
+      let hls = null;
+      setError(''); setPaused(false);
+      api().resolve(item.id, controller.signal).then(info => {
+        const node = videoRef.current;
+        if (controller.signal.aborted || !node) return;
+        if (window.Hls && window.Hls.isSupported()) {
+          hls = new window.Hls({capLevelToPlayerSize: true, maxBufferLength: 20});
+          hls.loadSource(info.hls); hls.attachMedia(node);
+        } else node.src = info.hls;
+        node.play().catch(() => {});
+      }).catch(err => { if (!controller.signal.aborted) setError(err && err.message ? err.message : 'Could not play this Short.'); });
+      return () => { controller.abort(); if (hls) hls.destroy(); const node = videoRef.current; if (node) { node.removeAttribute('src'); node.load(); } setProgress(0); };
+    }, [active, item.id]);
+    useEffect(() => { if (videoRef.current) videoRef.current.muted = muted; }, [muted, active]);
+    const toggle = () => { const v = videoRef.current; if (!v) return; if (v.paused) { v.play().catch(() => {}); setPaused(false); } else { v.pause(); setPaused(true); } };
+    const channel = (details && details.channel) || {};
+    const title = (details && details.title) || item.title || '';
+    return (
+      <div className="yt-short" data-index={item.id}>
+        <div className="yt-short-frame">
+          <img className="yt-short-poster" src={item.thumbnail} alt="" referrerPolicy="no-referrer" aria-hidden="true"/>
+          {active && <video ref={videoRef} className="yt-short-video" loop playsInline autoPlay muted={muted} aria-label={title} onClick={toggle}
+            onTimeUpdate={event => { const v = event.currentTarget; if (isFinite(v.duration) && v.duration) setProgress(v.currentTime / v.duration); }}/>}
+          {active && error && <div className="yt-stage-msg">{error}</div>}
+          <div className="yt-short-top">
+            <button type="button" className="yt-short-btn" aria-label={paused ? 'Play' : 'Pause'} onClick={toggle}>{paused ? Icon.play : Icon.pause}</button>
+            <button type="button" className="yt-short-btn" aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => setMuted(!muted)}>{muted ? Icon.muted : Icon.volume}</button>
+          </div>
+          <div className="yt-short-info">
+            {channel.name && <button type="button" className="yt-short-channel" onClick={() => onChannel({channel_id: channel.id, channel_name: channel.name, channel_avatar: channel.avatar})}>
+              <Avatar src={channel.avatar} name={channel.name} size={32}/><span>{channel.name}</span></button>}
+            <div className="yt-short-title">{title}</div>
+          </div>
+          {active && <span className="yt-short-progress" aria-hidden="true"><i style={{width: (progress * 100) + '%'}}/></span>}
+        </div>
+        <div className="yt-short-actions">
+          <span className="yt-short-action">{Icon.like}<span>{(details && details.likes_text) || (votes ? compact(votes.likes) : 'Like')}</span></span>
+          <span className="yt-short-action" title={votes ? votes.dislikes.toLocaleString() + ' dislikes (Return YouTube Dislike estimate)' : 'Dislike'}>{Icon.dislike}<span>{votes ? compact(votes.dislikes) : 'Dislike'}</span></span>
+          <span className="yt-short-action"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg><span>{(details && details.comments_count_text) || 'Comments'}</span></span>
+          <button type="button" className="yt-short-action" onClick={() => navigator.clipboard && navigator.clipboard.writeText('https://youtube.com/shorts/' + item.id).catch(() => {})}>{Icon.share}<span>Share</span></button>
+        </div>
+      </div>
+    );
+  }
+
+  /* Shorts: a vertical feed, one Short at a time, scrolled or stepped with the arrow keys. */
+  function ShortsPage({route, cards}) {
+    const [items, setItems] = useState([]);
+    const [token, setToken] = useState('');
+    const [active, setActive] = useState(0);
+    const [error, setError] = useState('');
+    const [muted, setMutedState] = useState(() => store.get('shorts-muted', false));
+    const feed = useRef(null);
+    const loading = useRef(false);
+    const setMuted = on => { setMutedState(on); store.set('shorts-muted', on); };
+    const load = (args, reset) => {
+      if (loading.current) return;
+      loading.current = true;
+      api().shorts(args).then(page => {
+        setItems(current => { const base = reset ? [] : current; const seen = new Set(base.map(v => v.id)); return [...base, ...page.items.filter(v => !seen.has(v.id))]; });
+        setToken(page.continuation || '');
+      }).catch(err => setError(err && err.message ? err.message : 'Could not load Shorts.')).finally(() => { loading.current = false; });
+    };
+    useEffect(() => { setItems([]); setActive(0); setError(''); loading.current = false; load({seed: route.seed || ''}, true); if (feed.current) feed.current.scrollTop = 0; }, [route.seed]);
+    useEffect(() => { if (token && active >= items.length - 3) load({token}); }, [active, items.length, token]);
+    useEffect(() => {
+      const root = feed.current;
+      if (!root) return undefined;
+      const observer = new IntersectionObserver(entries => entries.forEach(entry => {
+        if (entry.isIntersecting) setActive(Number(entry.target.dataset.slide));
+      }), {root, threshold: 0.6});
+      root.querySelectorAll('[data-slide]').forEach(node => observer.observe(node));
+      return () => observer.disconnect();
+    }, [items.length]);
+    const step = delta => {
+      const root = feed.current;
+      const target = root && root.querySelector('[data-slide="' + Math.max(0, Math.min(items.length - 1, active + delta)) + '"]');
+      if (target) target.scrollIntoView({behavior: 'smooth', block: 'start'});
+    };
+    useEffect(() => {
+      const onKey = event => {
+        if (editable(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key === 'ArrowDown' || event.key === 'PageDown') { event.preventDefault(); step(1); }
+        else if (event.key === 'ArrowUp' || event.key === 'PageUp') { event.preventDefault(); step(-1); }
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    });
+    if (error && !items.length) return <div className="yt-empty">{error}</div>;
+    if (!items.length) return <Loading/>;
+    return (
+      <div className="yt-shorts" ref={feed}>
+        {items.map((item, i) => <div key={item.id} data-slide={i} className="yt-short-slot">
+          <ShortSlide item={item} active={i === active} near={Math.abs(i - active) <= 1} muted={muted} setMuted={setMuted} onChannel={cards.onChannel}/></div>)}
+        <div className="yt-short-nav">
+          <button type="button" className="yt-short-btn" aria-label="Previous Short" disabled={active === 0} onClick={() => step(-1)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+          <button type="button" className="yt-short-btn" aria-label="Next Short" disabled={active >= items.length - 1} onClick={() => step(1)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+        </div>
+      </div>
+    );
+  }
+
+  /* Downloads: progress while they run, then the file, with cancel, retry and remove. */
+  function DownloadsPage({cards}) {
+    const [data, setData] = useState(null);
+    const [error, setError] = useState('');
+    const refresh = () => api().downloads().then(d => { setData(d); setError(''); }).catch(err => setError(err && err.message ? err.message : 'Could not load downloads.'));
+    const running = data && data.jobs.some(j => j.status === 'running' || j.status === 'queued');
+    useEffect(() => { refresh(); }, []);
+    useEffect(() => { const timer = setTimeout(refresh, running ? 1000 : 4000); return () => clearTimeout(timer); }, [data]);
+    const retry = job => api().download({video: job.video_id, format: job.format, title: job.title || undefined}).then(refresh).catch(() => {});
+    if (!data) return error ? <div className="yt-empty">{error}</div> : <Loading/>;
+    const finished = data.jobs.some(j => j.status !== 'running' && j.status !== 'queued');
+    return (
+      <div className="yt-downloads">
+        <div className="yt-downloads-head">
+          <h2 className="yt-section-title">Downloads</h2>
+          <button type="button" className="yt-chip" onClick={() => api().revealDownload('').catch(() => {})}>{Icon.folder}<span>Open folder</span></button>
+          {finished && <button type="button" className="yt-chip" onClick={() => api().clearDownloads().then(refresh).catch(() => {})}>Clear finished</button>}
+        </div>
+        <div className="yt-card-meta">Saved to {data.folder}</div>
+        {!data.tools.yt_dlp && <div className="yt-notice">Downloads need the optional yt-dlp tool, which this install does not have.</div>}
+        {data.tools.yt_dlp && !data.tools.ffmpeg && <div className="yt-notice">FFmpeg is missing, so each video downloads as one file of up to 1080p instead of merging the best video and audio.</div>}
+        {!data.jobs.length && <div className="yt-empty">Nothing downloaded yet. Use Download under a video.</div>}
+        <div className="yt-download-list">
+          {data.jobs.map(job => (
+            <div key={job.id} className={'yt-download ' + job.status}>
+              <button type="button" className="yt-download-thumb" onClick={() => cards.onOpen({id: job.video_id, title: job.title})} aria-label={job.title || job.video_id}>
+                <img src={job.thumbnail || 'https://i.ytimg.com/vi/' + job.video_id + '/mqdefault.jpg'} alt="" loading="lazy" referrerPolicy="no-referrer"/></button>
+              <div className="yt-download-text">
+                <button type="button" className="yt-card-title" onClick={() => cards.onOpen({id: job.video_id, title: job.title})}>{job.title || job.video_id}</button>
+                <div className="yt-card-meta">{[job.format_label, job.channel].filter(Boolean).join(' • ')}</div>
+                {job.status === 'running' && <React.Fragment>
+                  <div className="yt-download-bar" role="progressbar" aria-valuenow={Math.round(job.progress * 100)} aria-label={'Downloading ' + (job.title || '')}><i style={{width: Math.max(2, job.progress * 100) + '%'}}/></div>
+                  <div className="yt-card-meta">{job.detail}</div></React.Fragment>}
+                {job.status === 'failed' && <div className="yt-download-error">{job.error || 'The download failed.'}</div>}
+                {job.status === 'cancelled' && <div className="yt-card-meta">Cancelled</div>}
+              </div>
+              <div className="yt-download-actions">
+                {job.status === 'running' && <button type="button" className="yt-chip" onClick={() => api().cancelDownload(job.id).then(refresh).catch(() => {})}>Cancel</button>}
+                {job.status === 'done' && <button type="button" className="yt-chip" onClick={() => api().revealDownload(job.id).catch(() => {})}>{Icon.folder}<span>Show in folder</span></button>}
+                {(job.status === 'failed' || job.status === 'cancelled') && <button type="button" className="yt-chip" onClick={() => retry(job)}>Retry</button>}
+                {job.status !== 'running' && <button type="button" className="yt-icon-btn" aria-label={'Remove ' + (job.title || 'download') + ' from the list'} title="Remove from list" onClick={() => api().removeDownload(job.id).then(refresh).catch(() => {})}>{Icon.close}</button>}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  /* Settings for the extras: SponsorBlock per category, DeArrow, dislikes, downloads. */
+  function SettingsPage() {
+    const p = usePrefs();
+    const [folder, setFolder] = useState('');
+    useEffect(() => { api().downloads().then(d => setFolder(d.folder)).catch(() => {}); }, []);
+    const toggle = (key, label, help) => (
+      <div className="yt-setting">
+        <div className="yt-setting-text"><div className="yt-setting-name">{label}</div><div className="yt-card-meta">{help}</div></div>
+        <button type="button" role="switch" aria-checked={!!p[key]} aria-label={label} className={'yt-switch' + (p[key] ? ' on' : '')} onClick={() => setPrefs({[key]: !p[key]})}><i/></button>
+      </div>
+    );
+    return (
+      <div className="yt-settings">
+        <h2 className="yt-section-title">Settings</h2>
+        <section className="yt-settings-group" aria-labelledby="yt-sb-head">
+          <h3 id="yt-sb-head">SponsorBlock</h3>
+          <div className="yt-card-meta yt-settings-note">Community-marked parts of videos, coloured on the seek bar. SponsorBlock is asked with a short hash of the video id, so it does not learn which video you watch.</div>
+          {SB_CATEGORIES.map(([id, label, color, help]) => {
+            const choices = id === 'poi_highlight' || id === 'exclusive_access' ? [['show', 'Show'], ['off', 'Off']] : [['skip', 'Skip automatically'], ['show', 'Show a skip button'], ['off', 'Off']];
+            return (
+              <div className="yt-setting" key={id}>
+                <i className="yt-sb-dot" style={{background: color}} aria-hidden="true"/>
+                <div className="yt-setting-text"><div className="yt-setting-name">{label}</div><div className="yt-card-meta">{help}</div></div>
+                <select className="yt-select" aria-label={label} value={p.sponsorblock[id]} onChange={event => setPrefs({sponsorblock: {...p.sponsorblock, [id]: event.target.value}})}>
+                  {choices.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+                </select>
+              </div>
+            );
+          })}
+        </section>
+        <section className="yt-settings-group" aria-labelledby="yt-other-head">
+          <h3 id="yt-other-head">Titles and ratings</h3>
+          {toggle('dearrow', 'DeArrow', 'Show community-written titles and thumbnails instead of clickbait. Hover a title to see the original.')}
+          {toggle('dislikes', 'Return YouTube Dislike', 'Show an estimated dislike count next to likes. It is asked by video id.')}
+        </section>
+        <section className="yt-settings-group" aria-labelledby="yt-dl-head">
+          <h3 id="yt-dl-head">Downloads</h3>
+          <div className="yt-setting">
+            <div className="yt-setting-text"><div className="yt-setting-name">Default format</div><div className="yt-card-meta">Picked first in the Download menu.</div></div>
+            <select className="yt-select" aria-label="Default download format" value={p.downloadFormat} onChange={event => setPrefs({downloadFormat: event.target.value})}>
+              {DOWNLOAD_FORMATS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+            </select>
+          </div>
+          <div className="yt-setting">
+            <div className="yt-setting-text"><div className="yt-setting-name">Folder</div><div className="yt-card-meta">{folder || '…'}</div></div>
+            <button type="button" className="yt-chip" onClick={() => api().revealDownload('').catch(() => {})}>{Icon.folder}<span>Open</span></button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   const sameRoute = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const routeFromCommand = c => {
     const route = {page: c.page};
@@ -1116,6 +1589,8 @@
     };
     const go = (next, {replace = false} = {}) => {
       if (now.current.watching && !now.current.mini) setMini(true, {dispatch: false});
+      // Shorts play on their own; the miniplayer pauses, as on youtube.com.
+      if (next.page === 'shorts' && playerRef.current) playerRef.current.pause();
       if (sameRoute(next, now.current.route)) return;
       if (!replace) setHistory(h => [...h.slice(-30), now.current.route]);
       setRoute(next);
@@ -1126,7 +1601,7 @@
     const navigate = next => {
       go(next);
       const args = {...next};
-      delete args.date; delete args.duration; delete args.tab;
+      delete args.date; delete args.duration; delete args.tab; delete args.seed;
       api().navigate(args).then(acknowledge).catch(() => {});
     };
     const back = () => {
@@ -1150,7 +1625,10 @@
       setMiniState(false); now.current.mini = false;
       requestAnimationFrame(() => scroller.current && (scroller.current.scrollTop = 0));
     };
-    const open = video => { show(video); api().control({action: 'open', video: video.id}).then(acknowledge).catch(() => {}); };
+    const open = video => {
+      // A Short opens in the Shorts player, followed by more Shorts.
+      if (video.is_short) { navigate({page: 'shorts', seed: video.id}); return; }
+      show(video); api().control({action: 'open', video: video.id}).then(acknowledge).catch(() => {}); };
     const setTheater = on => { setTheaterState(on); store.set('theater', on); };
     const setAutoplay = (on, {dispatch = true} = {}) => {
       setAutoplayState(on); store.set('autoplay', on); now.current.autoplay = on;
@@ -1295,7 +1773,11 @@
           {guideOpen && (
             <nav className="yt-guide" aria-label="Guide">
               {guideRow('home', 'Home', <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20h-5.5v-6h-5v6H4z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>)}
+              {guideRow('shorts', 'Shorts', Icon.shorts)}
               {guideRow('subscriptions', 'Subscriptions', <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 6h16v12H4zM10 9.5l4.5 2.5-4.5 2.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>)}
+              <div className="yt-guide-head">You</div>
+              {guideRow('downloads', 'Downloads', Icon.downloads)}
+              {guideRow('settings', 'Settings', Icon.settings)}
               <div className="yt-guide-head">Subscriptions{subCount ? ' · ' + subCount : ''}</div>
               {subs.map(sub => (
                 <button type="button" key={sub.channel_id} className={'yt-guide-row' + (route.page === 'channel' && route.channel === sub.channel_id && !full ? ' active' : '')} onClick={() => navigate({page: 'channel', channel: sub.channel_id})} title={sub.name}>
@@ -1304,18 +1786,21 @@
               ))}
             </nav>
           )}
-          <main className="yt-main" ref={scroller}>
+          <main className={'yt-main' + (route.page === 'shorts' && !full ? ' yt-main-shorts' : '')} ref={scroller}>
             {watching && <Watch video={watching} subscribed={subscribedIds.has(watching.channel_id)} theater={theater} onTheater={setTheater}
               onOpen={open} onChannel={showChannel} onQueueAdd={addToQueue} playerRef={playerRef} onReport={report}
               queue={queue} queueNext={queueNext} onQueuePlay={playQueue} onQueueRemove={removeFromQueue} onQueueClear={() => setQueue(null)}
               autoplay={autoplay} onAutoplay={setAutoplay} mini={mini} onMini={on => setMini(on)} onClose={closeVideo} onNext={() => next()}
-              played={played} onUpNext={video => { upNextRef.current = video; }}/>}
+              played={played} onUpNext={video => { upNextRef.current = video; }} onShowDownloads={() => navigate({page: 'downloads'})}/>}
             <div hidden={!!full}>
               {route.page === 'home' && <HomePage cards={cards} go={navigate}/>}
               {route.page === 'subscriptions' && <SubscriptionsPage cards={cards} refresh={refresh} setRefresh={setRefresh} subCount={subCount} setSubCount={setSubCount}/>}
               {route.page === 'search' && <SearchPage key={route.query} route={route} go={go} cards={cards}/>}
               {route.page === 'channel' && <ChannelPage key={route.channel} route={route} go={go} cards={cards} subscribed={subscribedIds.has(route.channel)}/>}
               {route.page === 'playlist' && <PlaylistPage key={route.playlist} route={route} cards={cards}/>}
+              {route.page === 'shorts' && !full && <ShortsPage route={route} cards={cards}/>}
+              {route.page === 'downloads' && <DownloadsPage cards={cards}/>}
+              {route.page === 'settings' && <SettingsPage/>}
             </div>
           </main>
         </div>

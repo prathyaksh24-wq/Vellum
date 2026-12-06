@@ -390,6 +390,113 @@ async def prefetch_youtube_video(video: str = Query(min_length=1, max_length=204
     return {"ok": True, "warming": len(_prefetching)}
 
 
+_VIDEO_ID = r"^[A-Za-z0-9_-]{11}$"
+
+
+@router.get("/sponsorblock")
+async def get_youtube_segments(response: Response, video: str = Query(pattern=_VIDEO_ID),
+                               categories: str = Query(default="sponsor", max_length=400)) -> dict[str, Any]:
+    """SponsorBlock segments for a video, asked by hash prefix so SponsorBlock never learns the video."""
+    from agent.plugins.youtube_extras import SB_CATEGORIES, extras_service
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        segments = await extras_service().segments(video, [c.strip() for c in categories.split(",") if c.strip()])
+    except (httpx.HTTPError, ValueError):
+        segments = []  # SponsorBlock being down only means no segments
+    return {"segments": segments, "categories": [{"id": c, "label": l, "color": k} for c, l, k in SB_CATEGORIES]}
+
+
+@router.get("/branding")
+async def get_youtube_branding(response: Response, ids: str = Query(min_length=11, max_length=1200)) -> dict[str, Any]:
+    """DeArrow's community titles and thumbnails for up to 60 videos; videos without any are left out."""
+    import re
+
+    from agent.plugins.youtube_extras import extras_service
+
+    video_ids = [i for i in ids.split(",") if re.fullmatch(_VIDEO_ID, i)][:60]
+    response.headers["Cache-Control"] = "no-store"
+    return {"branding": await extras_service().branding(video_ids)}
+
+
+@router.get("/votes")
+async def get_youtube_votes(response: Response, video: str = Query(pattern=_VIDEO_ID)) -> dict[str, Any]:
+    """Return YouTube Dislike's like and dislike counts, or null when it has none."""
+    from agent.plugins.youtube_extras import extras_service
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return {"votes": await extras_service().votes(video)}
+    except (httpx.HTTPError, ValueError):
+        return {"votes": None}
+
+
+@router.get("/shorts")
+async def get_youtube_shorts(response: Response, token: str = Query(default="", max_length=8192),
+                             seed: str = Query(default="", pattern=r"^([A-Za-z0-9_-]{11})?$")) -> dict[str, Any]:
+    """A page of Shorts: fresh, following on from the Short `seed`, or the next page from `token`."""
+    from agent.plugins.youtube_extras import extras_service
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await extras_service().shorts(token=token, seed=seed)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise _youtube_upstream_error(exc, "Shorts") from exc
+
+
+@router.get("/live-chat")
+async def get_youtube_live_chat(response: Response, token: str = Query(min_length=8, max_length=8192)) -> dict[str, Any]:
+    """One poll of a live video's chat; poll again with `continuation` after `timeout_ms`."""
+    from agent.plugins.youtube_extras import extras_service
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await extras_service().live_chat(token)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise _youtube_upstream_error(exc, "the live chat") from exc
+
+
+@router.get("/downloads")
+async def list_youtube_downloads(response: Response) -> dict[str, Any]:
+    from agent.plugins.youtube_downloads import download_manager
+
+    response.headers["Cache-Control"] = "no-store"
+    return await asyncio.to_thread(download_manager().list)
+
+
+@router.post("/downloads/{job_id}/cancel")
+async def cancel_youtube_download(job_id: str) -> dict[str, Any]:
+    from agent.plugins.youtube_downloads import download_manager
+
+    return {"ok": download_manager().cancel(job_id)}
+
+
+@router.delete("/downloads/{job_id}")
+async def remove_youtube_download(job_id: str) -> dict[str, Any]:
+    """Removes a finished download from the list (the file stays)."""
+    from agent.plugins.youtube_downloads import download_manager
+
+    return {"ok": await asyncio.to_thread(download_manager().remove, job_id)}
+
+
+@router.delete("/downloads")
+async def clear_youtube_downloads() -> dict[str, Any]:
+    from agent.plugins.youtube_downloads import download_manager
+
+    return {"removed": await asyncio.to_thread(download_manager().clear)}
+
+
+@router.post("/downloads/reveal")
+async def reveal_youtube_download(id: str = Query(default="", max_length=40)) -> dict[str, Any]:
+    """Shows a downloaded file, or the downloads folder, in the file manager."""
+    from agent.plugins.youtube_downloads import download_manager
+
+    try:
+        return {"ok": True, "path": await asyncio.to_thread(download_manager().reveal, id or None)}
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Could not open the folder.") from exc
+
+
 def _youtube_upstream_error(exc: Exception, what: str) -> HTTPException:
     return HTTPException(status_code=502, detail=f"YouTube did not return {what}.")
 

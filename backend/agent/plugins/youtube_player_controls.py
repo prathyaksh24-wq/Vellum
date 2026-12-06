@@ -14,6 +14,7 @@ from agent.plugins.youtube_watch import PlayerSession, player_session
 PLAYER_ACTION_ID = "youtube.player"
 NOW_PLAYING_ACTION_ID = "youtube.player.now_playing"
 NAVIGATE_ACTION_ID = "youtube.navigate"
+DOWNLOAD_ACTION_ID = "youtube.download"
 
 
 class YouTubePlayerRequest(BaseModel):
@@ -44,8 +45,10 @@ class YouTubePlayerRequest(BaseModel):
 class YouTubeNavigateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    page: Literal["home", "subscriptions", "search", "channel", "playlist"] = Field(
+    page: Literal["home", "subscriptions", "shorts", "downloads", "settings", "search", "channel", "playlist"] = Field(
         description="home (videos picked from what was watched and searched here), subscriptions (newest uploads), "
+                    "shorts (the vertical Shorts player), downloads (downloaded videos and their progress), "
+                    "settings (SponsorBlock, DeArrow, dislikes and download preferences), "
                     "search (needs `query`), channel (needs `channel`), playlist (needs `playlist`).")
     query: str | None = Field(default=None, max_length=200, description="Search words, for search.")
     sort: Literal["relevance", "date", "views", "rating"] | None = Field(default=None, description="Search order.")
@@ -61,6 +64,22 @@ class YouTubeNavigateRequest(BaseModel):
             raise ValueError("channel needs a channel id or @handle")
         if self.page == "playlist" and not self.playlist:
             raise ValueError("playlist needs a playlist id")
+        return self
+
+
+class YouTubeDownloadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    video: str = Field(max_length=2048, description="Video id or YouTube URL to download.")
+    format: Literal["1080", "mp4", "best", "720", "480", "audio"] = Field(
+        default="1080", description="1080 (1080p, recommended), mp4 (H.264 + AAC MP4 at 1080p, plays anywhere), "
+                                    "best (up to 4K, large files), 720, 480, or audio (audio only).")
+    title: str | None = Field(default=None, max_length=300, description="The video's title, shown in Downloads.")
+
+    @model_validator(mode="after")
+    def _arguments(self) -> "YouTubeDownloadRequest":
+        if not parse_video_id(self.video):
+            raise ValueError("download needs a YouTube video id or link")
         return self
 
 
@@ -112,8 +131,23 @@ def youtube_player_contribution(session_provider=player_session) -> PluginContri
             raise PluginContributionActionError("YOUTUBE_NAVIGATE_INVALID", str(exc.errors()[0].get("msg", exc))) from exc
         command = session_provider().push("navigate", **request.model_dump(exclude_none=True))
         where = {"home": "Home", "subscriptions": "Subscriptions", "search": f"results for “{request.query}”",
+                 "shorts": "Shorts", "downloads": "Downloads", "settings": "YouTube settings",
                  "channel": "the channel", "playlist": "the playlist"}[request.page]
         return {"changed": True, "seq": command["seq"], "command": command, "_message": f"Showing {where} on the YouTube page."}
+
+    def download(payload) -> dict:
+        from agent.plugins.youtube_downloads import download_manager
+
+        try:
+            request = YouTubeDownloadRequest.model_validate(payload.get("arguments") or {})
+        except ValidationError as exc:
+            raise PluginContributionActionError("YOUTUBE_DOWNLOAD_INVALID", str(exc.errors()[0].get("msg", exc))) from exc
+        try:
+            job = download_manager().start(parse_video_id(request.video), request.format, title=request.title or "")
+        except (RuntimeError, ValueError) as exc:
+            raise PluginContributionActionError("YOUTUBE_DOWNLOAD_UNAVAILABLE", str(exc)) from exc
+        return {"changed": True, "job": job,
+                "_message": f"Downloading {job['format_label'].split(' (')[0]} to the Downloads/Vellum folder."}
 
     def now_playing(payload) -> dict:
         YouTubeNowPlayingRequest.model_validate(payload.get("arguments") or {})
@@ -141,6 +175,15 @@ def youtube_player_contribution(session_provider=player_session) -> PluginContri
                 argument_schema=YouTubeNavigateRequest.model_json_schema(), audit_label=NAVIGATE_ACTION_ID,
                 required_permissions=[PLAYER_ACTION_ID], **common),
             adapter=navigate, allowed_agents=frozenset({"VellumUI", "VellumAgent"})),
+        PluginActionContribution(
+            definition=AppActionDefinition(
+                id=DOWNLOAD_ACTION_ID, title="Download a YouTube video",
+                description="Download a YouTube video (or only its audio) to the Downloads/Vellum folder with yt-dlp; "
+                            "progress shows on the YouTube page's Downloads.",
+                access_class="write", idempotent=False, confirmation_rule="current_user_intent",
+                argument_schema=YouTubeDownloadRequest.model_json_schema(), audit_label=DOWNLOAD_ACTION_ID,
+                required_permissions=[PLAYER_ACTION_ID], **common),
+            adapter=download, allowed_agents=frozenset({"VellumUI", "VellumAgent"})),
         PluginActionContribution(
             definition=AppActionDefinition(
                 id=NOW_PLAYING_ACTION_ID, title="What is playing on YouTube",
