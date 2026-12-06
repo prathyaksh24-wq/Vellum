@@ -85,6 +85,10 @@
 <script src="components/spotify-playback.js"></script>
 <link rel="stylesheet" href="components/music-page.css?v=20261107-mp3"/>
 <script type="text/babel" data-presets="react" src="components/music-page.jsx?v=20261107-mp3"></script>
+<script src="components/vendor/hls/hls.min.js?v=1.6.19"></script>
+<script src="api/youtube-player.js?v=20261206-yt1"></script>
+<link rel="stylesheet" href="components/youtube-page.css?v=20261206-yt1"/>
+<script type="text/babel" data-presets="react" src="components/youtube-page.jsx?v=20261206-yt1"></script>
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
 <script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261202-stream2"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
@@ -2015,7 +2019,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 <link rel="stylesheet" href="components/agent-composer.css?v=20261030-morphic-3"/>
 <link rel="stylesheet" href="components/sidebar-inset.css?v=20261030-clean-music"/>
 <link rel="stylesheet" href="components/navigation-shell.css"/>
-<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261123-harness1"></script>
+<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261206-yt1"></script>
 <link rel="preload" href="assets/fonts/GeistSerifVF.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="stylesheet" href="components/typography.css"/>
 </head>
@@ -8619,7 +8623,7 @@ const PetdexTab = ({manifest, loading, error, installed = [], active, size, hidd
     </React.Fragment>
   );
 };
-const APP_VIEW_IDS = new Set(['chat','library','projects','project','scheduled','ledger','skills','apps','music','memory','archive','agent']);
+const APP_VIEW_IDS = new Set(['chat','library','projects','project','scheduled','ledger','skills','apps','music','youtube','memory','archive','agent']);
 const isNotFoundLocation = () => {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -12109,6 +12113,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenChat={openScheduledRunChat} onOpenTask={openScheduledTask} onItemsChange={setAutomations} onAction={dispatchAutomationAction}/>}
             {view === 'apps' && <BackendConnectorsView onCreatePlugin={createPlugin} sidebarPeeking={railPreview==='apps'} onPreviewEnter={revealSidebar} onPreviewLeave={hideSidebarPeek} navigationTarget={pluginNavigation} sidebarVisible={pluginSidebarVisible} onSidebarVisibility={visible=>dispatchSurfacePresentation('plugin-sidebar',{visible},{notify:false})} key={pluginDirectoryRevision} onSkillAction={dispatchSkillAction} onTry={tryPlugin} onAdd={dispatchKnowledgeAction} onConfirmAdd={confirmAppAction} onCancelAdd={cancelAppAction} renderSkills={(skill,add)=><SkillsHubView embedded initialSkill={skill} initialAdd={add} onSkillAction={dispatchSkillAction}/>} mode="directory" onManage={target=>{setSettingsPluginTarget(target);setSettingsTab('Plugins');dispatchSurfacePresentation('settings',{visible:true});}} apps={pluginCatalog.loaded?apps:[]} catalogState={pluginCatalog} onRetry={refreshPlugins} onCalendarAction={dispatchKnowledgeAction} youtubeIntelligence={ytIntelligence} onOpenSkills={() => nav('skills')} onPluginState={(pluginId,enabled) => dispatchKnowledgeAction('plugin.state.set',{plugin_id:pluginId,enabled})}/>}
             {view === 'music' && <div className="music-page-mount" ref={setMusicPageTarget}/>}
+            {view === 'youtube' && <window.VellumUI.YouTubePage/>}
             {pluginPage(view) && <window.VellumHarness.VellumSlot name="shell.view" entryKey={view} props={{app:{view, nav, analyticsControl:observabilityControl, onAnalyticsAction:dispatchObservabilityAction}}}/>}
             {view === 'memory' && <window.VellumUI.MemoryPage onMemoryAction={dispatchMemoryAction} onOpenChat={prompt => sendMessage(prompt, [], {forceNew:true, projectId:null})} onOpenSettings={() => {setSettingsTab('Personalization');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}}/>}
             {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={models} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}

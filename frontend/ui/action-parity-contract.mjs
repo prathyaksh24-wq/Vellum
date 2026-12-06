@@ -107,6 +107,7 @@ export const SOURCE_FILES = [
   "design/Velllum/uploads/components/google-connections.jsx",
   "design/Velllum/uploads/components/youtube-history.jsx",
   "design/Velllum/uploads/components/music-page.jsx",
+  "design/Velllum/uploads/components/youtube-page.jsx",
   "design/Velllum/uploads/components/analytics-components.jsx",
   "design/Velllum/uploads/components/analytics-page.jsx",
   "design/Velllum/uploads/components/memory-page.jsx",

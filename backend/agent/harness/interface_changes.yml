@@ -8,6 +8,10 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-06
+  area: youtube
+  summary: A YouTube page plays any pasted YouTube link or video id inside Vellum without ads. The backend asks YouTube for the video's HLS stream as the visionOS app (then the iOS app) and relays it to the player, as Stream Tube does. This is the first step of the YouTube player; the subscriptions feed, YouTube-style controls and watch page come next.
+  where: YouTube button on the left rail, under Music.
 - date: 2026-12-04
   area: chat
   summary: When a reply fails, the message says why - the privacy guard's reason, how long the model was silent, or the internal error by name - instead of "Your partial answer is preserved". Cloud models no longer all fail on chats that contain code such as `token = self._alias(...)`, which the privacy guard had mistaken for a secret.

@@ -1,0 +1,23 @@
+/* YouTube view: youtube.com's watch-page proportions on Vellum's surface tokens. */
+.yt-page{
+  --yt-text:var(--txt2,#f1f1f1);--yt-muted:var(--dim,#aaa);--yt-line:var(--line,rgba(255,255,255,.1));
+  --yt-field:rgba(18,18,18,.7);--yt-red:#ff0033;
+  height:100%;min-height:0;overflow:auto;padding:16px 24px 32px;box-sizing:border-box;
+  color:var(--yt-text);font-family:Roboto,var(--font-ui,system-ui,sans-serif);
+}
+[data-background-tone="light"] .yt-page{--yt-text:#0f0f0f;--yt-muted:#606060;--yt-line:rgba(0,0,0,.1);--yt-field:rgba(255,255,255,.85)}
+.yt-page *{box-sizing:border-box}
+.yt-bar{display:flex;align-items:center;gap:12px;max-width:1280px;margin:0 auto 16px}
+.yt-logo{display:flex;flex:none}
+.yt-input{flex:1;min-width:0;height:40px;padding:0 16px;border-radius:20px;border:1px solid var(--yt-line);background:var(--yt-field);color:var(--yt-text);font:inherit;font-size:15px;outline:none}
+.yt-input:focus{border-color:#1c62b9}
+.yt-go{height:40px;padding:0 18px;border-radius:20px;border:0;background:var(--yt-text);color:var(--bg,#0f0f0f);font:inherit;font-weight:500;cursor:pointer}
+.yt-go:disabled{opacity:.5;cursor:default}
+.yt-stage{max-width:1280px;margin:0 auto;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center}
+.yt-video{width:100%;height:100%;display:block;background:#000}
+.yt-empty{color:#aaa;font-size:15px}
+.yt-error{max-width:1280px;margin:12px auto 0;color:#ff6b6b;font-size:14px}
+.yt-meta{max-width:1280px;margin:12px auto 0}
+.yt-title{margin:0;font-size:20px;line-height:28px;font-weight:700}
+.yt-channel{margin-top:6px;color:var(--yt-muted);font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px}
+.yt-live{background:var(--yt-red);color:#fff;font-size:12px;font-weight:600;padding:1px 6px;border-radius:2px}

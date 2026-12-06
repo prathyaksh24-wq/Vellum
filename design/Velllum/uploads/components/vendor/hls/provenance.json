@@ -1,0 +1,8 @@
+{
+  "package": "hls.js",
+  "version": "1.6.19",
+  "source": "https://registry.npmjs.org/hls.js/-/hls.js-1.6.19.tgz",
+  "file": "dist/hls.min.js",
+  "sha256": "72b87a6e58db623feca73ab370970c1126ec06eb3dcd0a67fd14b47b6340b820",
+  "license": "Apache-2.0"
+}

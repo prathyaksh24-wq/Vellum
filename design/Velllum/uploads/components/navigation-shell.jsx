@@ -72,7 +72,7 @@
       document.addEventListener('pointerdown',close);return()=>document.removeEventListener('pointerdown',close);
     },[more]);
     const hidden=new Set(Array.isArray(hiddenItems)?hiddenItems:[]);
-    const items=[['chat','Home','Home'],['library','Library','BookOpen'],['music','Music','Music'],['scheduled','Scheduled','Calendar'],['apps','Plugins','ConnectApps']].filter(([id])=>!hidden.has(id));
+    const items=[['chat','Home','Home'],['library','Library','BookOpen'],['music','Music','Music'],['youtube','YouTube','Play'],['scheduled','Scheduled','Calendar'],['apps','Plugins','ConnectApps']].filter(([id])=>!hidden.has(id));
     return <nav className="app-destination-rail" aria-label="App destinations" onPointerLeave={onLeaveSidebar}>
       <div className="app-rail-destinations">
         <button type="button" className="app-rail-button web-sidebar-toggle" data-command="sidebar.toggle" title={sidebarVisible?'Hide sidebar':'Show sidebar'} aria-label={sidebarVisible?'Hide sidebar':'Show sidebar'} aria-expanded={sidebarVisible} onClick={onToggleSidebar}><Icon name="SidebarLeft"/></button>

@@ -6,8 +6,9 @@ import asyncio
 import secrets
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Query, Response
-from fastapi.responses import HTMLResponse, RedirectResponse
+import httpx
+from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from agent.contracts.youtube_history import YouTubeHistoryStatus
 from agent.contracts.youtube_tracking import CreatorTrackingSnapshot
@@ -238,6 +239,43 @@ async def disconnect_youtube() -> dict[str, Any]:
         return await asyncio.to_thread(controls.disconnect)
     except PluginContributionActionError as exc:
         raise HTTPException(status_code=502, detail="YouTube disconnection could not be completed.") from exc
+
+
+@router.get("/player")
+async def get_youtube_playback(response: Response, video: str = Query(min_length=1, max_length=2048)) -> dict[str, Any]:
+    """Resolves a video id or URL to an ad-free HLS stream served through the local relay."""
+    from agent.plugins.youtube_player import PlaybackError, parse_video_id, youtube_player
+
+    video_id = parse_video_id(video)
+    if not video_id:
+        raise HTTPException(status_code=400, detail="Not a YouTube video link or id.")
+    response.headers["Cache-Control"] = "no-store"
+    player = youtube_player()
+    try:
+        info = await player.resolve(video_id)
+    except PlaybackError as exc:
+        raise HTTPException(status_code=404 if exc.unavailable else 502, detail=str(exc)) from exc
+    return player.playback(info)
+
+
+@router.get("/media/{signature}/{payload}")
+async def relay_youtube_media(signature: str, payload: str, request: Request) -> Response:
+    """Relays a signed googlevideo playlist or segment to the player (googlevideo sends no CORS headers)."""
+    from agent.plugins.youtube_player import youtube_player
+
+    player = youtube_player()
+    upstream = player.upstream(signature, payload)
+    if not upstream:
+        raise HTTPException(status_code=404, detail="Unknown media.")
+    try:
+        status, headers, body = await player.fetch(upstream, request.headers.get("range"))
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="YouTube media unreachable.") from exc
+    if status >= 400:
+        raise HTTPException(status_code=status if status in {403, 404, 410, 416} else 502, detail="YouTube refused the media request.")
+    if isinstance(body, bytes):
+        return Response(content=body, status_code=status, headers=headers)
+    return StreamingResponse(body, status_code=status, headers=headers)
 
 
 def _callback_page(ok: bool, message: str, *, status_code: int = 200) -> HTMLResponse:

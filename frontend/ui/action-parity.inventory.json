@@ -388,6 +388,10 @@
     "design/Velllum/uploads/components/bot-panel-simple.jsx": {
       "count": 52,
       "sha256": "153b72259c83f7218cecb4e23a832a94363f8cc7e163b91fd2d3040a898c8e22"
+    },
+    "design/Velllum/uploads/components/youtube-page.jsx": {
+      "count": 3,
+      "sha256": "5ba72c928f2dea250e30c904214896605c50126a3ad92beb00dc2050a713e6e5"
     }
   },
   "covered": [
@@ -3170,6 +3174,10 @@
     {
       "surface": "First-run local model download and privacy mode",
       "reason": "Downloading a local model through Ollama (/api/setup/ollama/pull, which sets the default model when finished) and saving PRIVACY_MODE from setup have no App Action definitions yet. Both run only inside the new-user wizard and are covered by backend tests in test_setup_flow.py."
+    },
+    {
+      "surface": "YouTube player page (step 1): YouTube rail destination, paste-a-link field, Play and the video element",
+      "reason": "Opening the YouTube page and playing a pasted link have no App Action definitions yet; youtube.player actions (open, play, pause, seek) arrive with the YouTube-style controls in step 3 of docs/youtube-player-plan.md. The page stores only the last pasted link in localStorage; resolution and the media relay are covered by backend tests in test_youtube_player.py."
     }
   ]
 }
