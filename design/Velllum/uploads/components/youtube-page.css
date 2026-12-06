@@ -1,23 +1,76 @@
-/* YouTube view: youtube.com's watch-page proportions on Vellum's surface tokens. */
+/* YouTube view: youtube.com's masthead, guide, grid and watch proportions on Vellum's surface. */
 .yt-page{
-  --yt-text:var(--txt2,#f1f1f1);--yt-muted:var(--dim,#aaa);--yt-line:var(--line,rgba(255,255,255,.1));
-  --yt-field:rgba(18,18,18,.7);--yt-red:#ff0033;
-  height:100%;min-height:0;overflow:auto;padding:16px 24px 32px;box-sizing:border-box;
-  color:var(--yt-text);font-family:Roboto,var(--font-ui,system-ui,sans-serif);
+  --yt-text:#f1f1f1;--yt-muted:#aaa;--yt-line:rgba(255,255,255,.1);--yt-hover:rgba(255,255,255,.1);
+  --yt-field:#121212;--yt-raised:#222;--yt-red:#ff0033;--yt-bg:#0f0f0f;
+  height:100%;min-height:0;display:flex;flex-direction:column;background:var(--yt-bg);color:var(--yt-text);
+  font-family:Roboto,Arial,var(--font-ui,system-ui),sans-serif;font-size:14px;line-height:20px;
 }
-[data-background-tone="light"] .yt-page{--yt-text:#0f0f0f;--yt-muted:#606060;--yt-line:rgba(0,0,0,.1);--yt-field:rgba(255,255,255,.85)}
+[data-background-tone="light"] .yt-page{--yt-text:#0f0f0f;--yt-muted:#606060;--yt-line:rgba(0,0,0,.1);--yt-hover:rgba(0,0,0,.05);--yt-field:#fff;--yt-raised:#f2f2f2;--yt-bg:#fff}
 .yt-page *{box-sizing:border-box}
-.yt-bar{display:flex;align-items:center;gap:12px;max-width:1280px;margin:0 auto 16px}
-.yt-logo{display:flex;flex:none}
-.yt-input{flex:1;min-width:0;height:40px;padding:0 16px;border-radius:20px;border:1px solid var(--yt-line);background:var(--yt-field);color:var(--yt-text);font:inherit;font-size:15px;outline:none}
-.yt-input:focus{border-color:#1c62b9}
-.yt-go{height:40px;padding:0 18px;border-radius:20px;border:0;background:var(--yt-text);color:var(--bg,#0f0f0f);font:inherit;font-weight:500;cursor:pointer}
-.yt-go:disabled{opacity:.5;cursor:default}
-.yt-stage{max-width:1280px;margin:0 auto;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center}
+.yt-page button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+.yt-page button:disabled{opacity:.4;cursor:default}
+
+.yt-masthead{position:relative;flex:none;height:56px;display:flex;align-items:center;gap:8px;padding:0 16px}
+.yt-icon-btn{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;flex:none}
+.yt-icon-btn:hover:not(:disabled){background:var(--yt-hover)}
+.yt-logo{display:flex;align-items:center;gap:3px;padding:0 14px 0 6px;height:40px;flex:none}
+.yt-logo span{font-family:"YouTube Sans",Roboto,Arial,sans-serif;font-weight:700;font-size:19px;letter-spacing:-.6px}
+.yt-search{flex:1;max-width:640px;margin:0 auto;display:flex;height:40px}
+.yt-search input{flex:1;min-width:0;height:40px;padding:0 4px 0 16px;border:1px solid #303030;border-right:0;border-radius:40px 0 0 40px;background:var(--yt-field);color:var(--yt-text);font:inherit;font-size:16px;outline:none}
+[data-background-tone="light"] .yt-search input{border-color:#d3d3d3}
+.yt-search input:focus{border-color:#1c62b9}
+.yt-search button{width:64px;height:40px;border:1px solid #303030;border-radius:0 40px 40px 0;background:var(--yt-raised);display:flex;align-items:center;justify-content:center}
+[data-background-tone="light"] .yt-search button{border-color:#d3d3d3}
+.yt-progress{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--yt-red);transform-origin:left;transition:transform .3s ease}
+
+.yt-body{flex:1;min-height:0;display:flex}
+.yt-guide{flex:none;width:240px;overflow-y:auto;padding:12px;scrollbar-width:thin}
+.yt-guide-row{width:100%;height:40px;display:flex;align-items:center;gap:24px;padding:0 12px;border-radius:10px}
+.yt-guide-row span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.yt-guide-row:hover{background:var(--yt-hover)}
+.yt-guide-row.active{background:var(--yt-hover);font-weight:500}
+.yt-guide-head{margin:12px 0 4px;padding:6px 12px;font-size:16px;font-weight:600;border-top:1px solid var(--yt-line);padding-top:16px}
+
+.yt-main{flex:1;min-width:0;overflow-y:auto;padding:24px 24px 48px}
+.yt-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:40px 16px}
+.yt-card{min-width:0}
+.yt-thumb{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:var(--yt-raised)}
+.yt-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.yt-badge{position:absolute;right:8px;bottom:8px;padding:1px 4px;border-radius:4px;background:rgba(0,0,0,.8);color:#fff;font-size:12px;font-weight:500;line-height:18px}
+.yt-badge-live{background:#cc0000}
+.yt-card-body{display:flex;gap:12px;padding-top:12px}
+.yt-card-avatar{flex:none;height:36px}
+.yt-avatar{border-radius:50%;object-fit:cover;flex:none;display:block;background:var(--yt-raised)}
+.yt-avatar-letter{display:flex;align-items:center;justify-content:center;background:#5f6368;color:#fff;font-weight:500}
+.yt-card-text{min-width:0;display:flex;flex-direction:column;align-items:flex-start}
+.yt-card-title{font-size:16px;line-height:22px;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-bottom:4px}
+.yt-card-channel,.yt-card-meta{color:var(--yt-muted);font-size:14px;line-height:20px}
+.yt-card-channel:hover{color:var(--yt-text)}
+.yt-card-compact{display:flex;gap:8px;margin-bottom:8px}
+.yt-card-compact .yt-thumb{width:168px;flex:none;border-radius:8px}
+.yt-card-compact .yt-card-body{padding-top:0}
+.yt-card-compact .yt-card-title{font-size:14px;line-height:20px}
+.yt-card-compact .yt-card-channel,.yt-card-compact .yt-card-meta{font-size:12px;line-height:18px}
+
+.yt-watch{display:flex;gap:24px;max-width:1754px;margin:0 auto}
+.yt-watch-main{flex:1;min-width:0}
+.yt-watch-side{flex:none;width:402px}
+@media (max-width:1100px){.yt-watch{flex-direction:column}.yt-watch-side{width:100%}}
+.yt-stage{width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center}
 .yt-video{width:100%;height:100%;display:block;background:#000}
-.yt-empty{color:#aaa;font-size:15px}
-.yt-error{max-width:1280px;margin:12px auto 0;color:#ff6b6b;font-size:14px}
-.yt-meta{max-width:1280px;margin:12px auto 0}
-.yt-title{margin:0;font-size:20px;line-height:28px;font-weight:700}
-.yt-channel{margin-top:6px;color:var(--yt-muted);font-size:14px;font-weight:500;display:flex;align-items:center;gap:8px}
-.yt-live{background:var(--yt-red);color:#fff;font-size:12px;font-weight:600;padding:1px 6px;border-radius:2px}
+.yt-stage-msg{color:#aaa;padding:16px;text-align:center}
+.yt-watch-title{margin:12px 0 0;font-size:20px;line-height:28px;font-weight:700}
+.yt-owner{display:flex;align-items:center;gap:12px;margin-top:12px}
+.yt-owner-name{font-size:16px;font-weight:500}
+.yt-description{margin-top:12px;padding:12px;border-radius:12px;background:var(--yt-hover);font-size:14px}
+
+.yt-channel-head{display:flex;align-items:center;gap:16px;margin-bottom:24px}
+.yt-channel-head h1{margin:0;font-size:24px;line-height:32px;font-weight:700}
+.yt-chip{margin-left:auto;height:32px;padding:0 12px;border-radius:8px;background:var(--yt-hover);font-weight:500}
+.yt-refreshing,.yt-empty{color:var(--yt-muted);margin-bottom:16px}
+.yt-empty{padding:48px 0;text-align:center;font-size:16px}
+.yt-notice{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;padding:10px 14px;border-radius:10px;background:var(--yt-hover)}
+.yt-notice button{font-size:18px;color:var(--yt-muted)}
+.yt-error{margin-top:8px;color:#ff6b6b}
+.yt-sentinel{height:1px}
+.yt-guide-closed .yt-guide{display:none}

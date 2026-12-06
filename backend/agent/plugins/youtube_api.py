@@ -278,6 +278,39 @@ async def relay_youtube_media(signature: str, payload: str, request: Request) ->
     return StreamingResponse(body, status_code=status, headers=headers)
 
 
+@router.get("/feed")
+async def get_youtube_feed(response: Response, offset: int = Query(default=0, ge=0), limit: int = Query(default=60, ge=1, le=200),
+                           channel_id: str = Query(default="", max_length=64)) -> dict[str, Any]:
+    """Newest uploads from the Takeout subscriptions; starts a background refresh when the cache is stale."""
+    from agent.plugins.youtube_feed import subscription_feed
+
+    response.headers["Cache-Control"] = "no-store"
+    feed = subscription_feed()
+    page = await asyncio.to_thread(feed.feed, offset=offset, limit=limit, channel_id=channel_id)
+    if page["subscriptions"] and not channel_id and await asyncio.to_thread(feed.stale):
+        feed.start_refresh()
+        page["refresh"] = feed.state.public()
+    return page
+
+
+@router.post("/feed/refresh")
+async def refresh_youtube_feed() -> dict[str, Any]:
+    from agent.plugins.youtube_feed import subscription_feed
+
+    feed = subscription_feed()
+    started = feed.start_refresh()
+    return {"started": started, "refresh": feed.state.public()}
+
+
+@router.get("/subscriptions")
+async def get_youtube_subscriptions(response: Response) -> dict[str, Any]:
+    from agent.plugins.youtube_feed import subscription_feed
+
+    response.headers["Cache-Control"] = "no-store"
+    channels = await asyncio.to_thread(subscription_feed().subscription_list)
+    return {"channels": channels, "total": len(channels)}
+
+
 def _callback_page(ok: bool, message: str, *, status_code: int = 200) -> HTMLResponse:
     status = "complete" if ok else "failed"
     event = "true" if ok else "false"

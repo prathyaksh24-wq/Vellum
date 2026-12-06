@@ -390,8 +390,8 @@
       "sha256": "153b72259c83f7218cecb4e23a832a94363f8cc7e163b91fd2d3040a898c8e22"
     },
     "design/Velllum/uploads/components/youtube-page.jsx": {
-      "count": 3,
-      "sha256": "5ba72c928f2dea250e30c904214896605c50126a3ad92beb00dc2050a713e6e5"
+      "count": 23,
+      "sha256": "d561dd1719d78fd42d837e084d65f5964e00091423a842226a4da78b2e5d80d7"
     }
   },
   "covered": [
@@ -3174,6 +3174,10 @@
     {
       "surface": "First-run local model download and privacy mode",
       "reason": "Downloading a local model through Ollama (/api/setup/ollama/pull, which sets the default model when finished) and saving PRIVACY_MODE from setup have no App Action definitions yet. Both run only inside the new-user wizard and are covered by backend tests in test_setup_flow.py."
+    },
+    {
+      "surface": "YouTube page: rail destination, subscriptions feed grid, subscription guide and channel filter, refresh, search/paste-a-link field, watch view and the video element",
+      "reason": "Opening the YouTube page, browsing the subscriptions feed and playing a video have no App Action definitions yet; youtube.player actions (open feed, open channel, play, pause, seek) arrive with the YouTube-style controls in step 3 of docs/youtube-player-plan.md. The page stores nothing itself; the feed cache is written by the backend refresh, covered by test_youtube_feed.py, and resolution and the media relay by test_youtube_player.py."
     },
     {
       "surface": "YouTube player page (step 1): YouTube rail destination, paste-a-link field, Play and the video element",

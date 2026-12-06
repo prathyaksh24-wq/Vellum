@@ -8,8 +8,11 @@
     if(['localhost','127.0.0.1','[::1]'].includes(url.hostname) && ['localhost','127.0.0.1','[::1]'].includes(location.hostname))url.hostname=location.hostname;
     return url.origin;
   }
+  const get = (path, params, signal) => client.request(base+path+(params?'?'+new URLSearchParams(params):''),{cache:'no-store',signal});
   window.VellumApi.youtubePlayer = {
-    resolve: (video, signal) => client.request(base+'/player?'+new URLSearchParams({video}),{cache:'no-store',signal})
-      .then(info => ({...info, hls: mediaBase()+info.hls})),
+    resolve: (video, signal) => get('/player',{video},signal).then(info => ({...info, hls: mediaBase()+info.hls})),
+    feed: ({offset=0,limit=60,channelId=''}={}, signal) => get('/feed',{offset,limit,channel_id:channelId},signal),
+    refresh: () => client.request(base+'/feed/refresh',{method:'POST'}),
+    subscriptions: signal => get('/subscriptions',null,signal),
   };
 })();

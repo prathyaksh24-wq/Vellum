@@ -10,6 +10,10 @@
 
 - date: 2026-12-06
   area: youtube
+  summary: The YouTube page opens on a subscriptions feed built from the channels in the user's Google Takeout - newest uploads first, with thumbnails, durations, views, age and channel avatars - loading more as you scroll. The guide (menu button) lists every subscription; clicking one shows only that channel. The feed refreshes in the background every 30 minutes or from the refresh button, fetching each channel's Videos tab (its RSS feed as a fallback). Clicking a video opens it in a watch view with "up next" from the feed; Escape goes back. The search box opens a pasted link; searching YouTube comes in a later step.
+  where: YouTube button on the left rail, under Music.
+- date: 2026-12-06
+  area: youtube
   summary: A YouTube page plays any pasted YouTube link or video id inside Vellum without ads. The backend asks YouTube for the video's HLS stream as the visionOS app (then the iOS app) and relays it to the player, as Stream Tube does. This is the first step of the YouTube player; the subscriptions feed, YouTube-style controls and watch page come next.
   where: YouTube button on the left rail, under Music.
 - date: 2026-12-04
