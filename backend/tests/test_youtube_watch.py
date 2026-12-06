@@ -134,3 +134,76 @@ def test_player_action_queues_commands_the_page_applies():
     assert receipt["command"] == {"seq": 3, "action": "navigate", "at": NOW, "page": "search", "query": "docker", "sort": "date"}
     with pytest.raises(PluginContributionActionError):
         navigate({"arguments": {"page": "channel"}})
+
+
+def test_queue_autoplay_and_miniplayer_commands():
+    session = PlayerSession(clock=lambda: NOW)
+    adapters = {item.definition.id: item.adapter for item in youtube_player_contribution(lambda: session).actions}
+    control, now_playing = adapters["youtube.player"], adapters["youtube.player.now_playing"]
+    assert control({"arguments": {"action": "queue", "video": "https://www.youtube.com/watch?v=lOqIh3iZy6U"}})["command"]["video"] == "lOqIh3iZy6U"
+    with pytest.raises(PluginContributionActionError):
+        control({"arguments": {"action": "queue"}})
+    assert control({"arguments": {"action": "autoplay", "on": False}})["_message"] == "Autoplay off."
+    assert control({"arguments": {"action": "miniplayer", "on": True}})["command"]["on"] is True
+    assert control({"arguments": {"action": "next"}})["command"]["action"] == "next"
+    session.report(video_id="lOqIh3iZy6U", title="Docker", seconds=5, paused=False, miniplayer=True,
+                   queue=["AAAAAAAAAA1", "AAAAAAAAAA2"], up_next="Kubernetes")
+    message = now_playing({"arguments": {}})["_message"]
+    assert "in the miniplayer" in message and "2 videos in the queue" in message and "Up next: “Kubernetes”" in message
+
+
+def _comment_mutation(key, text, author="@a", creator=False, likes="12"):
+    return {"entityKey": key, "payload": {"commentEntityPayload": {
+        "properties": {"commentId": key + "-id", "content": {"content": text}, "publishedTime": "2 days ago"},
+        "author": {"displayName": author, "channelId": "UCa", "avatarThumbnailUrl": "https://yt3/a=s88", "isCreator": creator,
+                   "isVerified": creator},
+        "toolbar": {"likeCountNotliked": likes + " ", "replyCount": "3", "heartActiveTooltip": "❤ by @Chuck"}}}}
+
+
+def test_comments_parse_threads_pins_hearts_and_reply_tokens():
+    from agent.plugins.youtube_comments import parse_comments
+
+    replies = {"commentRepliesRenderer": {"contents": [
+        {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "REPLIES"}}}}]}}
+    response = {
+        "onResponseReceivedEndpoints": [{"reloadContinuationItemsCommand": {"continuationItems": [
+            {"commentsHeaderRenderer": {}},
+            {"commentThreadRenderer": {"replies": replies, "commentViewModel": {"commentViewModel": {
+                "commentKey": "c1", "toolbarStateKey": "s1", "pinnedText": "Pinned by @Chuck"}}}},
+            {"commentThreadRenderer": {"commentViewModel": {"commentViewModel": {"commentKey": "c2", "toolbarStateKey": "s2"}}}},
+            {"commentThreadRenderer": {"commentViewModel": {"commentViewModel": {"commentKey": "missing"}}}},
+            {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "NEXT"}}}}]}}],
+        "frameworkUpdates": {"entityBatchUpdate": {"mutations": [
+            _comment_mutation("c1", "Watch at 1:23", author="@Chuck", creator=True),
+            _comment_mutation("c2", "Nice"),
+            {"entityKey": "s1", "payload": {"engagementToolbarStateEntityPayload": {"heartState": "TOOLBAR_HEART_STATE_HEARTED"}}},
+            {"entityKey": "s2", "payload": {"engagementToolbarStateEntityPayload": {"heartState": "TOOLBAR_HEART_STATE_UNHEARTED"}}}]}},
+    }
+    page = parse_comments(response)
+    first, second = page["comments"]
+    assert page["continuation"] == "NEXT"
+    assert first["text"] == "Watch at 1:23" and first["is_creator"] and first["pinned"] and first["hearted"]
+    assert first["replies_token"] == "REPLIES" and first["likes_text"] == "12" and first["hearted_by"] == "❤ by @Chuck"
+    assert not second["pinned"] and not second["hearted"] and second["replies_token"] == ""
+    # A page of replies is a flat list of commentViewModels appended to the thread.
+    reply_page = parse_comments({"onResponseReceivedEndpoints": [{"appendContinuationItemsAction": {"continuationItems": [
+        {"commentViewModel": {"commentKey": "c2"}}]}}], "frameworkUpdates": response["frameworkUpdates"]})
+    assert [c["text"] for c in reply_page["comments"]] == ["Nice"]
+
+
+def test_watch_page_carries_the_comments_token_count_and_sort():
+    response = {
+        "contents": {"twoColumnWatchNextResults": {"results": {"results": {"contents": [
+            {"itemSectionRenderer": {"sectionIdentifier": "comment-item-section", "contents": [
+                {"continuationItemRenderer": {"continuationEndpoint": {"continuationCommand": {"token": "COMMENTS"}}}}]}}]}}}},
+        "engagementPanels": [{"engagementPanelSectionListRenderer": {
+            "panelIdentifier": "engagement-panel-comments-section",
+            "header": {"engagementPanelTitleHeaderRenderer": {"contextualInfo": {"runs": [{"text": "79K"}]},
+                "menu": {"sortFilterSubMenuRenderer": {"subMenuItems": [
+                    {"title": "Top", "serviceEndpoint": {"continuationCommand": {"token": "TOP"}}},
+                    {"title": "Newest", "serviceEndpoint": {"continuationCommand": {"token": "NEW"}}}]}}}}}}],
+    }
+    details = watch_details(response, "lOqIh3iZy6U", NOW)
+    assert details["comments_token"] == "COMMENTS" and details["comments_count_text"] == "79K"
+    assert details["comments_sort"] == {"top": "TOP", "newest": "NEW"}
+    assert watch_details({}, "lOqIh3iZy6U", NOW)["comments_token"] == ""  # comments turned off

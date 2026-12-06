@@ -158,14 +158,15 @@ POST /progress/{id}                            resume position
 Each step gets an `interface_changes.yml` ledger entry. This work lives on the
 `codex/youtube-player` branch and is released only after all six steps are done.
 
-**Status (2026-12-06):** steps 1-4 done. Built routes: `GET /player?video=`,
+**Status (2026-12-06):** steps 1-5 done. Built routes: `GET /player?video=`,
 `GET /media/{sig}/{payload}`, `GET /feed`, `POST /feed/refresh`, `GET /subscriptions`,
 `GET /watch?video=` (with `resume_at`), `GET /related?token=`, `GET /session`,
 `POST /session/report` (saves resume position), `GET /home`, `GET /search` (sort, date, type,
 duration filters), `GET /more?token&endpoint=`, `GET /suggest?q=`, `GET /channel?id&tab&query`
-(ids or @handles), `GET /playlist?id=`. App Actions: `youtube.navigate` (home, subscriptions, search,
+(ids or @handles), `GET /playlist?id=`, `GET /comments?token=` (threads and replies),
+`POST /prefetch?video=` (warms stream and watch page). App Actions: `youtube.navigate` (home, subscriptions, search,
 channel, playlist), `youtube.player`
-(open, play, pause, seek, speed, theater, close) and `youtube.player.now_playing`;
+(open, play, pause, seek, speed, theater, close, next, queue, autoplay, miniplayer) and `youtube.player.now_playing`;
 the page polls `/session` and applies queued commands.
 
 ---

@@ -23,6 +23,7 @@ from typing import Any, Callable
 import httpx
 
 from agent.plugins import youtube_innertube as innertube
+from agent.plugins.youtube_comments import comments_entry, parse_comments
 
 TIMESTAMP = re.compile(r"(?<![\d:])(?:(\d{1,2}):)?(\d{1,2}):(\d{2})(?![\d:])")
 
@@ -154,6 +155,7 @@ def watch_details(response: dict[str, Any], video_id: str, now: float | None = N
         "chapters": chapters,
         "related": [item for item in related["items"] if item["type"] == "video"],
         "related_continuation": related["continuation"],
+        **comments_entry(response),
     }
 
 
@@ -187,8 +189,12 @@ class WatchService:
         page = innertube.collect_items(response, self.clock())
         return {"items": [item for item in page["items"] if item["type"] == "video"], "continuation": page["continuation"]}
 
+    async def comments(self, token: str) -> dict[str, Any]:
+        """A page of comments, or of one comment's replies, from its continuation token."""
+        return parse_comments(await innertube.call(self.client(), "next", {"continuation": token}))
 
-PLAYER_ACTIONS = ("open", "play", "pause", "seek", "speed", "theater", "close")
+
+PLAYER_ACTIONS = ("open", "play", "pause", "seek", "speed", "theater", "close", "next", "queue", "autoplay", "miniplayer")
 
 
 @dataclass

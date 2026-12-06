@@ -10,6 +10,10 @@
 
 - date: 2026-12-06
   area: youtube
+  summary: YouTube videos now show their comments under the description - the count, Top or Newest first, pinned and creator-hearted comments, clickable timestamps, and replies that open in place and load more - loading as you scroll. Playing a playlist (Play all, or any of its videos) makes it the queue beside the player; any video card has an Add to queue button. When a video ends the queue moves on, or with autoplay on (the switch in the control bar) an "Up next" countdown starts the next related video; the Next button and Shift+N skip ahead. Leaving the watch page (Back, Escape, the logo or any link) keeps the video playing in a miniplayer in the corner while you browse; the i key or its expand button brings it back and X closes it. Resting on a thumbnail plays a muted preview in it and warms the stream so the click starts at once. Vellum can skip to the next video, queue a video, and turn autoplay or the miniplayer on or off with youtube.player, and youtube.player.now_playing says what is queued and up next.
+  where: YouTube button on the left rail, under Music; open any video and scroll down, or use a card's Add to queue button.
+- date: 2026-12-06
+  area: youtube
   summary: The YouTube page has Home (videos related to what you watched and searched here), Subscriptions, and a real YouTube search with suggestions as you type and a Filters panel (upload date, type, duration, sort); results load as you scroll. Clicking a channel opens its page with banner, subscriber and video counts, Home/Videos/Shorts/Live/Podcasts/Playlists tabs and Latest/Popular/Oldest chips. Playlists open with a header, Play all and a numbered list. Pasting a playlist link, an @handle or a channel URL opens it; the back arrow (or the mouse back button) returns to the previous page and / focuses search. Vellum can show any of these pages with the youtube.navigate action. Videos with dubbed audio start in the original language, and the gear menu has an Audio track list to switch to a dub.
   where: YouTube button on the left rail, under Music; use the search bar or click a channel name.
 - date: 2026-12-06

@@ -240,3 +240,98 @@
 .yt-playlist-entry .yt-card-row .yt-card-title{font-size:16px;line-height:22px;font-weight:500}
 .yt-playlist-entry .yt-card-row .yt-card-channel{margin:4px 0 0}
 @media (max-width:1000px){.yt-playlist{flex-direction:column}.yt-playlist-hero{position:relative;width:100%}}
+
+/* Comments, as under a youtube.com video. */
+.yt-comments{margin-top:24px}
+.yt-comments-head{display:flex;align-items:center;gap:32px;margin-bottom:24px}
+.yt-comments-head h2{margin:0;font-size:20px;line-height:28px;font-weight:700}
+.yt-comments-off{margin:24px 0;color:var(--yt-muted);text-align:center}
+.yt-sort-btn{display:flex;align-items:center;gap:8px;font-weight:500}
+.yt-sort-menu{position:absolute;left:0;top:32px;min-width:180px;padding:8px 0;border-radius:12px;background:var(--yt-raised);box-shadow:0 4px 32px rgba(0,0,0,.4);z-index:4}
+.yt-sort-menu .yt-menu-item{width:100%;min-height:48px;padding:0 16px;display:flex;align-items:center}
+.yt-sort-menu .yt-menu-item:hover,.yt-sort-menu .yt-menu-item.selected{background:var(--yt-hover)}
+.yt-comments .yt-menu-anchor{position:relative}
+.yt-comment{display:flex;gap:16px;margin-bottom:16px}
+.yt-comment-reply{gap:12px;margin:12px 0 0}
+.yt-comment-avatar{flex:none;align-self:flex-start}
+.yt-comment-body{flex:1;min-width:0}
+.yt-comment-pinned{font-size:12px;line-height:18px;color:var(--yt-muted);margin-bottom:2px}
+.yt-comment-head{display:flex;align-items:baseline;gap:4px;font-size:13px;line-height:18px}
+.yt-comment-author{font-weight:500;display:inline-flex;align-items:center;gap:4px}
+.yt-comment-author.yt-creator{background:var(--yt-hover);padding:1px 8px;border-radius:12px}
+.yt-comment-time{color:var(--yt-muted);font-size:12px;margin-left:4px}
+.yt-comment-text{margin-top:2px;white-space:pre-wrap;overflow-wrap:anywhere}
+.yt-clamp-4{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.yt-comment-toolbar{display:flex;align-items:center;gap:12px;margin-top:4px;color:var(--yt-muted);font-size:12px}
+.yt-comment-likes{display:inline-flex;align-items:center;gap:4px}
+.yt-comment-likes svg{width:16px;height:16px}
+.yt-comment-heart{color:#ff4e45;font-size:13px}
+.yt-page .yt-replies-toggle{display:inline-flex;align-items:center;gap:6px;margin-top:4px;margin-left:-12px;height:36px;padding:0 14px 0 10px;border-radius:18px;color:#3ea6ff;font-weight:500}
+.yt-page .yt-replies-toggle:hover{background:rgba(62,166,255,.15)}
+[data-background-tone="light"] .yt-page .yt-replies-toggle{color:#065fd4}
+.yt-replies .yt-spinner-small,.yt-spinner-small{position:static;width:24px;height:24px;margin:8px 0;border-width:3px;border-color:var(--yt-line);border-top-color:var(--yt-text)}
+
+/* Autoplay switch, next button and miniplayer button in the control bar. */
+.yt-player .yt-autoplay{width:56px}
+.yt-autoplay-track{position:relative;width:36px;height:14px;border-radius:7px;background:rgba(255,255,255,.3);display:block}
+.yt-autoplay-knob{position:absolute;top:-5px;left:-2px;width:24px;height:24px;border-radius:50%;background:#bdbdbd;color:#000;display:flex;align-items:center;justify-content:center;transition:left .15s}
+.yt-autoplay-knob svg{width:14px;height:14px}
+.yt-autoplay.on .yt-autoplay-knob{left:14px;background:#fff}
+
+/* Up next countdown after a video ends with autoplay on. */
+.yt-upnext{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;background:rgba(0,0,0,.75);color:#fff;text-align:center}
+.yt-upnext-label{font-size:16px;color:#ccc}
+.yt-upnext-title{font-size:20px;line-height:28px;font-weight:500;max-width:520px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.yt-upnext-channel{font-size:14px;color:#ccc}
+.yt-upnext-buttons{display:flex;gap:12px;margin-top:12px}
+.yt-page .yt-upnext-cancel,.yt-page .yt-upnext-play{height:36px;padding:0 16px;border-radius:18px;font-weight:500}
+.yt-page .yt-upnext-cancel{background:rgba(255,255,255,.15);color:#fff}
+.yt-page .yt-upnext-play{background:#fff;color:#0f0f0f}
+.yt-mini .yt-upnext-title{font-size:15px;line-height:20px}
+.yt-mini .yt-upnext{gap:2px;padding:12px}
+
+/* The queue panel above the related videos. */
+.yt-queue{border:1px solid var(--yt-line);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.yt-queue-head{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 16px;background:var(--yt-hover)}
+.yt-queue-title{flex:1;min-width:0;display:flex;flex-direction:column}
+.yt-queue-name{font-size:18px;line-height:26px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yt-queue-list{max-height:400px;overflow-y:auto;padding:4px 0}
+.yt-queue-row{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 0}
+.yt-queue-row:hover,.yt-queue-row.current{background:var(--yt-hover)}
+.yt-queue-index{width:24px;flex:none;text-align:center;font-size:12px;color:var(--yt-muted)}
+.yt-queue-row.current .yt-queue-index{color:var(--yt-text)}
+.yt-queue-thumb{position:relative;width:100px;flex:none;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:var(--yt-raised)}
+.yt-queue-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.yt-queue-thumb .yt-badge{right:4px;bottom:4px;font-size:11px;line-height:15px}
+.yt-queue-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.yt-queue-video{font-size:14px;line-height:20px;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.yt-queue-text .yt-card-meta{font-size:12px;line-height:18px}
+.yt-queue-remove{width:32px;height:32px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;opacity:0}
+.yt-queue-row:hover .yt-queue-remove{opacity:1}
+.yt-queue-remove:hover{background:var(--yt-hover)}
+
+/* The miniplayer: the video keeps playing in a corner while the page is browsed. */
+.yt-watch.yt-mini{position:fixed;right:24px;bottom:24px;z-index:30;display:block;width:400px;max-width:calc(100% - 48px);margin:0;border-radius:12px;overflow:hidden;background:var(--yt-raised);box-shadow:0 8px 32px rgba(0,0,0,.5)}
+.yt-mini .yt-watch-main,.yt-mini .yt-watch-side{display:none}
+.yt-mini .yt-watch-stage{margin:0;background:#000}
+.yt-mini .yt-stage{border-radius:0;aspect-ratio:16/9;height:auto;min-height:0;max-height:none}
+.yt-mini .yt-ctl-theater,.yt-mini .yt-volume input,.yt-mini .yt-chapter-label,.yt-mini .yt-autoplay,.yt-mini .yt-gear,.yt-mini [aria-label^="Subtitles"]{display:none}
+.yt-mini .yt-player .yt-ctl{width:40px;height:40px}
+.yt-mini .yt-time{font-size:12px}
+.yt-mini-bar{display:flex;align-items:center;gap:4px;padding:8px 4px 8px 12px}
+.yt-mini-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.yt-mini-title{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yt-mini-text .yt-card-meta{font-size:12px;line-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Add to queue on cards (shown on hover, like youtube.com's menu button). */
+.yt-card-body{position:relative}
+.yt-card-action{flex:none;align-self:flex-start;margin-left:auto;width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;opacity:0;color:var(--yt-text)}
+.yt-card:hover .yt-card-action,.yt-card-action:focus-visible{opacity:1}
+.yt-card-action:hover{background:var(--yt-hover)}
+.yt-card-compact .yt-card-action{width:32px;height:32px;margin-top:-4px}
+
+/* Hover preview: the video plays muted inside the thumbnail. */
+.yt-preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:transparent;opacity:0;transition:opacity .2s}
+.yt-preview.ready{opacity:1;background:#000}
+.yt-preview-bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.35)}
+.yt-preview-bar i{display:block;height:100%;background:var(--yt-red)}

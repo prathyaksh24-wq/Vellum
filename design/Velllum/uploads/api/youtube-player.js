@@ -14,6 +14,9 @@
       captions: (info.captions||[]).map(track => ({...track, src: mediaBase()+track.src}))})),
     watch: (video, signal) => get('/watch',{video},signal),
     related: (token, signal) => get('/related',{token},signal),
+    comments: (token, signal) => get('/comments',{token},signal),
+    // Warms a video's stream and watch page (hovered thumbnail, autoplay's next video).
+    prefetch: video => client.request(base+'/prefetch?'+new URLSearchParams({video}),{method:'POST'}),
     session: signal => get('/session',null,signal),
     report: body => client.request(base+'/session/report',client.jsonOptions('POST',body)),
     home: signal => get('/home',null,signal),

@@ -43,6 +43,9 @@
     next: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>,
     like: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7.5 10.5v9h-3v-9zM7.5 10.5L11.5 3c1.6 0 2.6 1.2 2.2 2.8l-.8 3.2h5.4c1.4 0 2.3 1.3 1.9 2.6l-2 6.4c-.3.9-1.1 1.5-2 1.5H7.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>,
     share: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M14 5l7 6.5-7 6.5v-4c-5 0-8.5 1.5-11 5 1-5 4-9.5 11-10.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>,
+    skip: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l9 6-9 6z" fill="currentColor"/><path d="M17 6h2.2v12H17z" fill="currentColor"/></svg>,
+    mini: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.8"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor"/></svg>,
+    queue: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 6h12M3 11h12M3 16h7M15 15v6M12 18h6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>,
     check: <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="var(--yt-bg)" strokeWidth="2" strokeLinecap="round"/></svg>,
   };
 
@@ -138,7 +141,8 @@
   }
 
   /* The player: hls.js in a <video>, with YouTube's controls, menus and keyboard shortcuts. */
-  const Player = forwardRef(function Player({playback, chapters, startAt, theater, onTheater, onError, onReport}, ref) {
+  const Player = forwardRef(function Player({playback, chapters, startAt, theater, onTheater, onError, onReport, onEnded, onNext, nextTitle,
+    autoplay, onAutoplay, mini, onMini}, ref) {
     const shell = useRef(null);
     const videoRef = useRef(null);
     const hlsRef = useRef(null);
@@ -213,12 +217,16 @@
       return () => track.removeEventListener('cuechange', lift);
     }, [caption, playback.hls]);
 
+    // onReport is a new function on every render (several a second while playing); a ref keeps
+    // `report` stable so the 5-second timer below is not restarted before it ever fires.
+    const onReportRef = useRef(onReport);
+    onReportRef.current = onReport;
     const report = useCallback((extra = {}) => {
       const video = videoRef.current;
       if (!video) return;
-      onReport({seconds: video.currentTime || 0, duration: isFinite(video.duration) ? video.duration : 0, paused: video.paused,
+      onReportRef.current({seconds: video.currentTime || 0, duration: isFinite(video.duration) ? video.duration : 0, paused: video.paused,
         rate: video.playbackRate, ...extra});
-    }, [onReport]);
+    }, []);
     useEffect(() => {
       if (!playing) return undefined;
       const timer = setInterval(() => report(), 5000);
@@ -256,6 +264,10 @@
         const v = videoRef.current;
         if (!v) return;
         const key = event.key;
+        // In the miniplayer the page underneath scrolls with the arrows and space; only these stay.
+        if (mini && !['k', 'K', 'm', 'M', 'i', 'I', 'N'].includes(key)) return;
+        if (key === 'N' && event.shiftKey) { if (onNext) { event.preventDefault(); onNext(); } return; }
+        if ((key === 'i' || key === 'I') && onMini && !event.shiftKey) { event.preventDefault(); onMini(!mini); return; }
         const step = seconds => { seek(v.currentTime + seconds); showFlash(seconds > 0 ? 'fwd' : 'rew'); };
         let handled = true;
         if (key === ' ' || key === 'k' || key === 'K') { if (event.target && event.target.tagName === 'BUTTON' && key === ' ') return; toggle(); }
@@ -304,13 +316,13 @@
     const chapter = chapterAt(chapters, current);
     const hidden = idle && playing && !panel && scrub === null;
     const events = {
-      onPlay: () => setPlaying(true), onPause: () => { setPlaying(false); report({paused:true}); },
+      onPlay: () => { setPlaying(true); report({paused: false}); }, onPause: () => { setPlaying(false); report({paused:true}); },
       onWaiting: () => setWaiting(true), onPlaying: () => setWaiting(false), onCanPlay: () => setWaiting(false),
       onTimeUpdate: event => setTime(event.currentTarget.currentTime),
       onDurationChange: event => { const d = event.currentTarget.duration; if (isFinite(d) && d > 0) setDuration(d); else if (d === Infinity) setDuration(Infinity); },
       onProgress: event => { const b = event.currentTarget.buffered, t = event.currentTarget.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) { setBuffered(b.end(i)); return; } },
       onRateChange: event => setRateState(event.currentTarget.playbackRate),
-      onEnded: () => { setPlaying(false); report({paused:true}); },
+      onEnded: () => { setPlaying(false); report({paused:true}); if (onEnded) onEnded(); },
     };
     return (
       <div ref={shell} className={'yt-player' + (hidden ? ' yt-idle' : '') + (fullscreen ? ' yt-fullscreen' : '')} onMouseMove={wake} onMouseLeave={() => playing && setIdle(true)}>
@@ -324,6 +336,7 @@
           {!live && duration > 0 && <SeekBar duration={duration} time={time} buffered={buffered} chapters={chapters} storyboard={playback.storyboard} onSeek={seek} onScrub={setScrub}/>}
           <div className="yt-control-row">
             <button type="button" className="yt-ctl" aria-label={playing ? 'Pause (k)' : 'Play (k)'} title={playing ? 'Pause (k)' : 'Play (k)'} onClick={toggle}>{playing ? Icon.pause : Icon.play}</button>
+            {onNext && <button type="button" className="yt-ctl yt-ctl-next" aria-label="Next (SHIFT+n)" title={nextTitle ? 'Next: ' + nextTitle + ' (SHIFT+n)' : 'Next (SHIFT+n)'} onClick={onNext}>{Icon.skip}</button>}
             <div className="yt-volume">
               <button type="button" className="yt-ctl" aria-label={muted ? 'Unmute (m)' : 'Mute (m)'} title={muted ? 'Unmute (m)' : 'Mute (m)'} onClick={toggleMute}>{muted || volume === 0 ? Icon.muted : Icon.volume}</button>
               <input type="range" min="0" max="1" step="0.01" value={muted ? 0 : volume} aria-label="Volume" onChange={event => setVol(Number(event.target.value))}/>
@@ -331,12 +344,14 @@
             <div className="yt-time">{live ? <span className="yt-live-dot">LIVE</span> : <span>{clock(current)} / {clock(duration)}</span>}</div>
             {chapter && chapter.title && <div className="yt-chapter-label" title={chapter.title}>• {chapter.title}</div>}
             <div className="yt-control-spacer"/>
+            {onAutoplay && <button type="button" role="switch" aria-checked={!!autoplay} className={'yt-ctl yt-autoplay' + (autoplay ? ' on' : '')} aria-label={autoplay ? 'Autoplay is on' : 'Autoplay is off'} title={autoplay ? 'Autoplay is on' : 'Autoplay is off'} onClick={() => onAutoplay(!autoplay)}><span className="yt-autoplay-track"><span className="yt-autoplay-knob">{autoplay ? Icon.play : Icon.pause}</span></span></button>}
             {playback.captions.length > 0 && <button type="button" className={'yt-ctl' + (caption >= 0 ? ' yt-ctl-on' : '')} aria-pressed={caption >= 0} aria-label="Subtitles/closed captions (c)" title="Subtitles/closed captions (c)" onClick={() => setCaption(caption >= 0 ? -1 : 0)}>{Icon.cc}</button>}
             <div className="yt-menu-anchor">
               <button type="button" className={'yt-ctl yt-gear' + (panel ? ' open' : '')} aria-label="Settings" title="Settings" aria-haspopup="menu" aria-expanded={!!panel} onClick={event => { event.stopPropagation(); setPanel(panel ? null : 'main'); }}>{Icon.gear}</button>
               {panel && <SettingsMenu panel={panel} setPanel={setPanel} rate={rate} setRate={setRate} levels={levels} level={level} autoHeight={autoHeight} setLevel={setLevel} captions={playback.captions} caption={caption} setCaption={setCaption} audios={audios} audio={audio} setAudio={setAudio}/>}
             </div>
-            {!fullscreen && <button type="button" className="yt-ctl" aria-label={theater ? 'Default view (t)' : 'Theater mode (t)'} title={theater ? 'Default view (t)' : 'Theater mode (t)'} onClick={() => onTheater(!theater)}>{Icon.theater}</button>}
+            {!fullscreen && onMini && <button type="button" className="yt-ctl yt-ctl-mini" aria-label={mini ? 'Expand (i)' : 'Miniplayer (i)'} title={mini ? 'Expand (i)' : 'Miniplayer (i)'} onClick={() => onMini(!mini)}>{Icon.mini}</button>}
+            {!fullscreen && <button type="button" className="yt-ctl yt-ctl-theater" aria-label={theater ? 'Default view (t)' : 'Theater mode (t)'} title={theater ? 'Default view (t)' : 'Theater mode (t)'} onClick={() => onTheater(!theater)}>{Icon.theater}</button>}
             <button type="button" className="yt-ctl" aria-label={fullscreen ? 'Exit full screen (f)' : 'Full screen (f)'} title={fullscreen ? 'Exit full screen (f)' : 'Full screen (f)'} onClick={toggleFullscreen}>{fullscreen ? Icon.exitFull : Icon.full}</button>
           </div>
         </div>
@@ -388,14 +403,170 @@
     );
   }
 
-  function VideoCard({video, onOpen, onChannel, onPlaylist, compact = false, row = false}) {
+  /* Loads pages from a continuation token while a sentinel scrolls into view. */
+  function usePaged(load, initialToken, deps) {
+    const [items, setItems] = useState([]);
+    const [token, setToken] = useState(initialToken || '');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const sentinel = useRef(null);
+    const loading = useRef(false);
+    const fetchPage = useCallback(() => {
+      if (!token || loading.current) return;
+      loading.current = true; setBusy(true); setError('');
+      load(token).then(page => {
+        setItems(current => [...current, ...(page.comments || []).filter(c => !current.some(x => x.id === c.id))]);
+        setToken(page.continuation && page.continuation !== token ? page.continuation : '');
+      }).catch(err => { setError(err && err.message ? err.message : 'Could not load comments.'); setToken(''); })
+        .finally(() => { loading.current = false; setBusy(false); });
+    }, [token]);
+    useEffect(() => { setItems([]); setToken(initialToken || ''); setError(''); }, deps);
+    return {items, token, busy, error, sentinel, fetchPage};
+  }
+
+  function Comment({comment, onSeek, onChannel, reply = false}) {
+    const [expanded, setExpanded] = useState(false);
+    const [repliesOpen, setRepliesOpen] = useState(false);
+    const long = comment.text.length > 400 || comment.text.split('\n').length > 5;
+    const author = {channel_id: comment.author_id, channel_name: comment.author, channel_avatar: comment.author_avatar};
+    return (
+      <div className={'yt-comment' + (reply ? ' yt-comment-reply' : '')}>
+        <button type="button" className="yt-comment-avatar" onClick={() => onChannel(author)} aria-label={comment.author}><Avatar src={comment.author_avatar} name={comment.author.replace(/^@/, '')} size={reply ? 24 : 40}/></button>
+        <div className="yt-comment-body">
+          {comment.pinned && <div className="yt-comment-pinned">📌 {comment.pinned_text || 'Pinned'}</div>}
+          <div className="yt-comment-head">
+            <button type="button" className={'yt-comment-author' + (comment.is_creator ? ' yt-creator' : '')} onClick={() => onChannel(author)}>{comment.author}{comment.verified && <span className="yt-verified" title="Verified">{Icon.check}</span>}</button>
+            <span className="yt-comment-time">{comment.published_text}</span>
+          </div>
+          <div className={'yt-comment-text' + (long && !expanded ? ' yt-clamp-4' : '')}><RichText text={comment.text} onSeek={onSeek}/></div>
+          {long && <button type="button" className="yt-more" onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Read more'}</button>}
+          <div className="yt-comment-toolbar">
+            <span className="yt-comment-likes" title="Likes">{Icon.like}{comment.likes_text && <span>{comment.likes_text}</span>}</span>
+            {comment.hearted && <span className="yt-comment-heart" title={comment.hearted_by || 'Hearted by the creator'} aria-label={comment.hearted_by || 'Hearted by the creator'}>❤</span>}
+          </div>
+          {comment.replies_token && <button type="button" className="yt-replies-toggle" aria-expanded={repliesOpen} onClick={() => setRepliesOpen(!repliesOpen)}>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d={repliesOpen ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+            <span>{comment.reply_count ? comment.reply_count + (comment.reply_count === '1' ? ' reply' : ' replies') : 'Replies'}</span></button>}
+          {repliesOpen && <Replies token={comment.replies_token} onSeek={onSeek} onChannel={onChannel}/>}
+        </div>
+      </div>
+    );
+  }
+
+  function Replies({token, onSeek, onChannel}) {
+    const page = usePaged(t => api().comments(t), token, [token]);
+    useEffect(() => { page.fetchPage(); }, [token]);
+    return (
+      <div className="yt-replies">
+        {page.items.map(c => <Comment key={c.id} comment={c} reply onSeek={onSeek} onChannel={onChannel}/>)}
+        {page.busy && <div className="yt-spinner yt-spinner-small" aria-label="Loading replies"/>}
+        {!page.busy && page.token && page.items.length > 0 && <button type="button" className="yt-replies-toggle" onClick={page.fetchPage}>
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span>Show more replies</span></button>}
+        {page.error && <div className="yt-card-meta">{page.error}</div>}
+      </div>
+    );
+  }
+
+  /* Comments under the watch page: count, Top / Newest, threads that load as you scroll. */
+  function Comments({details, onSeek, onChannel}) {
+    const [sort, setSort] = useState('top');
+    const [menu, setMenu] = useState(false);
+    const sorts = details.comments_sort || {};
+    const token = sort === 'newest' && sorts.newest ? sorts.newest : details.comments_token;
+    const page = usePaged(t => api().comments(t), token, [token]);
+    // Load as the comments come near the viewport, the way youtube.com waits until you scroll.
+    useEffect(() => {
+      const node = page.sentinel.current;
+      if (!node || !page.token) return undefined;
+      const observer = new IntersectionObserver(entries => { if (entries[0].isIntersecting) page.fetchPage(); }, {rootMargin: '600px'});
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, [page.token, page.fetchPage]);
+    useEffect(() => {
+      if (!menu) return undefined;
+      const close = () => setMenu(false);
+      window.addEventListener('click', close);
+      return () => window.removeEventListener('click', close);
+    }, [menu]);
+    if (details.title && !details.comments_token) return <section className="yt-comments" aria-label="Comments"><div className="yt-comments-off">Comments are turned off.</div></section>;
+    if (!details.comments_token) return null;
+    return (
+      <section className="yt-comments" aria-label="Comments">
+        <div className="yt-comments-head">
+          <h2>{details.comments_count_text ? details.comments_count_text + ' Comments' : 'Comments'}</h2>
+          {sorts.newest && <div className="yt-menu-anchor">
+            <button type="button" className="yt-sort-btn" aria-haspopup="menu" aria-expanded={menu} onClick={event => { event.stopPropagation(); setMenu(!menu); }}>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span>Sort by</span></button>
+            {menu && <div className="yt-sort-menu" role="menu">
+              {[['top', 'Top comments'], ['newest', 'Newest first']].map(([key, label]) => (
+                <button type="button" key={key} role="menuitemradio" aria-checked={sort === key} className={'yt-menu-item' + (sort === key ? ' selected' : '')} onClick={() => { setSort(key); setMenu(false); }}>{label}</button>
+              ))}
+            </div>}
+          </div>}
+        </div>
+        {page.items.map(c => <Comment key={c.id} comment={c} onSeek={onSeek} onChannel={onChannel}/>)}
+        {page.error && <div className="yt-card-meta">{page.error}</div>}
+        {page.token && <div ref={page.sentinel} className="yt-sentinel">{page.busy && <div className="yt-spinner" aria-label="Loading comments"/>}</div>}
+      </section>
+    );
+  }
+
+  /* Hover previews, as on youtube.com: resting on a thumbnail warms the video's stream (400 ms),
+     then plays it muted inside the thumbnail. Only one preview plays at a time. */
+  const prefetched = new Set();
+  let stopPreview = null;
+  function useHoverPreview(video, enabled) {
+    const [previewing, setPreviewing] = useState(false);
+    const timers = useRef([]);
+    const clear = () => { timers.current.forEach(clearTimeout); timers.current = []; };
+    const stop = () => { clear(); setPreviewing(false); };
+    useEffect(() => () => { clear(); if (stopPreview === stop) stopPreview = null; }, []);
+    const enter = () => {
+      if (!video.id || video.type === 'playlist' || video.type === 'channel') return;
+      clear();
+      timers.current.push(setTimeout(() => { if (!prefetched.has(video.id)) { prefetched.add(video.id); api().prefetch(video.id).catch(() => {}); } }, 400));
+      if (enabled && !video.is_upcoming) timers.current.push(setTimeout(() => { if (stopPreview && stopPreview !== stop) stopPreview(); stopPreview = stop; setPreviewing(true); }, 1200));
+    };
+    return {previewing, handlers: {onMouseEnter: enter, onMouseLeave: stop, onFocus: enter, onBlur: stop}};
+  }
+
+  function HoverPreview({video}) {
+    const ref = useRef(null);
+    const [ready, setReady] = useState(false);
+    const [progress, setProgress] = useState(0);
+    useEffect(() => {
+      const controller = new AbortController();
+      let hls = null;
+      api().resolve(video.id, controller.signal).then(info => {
+        const node = ref.current;
+        if (controller.signal.aborted || !node || !window.Hls || !window.Hls.isSupported()) return;
+        hls = new window.Hls({startLevel: 0, capLevelToPlayerSize: true, maxBufferLength: 10, maxMaxBufferLength: 20});
+        hls.loadSource(info.hls);
+        hls.attachMedia(node);
+        node.muted = true;
+        node.play().catch(() => {});
+      }).catch(() => {});
+      return () => { controller.abort(); if (hls) hls.destroy(); };
+    }, [video.id]);
+    return (
+      <React.Fragment>
+        <video ref={ref} className={'yt-preview' + (ready ? ' ready' : '')} muted playsInline aria-hidden="true"
+          onPlaying={() => setReady(true)} onTimeUpdate={event => { const v = event.currentTarget; if (isFinite(v.duration) && v.duration) setProgress(v.currentTime / v.duration); }}/>
+        {ready && <span className="yt-preview-bar" aria-hidden="true"><i style={{width: (progress * 100) + '%'}}/></span>}
+      </React.Fragment>
+    );
+  }
+
+  function VideoCard({video, onOpen, onChannel, onPlaylist, onQueue, compact = false, row = false}) {
+    const hover = useHoverPreview(video, !compact);
     if (video.type === 'channel') return <ChannelRow channel={video} onChannel={onChannel}/>;
     if (video.type === 'playlist') return <PlaylistCard playlist={video} onPlaylist={onPlaylist} onChannel={onChannel} row={row}/>;
     const meta = [video.views_text, video.published_text].filter(Boolean).join(' • ');
     return (
-      <div className={'yt-card' + (compact ? ' yt-card-compact' : '') + (row ? ' yt-card-row' : '')}>
+      <div className={'yt-card' + (compact ? ' yt-card-compact' : '') + (row ? ' yt-card-row' : '')} {...hover.handlers}>
         <button type="button" className="yt-thumb" onClick={() => onOpen(video)} aria-label={video.title}>
           <img src={video.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+          {hover.previewing && <HoverPreview video={video}/>}
           {video.is_live ? <span className="yt-badge yt-badge-live">LIVE</span> : video.is_upcoming ? <span className="yt-badge">UPCOMING</span> : video.is_short ? <span className="yt-badge">SHORTS</span> : video.duration_text ? <span className="yt-badge">{video.duration_text}</span> : null}
           {video.progress > 0 && <span className="yt-watched" aria-label={'Watched ' + Math.round(video.progress * 100) + '%'}><i style={{width: Math.max(4, video.progress * 100) + '%'}}/></span>}
         </button>
@@ -407,6 +578,7 @@
             {video.channel_name && <button type="button" className="yt-card-channel" onClick={() => onChannel(video)}>{row && <Avatar src={video.channel_avatar} name={video.channel_name} size={24}/>}<span>{video.channel_name}</span></button>}
             {!row && meta && <div className="yt-card-meta">{meta}</div>}
           </div>
+          {onQueue && !video.is_live && <button type="button" className="yt-card-action" aria-label={'Add ' + video.title + ' to queue'} title="Add to queue" onClick={() => onQueue(video)}>{Icon.queue}</button>}
         </div>
       </div>
     );
@@ -470,18 +642,82 @@
     return {items, token, busy, sentinel};
   }
 
-  function Watch({video, fallbackUpNext, subscribed, theater, onTheater, onOpen, onChannel, playerRef, onReport}) {
+  /* The queue beside the player: a played playlist, or videos added with "Add to queue". */
+  function QueuePanel({queue, onPlay, onRemove, onClear}) {
+    const [open, setOpen] = useState(true);
+    const list = useRef(null);
+    useEffect(() => {
+      const row = list.current && list.current.querySelector('.yt-queue-row.current');
+      if (row && open) row.scrollIntoView({block: 'nearest'});
+    }, [queue.index, open]);
+    return (
+      <section className="yt-queue" aria-label={queue.title || 'Queue'}>
+        <div className="yt-queue-head">
+          <button type="button" className="yt-queue-title" aria-expanded={open} onClick={() => setOpen(!open)}>
+            <span className="yt-queue-name">{queue.title || 'Queue'}</span>
+            <span className="yt-card-meta">{(queue.channel ? queue.channel + ' - ' : '') + (queue.index + 1) + ' / ' + queue.items.length}</span>
+          </button>
+          <button type="button" className="yt-icon-btn" aria-label={open ? 'Collapse queue' : 'Expand queue'} onClick={() => setOpen(!open)}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+          <button type="button" className="yt-icon-btn" aria-label="Clear queue" title="Clear queue" onClick={onClear}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+        </div>
+        {open && <div className="yt-queue-list" ref={list}>
+          {queue.items.map((item, i) => (
+            <div key={item.id + ':' + i} className={'yt-queue-row' + (i === queue.index ? ' current' : '')}>
+              <span className="yt-queue-index">{i === queue.index ? '▶' : i + 1}</span>
+              <button type="button" className="yt-queue-thumb" onClick={() => onPlay(i)} aria-label={item.title || item.id}>
+                <img src={item.thumbnail || 'https://i.ytimg.com/vi/' + item.id + '/mqdefault.jpg'} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+                {item.duration_text && <span className="yt-badge">{item.duration_text}</span>}
+              </button>
+              <button type="button" className="yt-queue-text" onClick={() => onPlay(i)}>
+                <span className="yt-queue-video">{item.title || item.id}</span>
+                {item.channel_name && <span className="yt-card-meta">{item.channel_name}</span>}
+              </button>
+              {!queue.playlist && i !== queue.index && <button type="button" className="yt-queue-remove" aria-label={'Remove ' + (item.title || 'video') + ' from queue'} title="Remove from queue" onClick={() => onRemove(i)}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>}
+            </div>
+          ))}
+        </div>}
+      </section>
+    );
+  }
+
+  /* After a video ends with autoplay on: the next one starts after a short countdown, as on youtube.com. */
+  function UpNext({video, seconds, onPlay, onCancel}) {
+    const [left, setLeft] = useState(seconds);
+    useEffect(() => {
+      if (left <= 0) { onPlay(); return undefined; }
+      const timer = setTimeout(() => setLeft(left - 1), 1000);
+      return () => clearTimeout(timer);
+    }, [left]);
+    return (
+      <div className="yt-upnext" role="dialog" aria-label="Up next">
+        <div className="yt-upnext-label">Up next in {left}</div>
+        <div className="yt-upnext-title">{video.title}</div>
+        <div className="yt-upnext-channel">{[video.channel_name, video.views_text].filter(Boolean).join(' • ')}</div>
+        <div className="yt-upnext-buttons">
+          <button type="button" className="yt-upnext-cancel" onClick={onCancel}>Cancel</button>
+          <button type="button" className="yt-upnext-play" onClick={onPlay}>Play now</button>
+        </div>
+      </div>
+    );
+  }
+
+  // Autoplay picks the first related video that is a regular upload not already played this session.
+  const autoplayPick = (related, played) => related.find(v => v.type !== 'playlist' && !v.is_short && !v.is_live && !v.is_upcoming && !played.has(v.id)) || null;
+
+  function Watch({video, subscribed, theater, onTheater, onOpen, onChannel, onQueueAdd, playerRef, onReport, queue, onQueuePlay, onQueueRemove, onQueueClear,
+    autoplay, onAutoplay, mini, onMini, onClose, onNext, queueNext, played, onUpNext}) {
     const [playback, setPlayback] = useState(null);
     const [details, setDetails] = useState(null);
     const [related, setRelated] = useState([]);
     const [more, setMore] = useState('');
     const [error, setError] = useState('');
     const [copied, setCopied] = useState(false);
+    const [ended, setEnded] = useState(false);
     const sentinel = useRef(null);
     const loadingMore = useRef(false);
     useEffect(() => {
       const controller = new AbortController();
-      setPlayback(null); setDetails(null); setRelated([]); setMore(''); setError('');
+      setPlayback(null); setDetails(null); setRelated([]); setMore(''); setError(''); setEnded(false);
       // Both requests start together; the player waits for the resume position (or gives up on it).
       const watch = api().watch(video.id, controller.signal).catch(() => null);
       Promise.all([api().resolve(video.id, controller.signal), watch]).then(([info, page]) => {
@@ -505,6 +741,16 @@
       observer.observe(node);
       return () => observer.disconnect();
     }, [more]);
+    // What plays next: the queue's next video, otherwise autoplay's pick from the related list.
+    const pick = useMemo(() => autoplayPick(related, played), [related, played, video.id]);
+    const upNext = queueNext || pick;
+    useEffect(() => { onUpNext(pick); }, [pick]);
+    // Warm the next video's stream a little after this one starts, so it begins at once.
+    useEffect(() => {
+      if (!playback || !upNext) return undefined;
+      const timer = setTimeout(() => api().prefetch(upNext.id).catch(() => {}), 8000);
+      return () => clearTimeout(timer);
+    }, [playback, upNext && upNext.id]);
     const info = details || {};
     const channel = info.channel || {};
     const title = info.title || video.title || (playback && playback.title) || '';
@@ -517,19 +763,32 @@
       const url = 'https://youtu.be/' + video.id;
       (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {});
     };
-    const list = related.length ? related : fallbackUpNext;
+    // A queue moves on at once; autoplay shows "Up next" with a countdown first.
+    const finished = () => { if (queueNext) onNext(); else if (autoplay && pick) setEnded(true); };
     const stage = (
       <div className="yt-stage">
         {playback ? <Player ref={playerRef} key={playback.hls + (video.nonce || '')} playback={playback} startAt={playback.start} chapters={info.chapters || []}
-          theater={theater} onTheater={onTheater} onError={setError}
-          onReport={state => onReport({...state, video_id:video.id, title, channel_name:channelName})}/>
+          theater={theater} onTheater={onTheater} onError={setError} onEnded={finished} onNext={upNext ? onNext : null} nextTitle={upNext ? upNext.title : ''}
+          autoplay={autoplay} onAutoplay={onAutoplay} mini={mini} onMini={onMini}
+          onReport={state => onReport({...state, video_id:video.id, title, channel_name:channelName, up_next: upNext ? upNext.title || '' : ''})}/>
           : <div className="yt-stage-msg">{error || <div className="yt-spinner" aria-label="Loading"/>}</div>}
+        {ended && upNext && <UpNext key={upNext.id} video={upNext} seconds={mini ? 5 : 8} onPlay={() => { setEnded(false); onNext(); }} onCancel={() => setEnded(false)}/>}
       </div>
     );
-    // One grid in both layouts, so switching theater mode never remounts (and restarts) the player.
+    // One grid in every layout (default, theater, miniplayer), so switching never remounts (and restarts) the player.
     return (
-      <div className={'yt-watch' + (theater ? ' yt-theater' : '')}>
-        <div className="yt-watch-stage">{stage}</div>
+      <div className={'yt-watch' + (theater ? ' yt-theater' : '') + (mini ? ' yt-mini' : '')}>
+        <div className="yt-watch-stage">
+          {stage}
+          {mini && <div className="yt-mini-bar">
+            <button type="button" className="yt-mini-text" onClick={() => onMini(false)} title="Expand (i)">
+              <span className="yt-mini-title">{title}</span>
+              <span className="yt-card-meta">{queue && queue.items.length ? (queue.title || 'Queue') + ' • ' + (queue.index + 1) + ' / ' + queue.items.length : channelName}</span>
+            </button>
+            <button type="button" className="yt-icon-btn" aria-label="Expand (i)" title="Expand (i)" onClick={() => onMini(false)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+            <button type="button" className="yt-icon-btn" aria-label="Close player" title="Close" onClick={onClose}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+          </div>}
+        </div>
         <div className="yt-watch-main">
           {playback && error && <div className="yt-error" role="alert">{error}</div>}
           <h1 className="yt-watch-title">{title}</h1>
@@ -546,9 +805,11 @@
             </div>
           </div>
           <Description details={info} fallback={[video.views_text, video.published_text].filter(Boolean).join('  ')} onSeek={seekTo}/>
+          <Comments key={video.id} details={info} onSeek={seekTo} onChannel={onChannel}/>
         </div>
         <aside className="yt-watch-side" aria-label="Related videos">
-          {list.map(item => <VideoCard key={item.id} video={item} compact onOpen={onOpen} onChannel={onChannel}/>)}
+          {queue && queue.items.length > 0 && <QueuePanel queue={queue} onPlay={onQueuePlay} onRemove={onQueueRemove} onClear={onQueueClear}/>}
+          {related.map(item => <VideoCard key={item.id} video={item} compact onOpen={onOpen} onChannel={onChannel} onQueue={onQueueAdd}/>)}
           {more && <div ref={sentinel} className="yt-sentinel" aria-hidden="true"/>}
         </aside>
       </div>
@@ -703,19 +964,21 @@
     if (!page) return <Loading/>;
     const info = page.info;
     const first = more.items[0];
+    // Playing from a playlist makes it the queue, starting at that video, as on youtube.com.
+    const playFrom = index => cards.onPlayList(more.items, info, index);
     return (
       <div className="yt-playlist">
         <aside className="yt-playlist-hero" style={info.thumbnail ? {'--yt-hero': 'url("' + info.thumbnail + '")'} : undefined}>
-          {info.thumbnail && <button type="button" className="yt-thumb" onClick={() => first && cards.onOpen(first)} aria-label={'Play ' + info.title}><img src={info.thumbnail} alt="" referrerPolicy="no-referrer"/></button>}
+          {info.thumbnail && <button type="button" className="yt-thumb" onClick={() => first && playFrom(0)} aria-label={'Play ' + info.title}><img src={info.thumbnail} alt="" referrerPolicy="no-referrer"/></button>}
           <h1>{info.title}</h1>
           {info.channel_name && <button type="button" className="yt-owner-name" onClick={() => info.channel_id && cards.onChannel(info)}>{info.channel_name}</button>}
           <div className="yt-card-meta">{[info.videos_text, info.views_text, info.updated_text].filter(Boolean).join(' • ')}</div>
-          {first && <button type="button" className="yt-play-all" onClick={() => cards.onOpen(first)}>{Icon.play}<span>Play all</span></button>}
+          {first && <button type="button" className="yt-play-all" onClick={() => playFrom(0)}>{Icon.play}<span>Play all</span></button>}
           {info.description && <p className="yt-playlist-desc">{info.description}</p>}
         </aside>
         <div className="yt-playlist-list">
           {!more.items.length && <div className="yt-empty">This playlist is empty.</div>}
-          {more.items.map((item, i) => <div className="yt-playlist-entry" key={item.id}><span className="yt-playlist-index">{i + 1}</span><VideoCard video={item} row {...cards}/></div>)}
+          {more.items.map((item, i) => <div className="yt-playlist-entry" key={item.id}><span className="yt-playlist-index">{i + 1}</span><VideoCard video={item} row {...cards} onOpen={() => playFrom(i)}/></div>)}
           <MoreSentinel more={more}/>
         </div>
       </div>
@@ -802,6 +1065,10 @@
     const [subCount, setSubCount] = useState(null);
     const [refresh, setRefresh] = useState(null);
     const [watching, setWatching] = useState(null);
+    const [mini, setMiniState] = useState(false);
+    const [queue, setQueueState] = useState(null);
+    const [played, setPlayed] = useState(() => new Set());
+    const [autoplay, setAutoplayState] = useState(() => store.get('autoplay', true));
     const [theater, setTheaterState] = useState(() => store.get('theater', false));
     const [query, setQuery] = useState('');
     const [guideOpen, setGuideOpen] = useState(() => window.innerWidth >= 1312);
@@ -810,32 +1077,47 @@
     const playerRef = useRef(null);
     const applied = useRef(0);
     const lastReport = useRef(null);
-    const watchingRef = useRef(null);
-    watchingRef.current = watching;
-    const routeRef = useRef(route);
-    routeRef.current = route;
-    const historyRef = useRef(history);
-    historyRef.current = history;
+    const upNextRef = useRef(null);
+    // Current values for handlers registered once (window listeners, the App Action poller).
+    const now = useRef({});
+    now.current = {watching, mini, queue, autoplay, theater, route, history};
 
     useEffect(() => { api().subscriptions().then(r => setSubs(r.channels || [])).catch(() => {}); }, [refresh && refresh.finished_at]);
 
     const report = useCallback(state => {
       lastReport.current = state;
-      api().report({...state, theater, applied_seq: applied.current}).catch(() => {});
-    }, [theater]);
+      const {mini: inMini, autoplay: auto, queue: q, theater: wide} = now.current;
+      api().report({...state, theater: wide, miniplayer: inMini, autoplay: auto, queue: q ? q.items.map(v => v.id) : [],
+        applied_seq: applied.current}).catch(() => {});
+    }, []);
     const acknowledge = receipt => { const seq = receipt && receipt.result && receipt.result.seq; if (seq) applied.current = Math.max(applied.current, seq); };
+    const restorePage = () => requestAnimationFrame(() => scroller.current && (scroller.current.scrollTop = pageScroll.current));
 
+    const setQueue = next => { now.current.queue = next; setQueueState(next); };
     const closeVideo = () => {
-      if (!watchingRef.current) return false;
+      if (!now.current.watching) return false;
       api().report({closed: true, applied_seq: applied.current}).catch(() => {});
-      setWatching(null);
-      requestAnimationFrame(() => scroller.current && (scroller.current.scrollTop = pageScroll.current));
+      setWatching(null); setMiniState(false);
+      if (!now.current.mini) restorePage();
       return true;
     };
+    // The miniplayer: the video keeps playing in a corner while the page underneath is browsed.
+    const setMini = (on, {dispatch = true} = {}) => {
+      const {watching: current, mini: inMini} = now.current;
+      if (!current || on === inMini) return;
+      if (on) { setMiniState(true); restorePage(); }
+      else {
+        if (scroller.current) pageScroll.current = scroller.current.scrollTop;
+        setMiniState(false);
+        requestAnimationFrame(() => scroller.current && (scroller.current.scrollTop = 0));
+      }
+      now.current.mini = on;
+      if (dispatch) api().control({action: 'miniplayer', on}).then(acknowledge).catch(() => {});
+    };
     const go = (next, {replace = false} = {}) => {
-      if (watchingRef.current) { api().report({closed: true, applied_seq: applied.current}).catch(() => {}); setWatching(null); }
-      if (sameRoute(next, routeRef.current)) return;
-      if (!replace) setHistory(h => [...h.slice(-30), routeRef.current]);
+      if (now.current.watching && !now.current.mini) setMini(true, {dispatch: false});
+      if (sameRoute(next, now.current.route)) return;
+      if (!replace) setHistory(h => [...h.slice(-30), now.current.route]);
       setRoute(next);
       setQuery(next.page === 'search' ? next.query || '' : '');
       requestAnimationFrame(() => scroller.current && (scroller.current.scrollTop = 0));
@@ -848,35 +1130,103 @@
       api().navigate(args).then(acknowledge).catch(() => {});
     };
     const back = () => {
-      if (closeVideo()) return;
-      const h = historyRef.current;
+      // Leaving the watch page keeps the video playing in the miniplayer, as on youtube.com.
+      if (now.current.watching && !now.current.mini) { setMini(true, {dispatch: false}); return; }
+      const h = now.current.history;
       if (!h.length) return;
       const previous = h[h.length - 1];
       setHistory(h.slice(0, -1));
       setRoute(previous);
       setQuery(previous.page === 'search' ? previous.query || '' : '');
     };
-    const show = video => {
-      if (!watchingRef.current && scroller.current) pageScroll.current = scroller.current.scrollTop;
+    // keepMini: the next video (queue or autoplay) stays in the miniplayer, as on youtube.com.
+    const show = (video, {keepMini = false} = {}) => {
+      const {watching: current, mini: inMini, queue: q} = now.current;
+      if (q) { const at = q.items.findIndex(v => v.id === video.id); if (at >= 0 && at !== q.index) setQueue({...q, index: at}); }
       setWatching({...video, nonce: Date.now()});
+      setPlayed(set => set.has(video.id) ? set : new Set([...set, video.id]));
+      if (keepMini && inMini) return;
+      if ((!current || inMini) && scroller.current) pageScroll.current = scroller.current.scrollTop;
+      setMiniState(false); now.current.mini = false;
       requestAnimationFrame(() => scroller.current && (scroller.current.scrollTop = 0));
     };
     const open = video => { show(video); api().control({action: 'open', video: video.id}).then(acknowledge).catch(() => {}); };
     const setTheater = on => { setTheaterState(on); store.set('theater', on); };
+    const setAutoplay = (on, {dispatch = true} = {}) => {
+      setAutoplayState(on); store.set('autoplay', on); now.current.autoplay = on;
+      if (dispatch) api().control({action: 'autoplay', on}).then(acknowledge).catch(() => {});
+    };
+
+    // The queue: a playlist being played, or videos added with "Add to queue".
+    const queueNext = queue && queue.index + 1 < queue.items.length ? queue.items[queue.index + 1] : null;
+    const playList = (items, info, index) => {
+      if (!items[index]) return;
+      setQueue({items: items.slice(), index, title: info.title, channel: info.channel_name, playlist: info.id});
+      open(items[index]);
+    };
+    const playQueue = index => {
+      const q = now.current.queue;
+      if (!q || !q.items[index]) return;
+      setQueue({...q, index});
+      show(q.items[index], {keepMini: true});
+      api().control({action: 'open', video: q.items[index].id}).then(acknowledge).catch(() => {});
+    };
+    const addToQueue = (video, {dispatch = true} = {}) => {
+      const {queue: q, watching: current} = now.current;
+      if (q && q.items.some(v => v.id === video.id)) return;
+      if (q && q.items.length) setQueue({...q, items: [...q.items, video]});
+      else if (current) setQueue({items: [current, video], index: 0, title: 'Queue'});
+      else {
+        // Nothing playing: the queued video starts in the miniplayer and the page stays.
+        setQueue({items: [video], index: 0, title: 'Queue'});
+        if (scroller.current) pageScroll.current = scroller.current.scrollTop;
+        setWatching({...video, nonce: Date.now()}); setMiniState(true); now.current.mini = true;
+        setPlayed(set => new Set([...set, video.id]));
+      }
+      // Added by id alone (from Vellum): fill in the title and channel for the queue panel.
+      if (!video.title) api().watch(video.id).then(d => {
+        const q2 = now.current.queue;
+        if (q2) setQueue({...q2, items: q2.items.map(v => v.id === video.id && !v.title ? {...v, title: d.title, channel_name: (d.channel || {}).name} : v)});
+      }).catch(() => {});
+      if (dispatch) api().control({action: 'queue', video: video.id}).then(acknowledge).catch(() => {});
+    };
+    const removeFromQueue = index => {
+      const q = now.current.queue;
+      if (!q) return;
+      const items = q.items.filter((_, i) => i !== index);
+      setQueue(items.length ? {...q, items, index: index < q.index ? q.index - 1 : q.index} : null);
+    };
+    const next = ({dispatch = true} = {}) => {
+      const q = now.current.queue;
+      const fromQueue = q && q.index + 1 < q.items.length ? q.items[q.index + 1] : null;
+      const target = fromQueue || upNextRef.current;
+      if (!target) return;
+      if (fromQueue) setQueue({...q, index: q.index + 1});
+      show(target, {keepMini: true});
+      if (dispatch) api().control({action: 'next'}).then(acknowledge).catch(() => {});
+    };
     const showChannel = item => item.channel_id && navigate({page: 'channel', channel: item.channel_id});
     const showPlaylist = item => navigate({page: 'playlist', playlist: item.id});
-    const cards = {onOpen: open, onChannel: showChannel, onPlaylist: showPlaylist};
+    const cards = {onOpen: open, onChannel: showChannel, onPlaylist: showPlaylist, onQueue: addToQueue, onPlayList: playList};
+    const live = useRef({});
+    live.current = {go, show, closeVideo, setTheater, setMini, setAutoplay, addToQueue, next, back};
 
-    // Commands from App Actions (Vellum asking to open, pause, seek, search...).
+    // Commands from App Actions (Vellum asking to open, pause, seek, search, queue...).
     const apply = useCallback(command => {
       const player = playerRef.current;
-      if (command.action === 'navigate') { const next = routeFromCommand(command); if (!sameRoute(next, routeRef.current) || watchingRef.current) go(next); }
+      const act = live.current;
+      const {watching: current, route: here} = now.current;
+      if (command.action === 'navigate') { const target = routeFromCommand(command); if (!sameRoute(target, here) || (current && !now.current.mini)) act.go(target); }
       else if (command.action === 'open') {
-        const current = watchingRef.current;
-        if (current && current.id === command.video && command.seconds == null) return;
-        show({id: command.video, start: command.seconds != null ? command.seconds : undefined});
-      } else if (command.action === 'close') closeVideo();
-      else if (command.action === 'theater') setTheater(command.on !== false);
+        if (current && current.id === command.video && command.seconds == null && !now.current.mini) return;
+        if (current && current.id === command.video && command.seconds == null) { act.setMini(false, {dispatch: false}); return; }
+        act.show({id: command.video, start: command.seconds != null ? command.seconds : undefined});
+      } else if (command.action === 'close') act.closeVideo();
+      else if (command.action === 'theater') act.setTheater(command.on !== false);
+      else if (command.action === 'miniplayer') act.setMini(command.on !== false, {dispatch: false});
+      else if (command.action === 'autoplay') act.setAutoplay(command.on !== false, {dispatch: false});
+      else if (command.action === 'queue') act.addToQueue({id: command.video}, {dispatch: false});
+      else if (command.action === 'next') act.next({dispatch: false});
       else if (player) {
         if (command.action === 'play') player.play();
         else if (command.action === 'pause') player.pause();
@@ -891,7 +1241,7 @@
           const state = await api().session();
           const fresh = (state.pending || []).filter(c => c.seq > applied.current);
           for (const command of fresh) { apply(command); applied.current = command.seq; }
-          if (fresh.length) api().report({...(lastReport.current || {}), applied_seq: applied.current}).catch(() => {});
+          if (fresh.length) report({...(lastReport.current || {})});
         } catch {}
         if (!stopped) timer = setTimeout(poll, 1500);
       };
@@ -912,12 +1262,12 @@
     };
     useEffect(() => {
       const onKey = event => {
-        if (event.key === 'Escape' && !document.fullscreenElement && !editable(event.target) && !document.querySelector('.yt-menu')) closeVideo();
+        if (event.key === 'Escape' && !document.fullscreenElement && !editable(event.target) && !document.querySelector('.yt-menu')) live.current.back();
         // "/" focuses search, as on youtube.com.
         if (event.key === '/' && !editable(event.target) && !event.ctrlKey && !event.metaKey) { const input = document.querySelector('.yt-search input'); if (input) { event.preventDefault(); input.focus(); } }
       };
       // The mouse's back button goes back, as in a browser.
-      const onMouse = event => { if (event.button === 3) { event.preventDefault(); back(); } };
+      const onMouse = event => { if (event.button === 3) { event.preventDefault(); live.current.back(); } };
       window.addEventListener('keydown', onKey);
       window.addEventListener('mouseup', onMouse);
       return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('mouseup', onMouse); };
@@ -925,13 +1275,14 @@
 
     const subscribedIds = useMemo(() => new Set(subs.map(s => s.channel_id)), [subs]);
     const progress = refresh && refresh.running && refresh.total ? refresh.done / refresh.total : null;
+    const full = watching && !mini;
     const guideRow = (page, label, icon) => (
-      <button type="button" className={'yt-guide-row' + (route.page === page && !watching ? ' active' : '')} onClick={() => navigate({page})}>{icon}<span>{label}</span></button>
+      <button type="button" className={'yt-guide-row' + (route.page === page && !full ? ' active' : '')} onClick={() => navigate({page})}>{icon}<span>{label}</span></button>
     );
     return (
       <div className={'yt-page' + (guideOpen ? '' : ' yt-guide-closed')}>
         <header className="yt-masthead">
-          {(history.length > 0 || watching) && <button type="button" className="yt-icon-btn" aria-label="Back" title="Back" onClick={back}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
+          {(history.length > 0 || full) && <button type="button" className="yt-icon-btn" aria-label="Back" title="Back" onClick={back}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
           <button type="button" className="yt-icon-btn" aria-label={guideOpen ? 'Hide guide' : 'Show guide'} onClick={() => setGuideOpen(v => !v)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
           <button type="button" className="yt-logo" onClick={() => navigate({page: 'home'})} aria-label="YouTube Home">
             <svg viewBox="0 0 28 20" width="29" height="20" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#ff0033"/><path d="M11.2 5.8l7.3 4.2-7.3 4.2z" fill="#fff"/></svg><span>YouTube</span>
@@ -947,16 +1298,19 @@
               {guideRow('subscriptions', 'Subscriptions', <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 6h16v12H4zM10 9.5l4.5 2.5-4.5 2.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>)}
               <div className="yt-guide-head">Subscriptions{subCount ? ' · ' + subCount : ''}</div>
               {subs.map(sub => (
-                <button type="button" key={sub.channel_id} className={'yt-guide-row' + (route.page === 'channel' && route.channel === sub.channel_id && !watching ? ' active' : '')} onClick={() => navigate({page: 'channel', channel: sub.channel_id})} title={sub.name}>
+                <button type="button" key={sub.channel_id} className={'yt-guide-row' + (route.page === 'channel' && route.channel === sub.channel_id && !full ? ' active' : '')} onClick={() => navigate({page: 'channel', channel: sub.channel_id})} title={sub.name}>
                   <Avatar src={sub.avatar} name={sub.name} size={24}/><span>{sub.name}</span>
                 </button>
               ))}
             </nav>
           )}
           <main className="yt-main" ref={scroller}>
-            {watching && <Watch video={watching} fallbackUpNext={[]} subscribed={subscribedIds.has(watching.channel_id)} theater={theater} onTheater={setTheater}
-              onOpen={open} onChannel={showChannel} playerRef={playerRef} onReport={report}/>}
-            <div hidden={!!watching}>
+            {watching && <Watch video={watching} subscribed={subscribedIds.has(watching.channel_id)} theater={theater} onTheater={setTheater}
+              onOpen={open} onChannel={showChannel} onQueueAdd={addToQueue} playerRef={playerRef} onReport={report}
+              queue={queue} queueNext={queueNext} onQueuePlay={playQueue} onQueueRemove={removeFromQueue} onQueueClear={() => setQueue(null)}
+              autoplay={autoplay} onAutoplay={setAutoplay} mini={mini} onMini={on => setMini(on)} onClose={closeVideo} onNext={() => next()}
+              played={played} onUpNext={video => { upNextRef.current = video; }}/>}
+            <div hidden={!!full}>
               {route.page === 'home' && <HomePage cards={cards} go={navigate}/>}
               {route.page === 'subscriptions' && <SubscriptionsPage cards={cards} refresh={refresh} setRefresh={setRefresh} subCount={subCount} setSubCount={setSubCount}/>}
               {route.page === 'search' && <SearchPage key={route.query} route={route} go={go} cards={cards}/>}

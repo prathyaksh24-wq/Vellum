@@ -354,6 +354,42 @@ async def get_youtube_related(response: Response, token: str = Query(min_length=
     return page
 
 
+@router.get("/comments")
+async def get_youtube_comments(response: Response, token: str = Query(min_length=8, max_length=8192)) -> dict[str, Any]:
+    """A page of comments (or of a comment's replies) from the watch page's or a thread's token."""
+    from agent.plugins.youtube_watch import watch_service
+
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await watch_service().comments(token)
+    except (httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="YouTube did not return comments.") from exc
+
+
+_prefetching: set[asyncio.Task] = set()
+
+
+@router.post("/prefetch")
+async def prefetch_youtube_video(video: str = Query(min_length=1, max_length=2048)) -> dict[str, Any]:
+    """Warms a video's stream and watch page in the background (a hovered thumbnail, autoplay's
+    next video), so opening it starts at once. Both are cached; failures are ignored."""
+    from agent.plugins.youtube_player import parse_video_id, youtube_player
+    from agent.plugins.youtube_watch import watch_service
+
+    video_id = parse_video_id(video)
+    if not video_id:
+        raise HTTPException(status_code=400, detail="Not a YouTube video link or id.")
+
+    async def warm() -> None:
+        await asyncio.gather(youtube_player().resolve(video_id), watch_service().watch(video_id), return_exceptions=True)
+
+    if len(_prefetching) < 8:
+        task = asyncio.create_task(warm())
+        _prefetching.add(task)
+        task.add_done_callback(_prefetching.discard)
+    return {"ok": True, "warming": len(_prefetching)}
+
+
 def _youtube_upstream_error(exc: Exception, what: str) -> HTTPException:
     return HTTPException(status_code=502, detail=f"YouTube did not return {what}.")
 
@@ -466,6 +502,10 @@ class YouTubeSessionReport(BaseModel):
     paused: bool = True
     rate: float = Field(default=1, gt=0, le=4)
     theater: bool = False
+    miniplayer: bool = False
+    autoplay: bool = True
+    queue: list[str] = Field(default_factory=list, max_length=500)
+    up_next: str = Field(default="", max_length=300)
     applied_seq: int | None = Field(default=None, ge=0)
     closed: bool = False
 

@@ -390,8 +390,8 @@
       "sha256": "153b72259c83f7218cecb4e23a832a94363f8cc7e163b91fd2d3040a898c8e22"
     },
     "design/Velllum/uploads/components/youtube-page.jsx": {
-      "count": 82,
-      "sha256": "bfce1a082df334229177ab96eab3b8bc9c9ee586f6161efcd6c004f731db8945"
+      "count": 135,
+      "sha256": "4b5af89c705fced02055df2686abfe230f21397425746b16941ece4728f8cae4"
     }
   },
   "covered": [
@@ -2833,6 +2833,42 @@
         "path": "design/Velllum/uploads/api/youtube-player.js",
         "text": "action_id:'youtube.navigate'"
       }
+    },
+    {
+      "surface": "YouTube",
+      "name": "skip to the next video (Next button, SHIFT+N, or the queue moving on)",
+      "actionId": "youtube.player",
+      "probe": {
+        "path": "design/Velllum/uploads/components/youtube-page.jsx",
+        "text": "api().control({action: 'next'})"
+      }
+    },
+    {
+      "surface": "YouTube",
+      "name": "add a video to the queue from a card",
+      "actionId": "youtube.player",
+      "probe": {
+        "path": "design/Velllum/uploads/components/youtube-page.jsx",
+        "text": "api().control({action: 'queue', video: video.id})"
+      }
+    },
+    {
+      "surface": "YouTube",
+      "name": "turn autoplay on or off",
+      "actionId": "youtube.player",
+      "probe": {
+        "path": "design/Velllum/uploads/components/youtube-page.jsx",
+        "text": "api().control({action: 'autoplay', on})"
+      }
+    },
+    {
+      "surface": "YouTube",
+      "name": "open or leave the miniplayer (button, i key)",
+      "actionId": "youtube.player",
+      "probe": {
+        "path": "design/Velllum/uploads/components/youtube-page.jsx",
+        "text": "api().control({action: 'miniplayer', on})"
+      }
     }
   ],
   "exemptions": [
@@ -3165,8 +3201,8 @@
       "reason": "Presentation only over the current reply; nothing is stored."
     },
     {
-      "scope": "YouTube player transport and view: play/pause, seek bar and scrubbing, volume and mute, settings menu (speed, quality, captions), theater and full screen buttons, keyboard shortcuts, description expand, chapter and timestamp seeks, share link copy, guide toggle, channel filter, refresh, search suggestions and filters panel, channel tabs and sort chips, playlist Play all, the back button and every list's infinite scroll",
-      "reason": "These act on the page's own <video> element and layout, which must respond without a network round trip; the page reports position, pause state, speed and theater mode to the youtube session every 5 seconds and on pause, and Vellum reads it with youtube.player.now_playing and drives the same controls through youtube.player. Volume, captions-on and theater are device presentation preferences in localStorage. The feed refresh and cache are backend-owned (test_youtube_feed.py); share only writes the public video link to the clipboard. Page changes go through youtube.navigate; suggestions, filters, tabs, chips and continuations are read-only catalog requests (test_youtube_browse.py) and the back button replays the page's own history."
+      "scope": "YouTube player transport and view: play/pause, seek bar and scrubbing, volume and mute, settings menu (speed, quality, captions), theater and full screen buttons, keyboard shortcuts, description expand, chapter and timestamp seeks, share link copy, guide toggle, channel filter, refresh, search suggestions and filters panel, channel tabs and sort chips, playlist Play all, the back button and every list's infinite scroll, comments (loading, Top/Newest sort, replies, read more), the queue panel (collapse, play an entry, remove, clear), the Up next countdown (cancel, play now), playing a playlist from its page, hover previews and stream prefetch",
+      "reason": "These act on the page's own <video> element and layout, which must respond without a network round trip; the page reports position, pause state, speed and theater mode to the youtube session every 5 seconds and on pause, and Vellum reads it with youtube.player.now_playing and drives the same controls through youtube.player. Volume, captions-on and theater are device presentation preferences in localStorage. The feed refresh and cache are backend-owned (test_youtube_feed.py); share only writes the public video link to the clipboard. Page changes go through youtube.navigate; suggestions, filters, tabs, chips and continuations are read-only catalog requests (test_youtube_browse.py) and the back button replays the page's own history. Comments, previews and prefetch are read-only catalog requests (test_youtube_watch.py). The queue and the Up next countdown are page state: what plays next is reported to the youtube session (queue ids, up_next) and read with youtube.player.now_playing, and playing from the queue or a playlist reports youtube.player open/next."
     }
   ],
   "deferred": [
