@@ -26,7 +26,7 @@ class FakeCommandRunner:
 def test_workspace_maps_browser_actions_to_playwright(tmp_path: Path):
     browser = FakePlaywright()
     worker = LocalWorkspaceWorker(
-        playwright_runner=browser,
+        browser_runner=browser,
         command_runner=FakeCommandRunner(),
         cwd=tmp_path,
     )
@@ -42,7 +42,7 @@ def test_workspace_maps_browser_actions_to_playwright(tmp_path: Path):
 def test_workspace_maps_click_type_scroll_and_screenshot(tmp_path: Path):
     browser = FakePlaywright()
     worker = LocalWorkspaceWorker(
-        playwright_runner=browser,
+        browser_runner=browser,
         command_runner=FakeCommandRunner(),
         cwd=tmp_path,
     )
@@ -64,7 +64,7 @@ def test_workspace_maps_click_type_scroll_and_screenshot(tmp_path: Path):
 def test_workspace_terminal_run_uses_controlled_cwd(tmp_path: Path):
     commands = FakeCommandRunner()
     worker = LocalWorkspaceWorker(
-        playwright_runner=FakePlaywright(),
+        browser_runner=FakePlaywright(),
         command_runner=commands,
         cwd=tmp_path,
     )
@@ -79,7 +79,7 @@ def test_workspace_terminal_run_uses_controlled_cwd(tmp_path: Path):
 
 def test_workspace_rejects_unknown_or_missing_inputs(tmp_path: Path):
     worker = LocalWorkspaceWorker(
-        playwright_runner=FakePlaywright(),
+        browser_runner=FakePlaywright(),
         command_runner=FakeCommandRunner(),
         cwd=tmp_path,
     )

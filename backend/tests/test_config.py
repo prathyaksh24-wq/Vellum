@@ -33,9 +33,7 @@ def test_settings_loads_paths_and_privacy_defaults():
     assert settings.firecrawl_mcp_command == "npx"
     assert "firecrawl-mcp" in settings.firecrawl_mcp_args
     assert isinstance(settings.firecrawl_api_key, str)
-    assert settings.playwright_mcp_command == "npx"
-    assert "@playwright/mcp@latest" in settings.playwright_mcp_args
-    assert isinstance(settings.playwright_mcp_allow_mutations, bool)
+    assert isinstance(settings.browser_allow_mutations, bool)
     assert isinstance(settings.computer_use_allow_desktop, bool)
     assert settings.computer_use_screenshot_dir.name == "screenshots"
     assert settings.computer_use_activity_overlay is True

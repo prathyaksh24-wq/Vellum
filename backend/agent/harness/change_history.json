@@ -1,4 +1,6 @@
-[{"date":"2026-12-07","sha":"1e46e5ce","subject":"Stop saved chats growing with every streamed reasoning update","areas":["conversations","ui","automations","tests"]},
+[{"date":"2026-12-07","sha":"8ebd362a","subject":"YouTube: simpler connection, history, notifications and a working agent","areas":["plugins","tests","ui","agents"]},
+{"date":"2026-12-07","sha":"24ef9c8b","subject":"Faster local chats, lasting connector sign-ins, memory answers","areas":["tests","plugins","mcp","memory"]},
+{"date":"2026-12-07","sha":"1e46e5ce","subject":"Stop saved chats growing with every streamed reasoning update","areas":["conversations","ui","automations","tests"]},
 {"date":"2026-12-07","sha":"e0cf9b23","subject":"Cache the words used by chat search and the chat library","areas":["conversations","tests"]},
 {"date":"2026-12-06","sha":"b6338306","subject":"YouTube step 6: SponsorBlock, DeArrow, dislikes, Shorts, live chat, downloads","areas":["plugins","ui","harness","tests"]},
 {"date":"2026-12-06","sha":"a6b00a61","subject":"YouTube player step 5: comments, queue, autoplay, miniplayer, previews","areas":["ui","plugins","harness","tests"]},

@@ -207,7 +207,7 @@ def test_history_reads_the_same_on_a_cloud_model(tmp_path):
 
 
 def test_browser_worker_uses_quiet_reader_for_automatic_and_manual_calls(monkeypatch):
-    from agent.mcp import dedicated_browser, playwright_tools
+    from agent.mcp import dedicated_browser, browser_runtime
     from agent.contracts.browser import BrowserPreferences
     calls = []
     class Browser:
@@ -218,7 +218,7 @@ def test_browser_worker_uses_quiet_reader_for_automatic_and_manual_calls(monkeyp
             return packet()
     monkeypatch.setattr(dedicated_browser, "DedicatedBrowser", Browser)
     async def check():
-        client = playwright_tools._PlaywrightMcpClient()
+        client = browser_runtime._BrowserClient()
         result = await client.session("youtube_history", {"url": "https://www.youtube.com/feed/history", "automatic": True})
         assert result["account_id"] == "a" * 64
         result = await client.session("youtube_history")

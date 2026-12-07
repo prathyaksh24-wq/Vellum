@@ -274,7 +274,7 @@ class BrowserAgent:
             refreshed_controls = 0
             if step.action == "close" and str(result) == "Dedicated browser closed.":
                 return self._response("answered", "Closed Vellum's dedicated browser session.")
-            if str(result).startswith(("Playwright MCP failed:", "Browser action unavailable")) or "requires PLAYWRIGHT_MCP_ALLOW_MUTATIONS" in str(result):
+            if str(result).startswith(("Browser failed:", "Browser action unavailable")) or "requires BROWSER_ALLOW_MUTATIONS" in str(result):
                 return self._response("blocked", "The browser action failed. Check the panel before retrying.")
             state = self._invoke('browser.session.status')
             if step.action in {'navigate','scroll','back','forward','reload'}:

@@ -6,14 +6,14 @@ import sys
 import pytest
 
 from agent.tools import browser as browser_tools
-from agent.mcp import apify_tools, firecrawl_tools, github_tools, obsidian_tools, playwright_tools, tavily_tools
+from agent.mcp import apify_tools, firecrawl_tools, github_tools, obsidian_tools, browser_runtime, tavily_tools
 from agent.mcp.client import McpToolRequest, run_tools_async
 
 
 @pytest.fixture(autouse=True)
 def close_playwright_client_after_test():
     yield
-    asyncio.run(playwright_tools.shutdown_async())
+    asyncio.run(browser_runtime.shutdown_async())
 
 
 class AsyncPairContext:
@@ -55,7 +55,7 @@ class FakeSession:
         return SimpleNamespace(content=[SimpleNamespace(text=self.text)])
 
 
-def test_worker_shutdown_resets_dedicated_transport_before_restart(monkeypatch):
+def test_worker_shutdown_resets_dedicated_transport_before_restart(monkeypatch, tmp_path):
     class ClosedDedicatedBrowser:
         async def tool(self, _params):
             return "Dedicated browser is closed."
@@ -63,26 +63,38 @@ def test_worker_shutdown_resets_dedicated_transport_before_restart(monkeypatch):
         async def close(self):
             return None
 
-    client = playwright_tools._PlaywrightMcpClient()
+    client = browser_runtime._BrowserClient()
     client._dedicated = ClosedDedicatedBrowser()
-    worker = playwright_tools._PlaywrightWorker()
-    monkeypatch.setattr(playwright_tools, "_client", client)
-    monkeypatch.setattr(playwright_tools, "_worker", worker)
-    monkeypatch.setattr(playwright_tools, "_mutations_allowed", lambda: True)
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda _params: AsyncPairContext())
-    fake_session = FakeSession(tools=["browser_navigate"], text="Fresh legacy session")
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda _read, _write: fake_session)
+    worker = browser_runtime._BrowserWorker()
+    monkeypatch.setattr(browser_runtime, "_client", client)
+    monkeypatch.setattr(browser_runtime, "_worker", worker)
+    monkeypatch.setattr(browser_runtime, "_mutations_allowed", lambda: True)
+    opened = []
+
+    class FreshBrowser(ClosedDedicatedBrowser):
+        async def request_agent_control(self):
+            opened.append(self)
+
+        async def tool(self, params):
+            return "- link @e1\n" * 400 if params["action"] == "snapshot" else "Fresh session"
+
+    monkeypatch.setattr("agent.mcp.dedicated_browser.DedicatedBrowser", FreshBrowser)
+    monkeypatch.setattr("agent.mcp.dedicated_browser.browser_readiness", lambda: (True, ""))
+    monkeypatch.setattr(browser_runtime, "get_settings",
+        lambda: _fake_browser_settings(browser_snapshot_budget=1000, browser_cache_dir=str(tmp_path)))
 
     async def exercise():
         try:
             # Closing a session keeps dedicated ownership until worker shutdown.
-            assert await playwright_tools.run_tool_async({"action": "navigate", "url": "https://example.com"}) == "Dedicated browser is closed."
-            assert fake_session.calls == []
-            await playwright_tools.shutdown_async()
-            assert await playwright_tools.run_tool_async({"action": "navigate", "url": "https://example.com"}) == "Fresh legacy session"
-            assert len(fake_session.calls) == 1
+            assert await browser_runtime.run_tool_async({"action": "navigate", "url": "https://example.com"}) == "Dedicated browser is closed."
+            assert opened == []
+            await browser_runtime.shutdown_async()
+            assert await browser_runtime.run_tool_async({"action": "navigate", "url": "https://example.com"}) == "Fresh session"
+            assert len(opened) == 1
+            assert "truncated at 1000 characters" in await browser_runtime.run_tool_async({"action": "snapshot"})
+            assert len(opened) == 1 and len(list((tmp_path / "web").glob("snapshot-*.txt"))) == 1
         finally:
-            await playwright_tools.shutdown_async()
+            await browser_runtime.shutdown_async()
 
     asyncio.run(exercise())
 
@@ -169,168 +181,16 @@ def test_apify_youtube_search_calls_configured_actor_and_parses_items(monkeypatc
     assert "Arsenal analysis" in fake_session.calls[0][1]["input"]["search"]
 
 
-def test_playwright_navigate_calls_core_mcp_tool(monkeypatch):
-    fake_session = FakeSession(tools=["browser_navigate"], text='- heading "Example" [level=1]')
-    seen = {}
+def test_browser_blocks_mutating_actions_by_default(monkeypatch):
+    monkeypatch.setattr(browser_runtime, "_mutations_allowed", lambda: False)
 
-    def fake_stdio_client(params):
-        seen["params"] = params
-        return AsyncPairContext()
+    result = asyncio.run(browser_runtime.run_tool_async({"action": "click", "ref": "e5"}))
 
-    monkeypatch.setattr(playwright_tools, "stdio_client", fake_stdio_client)
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "navigate", "url": "https://example.com"}))
-
-    assert 'heading "Example"' in result
-    assert fake_session.calls[0] == ("browser_navigate", {"url": "https://example.com"})
-    assert seen["params"].command == "npx"
-    assert "@playwright/mcp@latest" in seen["params"].args
-    assert "--isolated" in seen["params"].args
+    assert "requires BROWSER_ALLOW_MUTATIONS=true" in result
 
 
-def test_playwright_blocks_mutating_actions_by_default(monkeypatch):
-    monkeypatch.setattr(playwright_tools, "_mutations_allowed", lambda: False)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "click", "ref": "e5"}))
-
-    assert "requires PLAYWRIGHT_MCP_ALLOW_MUTATIONS=true" in result
-
-
-def test_playwright_click_when_mutations_are_allowed(monkeypatch):
-    fake_session = FakeSession(tools=["browser_click"], text="clicked")
-    monkeypatch.setattr(playwright_tools, "_mutations_allowed", lambda: True)
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "click", "ref": "e5", "element": "Search"}))
-
-    assert result == "clicked"
-    assert fake_session.calls[0] == ("browser_click", {"target": "e5", "element": "Search"})
-
-
-def test_playwright_click_accepts_target_alias(monkeypatch):
-    fake_session = FakeSession(tools=["browser_click"], text="clicked")
-    monkeypatch.setattr(playwright_tools, "_mutations_allowed", lambda: True)
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "click", "target": "button[name=Go]"}))
-
-    assert result == "clicked"
-    assert fake_session.calls[0] == ("browser_click", {"target": "button[name=Go]"})
-
-
-def test_playwright_screenshot_and_resize_map_to_mcp_tools(monkeypatch):
-    fake_session = FakeSession(tools=["browser_take_screenshot", "browser_resize"], text="ok")
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    screenshot = asyncio.run(
-        playwright_tools.run_tool_async(
-            {
-                "action": "screenshot",
-                "target": "main",
-                "filename": "main.png",
-                "full_page": True,
-            }
-        )
-    )
-    resize = asyncio.run(playwright_tools.run_tool_async({"action": "resize", "width": 1280, "height": 720}))
-
-    assert screenshot == "ok"
-    assert resize == "ok"
-    assert fake_session.calls == [
-        (
-            "browser_take_screenshot",
-            {"type": "png", "target": "main", "filename": "main.png", "fullPage": True},
-        ),
-        ("browser_resize", {"width": 1280, "height": 720}),
-    ]
-
-
-def test_playwright_drag_and_fill_form_when_mutations_allowed(monkeypatch):
-    fake_session = FakeSession(tools=["browser_drag", "browser_fill_form"], text="ok")
-    monkeypatch.setattr(playwright_tools, "_mutations_allowed", lambda: True)
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    drag = asyncio.run(
-        playwright_tools.run_tool_async(
-            {
-                "action": "drag",
-                "start_target": "source",
-                "end_target": "dest",
-                "start_element": "Source",
-                "end_element": "Destination",
-            }
-        )
-    )
-    fill = asyncio.run(
-        playwright_tools.run_tool_async(
-            {
-                "action": "fill_form",
-                "fields": [
-                    {"target": "input[name=q]", "name": "Query", "type": "textbox", "value": "Vellum"}
-                ],
-            }
-        )
-    )
-
-    assert drag == "ok"
-    assert fill == "ok"
-    assert fake_session.calls == [
-        (
-            "browser_drag",
-            {
-                "startTarget": "source",
-                "endTarget": "dest",
-                "startElement": "Source",
-                "endElement": "Destination",
-            },
-        ),
-        (
-            "browser_fill_form",
-            {"fields": [{"target": "input[name=q]", "name": "Query", "type": "textbox", "value": "Vellum"}]},
-        ),
-    ]
-
-
-def test_playwright_reuses_one_mcp_session_across_browser_actions(monkeypatch):
-    fake_session = FakeSession(tools=["browser_navigate", "browser_snapshot"], text="ok")
-    starts = 0
-
-    class CountingAsyncPairContext:
-        async def __aenter__(self):
-            nonlocal starts
-            starts += 1
-            return "read", "write"
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
-
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: CountingAsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    try:
-        first = asyncio.run(playwright_tools.run_tool_async({"action": "navigate", "url": "https://example.com"}))
-        second = asyncio.run(playwright_tools.run_tool_async({"action": "snapshot"}))
-    finally:
-        shutdown = getattr(playwright_tools, "shutdown_async", None)
-        if shutdown is not None:
-            asyncio.run(shutdown())
-
-    assert first == "ok"
-    assert second == "ok"
-    assert starts == 1
-    assert fake_session.calls == [
-        ("browser_navigate", {"url": "https://example.com"}),
-        ("browser_snapshot", {}),
-    ]
-
-
-def test_playwright_client_recreates_asyncio_lock_per_event_loop():
-    client = playwright_tools._PlaywrightMcpClient()
+def test_browser_client_recreates_asyncio_lock_per_event_loop():
+    client = browser_runtime._BrowserClient()
 
     async def lock_id():
         return id(client._lock_for_current_loop())
@@ -341,7 +201,7 @@ def test_playwright_client_recreates_asyncio_lock_per_event_loop():
     assert first != second
 
 
-def test_playwright_worker_shutdown_after_transport_error(monkeypatch):
+def test_browser_worker_shutdown_after_transport_error(monkeypatch):
     events = []
 
     class FakeWorker:
@@ -354,64 +214,17 @@ def test_playwright_worker_shutdown_after_transport_error(monkeypatch):
         async def shutdown_async(self):
             events.append("shutdown")
 
-    monkeypatch.setattr(playwright_tools, "_worker", FakeWorker())
+    monkeypatch.setattr(browser_runtime, "_worker", FakeWorker())
 
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "snapshot"}))
+    result = asyncio.run(browser_runtime.run_tool_async({"action": "snapshot"}))
 
-    assert "Playwright MCP failed" in result
+    assert "Browser failed" in result
     assert events == ["shutdown"]
-
-
-def test_playwright_close_uses_short_timeout_and_resets_session(monkeypatch):
-    fake_session = FakeSession(tools=["browser_close"], text="closed")
-    closed = []
-
-    async def never_return(name, params):
-        await asyncio.Future()
-
-    async def fake_close():
-        closed.append("close")
-
-    fake_session.call_tool = never_return
-    monkeypatch.setattr(playwright_tools, "_mcp_action_timeout_seconds", lambda action: 0.01)
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    client = playwright_tools._PlaywrightMcpClient()
-    monkeypatch.setattr(client, "close", fake_close)
-
-    result = asyncio.run(client.call({"action": "close"}))
-
-    assert "timed out" in result
-    assert closed == ["close"]
-
-
-def test_playwright_tabs_new_maps_to_browser_tabs(monkeypatch):
-    fake_session = FakeSession(tools=["browser_tabs"], text="tab opened")
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    try:
-        result = asyncio.run(
-            playwright_tools.run_tool_async(
-                {"action": "tabs", "tab_action": "new", "url": "https://example.com/docs"}
-            )
-        )
-    finally:
-        shutdown = getattr(playwright_tools, "shutdown_async", None)
-        if shutdown is not None:
-            asyncio.run(shutdown())
-
-    assert result == "tab opened"
-    assert fake_session.calls[0] == (
-        "browser_tabs",
-        {"action": "new", "url": "https://example.com/docs"},
-    )
 
 
 def test_browser_tabs_tool_calls_playwright_tabs(monkeypatch):
     calls = []
-    monkeypatch.setattr(browser_tools, "playwright_run", lambda params: calls.append(params) or "tabs")
+    monkeypatch.setattr(browser_tools, "browser_run", lambda params: calls.append(params) or "tabs")
 
     result = browser_tools.browser_tabs.invoke({"action": "new", "url": "https://example.com/docs"})
 
@@ -421,7 +234,7 @@ def test_browser_tabs_tool_calls_playwright_tabs(monkeypatch):
 
 def test_browser_click_and_type_tools_call_playwright_actions(monkeypatch):
     calls = []
-    monkeypatch.setattr(browser_tools, "playwright_run", lambda params: calls.append(params) or "ok")
+    monkeypatch.setattr(browser_tools, "browser_run", lambda params: calls.append(params) or "ok")
 
     click_result = browser_tools.browser_click.invoke({"ref": "e5", "element": "Search"})
     type_result = browser_tools.browser_type.invoke(
@@ -438,16 +251,12 @@ def test_browser_click_and_type_tools_call_playwright_actions(monkeypatch):
 
 def _fake_browser_settings(**overrides):
     values = {
-        "playwright_mcp_command": "npx",
-        "playwright_mcp_args": "-y @playwright/mcp@latest --isolated",
-        "playwright_mcp_allow_mutations": True,
+        "browser_allow_mutations": True,
         "mcp_timeout_seconds": 300,
         "browser_inactivity_timeout": 120,
         "browser_cleanup_interval": 30,
-        "browser_headed": False,
         "browser_snapshot_budget": 15000,
         "browser_cache_dir": "data/browser-cache",
-        "browser_cdp_url": "",
         "browser_dialog_policy": "must_respond",
         "browser_dialog_timeout_s": 300,
     }
@@ -455,157 +264,9 @@ def _fake_browser_settings(**overrides):
     return SimpleNamespace(**values)
 
 
-def test_playwright_snapshot_passes_full_param(monkeypatch):
-    fake_session = FakeSession(tools=["browser_snapshot"], text="- link @e1 [text]")
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "snapshot", "full": True}))
-
-    assert "- link @e1" in result
-    assert fake_session.calls[0] == ("browser_snapshot", {"full": True})
-
-
-def test_playwright_snapshot_truncates_and_caches_full_tree(monkeypatch, tmp_path):
-    long_snapshot = ("- link @e1 [item]\n" * 400)
-    fake_session = FakeSession(tools=["browser_snapshot"], text=long_snapshot)
-    monkeypatch.setattr(
-        playwright_tools,
-        "get_settings",
-        lambda: _fake_browser_settings(browser_snapshot_budget=1000, browser_cache_dir=str(tmp_path)),
-    )
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "snapshot"}))
-
-    assert "truncated at 1000 characters" in result
-    assert "read_file" in result
-    cached = list((tmp_path / "web").glob("snapshot-*.txt"))
-    assert len(cached) == 1
-    assert cached[0].read_text(encoding="utf-8") == long_snapshot.strip()
-
-
-def test_playwright_scroll_maps_to_evaluate(monkeypatch):
-    fake_session = FakeSession(tools=["browser_evaluate"], text="undefined")
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "scroll", "direction": "up"}))
-
-    assert result == "Scrolled up."
-    assert fake_session.calls[0][0] == "browser_evaluate"
-    assert "scrollBy" in fake_session.calls[0][1]["function"]
-    assert "innerHeight" in fake_session.calls[0][1]["function"]
-
-
-def test_playwright_get_images_formats_result(monkeypatch):
-    fake_session = FakeSession(
-        tools=["browser_evaluate"],
-        text='[{"src": "https://example.com/a.png", "alt": "Alpha", "width": 100, "height": 50}]',
-    )
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "get_images"}))
-
-    assert result == "- Alpha: https://example.com/a.png (100x50)"
-
-
-def test_playwright_vision_saves_screenshot_to_cache(monkeypatch, tmp_path):
-    class ImageSession(FakeSession):
-        async def call_tool(self, name, params):
-            self.calls.append((name, params))
-            return SimpleNamespace(
-                content=[SimpleNamespace(type="image", data="aGVsbG8=", mimeType="image/png")]
-            )
-
-    fake_session = ImageSession(tools=["browser_take_screenshot"])
-    monkeypatch.setattr(
-        playwright_tools,
-        "get_settings",
-        lambda: _fake_browser_settings(browser_cache_dir=str(tmp_path)),
-    )
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "vision"}))
-
-    assert "Screenshot saved to" in result
-    saved = list((tmp_path / "screenshots").glob("vision-*.png"))
-    assert len(saved) == 1
-    assert saved[0].read_bytes() == b"hello"
-
-
-def test_playwright_console_expression_routes_to_evaluate(monkeypatch):
-    fake_session = FakeSession(tools=["browser_evaluate"], text='"Example Title"')
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "console", "expression": "document.title"}))
-
-    assert result == '"Example Title"'
-    assert fake_session.calls[0] == ("browser_evaluate", {"function": "document.title"})
-
-
-def test_playwright_console_clear_retries_without_clear_param(monkeypatch):
-    class FlakyClearSession(FakeSession):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            self.failed = False
-
-        async def call_tool(self, name, params):
-            if name == "browser_console_messages" and params.get("clear") and not self.failed:
-                self.failed = True
-                raise RuntimeError("clear param not supported")
-            self.calls.append((name, params))
-            return SimpleNamespace(content=[SimpleNamespace(text="console ok")])
-
-    fake_session = FlakyClearSession(tools=["browser_console_messages"])
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "console", "clear": True}))
-
-    assert result == "console ok"
-    assert fake_session.calls == [("browser_console_messages", {"level": "info"})]
-
-
-def test_playwright_type_clears_field_before_typing(monkeypatch):
-    fake_session = FakeSession(tools=["browser_evaluate", "browser_type"], text="typed")
-    monkeypatch.setattr(playwright_tools, "_mutations_allowed", lambda: True)
-    monkeypatch.setattr(playwright_tools, "stdio_client", lambda params: AsyncPairContext())
-    monkeypatch.setattr(playwright_tools, "ClientSession", lambda read, write: fake_session)
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "type", "ref": "e6", "text": "hi", "clear": True}))
-
-    assert result == "typed"
-    assert fake_session.calls[0] == (
-        "browser_evaluate",
-        {"function": "(el) => { el.value = ''; }", "target": "e6"},
-    )
-    assert fake_session.calls[1] == ("browser_type", {"target": "e6", "text": "hi"})
-
-
-def test_playwright_cdp_requires_configured_endpoint(monkeypatch):
-    monkeypatch.setattr(playwright_tools, "get_settings", lambda: _fake_browser_settings(browser_cdp_url=""))
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "cdp", "method": "Target.getTargets"}))
-
-    assert "BROWSER_CDP_URL" in result
-
-
-def test_playwright_dialog_without_cdp_reports_availability(monkeypatch):
-    monkeypatch.setattr(playwright_tools, "get_settings", lambda: _fake_browser_settings(browser_cdp_url=""))
-
-    result = asyncio.run(playwright_tools.run_tool_async({"action": "dialog", "dialog_action": "accept"}))
-
-    assert "no CDP endpoint" in result
-
-
 def test_browser_hermes_tools_call_playwright_actions(monkeypatch):
     calls = []
-    monkeypatch.setattr(browser_tools, "playwright_run", lambda params: calls.append(params) or "ok")
+    monkeypatch.setattr(browser_tools, "browser_run", lambda params: calls.append(params) or "ok")
 
     results = [
         browser_tools.browser_navigate.invoke({"url": "https://example.com"}),
@@ -616,11 +277,10 @@ def test_browser_hermes_tools_call_playwright_actions(monkeypatch):
         browser_tools.browser_get_images.invoke({}),
         browser_tools.browser_vision.invoke({}),
         browser_tools.browser_console.invoke({"clear": True}),
-        browser_tools.browser_cdp.invoke({"method": "Target.getTargets"}),
         browser_tools.browser_dialog.invoke({"action": "dismiss"}),
     ]
 
-    assert results == ["ok"] * 10
+    assert results == ["ok"] * 9
     assert calls == [
         {"action": "navigate", "url": "https://example.com"},
         {"action": "snapshot", "full": True},
@@ -629,8 +289,7 @@ def test_browser_hermes_tools_call_playwright_actions(monkeypatch):
         {"action": "scroll", "direction": "up"},
         {"action": "get_images"},
         {"action": "vision"},
-        {"action": "console", "clear": True, "expression": ""},
-        {"action": "cdp", "method": "Target.getTargets", "params": "", "target_id": "", "frame_id": ""},
+        {"action": "console", "clear": True},
         {"action": "dialog", "dialog_action": "dismiss", "prompt_text": ""},
     ]
 
@@ -1112,7 +771,7 @@ def test_multiple_mcp_servers_can_run_concurrently(monkeypatch):
     monkeypatch.setattr("agent.mcp.client.SERVER_RUNNERS", {
         "tavily": fake_tavily,
         "apify_amazon": fake_apify,
-        "playwright": fake_browser,
+        "browser": fake_browser,
         "github": fake_github,
         "obsidian": fake_obsidian,
     })
@@ -1122,7 +781,7 @@ def test_multiple_mcp_servers_can_run_concurrently(monkeypatch):
             [
                 McpToolRequest("tavily", {"query": "show files"}),
                 McpToolRequest("apify_amazon", {"query": "amazon notebook price"}),
-                McpToolRequest("playwright", {"action": "snapshot"}),
+                McpToolRequest("browser", {"action": "snapshot"}),
                 McpToolRequest("github", {"action": "search_repositories", "query": "vellum"}),
                 McpToolRequest("obsidian", {"action": "list"}),
             ]

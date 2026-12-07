@@ -64,7 +64,8 @@
       var target = new URL(flow.authorization_url);
       if (target.origin + target.pathname !== 'https://accounts.google.com/o/oauth2/v2/auth') throw new Error('The Google sign-in address is invalid. Try again.');
       if (flow.browser_opened) return;
-      if (window.VellumDesktop && window.VellumDesktop.invoke) throw new Error('The default browser could not be opened. Use Continue to Google to retry.');
+      // The desktop app opens this in the default browser and returns here by itself afterwards.
+      if (window.VellumDesktop && window.VellumDesktop.invoke) { window.open(target.href, '_blank', 'noopener,noreferrer'); return; }
       // Same-tab navigation survives asynchronous setup without popup blockers.
       // The loopback callback returns to this Vellum page after sign-in.
       window.location.assign(target.href);

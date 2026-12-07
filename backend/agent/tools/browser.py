@@ -1,20 +1,20 @@
 """Browser automation tools mirroring the Hermes browser toolset.
 
-Backed by the persistent Playwright MCP browser (see
-agent/mcp/playwright_tools.py). Pages are represented as accessibility trees
+Backed by Vellum's built-in browser (see
+agent/mcp/browser_runtime.py). Pages are represented as accessibility trees
 with ref IDs like "@e1" that browser_click/browser_type take as input. The
 tool names, parameters, and semantics follow the Hermes browser docs:
 navigate, snapshot, click, type, scroll, press, back, get_images, vision,
-console, cdp, dialog.
+console, dialog.
 """
 
 from langchain_core.tools import tool
 
-from agent.mcp.playwright_tools import run_tool as playwright_run
+from agent.mcp.browser_runtime import run_tool as browser_run
 
 
 def _run_browser(params: dict) -> str:
-    return playwright_run(params)
+    return browser_run(params)
 
 
 @tool
@@ -127,41 +127,15 @@ def browser_vision() -> str:
 
 
 @tool
-def browser_console(clear: bool = False, expression: str = "") -> str:
+def browser_console(clear: bool = False) -> str:
     """Get browser console output (log/warn/error messages) and uncaught JS exceptions.
 
     Essential for detecting silent JS errors that don't appear in the
     accessibility tree. Set clear=True to clear the console after reading so
-    subsequent calls only show new messages. Pass expression to evaluate
-    JavaScript instead — same shape as DevTools console; JSON-serializable
-    results come back parsed.
+    subsequent calls only show new messages.
     """
 
-    return _run_browser({"action": "console", "clear": clear, "expression": expression})
-
-
-@tool
-def browser_cdp(method: str, params: str = "", target_id: str = "", frame_id: str = "") -> str:
-    """Raw Chrome DevTools Protocol passthrough — the escape hatch for browser
-    operations not covered by the other tools (native dialogs, iframe-scoped
-    evaluation, cookie/network control).
-
-    Only available when a CDP endpoint is configured (BROWSER_CDP_URL, e.g.
-    http://127.0.0.1:9222) and reachable. Browser-level methods (Target.*,
-    Browser.*, Storage.*) omit target_id. Page-level methods (Page.*,
-    Runtime.*, DOM.*) require a target_id from Target.getTargets. params is a
-    JSON object string. See the DevTools Protocol reference for method shapes.
-    """
-
-    return _run_browser(
-        {
-            "action": "cdp",
-            "method": method,
-            "params": params,
-            "target_id": target_id,
-            "frame_id": frame_id,
-        }
-    )
+    return _run_browser({"action": "console", "clear": clear})
 
 
 @tool
@@ -170,7 +144,7 @@ def browser_dialog(action: str = "accept", prompt_text: str = "") -> str:
 
     Call browser_snapshot first — a blocking dialog shows up as a
     pending_dialogs entry. Then accept or dismiss it. For prompt() dialogs,
-    pass prompt_text to supply the response. Requires BROWSER_CDP_URL.
+    pass prompt_text to supply the response.
     """
 
     return _run_browser({"action": "dialog", "dialog_action": action, "prompt_text": prompt_text})
@@ -228,13 +202,13 @@ def browser_action(
     tab_action: str = "",
     index: str = "",
 ) -> str:
-    """Generic browser control through Playwright MCP.
+    """Generic browser control in Vellum's built-in browser.
 
     Use action='navigate' with a URL, then action='snapshot' to inspect the
     page. Use action='tabs' with tab_action='list'|'new'|'select'|'close' to
     manage tabs in the same persistent browser. Click/type actions require an
     accessibility ref from a prior snapshot and are blocked unless
-    PLAYWRIGHT_MCP_ALLOW_MUTATIONS=true.
+    BROWSER_ALLOW_MUTATIONS=true.
     """
 
     return _run_browser(

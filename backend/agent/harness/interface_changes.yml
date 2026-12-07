@@ -9,6 +9,15 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-07
+  area: browser
+  summary: The separate Playwright MCP server is gone. Every browsing task now uses Vellum's own built-in browser. After adding the Discord bot to a new server, Vellum comes back to the front by itself.
+  where: Any chat that browses; Plugins page.
+  removed: The Playwright MCP server, its settings and its raw DevTools tool.
+- date: 2026-12-07
+  area: plugins
+  summary: After signing in to a connector in the browser (Google, Google Calendar, Spotify and X as well as the rest), Vellum comes back to the front by itself. Downloaded local models show a short name in the model picker, such as Gemma 4 12B (5-bit).
+  where: Plugins page; the model picker in any chat.
+- date: 2026-12-07
   area: chat
   summary: Connected services (Notion, Slack, Gmail, Calendar, Swiggy and the rest) no longer show a review card. What the user asks for runs at once and Vellum replies with what it did, so one message can hold several requests. Vellum can count the user's chats and create projects, and computer use never sends keys to Vellum's own window.
   where: Any chat.

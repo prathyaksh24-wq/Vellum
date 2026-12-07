@@ -9,7 +9,7 @@ def test_computer_use_has_no_desktop_mode():
 
 def test_computer_use_routes_browser(monkeypatch):
     calls = []
-    monkeypatch.setattr(computer_use_tools, "playwright_run", lambda params: calls.append(params) or "browser-ok")
+    monkeypatch.setattr(computer_use_tools, "browser_run", lambda params: calls.append(params) or "browser-ok")
 
     result = computer_use_tools.computer_use.invoke(
         {"mode": "browser", "action": "click", "target": "button[name=Go]", "element": "Go"}

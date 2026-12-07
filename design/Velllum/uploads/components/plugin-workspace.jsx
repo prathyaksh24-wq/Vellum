@@ -341,6 +341,19 @@
       finally{setBusy(false);}
     };
     useEffect(()=>{if(p.enabled!==false)readStatus();},[p.enabled]);
+    const watch=useRef(0);
+    useEffect(()=>()=>{clearTimeout(watch.current);},[]);
+    const guildIds=async()=>(await window.VellumApi.plugins.discordGuilds()).items.map(guild=>String(guild.id));
+    // Discord's page never reports back, so the new server appearing is what says it is done.
+    const returnWhenAdded=before=>{
+      const until=Date.now()+600000;
+      const check=async()=>{
+        const now=await guildIds().catch(()=>[]);
+        if(now.some(id=>!before.includes(id))){window.VellumDesktop.invoke('open_vellum_window').catch(()=>{});readStatus();return;}
+        if(Date.now()<until)watch.current=setTimeout(check,4000);
+      };
+      clearTimeout(watch.current);watch.current=setTimeout(check,4000);
+    };
     const connect=async()=>{
       if(busy||p.enabled===false)return;
       const popup=window.open('','vellum-discord-install','width=720,height=760');
@@ -349,7 +362,9 @@
         const result=await window.VellumApi.plugins.discordInstall();
         const target=new URL(result.authorization_url);
         if(target.origin!=='https://discord.com'||target.pathname!=='/oauth2/authorize'||target.username||target.password)throw Error('Discord returned an invalid bot authorization URL.');
+        const before=window.VellumDesktop?.runtime==='electron'?await guildIds().catch(()=>null):null;
         if(popup)popup.location.href=target.href;else window.open(target.href,'_blank','noopener,noreferrer');
+        if(before)returnWhenAdded(before);
       }catch(e){popup?.close();setError(e.message||'Discord installation could not be started.');}
       finally{setBusy(false);}
     };

@@ -1,5 +1,5 @@
 """BrowserAgent is the only specialist allowed to invoke browser capabilities."""
-from agent.mcp.playwright_tools import browser_session
+from agent.mcp.browser_runtime import browser_session
 from agent.tools import browser
 from agent.tools.registry import CapabilityAccess, CapabilityRecord, ToolRegistry
 

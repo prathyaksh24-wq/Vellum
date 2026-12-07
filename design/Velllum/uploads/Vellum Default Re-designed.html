@@ -5586,7 +5586,7 @@ const XConnectModal = ({onClose, onConnected}) => {
       const out = await api.client.request('/api/x/oauth/start', api.client.jsonOptions('POST', {provider}));
       oauthStarted.current = true;
       const popup = window.open(out.authorize_url, 'vellum_x_oauth_' + provider, 'popup,width=620,height=760');
-      if (!popup) setError('Popup blocked. Allow popups for Vellum and try again.');
+      if (!popup && window.VellumDesktop?.runtime !== 'electron') setError('Popup blocked. Allow popups for Vellum and try again.');
       const startedAt = Date.now();
       const poll = async () => {
         const next = await loadStatus();

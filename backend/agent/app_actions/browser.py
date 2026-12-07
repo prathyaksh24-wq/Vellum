@@ -2,7 +2,7 @@
 from agent.app_actions.models import AppActionDefinition
 from pydantic import ValidationError
 from agent.contracts.browser import BrowserControl, BrowserSettingsCommand
-from agent.mcp.playwright_tools import browser_session
+from agent.mcp.browser_runtime import browser_session
 
 BROWSER_CONTROL_ACTION = "browser.session.control"
 BROWSER_SETTINGS_ACTION = "browser.settings.manage"
@@ -13,14 +13,14 @@ CONFIRMED_OPERATIONS = {"delete_profile", "clear_data", "save_download", "remove
 
 def browser_action_definitions() -> list[AppActionDefinition]:
     return [AppActionDefinition(
-        id=BROWSER_CONTROL_ACTION, version="1", owner="playwright-browser", title="Control browser",
+        id=BROWSER_CONTROL_ACTION, version="1", owner="browser", title="Control browser",
         description="Open, close, navigate, pause, or manually control Vellum's separate Brave session.",
         scope="user", access_class="write", executor_location="server", confirmation_rule="none",
         supports_undo=False, idempotent=False, argument_schema=BrowserControl.model_json_schema(),
         result_schema={"type":"object", "required":["changed", "control"]},
         ui_reference="browser-panel", audit_label=BROWSER_CONTROL_ACTION,
     ), *[AppActionDefinition(
-        id=identity, version="1", owner="playwright-browser", title=title,
+        id=identity, version="1", owner="browser", title=title,
         description="Manage Vellum-owned browser profiles, preferences, permissions and browsing data.",
         scope="user", access_class="write", executor_location="server", confirmation_rule=confirmation,
         supports_undo=False, idempotent=False, argument_schema=BrowserSettingsCommand.model_json_schema(),

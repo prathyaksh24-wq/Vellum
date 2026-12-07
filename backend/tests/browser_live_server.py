@@ -8,7 +8,7 @@ import os
 ROOT = Path(os.environ['BROWSER_QA_ROOT']).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
 os.environ['OBSIDIAN_VAULT_PATH'] = str(ROOT)
-os.environ['PLAYWRIGHT_MCP_ALLOW_MUTATIONS'] = 'true'
+os.environ['BROWSER_ALLOW_MUTATIONS'] = 'true'
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,7 +16,7 @@ from fastapi.responses import HTMLResponse, Response
 from agent.app_actions import api as action_api
 from agent.app_actions.runtime import AppActionRuntime
 from agent.contracts.capabilities import public_capability_contract
-from agent.mcp import browser_api, dedicated_browser, playwright_tools
+from agent.mcp import browser_api, dedicated_browser, browser_runtime
 
 
 def create_app():
@@ -65,7 +65,7 @@ def create_app():
         try:
             yield
         finally:
-            await playwright_tools.shutdown_async()
+            await browser_runtime.shutdown_async()
             dedicated_browser.DedicatedBrowser._add_page = original_add_page
             dedicated_browser.asyncio = original_asyncio
     app = FastAPI(lifespan=lifespan)
@@ -116,7 +116,7 @@ def create_app():
     @app.get('/fixture/media-details')
     def media_details():
         async def read():
-            page = playwright_tools._client._dedicated.active_page
+            page = browser_runtime._client._dedicated.active_page
             details = await page.evaluate('''() => {
               const v=document.querySelector('video'),b=document.querySelector('#fullscreen'),r=b?.getBoundingClientRect();
               return {fullscreen:!!document.fullscreenElement,box:r&&{x:r.x,y:r.y,width:r.width,height:r.height},
@@ -131,7 +131,7 @@ def create_app():
             }''')
             details['requests'] = list(media_requests)[-40:]
             return details
-        return playwright_tools._worker.submit(read()).result(timeout=10)
+        return browser_runtime._worker.submit(read()).result(timeout=10)
     @app.get('/fixture/animation', response_class=HTMLResponse)
     def animation():
         return '''<!doctype html><title>Live frame fixture</title><style>
@@ -141,14 +141,14 @@ def create_app():
     @app.get('/fixture/details')
     def details():
         async def read():
-            page = playwright_tools._client._dedicated.active_page
+            page = browser_runtime._client._dedicated.active_page
             field = page.locator('#test-field')
             return {'box':await field.bounding_box(), 'value':await field.input_value()}
-        return playwright_tools._worker.submit(read()).result(timeout=10)
+        return browser_runtime._worker.submit(read()).result(timeout=10)
     @app.get('/fixture/site-details')
     def site_details():
         async def read():
-            page = playwright_tools._client._dedicated.active_page
+            page = browser_runtime._client._dedicated.active_page
             # This fixture uses a disposable profile and returns only public-page QA evidence.
             fields = await page.locator('input:not([type="hidden"]):not([type="password"])').evaluate_all('''els => els.slice(0,20).map(el => {
               const r=el.getBoundingClientRect(); return {name:el.getAttribute('aria-label')||el.placeholder||el.name,
@@ -159,5 +159,5 @@ def create_app():
               box:{x:r.x,y:r.y,width:r.width,height:r.height}};
             })''')
             return {'title':await page.title(),'url':page.url,'text':(await page.locator('body').inner_text())[:2000], 'fields':fields,'links':links}
-        return playwright_tools._worker.submit(read()).result(timeout=15)
+        return browser_runtime._worker.submit(read()).result(timeout=15)
     return app

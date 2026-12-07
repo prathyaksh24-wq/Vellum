@@ -44,7 +44,7 @@ from pydantic import BaseModel, Field
 
 from agent.app_actions.api import router as app_actions_router
 from agent.mcp.browser_api import router as browser_router
-from agent.mcp.playwright_tools import shutdown_async as browser_shutdown_async
+from agent.mcp.browser_runtime import shutdown_async as browser_shutdown_async
 from agent.app_actions.attachments import ConversationAttachment, get_attachment_import_service
 from agent.app_actions.automations import AutomationActionService
 from agent.app_actions.knowledge_sources import KnowledgeSourceActionService
@@ -1644,6 +1644,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Personal Agent API", version="0.1.0", lifespan=lifespan)
+
+from agent.plugins.sign_in_returns import SignInReturnMiddleware, router as _sign_in_returns_router  # noqa: E402
+
+# The desktop app comes back to the front when a browser sign-in reaches its callback.
+app.add_middleware(SignInReturnMiddleware)
+app.include_router(_sign_in_returns_router, prefix="/api")
 app.include_router(desktop_router)
 app.add_middleware(
     CORSMiddleware,
@@ -4545,7 +4551,7 @@ async def _browser_step_preview(tool_name: str) -> dict[str, Any] | None:
     if not (tool_name.startswith("browser_") or tool_name == "browser_action"):
         return None
     try:
-        from agent.mcp.playwright_tools import browser_session
+        from agent.mcp.browser_runtime import browser_session
         preview = await asyncio.wait_for(asyncio.to_thread(browser_session, "step_preview"), 6)
     except Exception:
         return None
@@ -7289,9 +7295,8 @@ def _probe_mcp_server(entry: dict[str, Any]) -> dict[str, Any]:
 
     name = str(entry.get("name") or "")
     endpoint = str(entry.get("endpoint") or "")
-    if name in {"playwright", "context_mode"}:
-        settings = get_settings()
-        command = settings.playwright_mcp_command if name == "playwright" else settings.context_mode_mcp_command
+    if name == "context_mode":
+        command = get_settings().context_mode_mcp_command
         available = bool(shutil.which(command))
         return {
             "reachable": available,
@@ -7377,17 +7382,6 @@ def _mcp_server_configuration(probe: bool = False) -> list[dict[str, Any]]:
         configured=firecrawl_plugin_status()["configured"],
         url_or_cmd="https://mcp.firecrawl.dev/v2/mcp-oauth",
         notes="Official hosted Firecrawl MCP: full live tool catalog, per-user OAuth or an optional configured API credential.",
-    ))
-    servers.append(_entry(
-        "playwright",
-        configured=bool(settings.playwright_mcp_command),
-        url_or_cmd=f"{settings.playwright_mcp_command} {settings.playwright_mcp_args}",
-        notes=(
-            f"Mutations allowed: {settings.playwright_mcp_allow_mutations}; "
-            f"headed: {settings.browser_headed}; CDP: {bool(settings.browser_cdp_url)}; "
-            f"inactivity timeout: {settings.browser_inactivity_timeout}s; "
-            f"snapshot budget: {settings.browser_snapshot_budget} chars."
-        ),
     ))
     servers.append(_entry(
         "github",

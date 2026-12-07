@@ -1,5 +1,6 @@
 const path = require('node:path');
 const fs = require('node:fs');
+const {createHash} = require('node:crypto');
 const {pathToFileURL} = require('node:url');
 const {conversationTarget, trustedWorkspace, validateCommand} = require('./policy.cjs');
 const {workspaceChromeOptions,installChromeHandler} = require('./chrome.cjs');
@@ -30,7 +31,7 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
   // Sign-in finished in another app's window. Windows ignores a plain focus() from a
   // background app, so raise the window above the browser for a moment.
   function bringBack(owner) {
-    if(owner.isDestroyed())return;
+    if(!showWindows||owner.isDestroyed())return;
     if(owner.isMinimized())owner.restore();
     owner.setAlwaysOnTop?.(true);
     owner.show();owner.moveTop?.();electron.app?.focus?.({steal:true});owner.focus();
@@ -68,6 +69,39 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
       if(providerAuthSessions.has(key)){session.timer=setTimeout(poll,1500);session.timer.unref?.();}
     }).catch(()=>{finish();throw new Error('Could not open your default browser. Use Continue to sign in again.');});
     return session.opening;
+  }
+
+  // Any other sign-in page that will send its answer back to this computer: the
+  // backend reports when that answer has arrived, whichever connector it was for.
+  function browserSignIn(target) {
+    const state=target.searchParams.get('state')||'';
+    if(target.protocol!=='https:'||state.length<20||state.length>500)return null;
+    try {
+      const back=new URL(target.searchParams.get('redirect_uri')||'');
+      return back.protocol==='http:'&&['127.0.0.1','localhost'].includes(back.hostname)&&back.port===new URL(backend).port
+        ?createHash('sha256').update(state).digest('hex'):null;
+    } catch { return null; }
+  }
+
+  function watchBrowserSignIn(owner,key) {
+    if(providerAuthSessions.has(key))return;
+    const session={timer:null,expires:Date.now()+10*60*1000};
+    const finish=()=>{clearTimeout(session.timer);providerAuthSessions.delete(key);owner.removeListener('closed',finish);};
+    owner.once('closed',finish);
+    providerAuthSessions.set(key,session);
+    const again=()=>{session.timer=setTimeout(poll,1500);session.timer.unref?.();};
+    const poll=async()=>{
+      if(Date.now()>=session.expires){finish();return;}
+      try {
+        const response=await fetch(backend+'/api/plugins/sign-in/returned?key='+key,{signal:AbortSignal.timeout(5000)});
+        if(response.ok&&(await response.json()).returned===true){
+          if(providerAuthSessions.has(key)){finish();bringBack(owner);}
+          return;
+        }
+      } catch {/* The backend may be restarting; keep waiting. */}
+      if(providerAuthSessions.has(key))again();
+    };
+    again();
   }
 
   function createWindow(key, url, options = {}) {
@@ -121,8 +155,11 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
       let target = null;
       try { target = new URL(url); } catch {}
       const local = target && /^(localhost|127(\.\d+){3}|\[::1\]|0\.0\.0\.0)$/i.test(target.hostname);
-      if (target && /^https?:$/.test(target.protocol) && !local && !target.username && !target.password)
+      if (target && /^https?:$/.test(target.protocol) && !local && !target.username && !target.password) {
+        const signIn = browserSignIn(target);
+        if (signIn) watchBrowserSignIn(win, signIn);
         shell.openExternal(target.href).catch(() => {});
+      }
       return {action: 'deny'};
     });
     win.webContents.on('will-attach-webview', event => event.preventDefault());
@@ -211,7 +248,7 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
           const response = await fetch(backend + '/api/health', {signal: AbortSignal.timeout(2000)});
           return {ok: response.ok};
         } catch { return {ok: false}; }
-      case 'open_vellum_window': openWorkspace(); break;
+      case 'open_vellum_window': bringBack(openWorkspace()); break;
       case 'open_conversation_window': openConversation(args.conversationId); break;
       case 'set_overlay': setOverlay(args.enabled); break;
       case 'skill_file': {

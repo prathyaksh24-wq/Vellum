@@ -126,6 +126,12 @@ def _ollama_tags_url(base_url: str) -> str:
 
 def _humanize_ollama_model(name: str, details: dict[str, Any]) -> str:
     base, _, tag = name.partition(":")
+    # A repository download such as hf.co/unsloth/gemma-4-12b-it-GGUF:UD-Q5_K_XL reads "Gemma 4 12B (5-bit)".
+    bits = re.search(r"(?i)(?:^|[-_])(?:I?Q|B?F)(\d{1,2})(?:_|$)", tag)
+    if bits and "/" in base:
+        words = [word for word in re.split(r"[-_\s]+", re.sub(r"(?i)[-_]?gguf$", "", base.rsplit("/", 1)[-1])) if word.casefold() != "it"]
+        words = [word.upper() if re.fullmatch(r"(?i)e?\d+(\.\d+)?[bm]", word) else word[:1].upper() + word[1:] for word in words]
+        return f"{' '.join(words)} ({bits.group(1)}-bit)"
     spaced = re.sub(r"(?<=[A-Za-z])(?=\d)", " ", re.sub(r"[-_]+", " ", base)).strip()
     tokens: list[str] = []
     for token in spaced.split():

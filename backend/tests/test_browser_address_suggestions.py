@@ -11,10 +11,10 @@ from agent.mcp.dedicated_browser import DedicatedBrowser
 
 
 def test_close_before_start_acknowledges_closed_without_opening_a_session(monkeypatch):
-    from agent.mcp.playwright_tools import _PlaywrightMcpClient
+    from agent.mcp.browser_runtime import _BrowserClient
     monkeypatch.setattr(dedicated_browser,'browser_readiness',lambda:(True,''))
     monkeypatch.setattr(DedicatedBrowser,'read_preferences',staticmethod(lambda:BrowserPreferences()))
-    client = _PlaywrightMcpClient()
+    client = _BrowserClient()
     result = asyncio.run(client.session('control',{'operation':'close'}))
     assert result.control == 'closed' and not result.running
     assert client._dedicated is None

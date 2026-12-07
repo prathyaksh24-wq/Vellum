@@ -16,7 +16,7 @@ from agent.contracts.browser import BrowserControl, BrowserSettingsCommand, Brow
 from agent.mcp import dedicated_browser, browser_api
 from agent.mcp.dedicated_browser import DedicatedBrowser
 from agent.mcp.browser_settings import profile_relative_root, site_origin, download_directory
-from agent.mcp.playwright_tools import _PlaywrightMcpClient
+from agent.mcp.browser_runtime import _BrowserClient
 
 
 @pytest.fixture
@@ -162,7 +162,7 @@ def test_network_download_directories_are_rejected(tmp_path):
 
 
 def test_settings_api_and_worker_do_not_launch_brave(owner, monkeypatch):
-    client = _PlaywrightMcpClient()
+    client = _BrowserClient()
     async def no_open(): raise AssertionError('Settings launched a browser')
     monkeypatch.setattr(DedicatedBrowser,'open',no_open)
     result = asyncio.run(client.session('settings'))
@@ -218,7 +218,7 @@ def test_browser_profile_policy_allows_permission_reads_but_still_requires_navig
 
 
 def test_navigation_approval_is_bound_to_the_current_session_and_denies_blocked_sites(owner):
-    client=_PlaywrightMcpClient();client._dedicated=owner
+    client=_BrowserClient();client._dedicated=owner
     owner.control='agent';owner.session_id='current-session';owner.snapshot_id='snapshot'
     payload={'url':'https://example.org','snapshot_id':'snapshot','session_id':'old-session','confirm':True}
     with pytest.raises(ValueError,match='browser changed'):
@@ -236,7 +236,7 @@ def test_history_policy_blocks_the_reader_without_launching_a_profile(owner,monk
     manage(owner,operation='preferences',patch={'agent_history':'block'})
     async def forbidden(**_): raise AssertionError('History reader ran while blocked')
     monkeypatch.setattr(owner,'youtube_history',forbidden)
-    client=_PlaywrightMcpClient();client._dedicated=owner
+    client=_BrowserClient();client._dedicated=owner
     result=asyncio.run(client.session('youtube_history',{'url':'https://www.youtube.com/feed/history'}))
     assert result=={'status':'history_access_blocked'} and owner.context is None
     assert 'Settings' in MESSAGES['history_access_blocked']

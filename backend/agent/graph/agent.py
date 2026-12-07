@@ -53,7 +53,6 @@ from agent.tools.apify import search_amazon
 from agent.tools.browser import (
     browser_action,
     browser_back,
-    browser_cdp,
     browser_click,
     browser_close,
     browser_console,
@@ -568,7 +567,6 @@ def core_tool_registry() -> ToolRegistry:
         "browser_scroll",
         "browser_back",
         "browser_dialog",
-        "browser_cdp",
         "browser_select_option",
         "browser_hover",
         "browser_wait",
@@ -615,7 +613,6 @@ def core_tool_registry() -> ToolRegistry:
         browser_get_images,
         browser_vision,
         browser_console,
-        browser_cdp,
         browser_dialog,
         browser_press_key,
         browser_select_option,
