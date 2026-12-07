@@ -13,9 +13,9 @@ import time
 from typing import Any, AsyncIterator, Protocol
 from urllib.parse import urlsplit, urlunsplit
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
-from mcp.client.streamable_http import streamablehttp_client
+from agent.mcp.lazy_sdk import ClientSession, StdioServerParameters
+from agent.mcp.lazy_sdk import stdio_client
+from agent.mcp.lazy_sdk import streamablehttp_client
 
 from agent.config import get_settings
 from agent.mcp.common import content_text
@@ -382,7 +382,7 @@ class PluginMcpRuntime:
         started = time.perf_counter()
         try:
             result = await asyncio.wait_for(
-                self.transport.list_tools(connector),
+                self._renewing(connector, lambda target: self.transport.list_tools(target)),
                 timeout=get_settings().mcp_timeout_seconds,
             )
             # Upstream omits readOnlyHint for its documented public readers.
@@ -449,7 +449,7 @@ class PluginMcpRuntime:
         started = time.perf_counter()
         try:
             result = await asyncio.wait_for(
-                self.transport.call_tool(connector, tool_name, clean_arguments),
+                self._renewing(connector, lambda target: self.transport.call_tool(target, tool_name, clean_arguments)),
                 timeout=get_settings().mcp_timeout_seconds,
             )
         except BaseException:
@@ -475,6 +475,20 @@ class PluginMcpRuntime:
         from agent.conversations.evidence import attach_evidence
         return attach_evidence(projected, normalize_mcp_text(result, max_chars=2 * 1024 * 1024),
                                tool=f"{plugin_id}.{tool_name}", structured=structured)
+
+    async def _renewing(self, connector, send):
+        """Send once; on HTTP 401 renew the saved sign-in and send once more.
+
+        A provider refuses a 401 before running anything, so this cannot repeat
+        a change. The renewal stays on this thread: callers may hold the
+        service's lock, which only their own thread can re-enter."""
+        try:
+            return await send(connector)
+        except Exception as exc:
+            from agent.plugins.grant_refresh import renew_rejected, unauthorized
+            if not unauthorized(exc) or not renew_rejected(connector.plugin_id, connector.headers):
+                raise
+        return await send(self.connector(connector.plugin_id, connector.name))
 
     def _audit(
         self,
@@ -547,14 +561,14 @@ def _connector(
         if payload.get("credential_provider") == "linear":
             if plugin_id != "linear" or url != "https://mcp.linear.app/mcp":
                 raise PluginMcpRuntimeError("Linear credentials are restricted to its official MCP endpoint.")
-            from agent.plugins.linear import linear_service, LinearError
+            from agent.plugins.linear import linear_service, LinearError, authorization_root
             try:
                 service=linear_service()
                 data=service._require()
-                token=data["token"]
-                credential_digest=bind_credential(token,provider="linear")
-                from agent.plugins.linear_oauth import stored_auth
-                headers,auth={},stored_auth(service,connection=data)
+                data=service.fresh()
+                # The grant, not its rotating token: a review stays valid across renewals.
+                credential_digest=bind_credential(authorization_root(data),provider="linear")
+                headers={"Authorization":data["token"]}
             except LinearError:
                 headers, missing = {}, ("Linear connection",)
         if payload.get("credential_provider") == 'swiggy':

@@ -55,8 +55,10 @@ class NotionService(OfficialMcpOAuthService):
             return {"account_id": user["id"], "account_name": str(user.get("name") or user.get("email") or user["id"]),
                 "workspace_id": workspace["id"], "workspace_name": str(workspace.get("name") or workspace["id"]),
                 "granted_scopes": ["default"]}
-        except Exception:
-            raise NotionError("Notion did not verify the current user and workspace through its official MCP server. Reconnect in Plugins.") from None
+        except Exception as exc:
+            from agent.plugins.grant_refresh import unauthorized
+            hint = "Reconnect in Plugins." if unauthorized(exc) else "Try again shortly; the sign-in is unchanged."
+            raise NotionError("Notion did not verify the current user and workspace through its official MCP server. " + hint) from None
 
     def public_identity(self, data):
         return {"workspace_name": data.get("workspace_name")}

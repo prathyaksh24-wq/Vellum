@@ -8,6 +8,19 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-07
+  area: chat
+  summary: Connected services (Notion, Slack, Gmail, Calendar, Swiggy and the rest) no longer show a review card. What the user asks for runs at once and Vellum replies with what it did, so one message can hold several requests. Vellum can count the user's chats and create projects, and computer use never sends keys to Vellum's own window.
+  where: Any chat.
+  removed: The review card for connector changes. Disconnecting an account, deleting chats and terminal commands still ask.
+- date: 2026-12-07
+  area: plugins
+  summary: Connector sign-ins now renew themselves in the background, so connected services stay signed in without asking again; one is shown as needing sign-in only when its provider really ended it. In a chat, a reply stays visible while Vellum does more work after it, and a turn stopped by failing tools always ends with the reason.
+  where: Plugins page; any chat.
+- date: 2026-12-07
+  area: chat
+  summary: While a reply is being written the chat can be scrolled freely - any scroll up stops it following the newest text, and scrolling back to the bottom resumes it. The status line reads "Preparing reply" until the model's thinking starts; "Thinking" now always means there is thinking to open and read. On a local model, background memory work stops the moment a message is sent.
+  where: Any chat.
 - date: 2026-12-06
   area: youtube
   summary: YouTube videos now skip sponsors with SponsorBlock - community-marked parts are coloured on the seek bar, sponsor, self-promotion and interaction reminders are skipped automatically with a "Skipped sponsor - Undo" note, other parts (intros, credits, previews) offer a Skip button, the highlight offers "Skip to highlight", and a video that is entirely sponsored gets a label before its title. DeArrow replaces clickbait titles and thumbnails on cards and the watch page (hover a title for the original). The like count now sits beside a Return YouTube Dislike estimate with a ratio bar. Shorts (in the guide, or any Shorts card) open a vertical player that plays one Short at a time, scrolls or steps with the arrow keys, and shows likes, dislikes and comment counts. A live video shows its live chat (Top chat or Live chat) beside the player. Download under a video saves it as 1080p, MP4, best quality, 720p, 480p or audio only to the Downloads/Vellum folder with yt-dlp; the Downloads page shows progress, cancel, retry, show in folder and remove. The YouTube Settings page chooses skip, show or off per SponsorBlock category, turns DeArrow and dislikes on or off, and picks the default download format. Vellum can download a video with youtube.download and show Shorts, Downloads or Settings with youtube.navigate.

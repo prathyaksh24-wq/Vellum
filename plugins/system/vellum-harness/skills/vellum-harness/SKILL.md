@@ -1,6 +1,6 @@
 ---
 name: vellum-harness
-description: Use when a task needs facts about Vellum itself, such as what its interface shows now, what changed in it recently, or how a feature, setting, plugin, slot, tool, or the model provider of the running app works; and when the user asks to change Vellum's own interface or behavior, for example its background, sidebar, where a page or tab lives, a Settings section, the model provider, or to remove or restore a built-in feature such as Petdex, or to build, install, enable, disable, or debug a Vellum plugin or bundle. Loading it grants no permission to change files or the profile.
+description: Use when a task needs facts about Vellum itself, such as what its interface shows now, what changed in it recently, or how a feature, setting, plugin, slot, tool, or the model provider of the running app works; and when the user asks to change Vellum's own interface or behavior, for example its background, sidebar, where a page or tab lives, a Settings section, the model provider, or to remove or restore a built-in feature such as Petdex, or to build, install, enable, disable, or debug a Vellum plugin or bundle. Not for adding text to a page or note the user names, even one called Vellum: that is Notion. Loading it grants no permission to change files or the profile.
 metadata:
   hermes:
     category: system

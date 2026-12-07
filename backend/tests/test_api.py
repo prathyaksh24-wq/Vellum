@@ -892,57 +892,9 @@ def test_user_profile_question_is_memory_recall_intent():
     assert api._is_memory_recall_request("what can you tell me about myself?", "new-thread") is True
 
 
-def test_user_profile_recall_uses_saved_facts_and_user_messages_only(monkeypatch, tmp_path):
-    conversations_path = tmp_path / "conversations.json"
-    conversations_path.write_text(
-        json.dumps(
-            {
-                "conversations": [
-                    {
-                        "id": "current",
-                        "thread_id": "current",
-                        "title": "Profile recall",
-                        "updated_at": "2026-09-28T09:00:00+05:30",
-                        "messages": [{"role": "user", "text": "what do you know about me?"}],
-                    },
-                    {
-                        "id": "sports",
-                        "thread_id": "sports",
-                        "title": "Chiefs",
-                        "updated_at": "2026-09-27T17:00:00+05:30",
-                        "messages": [
-                            {"role": "user", "text": "When is the next Chiefs game?"},
-                            {"role": "assistant", "text": "You are definitely a lifelong Chiefs fan."},
-                        ],
-                    },
-                    {
-                        "id": "memory-test",
-                        "thread_id": "memory-test",
-                        "title": "Memory",
-                        "updated_at": "2026-09-27T18:00:00+05:30",
-                        "messages": [{"role": "user", "text": "when was the last time we spoke?"}],
-                    },
-                ]
-            }
-        ),
-        encoding="utf-8",
-    )
-
-    class FakeStore:
-        def list_saved(self, *, scopes):
-            assert scopes == ["global", "user_profile"]
-            return [{"text": "The user prefers times in IST."}]
-
-    monkeypatch.setattr(api, "_UI_CONVERSATIONS_PATH", conversations_path)
-    monkeypatch.setattr(api._memory_orchestrator, "store", FakeStore())
-
-    answer = api._user_profile_recall_answer("what can you tell me about myself?", "current")
-
-    assert answer is not None
-    assert "prefers times in IST" in answer
-    assert "When is the next Chiefs game?" in answer
-    assert "lifelong Chiefs fan" not in answer
-    assert "when was the last time we spoke" not in answer
+@pytest.mark.parametrize("question", ["what do u know about me", "What do you know about me?", "tell me about myself"])
+def test_questions_about_the_user_go_to_the_model_not_a_canned_list(question):
+    assert api._direct_contextual_answer(question, "new-thread") is None
 
 
 def test_time_conversion_uses_previous_assistant_event_time(monkeypatch, tmp_path):

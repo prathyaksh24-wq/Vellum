@@ -109,8 +109,8 @@
 <script src="components/morphic-ui.js?v=20261030-morphic-3"></script>
 <script src="components/streaming-text.js?v=20261030-orbs"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
-<script src="components/response-progress.js?v=20261202-stream2"></script>
-<script src="components/agent-response.js?v=20261202-stream2"></script>
+<script src="components/response-progress.js?v=20261207-follow1"></script>
+<script src="components/agent-response.js?v=20261207-follow1"></script>
 <script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
@@ -5318,32 +5318,29 @@ const TypingGreet = () => {
 function scrollToConversationMessage(messageId) { document.getElementById('m-' + messageId)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'}); }
 
 function useConversationFollow(endRef, messages, conversationId) {
-  const following=useRef(true);
   const latestUser=messages.filter(message=>message.role==='user').at(-1)?.id;
   React.useLayoutEffect(()=>{
     const box=endRef.current?.closest('.msgs');
     if(!box)return;
-    following.current=true;
-    box.scrollTop=box.scrollHeight;
+    window.VellumUI.chatFollower(box).toBottom();
   },[conversationId,latestUser]);
   useEffect(()=>{
     const box=endRef.current?.closest('.msgs');
     if(!box)return;
     let frame=0;
-    const onScroll=()=>{following.current=box.scrollHeight-box.scrollTop-box.clientHeight<80;};
+    const follower=window.VellumUI.chatFollower(box);
     const follow=()=>{
-      if(!following.current)return;
+      if(!follower.following)return;
       cancelAnimationFrame(frame);
-      frame=requestAnimationFrame(()=>{if(following.current)box.scrollTop=box.scrollHeight;});
+      frame=requestAnimationFrame(()=>{if(follower.following)follower.toBottom();});
     };
-    box.addEventListener('scroll',onScroll,{passive:true});
     const resize=typeof ResizeObserver==='function'?new ResizeObserver(follow):null;
     resize?.observe(box);
     if(box.firstElementChild)resize?.observe(box.firstElementChild);
     const changes=new MutationObserver(follow);
     changes.observe(box,{childList:true,subtree:true,characterData:true});
     follow();
-    return()=>{box.removeEventListener('scroll',onScroll);resize?.disconnect();changes.disconnect();cancelAnimationFrame(frame);};
+    return()=>{resize?.disconnect();changes.disconnect();cancelAnimationFrame(frame);};
   },[conversationId,messages.length>0]);
 }
 

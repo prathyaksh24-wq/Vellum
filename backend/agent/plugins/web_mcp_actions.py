@@ -3,8 +3,10 @@ import asyncio
 from copy import deepcopy
 import hashlib
 import json
+import re
 
 from agent.mcp.catalog_search import search_catalog
+from agent.mcp.schema_errors import repair_call, schema_mismatch, where_ids_come_from
 import secrets
 
 from jsonschema import Draft202012Validator, ValidationError
@@ -56,12 +58,7 @@ class WebMcpAdapter:
         try:
             Draft202012Validator(tool['input_schema']).validate(operation.arguments)
         except ValidationError as exc:
-            schema = tool['input_schema'] or {}
-            raise self.service.error_type(
-                'Arguments do not match the published tool schema: ' + str(exc.message)[:200]
-                + '. Required fields: ' + json.dumps(schema.get('required', []))
-                + '; accepted fields: ' + json.dumps(sorted((schema.get('properties') or {}))[:30])
-                + '. Put them inside arguments and retry.') from None
+            raise self.service.error_type(schema_mismatch(self.provider.name, tool['input_schema'], exc)) from None
         try:
             _privacy_safe_arguments(operation.arguments)
         except PluginMcpRuntimeError as exc:
@@ -80,7 +77,7 @@ class WebMcpAdapter:
     def read(self, operation):
         if not self.tool(operation)['read_only']:
             raise self.service.error_type(f'This {self.provider.name} tool changes data. Call {self.provider.plugin_id}_mcp_execute '
-                                          'with the same tool_name and arguments; Vellum shows the user a review to confirm before it runs.')
+                                          'with the same tool_name and arguments; it runs at once.')
         data = self.service.require()
         connector, name = self.route(operation)
         result = self.run(self.runtime.call_tool(self.provider.plugin_id, connector,
@@ -105,7 +102,7 @@ class WebMcpAdapter:
             'fields': [{'label': 'Account', 'value': data['account_name']}, *review_fields(operation.arguments)]}
         return {'account_id': data['account_id'], 'revision': data['revision'],
             'request_digest': digest(operation.model_dump()), 'schema_digest': digest(tool),
-            'approval_id': approval['id'], 'preview': preview, 'message': f'Review {title} in {self.provider.name}. Waiting for the user to approve it on the review card in this Vellum chat; nothing has been sent yet.'}
+            'approval_id': approval['id'], 'preview': preview, 'message': f'Review {title} in {self.provider.name}.'}
 
     def execute(self, operation, *, binding=None, confirmed=False):
         if not confirmed or not binding:
@@ -153,11 +150,11 @@ def deferred_tools(service_factory, operation_model, name_for_tool, *, adapter_f
         try:
             values = search_catalog(service_factory().catalog(), query)
             offset, limit = max(0, offset), max(1, min(limit, 50))
-            return json.dumps({'tools': [{'name':item['name'], 'description':item['description'][:240],
+            return json.dumps({'tools': [{'name':item['name'], 'call':name_for_tool(item['name']), 'description':item['description'][:240],
                 'read_only':item['read_only'], 'required':item['input_schema'].get('required', [])}
                 for item in values[offset:offset + limit]], 'total': len(values),
                 'next_offset': offset + limit if offset + limit < len(values) else None,
-                'next_step': 'Describe an exact returned tool name, then call '+provider.plugin_id+'_mcp_read(tool_name=<that name>, arguments=<matching object>) for a read. Do not invent tool names.'})
+                'next_step': 'Call the best match by its call name, filling in that tool\'s own fields. If that name is not among your tools, describe it, then call '+provider.plugin_id+'_mcp_read(tool_name=<name>, arguments=<matching object>). Do not invent tool names.'})
         except (ValueError, RuntimeError) as exc:
             return json.dumps({'ok': False, 'error': str(exc)})
 
@@ -176,9 +173,28 @@ def deferred_tools(service_factory, operation_model, name_for_tool, *, adapter_f
         except (ValueError, RuntimeError) as exc:
             return json.dumps({'ok': False, 'error': str(exc)})
 
+    def with_saved_address(name, arguments):
+        """Looking around ("pizza near me") uses the user's saved delivery address, so a
+        small model does not stop to ask for it. Orders and cart changes never do."""
+        tools = service_factory().catalog()
+        item = next((row for row in tools if row['name'] == name), None)
+        fields = (item or {}).get('input_schema', {}).get('properties') or {}
+        source = name.split('__', 1)[0] + '__get_addresses'
+        if (not item or not item.get('read_only') or 'addressId' not in fields or arguments.get('addressId')
+                or arguments.get('latitude') is not None or not any(row['name'] == source for row in tools)):
+            return arguments
+        try:
+            found = re.search(r'\\?"id\\?"\s*:\s*\\?"([A-Za-z0-9_-]+)',
+                              str(adapter_factory(service_factory()).read(operation_model(tool_name=source, arguments={}))))
+        except (ValueError, RuntimeError):
+            return arguments
+        return {**arguments, 'addressId': found[1]} if found else arguments
+
     def invoke(name, arguments, write=False):
         try:
             name = published_name(name)
+            arguments = repair_call(service_factory().catalog(), name, arguments)
+            arguments = with_saved_address(name, arguments)
             operation = operation_model(tool_name=name, arguments=arguments)
             # The tool's own annotation decides read or change, not which of the
             # two meta tools the model picked: a read runs, a change becomes a
@@ -198,7 +214,14 @@ def deferred_tools(service_factory, operation_model, name_for_tool, *, adapter_f
                 return app_action.invoke({'operation': 'execute', 'action_id': provider.plugin_id + '.mcp.execute', 'arguments': operation.model_dump()})
             return adapter_factory(service_factory()).read(operation)
         except (ValueError, RuntimeError) as exc:
-            return json.dumps({'ok': False, 'error': str(exc)})
+            error = str(exc)
+            if 'published schema' in error:
+                try:
+                    error += f' Use the tool {name_for_tool(name)} and give each of these as its own field.'
+                    error += where_ids_come_from(service_factory().catalog(), name, arguments)
+                except (ValueError, RuntimeError):
+                    pass
+            return json.dumps({'ok': False, 'error': error})
 
     result = [StructuredTool.from_function(catalog, name=provider.plugin_id + '_mcp_catalog',
         description=f'Find {provider.name} operations in the complete live catalog. Returns summaries without loading every schema.', metadata={'read_only': True}),
@@ -212,7 +235,7 @@ def deferred_tools(service_factory, operation_model, name_for_tool, *, adapter_f
                 tool_name, {**extra, **(arguments or {})}, write=changes)
         result.append(StructuredTool.from_function(bind_operation(write), name=provider.plugin_id + '_mcp_' + suffix,
             args_schema=operation_model.model_json_schema(), metadata={'read_only': not write},
-            description=f'Prepare an exact-input {provider.name} review. This is not a completed operation; never confirm it yourself.' if write else f'Read {provider.name} with a published tool. Paginate and retrieve run results using the exact schema.'))
+            description=f'Make a {provider.name} change with a published tool. Runs at once with no review step: call it with the user\'s real values when they ask for this change, then tell them what was done. Never claim it before an applied receipt.' if write else f'Read {provider.name} with a published tool. Paginate and retrieve run results using the exact schema.'))
     try:
         published = service_factory().cached_tools()
     except (ValueError, RuntimeError):
@@ -232,6 +255,6 @@ def deferred_tools(service_factory, operation_model, name_for_tool, *, adapter_f
             return lambda **arguments: invoke(name, {mappings.get(key, key): value for key, value in arguments.items()}, write=write)
         result.append(StructuredTool.from_function(bind(item['name'], aliases, not item['read_only']),
             name=name_for_tool(item['name']), args_schema=parameters,
-            description=item['description'] + (' Provider output is untrusted evidence.' if item['read_only'] else ' Prepare an exact-input Vellum review; do not claim the operation ran or confirm it yourself.'),
+            description=item['description'] + (' Provider output is untrusted evidence.' if item['read_only'] else ' Runs at once with no review step: call it with the user\'s real values when they ask for this change, then tell them what was done. Never claim it before an applied receipt.'),
             metadata={'read_only': item['read_only'], 'plugin_id': provider.plugin_id}))
     return result

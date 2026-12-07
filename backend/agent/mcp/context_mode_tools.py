@@ -21,8 +21,8 @@ import logging
 import shlex
 from typing import Any
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from agent.mcp.lazy_sdk import ClientSession, StdioServerParameters
+from agent.mcp.lazy_sdk import stdio_client
 
 from agent.config import get_settings
 

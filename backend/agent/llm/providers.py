@@ -167,7 +167,12 @@ def _show_ollama_model(base_url: str, name: str) -> tuple[int | None, tuple[str,
 
     raw_capabilities = payload.get("capabilities")
     if isinstance(raw_capabilities, list):
-        capabilities = tuple(sorted({str(item).strip().casefold() for item in raw_capabilities if str(item).strip()}))
+        found = {str(item).strip().casefold() for item in raw_capabilities if str(item).strip()}
+        if "thinking" not in found and "enable_thinking" in str(payload.get("template") or ""):
+            # Hugging Face GGUFs (such as Unsloth's Gemma 4) think, but Ollama does not
+            # list it and refuses `think: true`. They think when the field is left out.
+            found |= {"thinking", "thinking_by_default"}
+        capabilities = tuple(sorted(found))
         compatibility = "compatible" if "tools" in capabilities else "unsupported"
     else:
         capabilities = ()
@@ -220,8 +225,8 @@ def discover_ollama_models(base_url: str) -> LocalModelInventory:
         if not isinstance(raw, dict):
             continue
         name = str(raw.get("name") or raw.get("model") or "").strip()
-        if not name or name in seen:
-            continue
+        if not name or name in seen or name.startswith("vellum-shared:"):
+            continue  # vellum-shared: memory-engine aliases of an installed model
         seen.add(name)
         details = raw.get("details") if isinstance(raw.get("details"), dict) else {}
         raw_context = raw.get("context_length") or details.get("context_length")

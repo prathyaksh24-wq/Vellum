@@ -33,7 +33,7 @@ DESCRIPTION = (
     "drag, notifications with the Action Center closed). Put text you type or set in `stdin` with the command's "
     "--stdin flag when it is private. Reading is always allowed. Acting asks the user once per chat to let Vellum use "
     "the computer. To open any installed app, use command='launch' with the name the Start menu shows (args=['ChatGPT'], "
-    "args=['Calculator']); never search the Start menu by hand or with a shell. Closing apps, notification actions and clipboard writes ask each time, unless the user turned "
+    "args=['Calculator']); never search the Start menu by hand or with a shell. Keys always need their app: press ctrl+w --app chrome.  Closing apps, notification actions and clipboard writes ask each time, unless the user turned "
     "on full access in Settings > Computer use. If a result says the user stood computer use down, stop and tell them."
 )
 
@@ -112,16 +112,22 @@ def run_agent_desktop(command: str, args: list[str] | None = None, stdin: str = 
     name = str(command or "").strip().casefold()
     try:
         from agent.computer_use.arg_fix import normalize_args
+        from agent.computer_use.own_window import protect
 
         call = cli.prepare(name, normalize_args(name, args), headed=headed)
         computer_use_runtime.record_event("tool_start", f"agent-desktop {call.command}", tool=TOOL_NAME,
                                           data={"command": call.command, "args": cli.public_args(call),
                                                 "headed": call.headed, "tier": call.tier.name.lower()})
+        protect(call.command, call.args)
         authorize(call, thread_id=thread_id)
         if call.command == "snapshot":
             result = cli.run_snapshot(call, thread_id=thread_id, timeout=timeout_seconds)
         else:
             result = cli.run(call, thread_id=thread_id, stdin=stdin, timeout=timeout_seconds)
+            if not call.headed and _needs_mouse(result) and call.command in {"click", "double-click", "triple-click", "right-click", "select", "toggle"}:
+                # Nothing was delivered: this control only answers to the real mouse.
+                call = cli.prepare(name, list(call.args), headed=True)
+                result = cli.run(call, thread_id=thread_id, stdin=stdin, timeout=timeout_seconds)
             if call.command == "launch" and not result.get("ok") and _launch_target(call.args):
                 # A display name ("ChatGPT", "Calculator"): open it the way the Start menu does.
                 from agent.computer_use.start_apps import open_start_app
@@ -136,6 +142,11 @@ def run_agent_desktop(command: str, args: list[str] | None = None, stdin: str = 
         data={"command": name, "ok": bool(envelope.get("ok")),
               "code": (envelope.get("error") or {}).get("code") if isinstance(envelope.get("error"), dict) else None})
     return cli.compact_output(envelope)
+
+
+def _needs_mouse(result: dict[str, Any]) -> bool:
+    error = result.get("error")
+    return isinstance(error, dict) and error.get("code") == "POLICY_DENIED" and "physical" in str(error.get("message", "")).casefold()
 
 
 def _launch_target(args: tuple[str, ...] | list[str]) -> str:

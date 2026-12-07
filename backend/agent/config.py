@@ -70,6 +70,11 @@ class Settings(BaseSettings):
         default=300.0,
         alias="OLLAMA_REQUEST_TIMEOUT_SECONDS",
     )
+    # How long Ollama keeps the local model loaded after a request: its prompt
+    # cache lives only while the model is loaded, like a cloud cache's TTL
+    # (Anthropic 5 min / 1 h, OpenAI up to 24 h). Ollama's own default of 5 min
+    # made a reply after a short pause reload the model and re-read the prompt.
+    ollama_keep_alive: str = Field(default="1h", alias="OLLAMA_KEEP_ALIVE")
     # Transport ceiling; role budgets below choose the actual request window.
     ollama_context_length: int = Field(default=32768, ge=4096, le=262144, alias="OLLAMA_CONTEXT_LENGTH")
     # Unset: the main agent's window follows the chosen model's own limit.

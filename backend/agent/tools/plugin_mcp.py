@@ -52,6 +52,59 @@ def plugins_list(query: str = "") -> str:
         return json.dumps({'plugins': plugins, 'connection_evidence': 'local_saved_state_not_live_probe'}, ensure_ascii=False)
 
 
+_SERVICES: tuple[float, str] = (0.0, "")
+
+
+def _refresh_services() -> None:
+    global _SERVICES
+    _SERVICES = (0.0, _SERVICES[1])
+    connected_services_context(refresh=True)
+
+
+def connected_services_context(refresh: bool = False) -> str:
+    """Which signed-in services do what, so the model picks one the user did not name:
+    "order a waffle" is Swiggy's job, not the browser's."""
+    import time
+
+    global _SERVICES
+    if _SERVICES[0] > time.monotonic():
+        return _SERVICES[1]
+    if _SERVICES[0] and not refresh:
+        # Checking every sign-in takes seconds; a message never waits for it twice.
+        import threading
+
+        _SERVICES = (time.monotonic() + 60, _SERVICES[1])
+        threading.Thread(target=_refresh_services, daemon=True).start()
+        return _SERVICES[1]
+    text = ""
+    try:
+        registry = get_plugin_registry()
+        with registry.read_snapshot():
+            records = {item["id"]: item for item in registry.catalog()
+                       if item.get("enabled") and item.get("installed") is not False}
+            from agent.plugins.catalog import runtime_statuses
+            rows = []
+            for status in runtime_statuses(plugin_ids=set(records)):
+                if ((status.get("metadata") or {}).get("connection") or {}).get("connected") is not True:
+                    continue
+                item = records.get(status["id"])
+                if item:
+                    tool = item["id"].replace("-", "_") + "_mcp_catalog"
+                    about = " ".join(str(item.get("description") or "").split())[:110]
+                    rows.append(f"- {item['name']}" + (f" ({tool})" if tool in (status.get("tools") or []) else "") + f": {about}")
+        if rows:
+            text = ("## Connected services\n" + "\n".join(sorted(rows)) + "\nFor anything one of these does, use its tools, even when "
+                    "the user does not name it. Find them with the catalog tool in brackets through tool_call, or tool_search. Use the browser or "
+                    "computer only when none fits or the user asks for it."
+                    + (" The user's pages and notes are in Notion: \"add this to the X page\" means their Notion page about X."
+                       if any(row.startswith("- Notion") for row in rows) else ""))
+    except Exception:  # noqa: BLE001 - a status problem must not stop a chat
+        text = _SERVICES[1]
+    # Kept steady: this sits early in the prompt, which a local model caches.
+    _SERVICES = (time.monotonic() + 300, text)
+    return text
+
+
 def requested_plugins(query: str, *, references: list[dict] = ()) -> list[dict]:
     """Resolve user-selected or explicitly named identities against PluginRegistry."""
     registry = get_plugin_registry()

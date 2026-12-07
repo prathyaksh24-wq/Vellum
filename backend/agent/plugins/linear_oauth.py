@@ -78,10 +78,36 @@ class ExpiringOAuthClientProvider(OAuthClientProvider):
             self.context.update_token_expiry(self.context.current_tokens)
 
 
-def stored_auth(service,connection=None):
-    # No interactive handlers here: expired/revoked grants require a user-driven
-    # reconnect. Valid refresh tokens are handled by the official MCP SDK.
-    return ExpiringOAuthClientProvider(SERVER,metadata(),OAuthStorage(service,connection))
+def refresh_tokens(data):
+    """Spend the saved refresh token once. Callers hold the grant lock.
+
+    The SDK's own refresh works from a copied token, so two calls at once spent
+    the same one and Linear ended the sign-in; Vellum renews it itself."""
+    import httpx
+    saved,client=data.get("oauth_tokens") or {},data.get("oauth_client_info") or {}
+    expired=LinearError("Linear authorization needs to be renewed. Choose Sign in with Linear and approve access again. Your saved connection has not been deleted.","authorization_required")
+    if not saved.get("refresh_token") or not client.get("client_id"):raise expired
+    form={"grant_type":"refresh_token","refresh_token":saved["refresh_token"],"client_id":client["client_id"],"resource":SERVER}
+    method,secret,auth=client.get("token_endpoint_auth_method") or "none",client.get("client_secret"),None
+    if secret and method=="client_secret_post":form["client_secret"]=secret
+    elif secret and method=="client_secret_basic":auth=(client["client_id"],secret)
+    for attempt in (1,2):
+        try:
+            response=httpx.post("https://mcp.linear.app/token",data=form,auth=auth,timeout=30)
+            if response.status_code in (400,401) and response.json().get("error") in {"invalid_grant","invalid_client"}:raise expired
+            response.raise_for_status()
+            value=response.json()
+            if not isinstance(value.get("access_token"),str) or not value["access_token"]:raise ValueError()
+            return {**saved,**{key:item for key,item in value.items() if item is not None}}
+        except LinearError:raise
+        except Exception:
+            if attempt==2:raise LinearError("Linear is unavailable. Try again shortly; the sign-in is unchanged.") from None
+            time.sleep(1)
+
+
+def bearer_connector(authorization):
+    return PluginMcpConnector(plugin_id="linear",name="linear",root=Path(__file__).parent,
+        transport="http",url=SERVER,headers={"Authorization":authorization})
 
 
 def oauth_connector(auth):

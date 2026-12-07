@@ -8,8 +8,8 @@ from typing import Any
 from urllib.parse import quote, urlsplit, urlunsplit
 
 import httpx
-from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from agent.mcp.lazy_sdk import ClientSession
+from agent.mcp.lazy_sdk import streamablehttp_client
 
 from agent.config import get_settings
 

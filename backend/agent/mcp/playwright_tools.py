@@ -33,8 +33,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
+from agent.mcp.lazy_sdk import ClientSession, StdioServerParameters
+from agent.mcp.lazy_sdk import stdio_client
 
 from agent.config import _resolve_against_repo, get_settings
 

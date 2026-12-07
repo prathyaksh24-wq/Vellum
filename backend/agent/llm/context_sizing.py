@@ -153,11 +153,14 @@ def measure(load: Callable[[int], dict[str, Any]], model_max: int) -> dict[str, 
 
 def ollama_loader(base_url: str, model: str, *, timeout: float = 300.0):
     import httpx
+
+    from agent.llm.context import local_batch
+    from agent.llm.routing.adapters import ollama_keep_alive
     root = base_url.rstrip("/").removesuffix("/v1")
 
     def load(num_ctx: int) -> dict[str, Any]:
         httpx.post(root + "/api/generate", timeout=timeout, json={
-            "model": model, "prompt": "", "keep_alive": "5m", "options": {"num_ctx": num_ctx}}).raise_for_status()
+            "model": model, "prompt": "", "keep_alive": ollama_keep_alive(), "options": {"num_ctx": num_ctx, "num_batch": local_batch()}}).raise_for_status()
         models = httpx.get(root + "/api/ps", timeout=30).json().get("models") or []
         return next((entry for entry in models if entry.get("name") == model or entry.get("model") == model), {})
     return load

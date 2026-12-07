@@ -70,9 +70,9 @@ def test_context_layers_keep_order_and_never_become_digest_entries():
     retrieved = HumanMessage(content='Original source evidence', additional_kwargs={'vellum_context_layer': 'retrieved_history'})
     source = history()
     result = project_context([source[0], memory, retrieved, *source[1:]], [], policy())
-    assert result.messages[1] is memory
-    assert result.messages[2].additional_kwargs.get('vellum_context_digest')
-    assert result.messages[3] is retrieved
+    # Session layers lead; per-request layers trail the kept conversation.
+    assert result.messages[1].additional_kwargs.get('vellum_context_digest')
+    assert result.messages[-2:] == [memory, retrieved]
     assert 'Private memory evidence' not in str(result.digest)
     assert result.report['layers']['personal_memory'] > 0
 

@@ -14,7 +14,7 @@ end to end on Windows: ready in about 12 s, retain about 6 s, recall about
 """
 from __future__ import annotations
 
-from agent.memory.engines.llm_routing import hindsight_llm_env, memory_engine_llm
+from agent.memory.engines.llm_routing import behind_chat, hindsight_llm_env, memory_engine_llm, with_shared_window
 from agent.memory.engines.postgres import free_loopback_port
 from agent.memory.engines.runtime import EngineContext, engine_python, register_engine
 from agent.memory.engines.supervisor import EngineNotReady, EngineSpec, child_env
@@ -48,7 +48,7 @@ def build_spec(context: EngineContext) -> EngineSpec:
         "HINDSIGHT_API_EMBEDDINGS_OPENAI_DIMENSIONS": str(get_embedder().dimensions),
         "HINDSIGHT_API_RERANKER_PROVIDER": "flashrank",
         "HF_HOME": str(folder / "models"),
-        **hindsight_llm_env(llm),
+        **hindsight_llm_env(behind_chat(with_shared_window(llm), context.local_model_base_url)),
     })
     url = f"http://127.0.0.1:{port}"
     return EngineSpec(

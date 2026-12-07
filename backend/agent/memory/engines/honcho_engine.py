@@ -25,7 +25,7 @@ import json
 import os
 from pathlib import Path
 
-from agent.memory.engines.llm_routing import honcho_llm_env, memory_engine_llm
+from agent.memory.engines.llm_routing import behind_chat, honcho_llm_env, memory_engine_llm, with_shared_window
 from agent.memory.engines.postgres import free_loopback_port
 from agent.memory.engines.runtime import EngineContext, engine_dirs, engine_python, register_engine
 from agent.memory.engines.supervisor import EngineNotReady, EngineSpec, child_env
@@ -74,7 +74,7 @@ def _environment(context: EngineContext) -> tuple[Path, Path, dict[str, str], di
         "DERIVER_REPRESENTATION_BATCH_MAX_AGE_SECONDS": os.environ.get("VELLUM_HONCHO_BATCH_MAX_AGE", "300"),
         "DERIVER_REPRESENTATION_BATCH_TARGET_INPUT_TOKENS": "4096",
         "DERIVER_MAX_INPUT_TOKENS": "8000",
-        **honcho_llm_env(llm),
+        **honcho_llm_env(behind_chat(with_shared_window(llm), context.local_model_base_url)),
     })
     return python, source, env, marker
 

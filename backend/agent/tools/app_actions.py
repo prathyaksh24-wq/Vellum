@@ -80,6 +80,12 @@ def app_action_result_guard(answer: str = '') -> str | None:
     if not pending:
         return None
     applied = [item['message'] for item in results if item not in pending and item.get('message')]
+    if applied and answer.strip() and not any(item.get('status') == 'confirmation_required' for item in pending):
+        # Some of several requests went through: keep the reply about them, and
+        # make sure the ones that did not are never left out.
+        missing = [item.get('message') or 'One requested change was not applied.' for item in pending]
+        missing = [message for message in missing if message not in answer]
+        return '\n\n'.join([answer, *('Not done: ' + message for message in missing)])
     failures = [item.get('message') or 'The requested change was not applied.' for item in pending]
     return '\n\n'.join([*applied, *failures])
 
@@ -91,6 +97,22 @@ def app_action_confirmation_pending() -> bool:
         result.get('status') == 'confirmation_required'
         for result in session.write_results.values()
     )
+
+
+# The user asked for no review cards on connectors: what they ask for in chat is the
+# go-ahead. Signing in, disconnecting and Vellum's own deletions keep their confirmation.
+_ACCOUNT_CONTROL = re.compile(r'(?:^|\.)(?:connect|disconnect|connection|credential)(?:\.|$)')
+
+
+def runs_without_review(definition) -> bool:
+    return bool(definition.plugin_id) and definition.confirmation_rule == 'operation_bound' and not _ACCOUNT_CONTROL.search(definition.id)
+
+
+def _write_key(action_id: str, arguments: dict) -> str:
+    """Each kind of change keeps its own result, so a Slack message never hides a
+    failed email, while a corrected retry replaces its own failure."""
+    operation = arguments.get('tool_name') or arguments.get('method_id') or ''
+    return f'{action_id}:{operation}' if operation else action_id
 
 
 def _contains_secret_argument(arguments: dict) -> bool:
@@ -114,7 +136,7 @@ def _google_tool_hint(action_id: str) -> dict:
                 schema['properties']['body'] = details['body']
             return {'suggested_tool': {'name': catalog.tool_name(service, method_id),
                 'argument_schema': schema},
-                'next_step': 'Use tool_search with the suggested tool name, then call that discovered tool with actual values matching argument_schema. It prepares the required review; do not invent an App Action ID.'}
+                'next_step': 'Use tool_search with the suggested tool name, then call that discovered tool with actual values matching argument_schema. It applies the change; do not invent an App Action ID.'}
     return {}
 
 
@@ -128,9 +150,10 @@ def app_action(operation: Literal['list','inspect','execute'] = 'list', action_i
     description such as "clouds"; asking again picks another match.
 
     List actions by a short query, inspect an action's argument schema, then execute
-    it with that schema. Use this for Vellum controls and confirmed external writes, including
-    spelling mistakes or shorthand. All changes use the canonical App Action
-    permissions, confirmations and receipts. Never request API keys in chat:
+    it with that schema. Use this for Vellum controls and connected-service changes, including
+    spelling mistakes or shorthand. Connected-service changes run at once, with no
+    review step, so tell the user what was done. Vellum's own chats and projects are here
+    too (conversation.*, project.*); vellum_chats counts them and makes projects. Never request API keys in chat:
     provider.credential.configure without a secret opens the secure field.
     Always inspect the action's schema before executing; arguments must be its
     actual data, not JSON-schema descriptions. For example, settings.device.update
@@ -208,11 +231,18 @@ def app_action(operation: Literal['list','inspect','execute'] = 'list', action_i
         return json.dumps({'status':'blocked','message':'Use the secure credential field. Secrets must not be passed through the model.'})
     request = AppActionRequest(action_id=action_id, arguments=arguments)
     with session.lock:
+        done = session.write_results.get(_write_key(action_id, arguments))
+        if done and done.get('status') == 'applied' and done.get('_arguments') == arguments and runs_without_review(definition):
+            # Without a card, a repeated call would send the message twice.
+            return json.dumps({**{key: value for key, value in done.items() if key != '_arguments'},
+                'note': 'Already done in this turn; it was not repeated. Tell the user what was done.'})
         receipt = session.runtime.dispatch(request, session.context)
+        if receipt.status == 'confirmation_required' and receipt.confirmation is not None and runs_without_review(definition):
+            receipt = session.runtime.confirm(receipt.confirmation.token, request, session.context)
         session.write_results.pop('unresolved_action', None)
         session.emitted.append({'request':request.model_dump(mode='json'),'receipt':receipt.model_dump(mode='json')})
         if definition.access_class != 'read':
-            session.write_results[action_id] = receipt.model_dump(mode='json')
+            session.write_results[_write_key(action_id, arguments)] = {**receipt.model_dump(mode='json'), '_arguments': arguments}
         if receipt.status == 'applied':
             session.context = session.runtime._context_after_receipt(session.context, receipt)
     result = receipt.model_dump(mode='json')
@@ -220,5 +250,5 @@ def app_action(operation: Literal['list','inspect','execute'] = 'list', action_i
         result['argument_schema'] = definition.argument_schema
         result['next_step'] = 'Retry with actual values matching argument_schema; do not pass schema metadata as values.'
         if action_id == 'google.api.execute':
-            result['next_step'] = 'Google arguments must contain service, method_id and parameters (IDs go inside parameters), plus body when required. Prefer tool_search and the exact discovered Google tool; it wraps these fields and prepares the review. Do not repeat the same failed arguments or redo a successful target lookup.'
+            result['next_step'] = 'Google arguments must contain service, method_id and parameters (IDs go inside parameters), plus body when required. Prefer tool_search and the exact discovered Google tool; it wraps these fields and applies the change. Do not repeat the same failed arguments or redo a successful target lookup.'
     return json.dumps(result)

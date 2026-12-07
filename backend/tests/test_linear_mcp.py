@@ -145,7 +145,7 @@ def test_issue_update_preview_distinguishes_unchanged_description_from_clearing(
 
 
 @pytest.mark.parametrize('streaming',[False,True])
-def test_native_mcp_creation_returns_an_exact_review_and_stops_the_model(connection,tmp_path,monkeypatch,streaming):
+def test_native_mcp_creation_runs_once_and_the_model_reports_it(connection,tmp_path,monkeypatch,streaming):
     from langchain_core.messages import AIMessage,AIMessageChunk,HumanMessage
     from langgraph.checkpoint.memory import InMemorySaver
     from agent.graph import agent as graph
@@ -165,13 +165,13 @@ def test_native_mcp_creation_returns_an_exact_review_and_stops_the_model(connect
         def bind_tools(self,*args,**kwargs):return self
         def invoke(self,*args,**kwargs):
             self.calls+=1
-            assert self.calls==1,'A ready review must not trigger another model turn'
+            if self.calls>1:return AIMessage(content='Created the issue.')
             return AIMessage(content='',tool_calls=[{'name':'linear_save_issue','id':'official-save',
                 'args':{'title':'Reviewed issue','body':'Keep this description','team':'Engineering','state':'Done','labels':['Design']}}])
     if streaming:
         async def astream(self,*args,**kwargs):
             response=self.invoke(*args,**kwargs)
-            yield AIMessageChunk(content='',tool_calls=response.tool_calls)
+            yield AIMessageChunk(content=response.content,tool_calls=response.tool_calls)
         Model.astream=astream
     model=Model()
     tools=[t for t in graph.core_tools() if t.name=='linear_save_issue']
@@ -180,18 +180,13 @@ def test_native_mcp_creation_returns_an_exact_review_and_stops_the_model(connect
         state={'messages':[HumanMessage(content='Create this issue')]}
         config={'configurable':{'thread_id':'official-review'}}
         output=asyncio.run(compiled.ainvoke(state,config)) if streaming else compiled.invoke(state,config)
-        assert model.calls==1 and output['messages'][-1].type=='tool'
-        assert session.emitted[0]['receipt']['status']=='confirmation_required'
+        assert model.calls==2 and output['messages'][-1].content=='Created the issue.'
+        assert session.emitted[0]['receipt']['status']=='applied'
         request=AppActionRequest.model_validate(session.emitted[0]['request'])
         assert request.action_id=='linear.mcp.execute'
         assert request.arguments['arguments']['description']=='Keep this description'
         assert request.arguments['arguments']['state']=='Done' and request.arguments['arguments']['labels']==['Design']
-        preview=session.emitted[0]['receipt']['result']['linear_review']
-        assert preview['title']=='Reviewed issue' and preview['confirm_label']=='Create issue'
-        assert 'save_issue' not in session.emitted[0]['receipt']['message']
-        assert not provider.calls
-        confirmed=runtime.confirm(session.emitted[0]['receipt']['confirmation']['token'],request,AppActionContext(source='ui'))
-        assert confirmed.status=='applied' and len(provider.calls)==1
+        assert len(provider.calls)==1
 
 
 def test_remote_sdk_error_result_is_never_reported_as_success(monkeypatch):
@@ -248,7 +243,7 @@ def test_credentials_only_resolve_for_the_official_linear_endpoint(connection,mo
     service,_,_,_=connection;connect(service)
     monkeypatch.setattr(linear,'linear_service',lambda:service)
     item=_connector('linear',ROOT,{'name':'linear','url':mcp.MCP_URL,'credential_provider':'linear'})
-    assert not item.headers and item.auth is not None
+    assert item.headers=={'Authorization':TOKEN} and item.auth is None
     assert TOKEN not in json.dumps(item.public())
     for plugin,url in [('other',mcp.MCP_URL),('linear','https://example.com/mcp')]:
         with pytest.raises(PluginMcpRuntimeError):_connector(plugin,ROOT,{'name':'linear','url':url,'credential_provider':'linear'})

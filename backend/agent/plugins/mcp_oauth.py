@@ -20,12 +20,17 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import httpx
 from jsonschema import Draft202012Validator
 from agent.plugins.credentials import KeyringRecordStore
+from agent.plugins.grant_refresh import GrantBusy, grant_lock, save_renewed, unauthorized
 from agent.plugins.tool_catalog import PersistedToolCatalog
 logger = logging.getLogger(__name__)
 
 
 class OAuthRefreshRejected(ValueError):
     """Terminal provider response; never retry a rejected rotating token."""
+
+
+class OAuthUnavailable(Exception):
+    """Marks an error that says nothing about the sign-in itself (network, 5xx)."""
 
 @dataclass(frozen=True)
 class OfficialOAuthProvider:
@@ -84,6 +89,7 @@ def catalog_failure(error, provider_name):
     return ('mcp_transport_error', f'Vellum could not complete the {provider_name} MCP connection. The local diagnostic records the failure category; no workspace access was marked ready.')
 
 class OfficialMcpOAuthService(PersistedToolCatalog, KeyringRecordStore):
+    retry_pause = 1.0
 
     def __init__(self, *, keyring=None, enabled=None, clock=time.time, request=None, transport=None, invalidator=invalidate_tools):
         if keyring is None:
@@ -93,6 +99,8 @@ class OfficialMcpOAuthService(PersistedToolCatalog, KeyringRecordStore):
         self.enabled = enabled or self._enabled
         self.request, self.transport, self.invalidator = (request or httpx.request, transport, invalidator)
         self.lock, self.flows = (RLock(), {})
+        # Same message as any provider error, but recognisably temporary.
+        self.unavailable_type = type('Unavailable' + self.error_type.__name__, (self.error_type, OAuthUnavailable), {})
 
     def _enabled(self):
         from agent.plugins.registry import get_plugin_registry
@@ -105,18 +113,19 @@ class OfficialMcpOAuthService(PersistedToolCatalog, KeyringRecordStore):
         except self.error_type as exc:
             return self.status_model(enabled=enabled, status='keyring_unavailable', message=str(exc))
         configured = bool(data.get('access_token'))
+        lapsed = self._expired(data) and not data.get('refresh_token')
         # A saved, refreshable authorization stays connected across restarts and
         # days; a rejected refresh or revocation flips status to reauthorization.
-        connected = enabled and configured and (data.get('status') == 'ready') and not data.get('refresh_rejected')
+        connected = enabled and configured and (data.get('status') == 'ready') and not data.get('refresh_rejected') and not lapsed
         return self.status_model(
             enabled=enabled, configured=configured, connected=connected,
             **self.public_identity(data), account_name=data.get('account_name'),
             verified_at=data.get('verified_at'), mcp_tool_count=data.get('mcp_tool_count', 0),
             granted_scopes=data.get('granted_scopes', []),
-            status='disabled' if not enabled else 'ready' if connected else 'not_checked' if configured else 'not_connected',
+            status='disabled' if not enabled else 'ready' if connected else 'reauthorization_required' if configured and lapsed else 'not_checked' if configured else 'not_connected',
             message=f'{self.provider.name} account and official MCP access verified.' if connected else
                 f'Enable {self.provider.name} to use its connection.' if not enabled else
-                f'Reconnect {self.provider.name} to renew its expired or revoked authorization.' if data.get('refresh_rejected') else
+                f'Reconnect {self.provider.name} to renew its expired or revoked authorization.' if data.get('refresh_rejected') or lapsed else
                 f'Verify the saved {self.provider.name} connection before using it.' if configured else
                 f'Sign in with {self.provider.name} and choose the resources Vellum can access.',
         )
@@ -132,6 +141,8 @@ class OfficialMcpOAuthService(PersistedToolCatalog, KeyringRecordStore):
                         error = None
                     if error in {'invalid_grant', 'invalid_client'}:
                         raise OAuthRefreshRejected()
+                if response.status_code >= 500:
+                    raise self.unavailable_type(f'{self.provider.name} is temporarily unavailable (HTTP {response.status_code}). Try again shortly; the sign-in is unchanged.')
                 hint = {401: f'{self.provider.name} authorization expired or was revoked. Reconnect in Plugins.', 403: f'{self.provider.name} denied access. Check your selected resources and organization approval.', 429: f'{self.provider.name} rate limit reached. Wait before trying again.'}.get(response.status_code)
                 raise self.error_type(hint or f'{self.provider.name} rejected this request (HTTP {response.status_code}). No operation was automatically replayed.')
             data = response.json()
@@ -141,7 +152,7 @@ class OfficialMcpOAuthService(PersistedToolCatalog, KeyringRecordStore):
         except (self.error_type, OAuthRefreshRejected):
             raise
         except Exception:
-            raise self.error_type(f'{self.provider.name} is unavailable. Retry later; no operation was automatically replayed.') from None
+            raise self.unavailable_type(f'{self.provider.name} is unavailable. Retry later; no operation was automatically replayed.') from None
 
     def require(self):
         if not self.enabled():
@@ -152,20 +163,66 @@ class OfficialMcpOAuthService(PersistedToolCatalog, KeyringRecordStore):
                 raise self.error_type(f'Sign in with {self.provider.name} in Plugins first.')
             if data.get('refresh_rejected'):
                 raise self.error_type(f'Reconnect {self.provider.name}; this authorization can no longer refresh.')
-            if data.get('expires_at') and self.clock() >= data['expires_at'] - 60:
+            if self._expired(data):
+                data = self._refresh(data)
+            return data
+
+    def _expired(self, data):
+        return bool(data.get('expires_at')) and self.clock() >= data['expires_at'] - 60
+
+    def _refresh(self, seen):
+        """Renew the grant once, whoever asks: another thread or Vellum process
+        may already have spent this refresh token, so re-read it under the lock."""
+        try:
+            with self.lock, grant_lock(self.provider.plugin_id):  # always in this order
+                data = self.load()
+                if data.get('access_token') and data['access_token'] != seen['access_token'] and not self._expired(data):
+                    return data
                 if not data.get('refresh_token'):
                     raise self.error_type(f'{self.provider.name} authorization expired. Reconnect in Plugins.')
+                parameters = {'grant_type': 'refresh_token', 'refresh_token': data['refresh_token'],
+                              'resource': self.provider.resource}
                 try:
-                    refreshed = self.token_request(data, {
-                        'grant_type': 'refresh_token',
-                        'refresh_token': data['refresh_token'], 'resource': self.provider.resource,
-                    })
+                    try:
+                        refreshed = self.token_request(data, parameters)
+                    except OAuthUnavailable:
+                        time.sleep(self.retry_pause)
+                        refreshed = self.token_request(data, parameters)
+                    # A provider that does not rotate leaves the refresh token out.
+                    renewed = {**data, 'expires_at': None,
+                               **self._tokens({'refresh_token': data['refresh_token'], **{
+                                   key: value for key, value in refreshed.items() if value is not None}}),
+                               'refreshed_at': self.clock()}
                 except OAuthRefreshRejected:
-                    self.save({**data, 'refresh_rejected': True, 'status': 'reauthorization_required'})
+                    current = self.load()
+                    if current.get('refresh_token') != data['refresh_token'] and not self._expired(current):
+                        return current
+                    if not self._expired(data):
+                        raise self.error_type(f'{self.provider.name} did not renew its authorization yet. Try again.') from None
+                    self.save({**current, 'refresh_rejected': True, 'status': 'reauthorization_required'})
                     raise self.error_type(f'Reconnect {self.provider.name}; its refresh authorization expired or was revoked.') from None
-                data = {**data, **self._tokens(refreshed)}
-                self.save(data)
-            return data
+                save_renewed(self.save, renewed)
+                return renewed
+        except GrantBusy:
+            raise self.error_type(f'{self.provider.name} is renewing its sign-in. Try again in a moment.') from None
+
+    def renew(self, rejected_token):
+        """After a 401 for ``rejected_token``: True if a different one is saved now."""
+        data = self.load()
+        if data.get('access_token') == rejected_token:
+            if not data.get('refresh_token') or data.get('refresh_rejected'):
+                return False
+            data = self._refresh(data)
+        return bool(data.get('access_token')) and data['access_token'] != rejected_token
+
+    def keep_alive(self, idle_seconds):
+        data = self.load()
+        if not data.get('refresh_token') or data.get('refresh_rejected') or not data.get('expires_at'):
+            return 'nothing to renew'
+        if self.clock() - data.get('refreshed_at', data.get('checked_epoch', 0)) < idle_seconds:
+            return 'fresh'
+        self._refresh(data)
+        return 'renewed'
 
     def _tokens(self, value):
         token, refresh = (value.get('access_token'), value.get('refresh_token'))
@@ -186,7 +243,15 @@ class OfficialMcpOAuthService(PersistedToolCatalog, KeyringRecordStore):
         from agent.tools.plugin_mcp import _run_async
         phase = 'transport'
         try:
-            values = _run_async(asyncio.wait_for((self.transport or SdkPluginMcpTransport()).list_tools(connector or self.connector(data)), timeout=40))
+            def listing(target):
+                return _run_async(asyncio.wait_for((self.transport or SdkPluginMcpTransport()).list_tools(target), timeout=40))
+            try:
+                values = listing(connector or self.connector(data))
+            except Exception as exc:
+                # Only for the saved grant: a sign-in in progress has nothing to renew.
+                if connector is not None or not unauthorized(exc) or self.load().get('revision') != data.get('revision') or not self.renew(data['access_token']):
+                    raise
+                values = listing(self.connector(self.load()))
             phase = 'catalog_validation'
             if not values or len(values) > 1000:
                 raise ValueError()

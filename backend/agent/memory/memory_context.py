@@ -279,6 +279,17 @@ def load_memory_files(memory_dir: Path | None = None) -> str:
 
 def _format_memory_packet(packet: dict[str, Any]) -> str:
     sections: list[str] = []
+    overview = str(packet.get("memory_overview") or "").strip()
+    if overview:
+        sections.append(
+            "## The user is asking about your memory of them\n"
+            "Answer the question in your own words, as someone who knows them. Do not paste this list. "
+            "Use the dates to say what is new or old.\n" + overview
+        )
+    outdated = str(packet.get("outdated") or "").strip()
+    if outdated:
+        sections.append("## Already done or no longer true\nNever present these as current wishes or facts, "
+                        "even if another section does.\n" + outdated)
     global_summary = str(packet.get("global_summary") or "").strip()
     if global_summary:
         sections.append("## Global user summary\n" + global_summary)

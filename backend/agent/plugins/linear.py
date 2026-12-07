@@ -1,6 +1,7 @@
 """Linear transport and OS-owned credential lifecycle; no raw query interface."""
 from datetime import datetime, timezone
 from functools import lru_cache
+import hashlib
 import json
 import secrets
 from threading import RLock
@@ -46,6 +47,8 @@ def connection_failure(error):
             'No redirect handler provided for authorization code grant',
             'No callback handler provided for authorization code grant'}:
             return LinearError('Linear authorization needs to be renewed. Choose Sign in with Linear and approve access again. Your saved connection has not been deleted.', 'authorization_required')
+        if getattr(getattr(item, 'response', None), 'status_code', None) == 401:
+            return LinearError('Linear authorization needs to be renewed. Choose Sign in with Linear and approve access again. Your saved connection has not been deleted.', 'authorization_required')
         pending.extend(getattr(item, 'exceptions', ()) or ())
         if item.__cause__ is not None:
             pending.append(item.__cause__)
@@ -59,6 +62,19 @@ def same_authorization(before, after):
         return False
     return before.get('token') == after.get('token') or (
         after.get('oauth_refresh_generation', 0) > before.get('oauth_refresh_generation', 0))
+
+
+def _token_mark(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def authorization_root(data):
+    """What a review is bound to: the grant while its token came from sign-in or
+    Vellum's own renewal, otherwise the exact token. A routine renewal keeps a
+    pending review valid; a swapped key still voids it."""
+    if data.get("grant_id") and data.get("grant_token_mark") == _token_mark(data["token"]):
+        return data["grant_id"]
+    return data["token"]
 
 
 class LinearService(KeyringRecordStore):
@@ -123,6 +139,64 @@ class LinearService(KeyringRecordStore):
             raise LinearError("Connect Linear in Plugins first.", "not_connected")
         return data
 
+    def fresh(self):
+        """The saved connection, renewed first if its access token has expired."""
+        data = self._require()
+        if data.get("oauth_expires_at") and self.clock() >= data["oauth_expires_at"] - 60:
+            data = self._refresh(data)
+        return data
+
+    def _refresh(self, seen):
+        from agent.plugins.grant_refresh import GrantBusy, grant_lock, save_renewed
+        from agent.plugins.linear_oauth import refresh_tokens
+        try:
+            with grant_lock("linear"):
+                with self._lock:
+                    data = self._require()
+                expired = data.get("oauth_expires_at") and self.clock() >= data["oauth_expires_at"] - 60
+                if data["token"] != seen["token"] and not expired:
+                    return data
+                try:
+                    tokens = refresh_tokens(data)
+                except LinearError as exc:
+                    if exc.status == "authorization_required" and expired:
+                        self.update_connection(status="authorization_required", mcp_status="authorization_required")
+                    raise
+                with self._lock:
+                    current = self._require()
+                    if current.get("grant_id") != data.get("grant_id"):
+                        return current
+                    renewed = {**current, "oauth_tokens": tokens, "token": "Bearer " + tokens["access_token"],
+                        "grant_token_mark": _token_mark("Bearer " + tokens["access_token"]),
+                        "oauth_expires_at": self.clock() + float(tokens.get("expires_in") or 3600),
+                        "oauth_refresh_generation": current.get("oauth_refresh_generation", 0) + 1,
+                        "refreshed_at": self.clock()}
+                    if current.get("status") == "authorization_required":
+                        # The grant works after all; an earlier failure was temporary.
+                        renewed["status"] = "ready"
+                    save_renewed(self._save, renewed)
+                    # Same grant, same published tools.
+                    if self._mcp_catalog_token == current.get("token"):
+                        self._mcp_catalog_token = renewed["token"]
+                return renewed
+        except GrantBusy:
+            raise LinearError("Linear is renewing its sign-in. Try again in a moment.") from None
+
+    def renew(self, rejected_token):
+        data = self._require()
+        if data["token"] == "Bearer " + rejected_token:
+            data = self._refresh(data)
+        return data["token"] != "Bearer " + rejected_token
+
+    def keep_alive(self, idle_seconds):
+        data = self._load()
+        if data.get("auth_type") != "oauth" or not (data.get("oauth_tokens") or {}).get("refresh_token"):
+            return "nothing to renew"
+        if data.get("status") == "authorization_required" or self.clock() - data.get("refreshed_at", 0) < idle_seconds:
+            return "fresh"
+        self._refresh(data)
+        return "renewed"
+
     @serialized
     def update_connection(self, **fields):
         self._save({**self._require(), **fields})
@@ -152,7 +226,7 @@ class LinearService(KeyringRecordStore):
         if not all(identity.get(key) for key in ("actor_id","workspace_id","account_name","workspace_name")):
             raise LinearError("Linear did not verify this account and workspace.")
         self._save({"token":"Bearer "+tokens["access_token"], **identity,
-                    "grant_id": secrets.token_urlsafe(32), "oauth_refresh_generation": 0,
+                    "grant_id": secrets.token_urlsafe(32), "grant_token_mark": _token_mark("Bearer "+tokens["access_token"]), "oauth_refresh_generation": 0,
                     "status":"ready", "checked_epoch":self.clock(),
                     "verified_at":datetime.fromtimestamp(self.clock(),timezone.utc).isoformat(),
                     "auth_type":"oauth","oauth_tokens":tokens,"oauth_client_info":client_info,
@@ -160,12 +234,12 @@ class LinearService(KeyringRecordStore):
         return self.status()
 
     def _identity(self, token):
-        from agent.plugins.linear_oauth import stored_auth, identity_from_mcp, oauth_connector
+        from agent.plugins.linear_oauth import bearer_connector, identity_from_mcp
         from agent.plugins.linear_mcp import _run
         data=self._require()
         if token != data["token"]:
             raise LinearError("The Linear connection changed. Verify it again.")
-        return _run(identity_from_mcp(oauth_connector(stored_auth(self,connection=data))))
+        return _run(identity_from_mcp(bearer_connector(self.fresh()["token"])))
 
     def verify(self):
         # Network verification may refresh OAuth on another event-loop thread.
@@ -177,7 +251,8 @@ class LinearService(KeyringRecordStore):
         except LinearError as exc:
             with self._lock:
                 current = self._require()
-                if current.get('token') == data.get('token'):
+                # Being offline or rate limited says nothing about the sign-in.
+                if exc.status == 'authorization_required' and current.get('token') == data.get('token'):
                     self._save({**current, 'status': exc.status})
             raise
         with self._lock:

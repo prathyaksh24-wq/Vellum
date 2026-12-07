@@ -16,7 +16,8 @@ import hashlib
 import json
 import re
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from itertools import zip_longest
 from typing import Any
 
 SUMMARY_SCOPE = "about_you"
@@ -25,6 +26,8 @@ SUMMARY_SYSTEM = """You write the "About you" page of a personal assistant's mem
 Write to the user in second person ("You prefer...", "You're building...").
 Use only the facts provided. Do not invent anything. When something is uncertain or
 still changing, say so plainly (for example "you're still deciding whether...").
+Each fact has the date it was learned. Newer facts win. A wish to add, build or change something that is
+more than two weeks old has probably been dealt with: leave it out unless a newer fact says it is still open.
 Include dislikes as well as likes. Keep it warm but plain; no flattery, no emoji.
 
 Format exactly as Markdown:
@@ -39,31 +42,125 @@ from the facts (for example a project's name), not generic labels.
 Never mention items listed under "Do not mention"."""
 
 
-def summary_inputs(orchestrator: Any) -> dict[str, Any]:
+MAX_FACTS = 160
+
+_MEMORY_QUESTION_RE = re.compile(
+    r"\b(?:about (?:me|myself)|know me|who am i|(?:your|my|saved) memor(?:y|ies)|memories|"
+    r"memory(?:'s)? (?:growth|changes?|summary|page|grow\w*)|"
+    r"(?:you|u|vellum)(?: have|'ve| has)? (?:learn(?:ed|t)?|remember|grown?))\b",
+    re.IGNORECASE,
+)
+
+
+def is_memory_question(query: str) -> bool:
+    """Whether a message asks what Vellum knows, how that grew, or what changed."""
+    return bool(_MEMORY_QUESTION_RE.search(str(query or "")))
+
+
+def pick_facts(memories: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """The newest facts of every topic in turn, so one busy topic cannot crowd out the rest."""
+    groups: dict[str, list[dict[str, Any]]] = {}
+    # By when it was learned: a rewording must not make an old fact look new.
+    for item in sorted(memories, key=lambda m: str(m.get("created_at") or ""), reverse=True):
+        groups.setdefault(str(item.get("topic") or "General"), []).append(item)
+    return [item for row in zip_longest(*groups.values()) for item in row if item is not None][:limit]
+
+
+def in_past(text: str) -> str:
+    """"The user wants to add X" reads as current however it is labelled; say "wanted"."""
+    for now, then in (("wants", "wanted"), ("want", "wanted"), ("is", "was"), ("has", "had"), ("plans", "planned")):
+        changed = re.sub(rf"\b{now}\b", then, text, count=1)
+        if changed != text:
+            return changed
+    return text
+
+
+def recent_changes(store: Any, *, days: int = 7, limit: int = 8) -> list[dict[str, str]]:
+    """What Vellum newly learned, corrected, saw finished or found outdated lately, newest first."""
+    from agent.memory.orchestrator import _durable_memories
+
+    kinds = {"learned": "new", "saved": "new", "auto_promoted": "new", "corrected": "updated",
+             "completed": "done", "retired": "outdated"}
+    cutoff = (datetime.now(UTC) - timedelta(days=days)).isoformat()
+    durable = {item["id"]: item for item in _durable_memories(store.list_saved())}
+    outdated = {item["id"]: item for item in store.list_outdated()}
+    seen: set[int] = set()
+    changes: list[dict[str, str]] = []
+    for entry in store.audit_log(limit=1000):
+        if str(entry.get("created_at") or "") < cutoff or len(changes) >= limit:
+            break
+        kind, memory_id = kinds.get(str(entry.get("event"))), entry.get("memory_id")
+        item = (outdated if kind in {"done", "outdated"} else durable).get(memory_id)
+        if kind is None or item is None or memory_id in seen:
+            continue
+        # Older builds logged corrections that changed nothing.
+        if kind == "updated" and re.search(r': "(.+)" -> "\1"', str(entry.get("detail") or "")):
+            continue
+        seen.add(memory_id)
+        if kind == "updated" and str(item.get("created_at") or "") >= cutoff:
+            kind = "new"
+        text = str(item["text"])
+        changes.append({"kind": kind, "text": in_past(text) if kind in {"done", "outdated"} else text, "at": str(entry["created_at"])})
+    return changes
+
+
+def growth_lines(store: Any) -> list[str]:
+    """How memory grew and what changed this week, as plain evidence for a model."""
+    from agent.memory.retention import growth_view
+
+    growth = growth_view(store)
+    if not growth["first_day"]:
+        return ["Nothing has been saved yet."]
+    lines = [f"Today is {datetime.now(UTC).date().isoformat()}. Memory started {growth['first_day']} "
+             f"(day {growth['day_number']}). It holds {growth['counts']['known']} memories, "
+             f"{growth['week_delta']:+d} in the last 7 days."]
+    if growth["topics"]:
+        lines.append("Topics: " + ", ".join(f"{t['topic']} ({t['count']})" for t in growth["topics"][:10]))
+    changes = recent_changes(store, limit=10)
+    lines.append("Changes in the last 7 days:" if changes else "Nothing changed in the last 7 days.")
+    labels = {"new": "learned", "updated": "updated", "done": "ALREADY DONE (not a current wish)", "outdated": "NO LONGER TRUE"}
+    lines.extend(f"- {change['at'][:10]} {labels[change['kind']]}: {change['text'][:160]}" for change in changes)
+    return lines
+
+
+def overview(orchestrator: Any) -> str:
+    """What Vellum knows about the user and how that is changing, for a question about memory."""
+    facts = pick_facts(summary_inputs(orchestrator, observations=False)["memories"], 30)
+    lines = growth_lines(orchestrator.store)
+    lines.append("What is known (date learned: fact):")
+    lines.extend(f"- {str(item.get('created_at') or '')[:10]}: {str(item['text'])[:140]}" for item in facts)
+    return "\n".join(lines)[:4200]
+
+
+def summary_inputs(orchestrator: Any, *, observations: bool = True) -> dict[str, Any]:
     from agent.memory.orchestrator import _durable_memories
 
     store = orchestrator.store
     memories = _durable_memories(store.list_saved())
     suppressed = [item for item in store.list_saved() + store.list_archived() if item.get("suppressed")]
-    observations: list[str] = []
-    provider = orchestrator.provider_extensions.get("hindsight") if orchestrator.provider_extensions else None
+    patterns: list[str] = []
+    provider = (orchestrator.provider_extensions.get("hindsight")
+                if observations and orchestrator.provider_extensions else None)
     if provider is not None and hasattr(provider, "recall_items"):
         try:
-            observations = [item["text"] for item in provider.recall_items(
+            patterns = [item["text"] for item in provider.recall_items(
                 "Who is the user: identity, preferences, projects, routines, opinions", limit=15)]
         except Exception:  # noqa: BLE001 - observations are optional
-            observations = []
-    return {"memories": memories, "suppressed": suppressed, "observations": observations}
+            patterns = []
+    return {"memories": memories, "suppressed": suppressed, "observations": patterns}
 
 
 def checksum(inputs: dict[str, Any]) -> str:
-    digest = hashlib.sha256()
+    """Changes only when what Vellum knows changes.
+
+    Long-term observations are left out: the engine returns a different set each
+    time, which rewrote an unchanged summary on every visit.
+    """
+    digest = hashlib.sha256(b"v2|")
     for item in sorted(inputs["memories"], key=lambda m: m["id"]):
-        digest.update(f"m{item['id']}:{item.get('updated_at')}:{item.get('feedback_score', 0)}|".encode())
+        digest.update(f"m{item['id']}:{item['text']}|".encode())
     for item in sorted(inputs["suppressed"], key=lambda m: m["id"]):
         digest.update(f"s{item['id']}|".encode())
-    for text in inputs["observations"]:
-        digest.update(f"o{text}|".encode())
     return digest.hexdigest()[:24]
 
 
@@ -79,8 +176,10 @@ def load_cached(store: Any) -> dict[str, Any] | None:
 
 def current(orchestrator: Any) -> dict[str, Any]:
     """The cached summary plus whether it is stale. Never calls a model."""
-    inputs = summary_inputs(orchestrator)
+    inputs = summary_inputs(orchestrator, observations=False)
     cached = load_cached(orchestrator.store)
+    if cached is not None:
+        cached["changes"] = recent_changes(orchestrator.store)
     fresh = checksum(inputs)
     if cached is None:
         return {"summary": None, "stale": True, "checksum": fresh, "memory_count": len(inputs["memories"])}
@@ -89,9 +188,10 @@ def current(orchestrator: Any) -> dict[str, Any]:
 
 
 def _prompt(inputs: dict[str, Any]) -> str:
-    lines = ["Facts the user stated or Vellum learned (topic | origin | fact):"]
-    for item in inputs["memories"][:120]:
-        lines.append(f"- {item.get('topic') or 'General'} | {item.get('origin') or 'inferred'} | {item['text']}")
+    lines = ["Facts the user stated or Vellum learned (date learned | topic | origin | fact). "
+             f"Today is {datetime.now(UTC).date().isoformat()}:"]
+    for item in pick_facts(inputs["memories"], MAX_FACTS):
+        lines.append(f"- {str(item.get('created_at') or '')[:10]} | {item.get('topic') or 'General'} | {item.get('origin') or 'inferred'} | {item['text']}")
     if inputs["observations"]:
         lines.append("\nPatterns from long-term memory:")
         lines.extend(f"- {text}" for text in inputs["observations"][:15])
@@ -160,16 +260,28 @@ def _store(orchestrator: Any, parsed: dict[str, Any], *, digest: str, generated_
 
 
 def generate(orchestrator: Any, *, force: bool = False) -> Iterator[tuple[str, Any]]:
-    """Yield ("cached", summary) | ("generating", None) / ("delta", text)... / ("done", summary)."""
+    """Yield ("cached", summary) | ("generating", None) / ("delta", text)... / ("done", summary).
+
+    ``force`` retries a summary written without the model. It never rewords one
+    that is already up to date: the same facts in new words look like news.
+    """
+    for kind, value in _generate(orchestrator, force=force):
+        if kind in {"cached", "done"}:
+            value = {**value, "changes": recent_changes(orchestrator.store)}
+        yield kind, value
+
+
+def _generate(orchestrator: Any, *, force: bool) -> Iterator[tuple[str, Any]]:
     from agent.memory.local_llm import LocalLLMError, stream
 
-    inputs = summary_inputs(orchestrator)
+    inputs = summary_inputs(orchestrator, observations=False)
     digest = checksum(inputs)
     cached = load_cached(orchestrator.store)
-    if cached and cached.get("checksum") == digest and not force:
+    if cached and cached.get("checksum") == digest and not (force and cached.get("generated_by") == "fallback"):
         yield "cached", cached
         return
     yield "generating", None
+    inputs["observations"] = summary_inputs(orchestrator)["observations"]
     if not inputs["memories"] and not inputs["observations"]:
         yield "done", _store(orchestrator, fallback_summary(inputs), digest=digest, generated_by="empty",
                              memory_count=0)

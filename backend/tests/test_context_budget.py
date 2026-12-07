@@ -227,8 +227,11 @@ def test_ollama_transport_honors_budget_and_cannot_override_reservations():
     assert params["options"]["num_predict"] == 512
 
 
-def test_engine_applies_main_and_specialist_budgets_in_both_paths(tmp_path):
+def test_engine_applies_main_and_specialist_budgets_in_both_paths(tmp_path, monkeypatch):
     from test_routing_engine import build_engine, add_credential, FakeAdapter
+    # Ollama is loaded at chat's window for every role: a smaller specialist
+    # num_ctx would make Ollama reload the model and drop its prompt cache.
+    monkeypatch.setattr("agent.llm.context.local_load_window", lambda model, settings=None: 32768)
     async def run():
         store, engine, _, _ = build_engine(tmp_path,openrouter_outcomes=[])
         adapter = FakeAdapter([AIMessage(content="ok"),[AIMessageChunk(content="stream")]])
@@ -239,7 +242,7 @@ def test_engine_applies_main_and_specialist_budgets_in_both_paths(tmp_path):
         assert response.response_metadata["vellum_context"]["context_window"] == 32768
         chunks = [c async for c in engine.astream(messages=[HumanMessage(content="Hi")],primary_model="ollama/test")]
         assert chunks[0].content == "stream"
-        assert [k["context_length"] for k in adapter.kwargs_history] == [32768,16384]
+        assert [k["context_length"] for k in adapter.kwargs_history] == [32768,32768]
     asyncio.run(run())
 
 

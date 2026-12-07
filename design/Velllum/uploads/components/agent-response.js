@@ -454,18 +454,15 @@
           expanded && h('div',{id:idPrefix+'-'+id+'-detail',className:'agent-citation-detail'},h(SourceDetails,{source})));
       })));
   }
+  // Text between steps at least this long is an answer, not a remark about the work.
+  const ANSWER_LENGTH=240;
   function StreamingResponse({msg,actions,onOpenActivity}) {
     const prefs=window.VellumUI.useResponsePreferences();
     const reveal=window.VellumUI.useStreamingText(msg.text || '',!!msg.streaming,prefs.speed);
-    const responseRef=window.React.useRef(null),following=window.React.useRef(true);
-    window.React.useLayoutEffect(()=>{
-      const box=responseRef.current?.closest('.msgs');if(!box)return;
-      const track=()=>{following.current=box.scrollHeight-box.scrollTop-box.clientHeight<160;};
-      track();box.addEventListener('scroll',track,{passive:true});return()=>box.removeEventListener('scroll',track);
-    },[]);
+    const responseRef=window.React.useRef(null);
     window.React.useLayoutEffect(()=>{
       const root=responseRef.current,box=root?.closest('.msgs');
-      if(reveal.animated && following.current && box && !root.querySelector('.is-open,.agent-thought-heading[aria-expanded="true"]'))box.scrollTop=box.scrollHeight;
+      if(reveal.animated && box && window.VellumUI.chatFollower(box).following && !root.querySelector('.is-open,.agent-thought-heading[aria-expanded="true"]'))window.VellumUI.chatFollower(box).toBottom();
     },[reveal.text,reveal.animated]);
     const [activeId,setActiveId]=window.React.useState(null);
     const sources=responseSources(msg);
@@ -487,12 +484,18 @@
       if(msg.text)body.push(textBlock(reveal.text,'text',reveal.animated));
     } else {
       // Narration between steps ("Calculator's open, typing the sum now") belongs
-      // to the work, so it joins the timeline; only the final answer stays below.
+      // to the work, so it joins the timeline once newer text replaces it. What was
+      // last said stays in view until then, and a real answer stays for good: more
+      // work, or a failed step, must never make a reply disappear.
       const full=String(msg.text || '');
       let position=0;
       const notes=runs.map(run=>{const note=cleanText(full.slice(position,run.offset)).trim();position=Math.max(position,run.offset);return {...run,note};});
-      body.push(h(ResponseProgress,{key:'work',msg,runs:notes,previews,onPreview:setViewer}));
-      body.push(textBlock(reveal.text.length>position?reveal.text.slice(position):'','text-end',reveal.animated));
+      const ending=reveal.text.length>position?reveal.text.slice(position):'';
+      const latest=cleanText(ending).trim()?-1:notes.findLastIndex(run=>run.note);
+      const kept=notes.map((run,index)=>!!run.note && (index===latest || run.note.length>=ANSWER_LENGTH));
+      body.push(h(ResponseProgress,{key:'work',msg,runs:notes.map((run,index)=>kept[index]?{...run,note:''}:run),previews,onPreview:setViewer}));
+      notes.forEach((run,index)=>{if(kept[index])body.push(textBlock(reveal.text.slice(index?runs[index-1].offset:0,run.offset),'text-'+run.offset,reveal.animated && index===latest));});
+      body.push(textBlock(ending,'text-end',reveal.animated));
     }
     body.push(h(BrowserPreviewCard,{key:'browser-card',previews,onOpen:setViewer}));
     if(viewer!==null)body.push(h(PreviewViewer,{key:'viewer',previews,index:Math.min(viewer,previews.length-1),onIndex:setViewer,onClose:()=>setViewer(null)}));

@@ -110,3 +110,17 @@ def test_search_filters_by_space_source_and_archive_state() -> None:
 
     assert {hit["id"] for hit in calendar_hits} == {"f1-calendar", "personal-trip"}
     assert sports_hits[0]["id"] == "arsenal-fixtures"
+
+
+def test_tokens_are_cached_immutable_and_skip_the_cache_for_huge_texts():
+    from agent.conversations import library
+
+    library._cached_tokens.cache_clear()
+    first = library._tokens("The F1 race, Straße")
+    assert first == ("f1", "formula", "one", "race", "strasse")
+    assert library._tokens("The F1 race, Straße") is first
+    assert library._cached_tokens.cache_info().hits == 1
+
+    huge = "race " * library.TOKEN_CACHE_MAX_CHARS
+    assert set(library._tokens(huge)) == {"race"}
+    assert library._cached_tokens.cache_info().currsize == 1
