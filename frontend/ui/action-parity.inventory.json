@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1146,
-      "sha256": "5a50c3b950d2e2387c9543fa9e740dccf504374d940ccd1b8eeba206a127fba3"
+      "count": 1140,
+      "sha256": "dc5069549a7141f4f0b4c79c794ac3b6497c599869e395e2bafc06b13520df0a"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -390,8 +390,8 @@
       "sha256": "153b72259c83f7218cecb4e23a832a94363f8cc7e163b91fd2d3040a898c8e22"
     },
     "design/Velllum/uploads/components/youtube-page.jsx": {
-      "count": 169,
-      "sha256": "647e50ae759d8b37304473ba0a762ebcfac6532ddc3e5e1f1545b7af9fb46403"
+      "count": 180,
+      "sha256": "9396153bfa23a7237bebbee1152f6f1236b6b6942b445ad008b23cb0e9183621"
     }
   },
   "covered": [
@@ -2818,6 +2818,24 @@
     },
     {
       "surface": "YouTube",
+      "name": "mark upload notifications read from the bell",
+      "actionId": "automation.notifications.read",
+      "probe": {
+        "path": "design/Velllum/uploads/api/youtube-player.js",
+        "text": "action_id:'automation.notifications.read'"
+      }
+    },
+    {
+      "surface": "YouTube",
+      "name": "bring account history into the History page",
+      "actionId": "youtube.history.refresh",
+      "probe": {
+        "path": "design/Velllum/uploads/api/youtube-player.js",
+        "text": "action_id:'youtube.history.refresh'"
+      }
+    },
+    {
+      "surface": "YouTube",
       "name": "apply Vellum's player commands: open, play, pause, seek, speed, theater, close",
       "actionId": "youtube.player",
       "probe": {
@@ -2845,7 +2863,7 @@
     },
     {
       "surface": "YouTube",
-      "name": "show Shorts, Downloads or the YouTube settings from the guide",
+      "name": "show Shorts, watch history, Downloads or the YouTube settings from the guide",
       "actionId": "youtube.navigate",
       "probe": {
         "path": "design/Velllum/uploads/components/youtube-page.jsx",
@@ -3228,7 +3246,7 @@
       "reason": "Presentation only over the current reply; nothing is stored."
     },
     {
-      "scope": "YouTube player transport and view: play/pause, seek bar and scrubbing, volume and mute, settings menu (speed, quality, captions), theater and full screen buttons, keyboard shortcuts, description expand, chapter and timestamp seeks, share link copy, guide toggle, channel filter, refresh, search suggestions and filters panel, channel tabs and sort chips, playlist Play all, the back button and every list's infinite scroll, comments (loading, Top/Newest sort, replies, read more), the queue panel (collapse, play an entry, remove, clear), the Up next countdown (cancel, play now), playing a playlist from its page, hover previews and stream prefetch, SponsorBlock skipping (automatic skip, Undo, the Skip button, seek-bar segments), DeArrow titles and thumbnails, Return YouTube Dislike counts, the extras settings (per-category SponsorBlock mode, DeArrow, dislikes, default download format), the live chat panel (Top or Live chat, hide), the Shorts feed (scroll, arrow keys, play, pause, mute), and managing downloads (cancel, remove, clear finished, show in folder)",
+      "scope": "YouTube player transport and view: play/pause, seek bar and scrubbing, volume and mute, settings menu (speed, quality, captions), theater and full screen buttons, keyboard shortcuts, description expand, chapter and timestamp seeks, share link copy, guide toggle, channel filter, refresh, search suggestions and filters panel, channel tabs and sort chips, playlist Play all, the back button and every list's infinite scroll, comments (loading, Top/Newest sort, replies, read more), the queue panel (collapse, play an entry, remove, clear), the Up next countdown (cancel, play now), playing a playlist from its page, hover previews and stream prefetch, SponsorBlock skipping (automatic skip, Undo, the Skip button, seek-bar segments), DeArrow titles and thumbnails, Return YouTube Dislike counts, the extras settings (per-category SponsorBlock mode, DeArrow, dislikes, default download format), the live chat panel (Top or Live chat, hide), the Shorts feed (scroll, arrow keys, play, pause, mute), managing downloads (cancel, remove, clear finished, show in folder), and the background bar over other Vellum pages (return to YouTube, pause, stop)",
       "reason": "These act on the page's own <video> element and layout, which must respond without a network round trip; the page reports position, pause state, speed and theater mode to the youtube session every 5 seconds and on pause, and Vellum reads it with youtube.player.now_playing and drives the same controls through youtube.player. Volume, captions-on and theater are device presentation preferences in localStorage. The feed refresh and cache are backend-owned (test_youtube_feed.py); share only writes the public video link to the clipboard. Page changes go through youtube.navigate; suggestions, filters, tabs, chips and continuations are read-only catalog requests (test_youtube_browse.py) and the back button replays the page's own history. Comments, previews and prefetch are read-only catalog requests (test_youtube_watch.py). The queue and the Up next countdown are page state: what plays next is reported to the youtube session (queue ids, up_next) and read with youtube.player.now_playing, and playing from the queue or a playlist reports youtube.player open/next. SponsorBlock, DeArrow, dislikes, live chat and the Shorts feed are read-only lookups with page-local playback preferences (test_youtube_extras.py). Starting a download is youtube.download; cancelling, removing from the list and opening the folder only manage local files the user already downloaded, through the /downloads routes."
     }
   ],

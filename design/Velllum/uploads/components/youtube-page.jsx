@@ -1,8 +1,8 @@
-/* YouTube view: Home, Subscriptions (from Takeout), search, channel and playlist pages, watch page and player controls,
+/* YouTube view: Home, Subscriptions, search, channel and playlist pages, watch page and player controls,
    ad-free playback through the backend's HLS relay. Vellum drives the player through the
    youtube.player App Action; the page applies those commands and reports where playback is. */
 (function () {
-  const {useState, useEffect, useRef, useCallback, useMemo, forwardRef, useImperativeHandle} = React;
+  const {useState, useEffect, useRef, useCallback, useMemo, forwardRef, useImperativeHandle, useContext, createContext} = React;
   const api = () => window.VellumApi.youtubePlayer;
   const PAGE = 60;
   const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -29,7 +29,36 @@
   const chapterAt = (chapters, t) => { let found = null; for (const c of chapters || []) { if (c.start <= t) found = c; else break; } return found; };
   const editable = target => target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 
+  /* Whether the YouTube page is the one on screen. It stays mounted behind Vellum's other pages,
+     so a video keeps playing there, as in a browser tab in the background. */
+  const PageActive = createContext(true);
+  /* Runs `refresh` every `ms` while the page is on screen, and on coming back to it after `ms`.
+     A list scrolled down is left alone so nothing moves under the reader. */
+  function useAutoRefresh(refresh, ms) {
+    const active = useContext(PageActive);
+    const last = useRef(Date.now());
+    const latest = useRef(refresh);
+    latest.current = refresh;
+    useEffect(() => {
+      if (!active) return undefined;
+      const check = () => {
+        const main = document.querySelector('.yt-main');
+        if (document.hidden || Date.now() - last.current < ms || (main && main.scrollTop > 400)) return;
+        last.current = Date.now();
+        latest.current();
+      };
+      check();
+      const timer = setInterval(check, 15000);
+      window.addEventListener('focus', check);
+      document.addEventListener('visibilitychange', check);
+      return () => { clearInterval(timer); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
+    }, [active, ms]);
+  }
+
   const Icon = {
+    bell: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3.5a1.4 1.4 0 0 1 1.4 1.4v.5A5.6 5.6 0 0 1 17.6 11v4l1.9 2.2v.8h-15v-.8L6.4 15v-4a5.6 5.6 0 0 1 4.2-5.6v-.5A1.4 1.4 0 0 1 12 3.5zM10 20.2a2.2 2.2 0 0 0 4 0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>,
+    bellFilled: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3.5a1.4 1.4 0 0 1 1.4 1.4v.5A5.6 5.6 0 0 1 17.6 11v4l1.9 2.2v.8h-15v-.8L6.4 15v-4a5.6 5.6 0 0 1 4.2-5.6v-.5A1.4 1.4 0 0 1 12 3.5zM9.8 19.8h4.4a2.2 2.2 0 0 1-4.4 0" fill="currentColor"/></svg>,
+    history: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4.5v4h4M12 7.5V12l3.2 2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>,
     play: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>,
     pause: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>,
     volume: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/><path d="M15 9a4 4 0 0 1 0 6M17.5 6.5a7.5 7.5 0 0 1 0 11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>,
@@ -112,6 +141,33 @@
     }, [id, enabled]);
     return enabled ? value : null;
   }
+  /* The channel (icon, name, id) of a video listed without one, as in the watch history. Asked together, like DeArrow's. */
+  const iconCache = new Map(), iconPending = new Set(), iconListeners = new Map();
+  let iconTimer = 0;
+  const flushIcons = () => {
+    const ids = [...iconPending].slice(0, 24);
+    ids.forEach(id => iconPending.delete(id));
+    iconTimer = iconPending.size ? setTimeout(flushIcons, 0) : 0;
+    if (!ids.length) return;
+    api().channelIcons(ids).then(r => r.channels || {}).catch(() => ({})).then(found => ids.forEach(id => {
+      // Only answers are kept, so one that failed is asked again next time.
+      if (found[id]) iconCache.set(id, found[id]);
+      (iconListeners.get(id) || new Set()).forEach(listener => listener(found[id] || null));
+    }));
+  };
+  function useChannelOf(id, needed) {
+    const [value, setValue] = useState(() => iconCache.get(id) || null);
+    useEffect(() => {
+      if (!needed || !id) return undefined;
+      if (iconCache.has(id)) { setValue(iconCache.get(id)); return undefined; }
+      const listeners = iconListeners.get(id) || new Set();
+      listeners.add(setValue); iconListeners.set(id, listeners);
+      iconPending.add(id);
+      if (!iconTimer) iconTimer = setTimeout(flushIcons, 60);
+      return () => { listeners.delete(setValue); };
+    }, [id, needed]);
+    return needed ? value : null;
+  }
   /* A thumbnail that falls back to YouTube's own when DeArrow's is not ready. */
   function Thumb({src, fallback}) {
     const [failed, setFailed] = useState(false);
@@ -121,6 +177,7 @@
 
   function Avatar({src, name, size = 36}) {
     const [failed, setFailed] = useState(false);
+    useEffect(() => setFailed(false), [src]);
     if (!src || failed) return <span className="yt-avatar yt-avatar-letter" style={{width:size,height:size}} aria-hidden="true">{(name || '?').trim().charAt(0).toUpperCase()}</span>;
     return <img className="yt-avatar" src={src} alt="" width={size} height={size} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)}/>;
   }
@@ -219,6 +276,7 @@
   /* The player: hls.js in a <video>, with YouTube's controls, menus and keyboard shortcuts. */
   const Player = forwardRef(function Player({playback, chapters, startAt, theater, onTheater, onError, onReport, onEnded, onNext, nextTitle,
     autoplay, onAutoplay, mini, onMini, segments = []}, ref) {
+    const active = useContext(PageActive);
     const shell = useRef(null);
     const videoRef = useRef(null);
     const hlsRef = useRef(null);
@@ -286,11 +344,20 @@
       for (let i = 0; i < tracks.length; i++) tracks[i].mode = i === caption ? 'showing' : 'disabled';
       const track = caption >= 0 ? tracks[caption] : null;
       if (!track) return undefined;
-      // Captions sit above the control bar, as on youtube.com, instead of under it.
-      const lift = () => { for (const cue of Array.from(track.activeCues || [])) if (cue.line === 'auto') { cue.snapToLines = true; cue.line = -4; } };
-      track.addEventListener('cuechange', lift);
-      lift();
-      return () => track.removeEventListener('cuechange', lift);
+      // Captions sit above the control bar, centred. YouTube's own files pin every line to the
+      // left edge (align:start position:0%), so each cue is placed as soon as it is loaded.
+      const placed = new WeakSet();
+      const place = () => { for (const cue of Array.from(track.cues || [])) {
+        if (placed.has(cue)) continue;
+        placed.add(cue);
+        cue.align = 'center'; cue.position = 'auto'; cue.size = 100;
+        if (cue.line === 'auto') { cue.snapToLines = true; cue.line = -4; }
+      } };
+      const element = Array.from(videoRef.current.querySelectorAll('track')).find(node => node.track === track);
+      track.addEventListener('cuechange', place);
+      if (element) element.addEventListener('load', place);
+      place();
+      return () => { track.removeEventListener('cuechange', place); if (element) element.removeEventListener('load', place); };
     }, [caption, playback.hls]);
 
     // onReport is a new function on every render (several a second while playing); a ref keeps
@@ -358,6 +425,7 @@
     useImperativeHandle(ref, () => ({
       play: () => { const v = videoRef.current; if (v) v.play().catch(() => {}); },
       pause: () => { const v = videoRef.current; if (v) v.pause(); },
+      paused: () => !videoRef.current || videoRef.current.paused,
       seek, setRate,
     }), [duration]);
 
@@ -369,6 +437,7 @@
 
     // YouTube's keyboard shortcuts, active while the watch page is open.
     useEffect(() => {
+      if (!active) return undefined;
       const onKey = event => {
         if (event.ctrlKey || event.metaKey || event.altKey || editable(event.target)) return;
         const v = videoRef.current;
@@ -672,7 +741,9 @@
     );
   }
 
-  function VideoCard({video, onOpen, onChannel, onPlaylist, onQueue, compact = false, row = false}) {
+  function VideoCard({video: listed, onOpen, onChannel, onPlaylist, onQueue, compact = false, row = false}) {
+    const channel = useChannelOf(listed.id, listed.type === 'video' && !listed.is_short && !compact && !listed.channel_avatar);
+    const video = channel ? {...listed, channel_avatar: channel.channel_avatar, channel_name: listed.channel_name || channel.channel_name, channel_id: listed.channel_id || channel.channel_id} : listed;
     const hover = useHoverPreview(video, !compact);
     const {dearrow} = usePrefs();
     const brand = useBranding(video.type === 'video' && !video.is_short ? video.id : null, dearrow);
@@ -1230,19 +1301,184 @@
     );
   }
 
-  function HomePage({cards, go}) {
+  /* Home: videos related to what was watched. It refreshes by itself (when a different video is
+     opened, every few minutes, on coming back to it) and when the YouTube logo is clicked. */
+  function HomePage({cards, go, watchingId, reload, reloaded}) {
     const [page, setPage] = useState(null);
+    const controller = useRef(null);
+    const load = fresh => {
+      if (controller.current) controller.current.abort();
+      const {signal} = controller.current = new AbortController();
+      // A failed refresh keeps what is already shown.
+      api().home(signal, {fresh}).then(r => { if (!signal.aborted) setPage(r); }).catch(() => { if (!signal.aborted) setPage(current => current || {items: [], seeded: false}); });
+    };
+    // `reloaded` outlives this page, so a logo click fetches afresh once, not on every later visit.
+    useEffect(() => { const fresh = reload !== reloaded.current; reloaded.current = reload; if (fresh) setPage(null); load(fresh); }, [reload]);
+    useEffect(() => () => { if (controller.current) controller.current.abort(); }, []);
+    useAutoRefresh(() => load(false), 2 * 60000);
+    // A video counts as watched once it has reported a position (every 5 seconds).
+    const first = useRef(true);
     useEffect(() => {
-      const controller = new AbortController();
-      api().home(controller.signal).then(setPage).catch(() => { if (!controller.signal.aborted) setPage({items: [], seeded: false}); });
-      return () => controller.abort();
-    }, []);
+      if (first.current) { first.current = false; if (!watchingId) return undefined; }
+      const timer = setTimeout(() => load(false), watchingId ? 8000 : 800);
+      return () => clearTimeout(timer);
+    }, [watchingId]);
     if (!page) return <Loading/>;
     if (!page.items.length) return (
       <div className="yt-empty">Home fills with videos related to what you watch and search here.
         <div><button type="button" className="yt-chip on" onClick={() => go({page: 'subscriptions'})}>Go to Subscriptions</button></div></div>
     );
     return <div className="yt-grid">{page.items.map(item => <VideoCard key={item.id} video={item} {...cards}/>)}</div>;
+  }
+
+  /* Watch history, newest first, under a heading per day. */
+  const dayLabel = iso => {
+    const day = new Date(iso + 'T00:00:00'), today = new Date(); today.setHours(0, 0, 0, 0);
+    const ago = Math.round((today - day) / 86400000);
+    if (ago <= 0) return 'Today';
+    if (ago === 1) return 'Yesterday';
+    if (ago < 7) return day.toLocaleDateString(undefined, {weekday: 'long'});
+    return day.toLocaleDateString(undefined, {day: 'numeric', month: 'long', ...(day.getFullYear() === today.getFullYear() ? {} : {year: 'numeric'})});
+  };
+  /* The bell: new uploads, as on youtube.com. The badge counts what arrived since the bell was last opened. */
+  const agoText = at => {
+    const seconds = Math.max(0, (Date.now() - Date.parse(at)) / 1000);
+    const [unit, size] = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]].find(([, s]) => seconds >= s) || ['', 0];
+    if (!unit) return 'Just now';
+    const n = Math.floor(seconds / size);
+    return n + ' ' + unit + (n === 1 ? '' : 's') + ' ago';
+  };
+  const notificationGroup = at => {
+    const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+    const time = Date.parse(at);
+    return time >= midnight.getTime() ? 'Today' : time >= midnight.getTime() - 6 * 86400000 ? 'This week' : 'Older';
+  };
+  const asVideo = item => ({type: 'video', id: item.video_id, title: item.title, channel_name: item.channel_name, channel_id: item.channel_id, channel_avatar: item.channel_avatar, thumbnail: item.thumbnail});
+  function NotificationRow({item, onOpen}) {
+    const channel = useChannelOf(item.video_id, !item.channel_avatar);
+    const name = item.channel_name || (channel && channel.channel_name) || '';
+    return (
+      <button type="button" className="yt-bell-row" onClick={() => onOpen(item)}>
+        <span className={'yt-bell-dot' + (item.read ? '' : ' on')} aria-label={item.read ? undefined : 'Unread'}/>
+        <Avatar src={item.channel_avatar || (channel && channel.channel_avatar)} name={name} size={48}/>
+        <span className="yt-bell-text"><span className="yt-bell-title">{name ? name + ' uploaded: ' : ''}{item.title}</span><span className="yt-bell-time">{agoText(item.created_at)}</span></span>
+        <img className="yt-bell-thumb" src={item.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer"/>
+      </button>
+    );
+  }
+  function NotificationBell({onOpen}) {
+    const [items, setItems] = useState(null);
+    const [error, setError] = useState('');
+    const [shown, setShown] = useState(false);
+    const [seen, setSeen] = useState(() => store.get('bell-seen', 0));
+    const root = useRef(null);
+    const load = () => api().notifications().then(page => { setItems(page.items); setError(''); }).catch(() => setError('Could not load notifications.'));
+    useEffect(() => { load(); }, []);
+    useAutoRefresh(load, 60000);
+    useEffect(() => {
+      if (!shown) return undefined;
+      const outside = event => { if (root.current && !root.current.contains(event.target)) setShown(false); };
+      const key = event => { if (event.key === 'Escape') { event.stopPropagation(); event.preventDefault(); setShown(false); root.current && root.current.querySelector('button').focus(); } };
+      document.addEventListener('pointerdown', outside, true);
+      document.addEventListener('keydown', key, true);
+      return () => { document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', key, true); };
+    }, [shown]);
+    const list = items || [];
+    const unread = list.filter(item => !item.read);
+    const fresh = unread.filter(item => Date.parse(item.created_at) > seen).length;
+    const toggle = () => {
+      if (!shown) { load(); const at = Date.now(); store.set('bell-seen', at); setSeen(at); }
+      setShown(!shown);
+    };
+    const markRead = ids => {
+      setItems(current => (current || []).map(item => ids.includes(item.id) ? {...item, read: true} : item));
+      api().readNotifications(ids).catch(load);
+    };
+    const openItem = item => { setShown(false); if (!item.read) markRead([item.id]); onOpen(asVideo(item)); };
+    const groups = ['Today', 'This week', 'Older'].map(label => [label, list.filter(item => notificationGroup(item.created_at) === label)]).filter(([, rows]) => rows.length);
+    return (
+      <div className="yt-bell" ref={root}>
+        <button type="button" className="yt-icon-btn" aria-label={'Notifications' + (fresh ? ', ' + fresh + ' new' : '')} title="Notifications" aria-expanded={shown} onClick={toggle}>
+          {shown ? Icon.bellFilled : Icon.bell}{fresh > 0 && <span className="yt-bell-count" aria-hidden="true">{fresh > 9 ? '9+' : fresh}</span>}
+        </button>
+        {shown && (
+          <section className="yt-bell-panel" aria-label="YouTube notifications">
+            <header><h2>Notifications</h2>{unread.length > 0 && <button type="button" onClick={() => markRead(unread.map(item => item.id))}>Mark all as read</button>}</header>
+            <div className="yt-bell-list">
+              {!items && (error ? <div className="yt-bell-empty">{error}</div> : <Loading/>)}
+              {items && !list.length && <div className="yt-bell-empty">{Icon.bell}<strong>Your notifications live here</strong><span>New uploads from the channels you follow show up here.</span></div>}
+              {groups.map(([label, rows]) => <div key={label}><h3>{label}</h3>{rows.map(item => <NotificationRow key={item.id} item={item} onOpen={openItem}/>)}</div>)}
+            </div>
+          </section>
+        )}
+      </div>
+    );
+  }
+
+  function HistoryPage({cards, watchingId}) {
+    const [items, setItems] = useState(null);
+    const [total, setTotal] = useState(0);
+    const [error, setError] = useState('');
+    const sentinel = useRef(null);
+    const loading = useRef(false);
+    const load = offset => {
+      if (loading.current) return;
+      loading.current = true;
+      api().history({offset, limit: PAGE}).then(page => {
+        setItems(current => offset ? [...(current || []), ...page.items.filter(v => !(current || []).some(c => c.id === v.id))] : page.items);
+        setTotal(page.total); setError('');
+      }).catch(err => setError(err && err.message ? err.message : 'Could not load your history.')).finally(() => { loading.current = false; });
+    };
+    useEffect(() => { const timer = setTimeout(() => load(0), items && watchingId ? 8000 : 0); return () => clearTimeout(timer); }, [watchingId]);
+    useAutoRefresh(() => load(0), 60000);
+    // Bring in what was watched elsewhere on the account, when that was last read over 15 minutes ago.
+    const [account, setAccount] = useState({busy: false, problem: ''});
+    const reading = useRef(false);
+    const readAccount = async force => {
+      if (reading.current) return;
+      reading.current = true;
+      try {
+        if (!force) {
+          const status = await api().historyStatus();
+          const last = Math.max(Date.parse(status.last_success_at) || 0, Date.parse(status.last_attempt_at) || 0);
+          if (Date.now() - last < 15 * 60000) return;
+        }
+        setAccount({busy: true, problem: ''});
+        const receipt = await api().refreshHistory();
+        if (receipt.status !== 'applied') throw new Error(receipt.message || (receipt.error && receipt.error.message) || 'Could not read your YouTube history.');
+        setAccount({busy: false, problem: ''});
+        load(0);
+      } catch (err) { setAccount({busy: false, problem: err && err.message ? err.message : 'Could not read your YouTube history.'}); }
+      finally { reading.current = false; }
+    };
+    useEffect(() => { readAccount(false); }, []);
+    useAutoRefresh(() => readAccount(false), 15 * 60000);
+    const count = items ? items.length : 0;
+    useEffect(() => {
+      const node = sentinel.current;
+      if (!node || count >= total) return undefined;
+      const observer = new IntersectionObserver(entries => { if (entries[0].isIntersecting) load(count); }, {rootMargin: '800px'});
+      observer.observe(node);
+      return () => observer.disconnect();
+    }, [count, total]);
+    if (!items) return error ? <div className="yt-empty">{error}</div> : <Loading/>;
+    const days = [];
+    items.forEach(item => { const label = dayLabel(item.watched_day); const at = days[days.length - 1]; if (at && at.label === label) at.items.push(item); else days.push({label, items: [item]}); });
+    return (
+      <div className="yt-history">
+        <h1 className="yt-history-title">Watch history</h1>
+        {account.busy && <div className="yt-history-note" role="status">Updating from YouTube…</div>}
+        {account.problem && <div className="yt-history-note" role="status">{account.problem} <button type="button" onClick={() => readAccount(true)}>Try again</button></div>}
+        {!items.length && <div className="yt-empty">Videos you watch here show up in your history.</div>}
+        {days.map(day => (
+          <section key={day.items[0].watched_day} aria-label={day.label}>
+            <h2 className="yt-section-title">{day.label}</h2>
+            <div className="yt-result-list">{day.items.map(item => <VideoCard key={item.id} video={item} row {...cards}/>)}</div>
+          </section>
+        ))}
+        <div ref={sentinel} className="yt-sentinel" aria-hidden="true"/>
+      </div>
+    );
   }
 
   function SubscriptionsPage({cards, refresh, setRefresh, subCount, setSubCount}) {
@@ -1263,6 +1499,8 @@
       finally { loadingMore.current = false; setLoading(false); }
     }, [items.length]);
     useEffect(() => { load({reset: true}); }, []);
+    // Asking for the feed also has the backend check the channels when its copy is half an hour old.
+    useAutoRefresh(() => load({reset: true}), 2 * 60000);
     // While a refresh runs, poll its progress and show new uploads when it finishes; a long
     // scrolled feed stays in place and is only replaced once the refresh is done.
     useEffect(() => {
@@ -1285,8 +1523,8 @@
         <h2 className="yt-section-title">Latest</h2>
         {error && <div className="yt-empty">{error}</div>}
         {refresh && refresh.running && <div className="yt-refreshing">Checking {refresh.done} of {refresh.total} channels for new uploads…</div>}
-        {!loading && subCount === 0 && <div className="yt-empty">No subscriptions found. Import your YouTube Takeout in Plugins → YouTube to fill this feed.</div>}
-        {!loading && subCount > 0 && !items.length && !(refresh && refresh.running) && <div className="yt-empty">No uploads yet. Use refresh to check your channels.</div>}
+        {!loading && subCount === 0 && <div className="yt-empty">No subscriptions found. Connect your account or import your YouTube Takeout in Plugins → YouTube to fill this feed.</div>}
+        {!loading && subCount > 0 && !items.length && !(refresh && refresh.running) && <div className="yt-empty">No uploads yet. Your channels are checked every half hour.</div>}
         <div className="yt-grid">{items.map(video => <VideoCard key={video.id} video={video} {...cards}/>)}</div>
         <div ref={sentinel} className="yt-sentinel" aria-hidden="true"/>
       </React.Fragment>
@@ -1302,6 +1540,15 @@
     const [progress, setProgress] = useState(0);
     const [error, setError] = useState('');
     const {dislikes} = usePrefs();
+    // A Short loops, so it waits while another Vellum page is open.
+    const onScreen = useContext(PageActive);
+    const resume = useRef(false);
+    useEffect(() => {
+      const v = videoRef.current;
+      if (!v) return;
+      if (!onScreen) { resume.current = !v.paused; v.pause(); }
+      else if (resume.current) { resume.current = false; v.play().catch(() => {}); }
+    }, [onScreen]);
     useEffect(() => {
       if (!near || details) return undefined;
       const controller = new AbortController();
@@ -1370,6 +1617,7 @@
     const [active, setActive] = useState(0);
     const [error, setError] = useState('');
     const [muted, setMutedState] = useState(() => store.get('shorts-muted', false));
+    const onScreen = useContext(PageActive);
     const feed = useRef(null);
     const loading = useRef(false);
     const setMuted = on => { setMutedState(on); store.set('shorts-muted', on); };
@@ -1398,6 +1646,7 @@
       if (target) target.scrollIntoView({behavior: 'smooth', block: 'start'});
     };
     useEffect(() => {
+      if (!onScreen) return undefined;
       const onKey = event => {
         if (editable(event.target) || event.ctrlKey || event.metaKey || event.altKey) return;
         if (event.key === 'ArrowDown' || event.key === 'PageDown') { event.preventDefault(); step(1); }
@@ -1531,8 +1780,24 @@
     return route;
   };
 
-  function YouTubePage() {
-    const [route, setRoute] = useState({page: 'subscriptions'});
+  /* Over Vellum's other pages while a video plays: what it is, pause, and the way back. */
+  function BackgroundBar({video, title, paused, onReturn, onToggle, onClose}) {
+    return ReactDOM.createPortal(
+      <div className="yt-background-bar" role="region" aria-label="YouTube playing in the background">
+        <button type="button" className="yt-background-open" onClick={onReturn} title="Back to YouTube">
+          <img src={'https://i.ytimg.com/vi/' + video.id + '/mqdefault.jpg'} alt="" referrerPolicy="no-referrer"/>
+          <span>{title || video.title || 'YouTube'}</span>
+        </button>
+        <button type="button" aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play' : 'Pause'} onClick={onToggle}>{paused ? Icon.play : Icon.pause}</button>
+        <button type="button" aria-label="Stop the video" title="Stop the video" onClick={onClose}>{Icon.close}</button>
+      </div>, document.body);
+  }
+
+  function YouTubePage({active = true, onShow}) {
+    const [route, setRoute] = useState({page: 'home'});
+    const [nowPlaying, setNowPlaying] = useState({title: '', paused: true});
+    const [reload, setReload] = useState(0);
+    const reloaded = useRef(0);
     const [history, setHistory] = useState([]);
     const [subs, setSubs] = useState([]);
     const [subCount, setSubCount] = useState(null);
@@ -1553,12 +1818,13 @@
     const upNextRef = useRef(null);
     // Current values for handlers registered once (window listeners, the App Action poller).
     const now = useRef({});
-    now.current = {watching, mini, queue, autoplay, theater, route, history};
+    now.current = {watching, mini, queue, autoplay, theater, route, history, active, onShow};
 
     useEffect(() => { api().subscriptions().then(r => setSubs(r.channels || [])).catch(() => {}); }, [refresh && refresh.finished_at]);
 
     const report = useCallback(state => {
       lastReport.current = state;
+      if (state.video_id) setNowPlaying(was => was.title === state.title && was.paused === !!state.paused ? was : {title: state.title, paused: !!state.paused});
       const {mini: inMini, autoplay: auto, queue: q, theater: wide} = now.current;
       api().report({...state, theater: wide, miniplayer: inMini, autoplay: auto, queue: q ? q.items.map(v => v.id) : [],
         applied_seq: applied.current}).catch(() => {});
@@ -1694,11 +1960,14 @@
       const player = playerRef.current;
       const act = live.current;
       const {watching: current, route: here} = now.current;
-      if (command.action === 'navigate') { const target = routeFromCommand(command); if (!sameRoute(target, here) || (current && !now.current.mini)) act.go(target); }
+      // Asked to show something while another Vellum page is open: come to the front.
+      const front = () => { if (!now.current.active && now.current.onShow) now.current.onShow(); };
+      if (command.action === 'navigate') { const target = routeFromCommand(command); if (!sameRoute(target, here) || (current && !now.current.mini)) { act.go(target); front(); } }
       else if (command.action === 'open') {
         if (current && current.id === command.video && command.seconds == null && !now.current.mini) return;
         if (current && current.id === command.video && command.seconds == null) { act.setMini(false, {dispatch: false}); return; }
         act.show({id: command.video, start: command.seconds != null ? command.seconds : undefined});
+        front();
       } else if (command.action === 'close') act.closeVideo();
       else if (command.action === 'theater') act.setTheater(command.on !== false);
       else if (command.action === 'miniplayer') act.setMini(command.on !== false, {dispatch: false});
@@ -1739,6 +2008,7 @@
       navigate({page: 'search', query: value});
     };
     useEffect(() => {
+      if (!active) return undefined;
       const onKey = event => {
         if (event.key === 'Escape' && !document.fullscreenElement && !editable(event.target) && !document.querySelector('.yt-menu')) live.current.back();
         // "/" focuses search, as on youtube.com.
@@ -1749,7 +2019,16 @@
       window.addEventListener('keydown', onKey);
       window.addEventListener('mouseup', onMouse);
       return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('mouseup', onMouse); };
+    }, [active]);
+    // Leaving for another Vellum page ends full screen but not the video.
+    useEffect(() => { if (!active && document.fullscreenElement && document.fullscreenElement.closest('.yt-page')) document.exitFullscreen().catch(() => {}); }, [active]);
+    // Vellum's sidebar button shows and hides the guide while this page is open.
+    useEffect(() => {
+      const toggle = () => setGuideOpen(v => !v);
+      window.addEventListener('vellum:youtube-guide-toggle', toggle);
+      return () => window.removeEventListener('vellum:youtube-guide-toggle', toggle);
     }, []);
+    useEffect(() => { window.dispatchEvent(new CustomEvent('vellum:youtube-guide-state', {detail: {visible: guideOpen}})); }, [guideOpen]);
 
     const subscribedIds = useMemo(() => new Set(subs.map(s => s.channel_id)), [subs]);
     const progress = refresh && refresh.running && refresh.total ? refresh.done / refresh.total : null;
@@ -1757,16 +2036,19 @@
     const guideRow = (page, label, icon) => (
       <button type="button" className={'yt-guide-row' + (route.page === page && !full ? ' active' : '')} onClick={() => navigate({page})}>{icon}<span>{label}</span></button>
     );
+    // The logo goes to Home with new videos, as on youtube.com.
+    const refreshHome = () => { navigate({page: 'home'}); setReload(n => n + 1); requestAnimationFrame(() => scroller.current && (scroller.current.scrollTop = 0)); };
     return (
+      <PageActive.Provider value={active}>
       <div className={'yt-page' + (guideOpen ? '' : ' yt-guide-closed')}>
         <header className="yt-masthead">
           {(history.length > 0 || full) && <button type="button" className="yt-icon-btn" aria-label="Back" title="Back" onClick={back}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
           <button type="button" className="yt-icon-btn" aria-label={guideOpen ? 'Hide guide' : 'Show guide'} onClick={() => setGuideOpen(v => !v)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
-          <button type="button" className="yt-logo" onClick={() => navigate({page: 'home'})} aria-label="YouTube Home">
+          <button type="button" className="yt-logo" onClick={refreshHome} aria-label="YouTube Home" title="Refresh Home">
             <svg viewBox="0 0 28 20" width="29" height="20" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#ff0033"/><path d="M11.2 5.8l7.3 4.2-7.3 4.2z" fill="#fff"/></svg><span>YouTube</span>
           </button>
           <SearchBox value={query} onChange={setQuery} onSubmit={submit}/>
-          <button type="button" className="yt-icon-btn" aria-label="Refresh subscriptions" title="Refresh subscriptions" disabled={!!(refresh && refresh.running)} onClick={() => api().refresh().then(r => setRefresh(r.refresh)).catch(() => {})}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12 1M18 17A7 7 0 0 1 6 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></button>
+          <NotificationBell onOpen={open}/>
           {progress !== null && <div className="yt-progress" style={{transform: 'scaleX(' + progress + ')'}} role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-label={'Refreshing ' + refresh.done + ' of ' + refresh.total + ' channels'}/>}
         </header>
         <div className="yt-body">
@@ -1776,6 +2058,7 @@
               {guideRow('shorts', 'Shorts', Icon.shorts)}
               {guideRow('subscriptions', 'Subscriptions', <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 6h16v12H4zM10 9.5l4.5 2.5-4.5 2.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>)}
               <div className="yt-guide-head">You</div>
+              {guideRow('history', 'History', Icon.history)}
               {guideRow('downloads', 'Downloads', Icon.downloads)}
               {guideRow('settings', 'Settings', Icon.settings)}
               <div className="yt-guide-head">Subscriptions{subCount ? ' · ' + subCount : ''}</div>
@@ -1793,7 +2076,8 @@
               autoplay={autoplay} onAutoplay={setAutoplay} mini={mini} onMini={on => setMini(on)} onClose={closeVideo} onNext={() => next()}
               played={played} onUpNext={video => { upNextRef.current = video; }} onShowDownloads={() => navigate({page: 'downloads'})}/>}
             <div hidden={!!full}>
-              {route.page === 'home' && <HomePage cards={cards} go={navigate}/>}
+              {route.page === 'home' && <HomePage cards={cards} go={navigate} watchingId={watching ? watching.id : ''} reload={reload} reloaded={reloaded}/>}
+              {route.page === 'history' && <HistoryPage cards={cards} watchingId={watching ? watching.id : ''}/>}
               {route.page === 'subscriptions' && <SubscriptionsPage cards={cards} refresh={refresh} setRefresh={setRefresh} subCount={subCount} setSubCount={setSubCount}/>}
               {route.page === 'search' && <SearchPage key={route.query} route={route} go={go} cards={cards}/>}
               {route.page === 'channel' && <ChannelPage key={route.channel} route={route} go={go} cards={cards} subscribed={subscribedIds.has(route.channel)}/>}
@@ -1805,6 +2089,9 @@
           </main>
         </div>
       </div>
+      {!active && watching && <BackgroundBar video={watching} title={nowPlaying.title} paused={nowPlaying.paused} onReturn={onShow} onClose={closeVideo}
+        onToggle={() => { const p = playerRef.current; if (p) { if (p.paused()) p.play(); else p.pause(); } }}/>}
+      </PageActive.Provider>
     );
   }
 

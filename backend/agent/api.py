@@ -5795,7 +5795,7 @@ async def _stream_agent_turn_scoped(
                             specialist_status = str(specialist_result.get("status") or "")
                             specialist_summary = _clean_answer_body(str(specialist_result.get("summary") or ""),
                                 preserve_youtube_links=specialist_name == "YoutubeAgent")
-                            if specialist_status in {"error", "blocked", "needs_connection"}:
+                            if specialist_status in {"error", "blocked", "needs_connection", "needs_fetch"}:
                                 specialist_failure_summary = specialist_summary
                             completed_specialists.add(specialist_name)
                             received_specialist_results += 1

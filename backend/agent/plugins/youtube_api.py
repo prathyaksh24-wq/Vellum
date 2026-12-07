@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 import secrets
 from typing import Any, Literal
 
@@ -155,6 +156,8 @@ async def youtube_oauth_callback(
         store = youtube_store()
         flow = store.consume_flow(state)
         validated=True
+        # Still under way: the used-up flow must not look expired while Google's tokens are fetched.
+        await asyncio.to_thread(store.save_oauth_result,state,'pending')
         client = youtube_client(store=store)
         exchange_arguments = dict(
             code=code,
@@ -175,8 +178,8 @@ async def youtube_oauth_callback(
     try:
         await asyncio.to_thread(YouTubeCreatorTracking().resume_after_authorization, str(profile.get('channel_id') or ''))
     except Exception:
-        return _callback_page(True, "YouTube is connected. Background upload checks are deferred; return to Vellum to check their status.")
-    return _callback_page(True, "YouTube is connected. You can close this tab and return to Vellum.")
+        return _callback_page(True, "Returning to Vellum. Background upload checks are deferred for now.")
+    return _callback_page(True, "Returning to Vellum. You can close this tab.")
 
 
 @router.post("/sync")
@@ -281,7 +284,7 @@ async def relay_youtube_media(signature: str, payload: str, request: Request) ->
 @router.get("/feed")
 async def get_youtube_feed(response: Response, offset: int = Query(default=0, ge=0), limit: int = Query(default=60, ge=1, le=200),
                            channel_id: str = Query(default="", max_length=64)) -> dict[str, Any]:
-    """Newest uploads from the Takeout subscriptions; starts a background refresh when the cache is stale."""
+    """Newest uploads from the subscribed channels; starts a background refresh when the cache is stale."""
     from agent.plugins.youtube_feed import subscription_feed
 
     response.headers["Cache-Control"] = "no-store"
@@ -407,6 +410,47 @@ async def get_youtube_segments(response: Response, video: str = Query(pattern=_V
     return {"segments": segments, "categories": [{"id": c, "label": l, "color": k} for c, l, k in SB_CATEGORIES]}
 
 
+@router.get("/notifications")
+async def get_youtube_notifications(response: Response, limit: int = Query(default=60, ge=1, le=200)) -> dict[str, Any]:
+    """New-upload notifications for the player's bell: the same ones, with the same read state, as Vellum's Notifications."""
+    from agent.automations.api import get_store
+    from agent.plugins.youtube_feed import subscription_feed, upload_notifications
+
+    response.headers["Cache-Control"] = "no-store"
+    snapshot = await asyncio.to_thread(get_store().notification_snapshot, limit=limit, builtin_key="youtube_creator_tracking")
+    items = await asyncio.to_thread(upload_notifications, snapshot["items"], subscription_feed().cache)
+    return {"items": items}
+
+
+@router.get("/channel-icons")
+async def get_youtube_channel_icons(response: Response, ids: str = Query(min_length=11, max_length=400)) -> dict[str, Any]:
+    """Who uploaded up to 30 videos (name, id and icon), for lists that came without it. Looked up once, then kept."""
+    import re
+
+    from agent.plugins.youtube_feed import subscription_feed
+    from agent.plugins.youtube_watch import watch_service
+
+    video_ids = list(dict.fromkeys(i for i in ids.split(",") if re.fullmatch(_VIDEO_ID, i)))[:30]
+    response.headers["Cache-Control"] = "no-store"
+    cache = subscription_feed().cache
+    channels = await asyncio.to_thread(cache.video_channels, video_ids)
+    gate = asyncio.Semaphore(8)
+
+    async def look_up(video_id: str) -> None:
+        try:
+            async with gate:
+                channel = (await watch_service().watch(video_id)).get("channel") or {}
+        except (httpx.HTTPError, ValueError):
+            return
+        if channel.get("avatar"):
+            found = {"channel_id": channel.get("id") or "", "channel_name": channel.get("name") or "", "channel_avatar": channel["avatar"]}
+            channels[video_id] = found
+            await asyncio.to_thread(cache.put_video_channel, video_id, *found.values())
+
+    await asyncio.gather(*(look_up(video_id) for video_id in video_ids if video_id not in channels))
+    return {"channels": channels}
+
+
 @router.get("/branding")
 async def get_youtube_branding(response: Response, ids: str = Query(min_length=11, max_length=1200)) -> dict[str, Any]:
     """DeArrow's community titles and thumbnails for up to 60 videos; videos without any are left out."""
@@ -508,8 +552,9 @@ def _annotate(page: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("/home")
-async def get_youtube_home(response: Response) -> dict[str, Any]:
-    """Videos related to what was watched and searched here; empty until there is history."""
+async def get_youtube_home(response: Response, fresh: bool = Query(default=False)) -> dict[str, Any]:
+    """Videos related to what was watched and searched here; empty until there is history.
+    `fresh` asks YouTube again instead of reusing a recent answer."""
     from agent.plugins.youtube_browse import browse_service
     from agent.plugins.youtube_feed import subscription_feed
     from agent.plugins.youtube_watch import watch_service
@@ -521,8 +566,57 @@ async def get_youtube_home(response: Response) -> dict[str, Any]:
     if not seeds and not searches:
         return {"items": [], "seeded": False}
     watched = await asyncio.to_thread(cache.watched_ids)
-    items = await browse_service().home(seeds, searches, watch_service().watch, watched)
+    mark = "|".join(seeds + searches)
+    if fresh:
+        # The last two videos, and four others watched lately, so a refresh brings different ones.
+        recent = await asyncio.to_thread(cache.recent_watched, 24)
+        seeds = recent[:2] + random.sample(recent[2:], min(4, len(recent[2:])))
+    items = await browse_service().home(seeds, searches, watch_service().watch, watched, fresh=fresh, mark=mark)
     return _annotate({"items": [dict(item) for item in items][:120], "seeded": True})
+
+
+def _account_history() -> list[dict[str, Any]]:
+    from agent.plugins.youtube_browser_history import YouTubeBrowserHistory
+
+    return YouTubeBrowserHistory().history(limit=500)["items"]
+
+
+@router.get("/watch-history")
+async def get_youtube_watch_history(response: Response, offset: int = Query(default=0, ge=0),
+                                    limit: int = Query(default=60, ge=1, le=200)) -> dict[str, Any]:
+    """What was watched here, merged with the YouTube history already saved on this device."""
+    from agent.plugins.youtube_feed import merge_history, subscription_feed
+    from agent.plugins.youtube_watch import watch_service
+
+    response.headers["Cache-Control"] = "no-store"
+    cache = subscription_feed().cache
+    here = await asyncio.to_thread(cache.watch_history)
+    try:
+        # A history import in progress holds its lock; show what is known rather than wait for it.
+        account = await asyncio.wait_for(asyncio.to_thread(_account_history), 4)
+    except Exception:
+        account = []
+    items = merge_history(here, account)
+    page = items[offset:offset + limit]
+
+    known = await asyncio.to_thread(cache.video_channels, [item["id"] for item in page])
+    for item in page:
+        for key, value in known.get(item["id"], {}).items():
+            item[key] = value or item[key]
+
+    async def describe(item: dict[str, Any]) -> None:
+        # Videos saved without a title or channel: look them up once.
+        try:
+            details = await watch_service().watch(item["id"])
+        except (httpx.HTTPError, ValueError):
+            return
+        channel = details.get("channel") or {}
+        item.update(title=details.get("title") or "", channel_name=channel.get("name") or "", channel_id=channel.get("id") or "")
+        if item["title"]:
+            await asyncio.to_thread(cache.describe_watched, item["id"], item["title"], item["channel_name"], item["channel_id"])
+
+    await asyncio.gather(*(describe(item) for item in [i for i in page if not (i["title"] and i["channel_name"])][:24]))
+    return {"items": page, "total": len(items), "offset": offset}
 
 
 @router.get("/search")
@@ -638,16 +732,23 @@ async def report_youtube_session(report: YouTubeSessionReport) -> dict[str, Any]
         observed["video_id"] = ""
     session.report(applied_seq=report.applied_seq, **observed)
     if observed["video_id"] and report.duration:
-        await asyncio.to_thread(subscription_feed().save_progress, report.video_id, report.seconds, report.duration)
+        await asyncio.to_thread(subscription_feed().save_progress, report.video_id, report.seconds, report.duration,
+                                report.title, report.channel_name)
     return {"ok": True, "seq": session.seq}
 
 
 def _callback_page(ok: bool, message: str, *, status_code: int = 200) -> HTMLResponse:
-    status = "complete" if ok else "failed"
+    heading = "YouTube is connected" if ok else "YouTube didn't connect"
     event = "true" if ok else "false"
     return HTMLResponse(
-        "<html><body>"
-        f"<h1>YouTube OAuth {status}</h1><p>{message}</p>"
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
+        f"<title>{heading}</title><style>"
+        "body{margin:0;min-height:100vh;display:grid;place-items:center;background:#141110;color:#f2f0f0;"
+        "font:15px/1.5 'Segoe UI',system-ui,sans-serif;text-align:center}"
+        "h1{margin:18px 0 6px;font-size:22px;font-weight:600}p{margin:0;color:#a39b98}</style></head><body><main>"
+        "<svg width='56' height='56' viewBox='0 0 24 24' aria-hidden='true'><rect x='1' y='5' width='22' height='14' rx='4.5' fill='#f00'/>"
+        "<path d='M10 8.5l6 3.5-6 3.5z' fill='#fff'/></svg>"
+        f"<h1>{heading}</h1><p>{message}</p></main>"
         "<script>"
         "try {"
         f"localStorage.setItem('vellum:youtube-oauth-complete', JSON.stringify({{'ok':{event},'at':Date.now()}}));"

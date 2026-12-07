@@ -78,7 +78,7 @@
 <script type="text/babel" data-presets="react" src="components/browser-settings.jsx"></script>
 <script src="api/conversations.js"></script>
 <script src="api/bot-computers.js"></script>
-<script src="api/plugins.js?v=20261029-shared-select6"></script>
+<script src="api/plugins.js?v=20261207-yt12"></script>
 <script src="api/local-music.js?v=20261107-mp3"></script>
 <script src="components/local-music-playback.js"></script>
 <script type="text/babel" data-presets="react" src="components/local-music.jsx?v=20261107-mp3"></script>
@@ -86,9 +86,9 @@
 <link rel="stylesheet" href="components/music-page.css?v=20261107-mp3"/>
 <script type="text/babel" data-presets="react" src="components/music-page.jsx?v=20261107-mp3"></script>
 <script src="components/vendor/hls/hls.min.js?v=1.6.19"></script>
-<script src="api/youtube-player.js?v=20261206-yt6d"></script>
-<link rel="stylesheet" href="components/youtube-page.css?v=20261206-yt6d"/>
-<script type="text/babel" data-presets="react" src="components/youtube-page.jsx?v=20261206-yt6d"></script>
+<script src="api/youtube-player.js?v=20261207-yt12"></script>
+<link rel="stylesheet" href="components/youtube-page.css?v=20261207-yt12"/>
+<script type="text/babel" data-presets="react" src="components/youtube-page.jsx?v=20261207-yt12"></script>
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
 <script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261202-stream2"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
@@ -1533,6 +1533,27 @@ body{font-size:14px;font-family:var(--font-ui)}
 .yt-connpill{border-color:color-mix(in srgb,#FF0000 45%,var(--line2))!important;background:color-mix(in srgb,#FF0000 9%,transparent)!important}
 .yt-connpill:hover{background:color-mix(in srgb,#FF0000 16%,transparent)!important}
 .yt-dot{background:#FF0000!important;box-shadow:0 0 7px rgba(255,0,0,.55)!important}
+.ytc{width:400px;padding:28px 24px 24px}
+.ytc-close{position:absolute;top:12px;right:12px}
+.ytc-head{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:20px}
+.ytc-head h2{margin:0;font-size:18px;font-weight:600;color:var(--txt2)}
+.ytc-rows{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ytc-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px}
+.ytc-row+.ytc-row{border-top:1px solid var(--line)}
+.ytc-row>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ytc-row b,.ytc-wait b{font-size:14px;font-weight:500;color:var(--txt2)}
+.ytc-row span{font-size:12.5px;line-height:1.45;color:var(--dim)}
+.ytc-link{flex-shrink:0;border:none;background:none;padding:6px 10px;margin-right:-10px;border-radius:7px;color:var(--txt);font:inherit;font-size:13px;cursor:pointer}
+.ytc-link:hover:not(:disabled){background:var(--hover);color:var(--txt2)}
+.ytc-link:disabled{opacity:.5;cursor:default}
+.ytc-wait{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 12px 10px;text-align:center}
+.ytc-wait p{margin:0;font-size:13px;line-height:1.5;color:var(--dim)}
+.ytc-spin{width:26px;height:26px;margin-bottom:8px;border-radius:50%;border:2.5px solid var(--line2);border-top-color:var(--txt2);animation:xcspin .8s linear infinite}
+.ytc-error{margin-top:12px;font-size:12.5px;line-height:1.45;color:#e5685f;text-align:center}
+.ytc-btn{width:100%;margin-top:20px;padding:11px;border:none;border-radius:10px;background:var(--txt2);color:var(--bg);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.ytc-btn:hover:not(:disabled){opacity:.9}
+.ytc-btn:disabled{opacity:.5;cursor:default}
+.ytc-btn.quiet{background:var(--hover);color:var(--txt2)}
 .gc-body{background:#fff!important;color:#202124;overflow-y:auto;min-height:0}
 .gc-page{display:flex;flex-direction:column;align-items:center;padding:32px 40px 28px;text-align:center}
 .gc-logo{margin-bottom:14px}
@@ -2036,10 +2057,9 @@ const SpotifyAPI = {
   action: body => API.plugins.spotifyAction(body),
 };
 const YouTubeAPI = {
-  pushStatus: () => API.plugins.youtubePushStatus ? API.plugins.youtubePushStatus() : Promise.resolve(null),
-  creators: () => API.plugins.youtubeCreatorTracking(100),
   historyStatus: () => API.plugins.youtubeHistoryStatus(),
   status: () => API.plugins.youtubeStatus(),
+  oauthStatus: flowId => API.plugins.youtubeOAuthStatus(flowId),
   start: () => API.plugins.youtubeOAuthStart(),
   sync: key => API.plugins.youtubeSync(key || ''),
   disconnect: () => API.plugins.youtubeDisconnect(),
@@ -5632,18 +5652,16 @@ const GLogo = ({size=22}) => (
 const YTLogo = ({size=22}) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="5" width="22" height="14" rx="4.5" fill="#FF0000"/><path d="M10 8.5l6 3.5-6 3.5z" fill="#fff"/></svg>
 );
-const YouTubeConnectModal = ({onClose, onConnected, onDisconnect, onAction, onOpenHistory, onOpenAutomations}) => {
+const YouTubeConnectModal = ({onClose, onConnected, onDisconnect, onAction, onOpenHistory}) => {
   const [status, setStatus] = useState(null);
-  const [creators, setCreators] = useState(null);
-  const [pushStatus, setPushStatus] = useState(null);
   const [history, setHistory] = useState(null);
-  const [historyUrl, setHistoryUrl] = useState('https://www.youtube.com/feed/history');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const attempt = React.useRef(0);
   const loadStatus = async () => {
     try {
       const next = await YouTubeAPI.status();
-      setStatus(next); setError('');
+      setStatus(next);
       return next;
     } catch (err) {
       setError(err && err.message ? err.message : 'YouTube status is unavailable.');
@@ -5651,132 +5669,101 @@ const YouTubeConnectModal = ({onClose, onConnected, onDisconnect, onAction, onOp
     }
   };
   useEffect(() => {
-    YouTubeAPI.creators().then(setCreators).catch(() => {});
-    let alive=true, readingPush=false;
-    const refreshPush=async()=>{
-      if (!alive || readingPush || !YouTubeAPI.pushStatus) return;
-      readingPush=true;
-      try {const next=await YouTubeAPI.pushStatus();if (alive) setPushStatus(next);}
-      catch (_) {} finally {readingPush=false;}
-    };
-    refreshPush();
-    const pushTimer=setInterval(refreshPush,10000);
-    YouTubeAPI.historyStatus().then(next => { setHistory(next); setHistoryUrl(next.config.url); }).catch(() => {});
     loadStatus();
-    const onComplete = event => {
-      if (!event.data || event.data.type !== 'vellum:youtube-oauth-complete') return;
-      loadStatus();
-    };
-    const onStorage = event => { if (event.key === 'vellum:youtube-oauth-complete') loadStatus(); };
-    window.addEventListener('message', onComplete);
-    window.addEventListener('storage', onStorage);
-    return () => { alive=false;clearInterval(pushTimer);window.removeEventListener('message', onComplete); window.removeEventListener('storage', onStorage); };
+    YouTubeAPI.historyStatus().then(setHistory).catch(() => {});
+    const onKey = event => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => { attempt.current++; window.removeEventListener('keydown', onKey); };
   }, []);
+  const failed = 'Google sign-in did not finish. Try again.';
   const begin = async () => {
-    if (busy) return;
+    const mine = ++attempt.current;
     setBusy('connect'); setError('');
-    const popup = window.open('about:blank', 'vellum-youtube-oauth', 'popup,width=620,height=760');
+    const desktop = window.VellumDesktop && window.VellumDesktop.runtime === 'electron';
+    const popup = desktop ? null : window.open('about:blank', 'vellum-youtube-oauth', 'popup,width=620,height=760');
     try {
       const receipt = await onAction('youtube.connection.start', {}, {suppressClientEffect:true});
-      if (!receipt || receipt.status !== 'applied') throw new Error(receipt && receipt.message || 'Could not start YouTube authorization.');
-      const authorizationUrl = receipt.result && receipt.result.connection && (receipt.result.connection.open_url || receipt.result.connection.authorization_url);
-      if (!authorizationUrl) throw new Error('YouTube authorization URL is unavailable.');
-      if (popup) popup.location.href = authorizationUrl;
-      else window.open(authorizationUrl, '_blank', 'noopener,noreferrer');
-      const startedAt = Date.now();
-      const poll = async () => {
-        const next = await loadStatus();
-        if (next && next.connected && !next.authorization_required) return;
-        if (Date.now() - startedAt < 180000) setTimeout(poll, 1800);
-      };
-      setTimeout(poll, 1200);
+      if (!receipt || receipt.status !== 'applied') throw new Error(receipt && receipt.message || 'Could not start the Google sign-in.');
+      const connection = receipt.result && receipt.result.connection || {};
+      const url = connection.open_url || connection.authorization_url;
+      if (!url) throw new Error('Could not start the Google sign-in.');
+      const flowId = new URL(url).searchParams.get('flow_id') || new URL(url).searchParams.get('state') || '';
+      if (desktop) await window.VellumDesktop.invoke('open_plugin_oauth', {url});
+      else if (popup) popup.location.href = url;
+      else window.open(url, '_blank', 'noopener,noreferrer');
+      // Google's page is elsewhere: watch this sign-in and carry on here by itself.
+      const until = Date.now() + 600000;
+      while (attempt.current === mine && Date.now() < until) {
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        if (attempt.current !== mine) return;
+        const flow = await YouTubeAPI.oauthStatus(flowId).catch(() => null);
+        if (attempt.current !== mine) return;
+        if (flow && flow.status === 'complete') {
+          const next = await loadStatus();
+          onAction('youtube.sync', {idempotency_key:'connected:' + Date.now()}, {suppressClientEffect:true}).catch(() => {});
+          onConnected(next || {connected:true});
+          return;
+        }
+        if (flow && flow.status !== 'pending') throw new Error(failed);
+      }
+      if (attempt.current === mine) throw new Error(failed);
     } catch (err) {
       if (popup) popup.close();
-      setError(err && err.message ? err.message : 'Could not start YouTube authorization.');
-    } finally { setBusy(''); }
-  };
-  const sync = async () => {
-    setBusy('sync'); setError('');
-    try {
-      const receipt = await onAction('youtube.sync', {idempotency_key:'manual:' + Date.now()});
-      if (!receipt || receipt.status !== 'applied') throw new Error(receipt && receipt.message || 'YouTube synchronization failed.');
-      await loadStatus();
+      if (attempt.current === mine) { setError(err && err.message ? err.message : failed); setBusy(''); }
     }
-    catch (err) { setError(err && err.message ? err.message : 'YouTube synchronization failed.'); }
-    finally { setBusy(''); }
   };
-  const connected = !!(status && status.connected);
-  const authorizationRequired = !!(status && status.authorization_required);
   const historyAction = async action => {
+    const arguments_ = action === 'youtube.history.configure' ? {url:history && history.config && history.config.url || 'https://www.youtube.com/feed/history', timezone:Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'} : {};
+    const receipt = await onAction(action, arguments_);
+    if (!receipt || receipt.status !== 'applied') throw new Error(receipt && receipt.message || 'Watch history could not be refreshed.');
+  };
+  const refreshHistory = async () => {
     setBusy('history'); setError('');
     try {
-      const arguments_ = action === 'youtube.history.configure' ? {url:historyUrl, timezone:Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'} : {};
-      const receipt = await onAction(action, arguments_);
-      if (!receipt || receipt.status !== 'applied') throw new Error(receipt && receipt.message || 'History action failed.');
-    } catch (err) { setError(err.message || 'History action failed.'); }
-    finally { setHistory(await YouTubeAPI.historyStatus().catch(() => null)); setBusy(''); }
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (history && history.config && zone && history.config.timezone !== zone) await historyAction('youtube.history.configure');
+      await historyAction('youtube.history.refresh');
+    } catch (err) { setError(err.message || 'Watch history could not be refreshed.'); }
+    finally { setHistory(await YouTubeAPI.historyStatus().catch(() => history)); setBusy(''); }
   };
+  const connected = !!(status && status.connected);
+  const needsGoogle = !!status && (!connected || status.authorization_required || status.authorization_expiring);
+  const account = !status ? 'Checking…'
+    : !status.configured ? 'Google sign-in is not set up in this copy of Vellum'
+    : status.authorization_required ? 'Google needs you to sign in again'
+    : status.authorization_expiring ? 'Access ends ' + new Date(status.authorization_expires_at).toLocaleDateString()
+    : connected ? 'Connected' + (status.channel_title ? ' as ' + status.channel_title : '')
+    : 'Not connected';
+  const signIn = history && ['sign_in_required', 'browser_closed', 'account_unavailable', 'not_refreshed'].includes(history.status);
+  const saved = history && history.records ? history.records.toLocaleString() + ' videos saved' : '';
+  const updated = history && history.last_success_at ? 'updated ' + new Date(history.last_success_at).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'}) : '';
+  const historyText = busy === 'history' ? 'Reading your history…'
+    : signIn ? "Sign in to YouTube in Vellum's browser to keep this up to date"
+    : [saved, updated].filter(Boolean).join(', ') || 'Nothing saved yet';
   return (
     <React.Fragment>
       <div className="backdrop dim xc-backdrop" onClick={onClose}/>
-      <div className="xc-win gc-win" role="dialog" aria-label="Connect YouTube">
-        <div className="xc-bar">
-          <div className="xc-dots"><span className="xc-dot r" onClick={onClose} title="Close"/><span className="xc-dot y"/><span className="xc-dot g"/></div>
-          <div className="xc-url"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>accounts.google.com<span className="xc-url-path">/o/oauth2/v2/auth</span></div>
-          <button className="xc-close" onClick={onClose} aria-label="Close"><IcX size={15}/></button>
-        </div>
-        <div className="xc-body gc-body">
-          <div className="gc-page">
-            <div className="gc-logo"><GLogo size={28}/></div>
-            <div className="gc-h">{authorizationRequired ? 'Reconnect YouTube' : connected ? 'YouTube connected' : 'Connect YouTube'}</div>
-            <div className="gc-sub">{connected ? (status.channel_title || 'Your primary YouTube channel') : 'Google handles sign-in and consent in a secure browser window.'}</div>
-            <div className="gc-perm-title">Read-only access</div>
-            <div className="gc-perms">
-              <div className="gc-perm"><YTLogo size={16}/>View your YouTube channel identity</div>
-              <div className="gc-perm"><YTLogo size={16}/>Read your channel subscriptions</div>
-            </div>
-            <div className="gc-trust">Vellum does not request your email, password, uploads, comments, or write access. OAuth tokens stay in your operating-system keyring.</div>
-            {status?.authorization_expires_at && <div className="gc-note" role={status.authorization_expiring ? 'alert' : 'status'}>Google access expires {new Date(status.authorization_expires_at).toLocaleString()}. Renew access before this time to keep notifications running. This deadline comes from Google and is separate from hourly access-token refreshes.</div>}
-            {authorizationRequired && <div className="gc-note" role="alert">Google rejected the saved authorization. Reconnect YouTube to verify new video lengths and read public channel topics. Your saved history and creator choices remain available.</div>}
-            <div className="gc-perm-title">Watch history through Vellum's browser</div>
-            {creators && creators.configured && <div className="gc-note" aria-live="polite">
-              Creator tracking: {creators.enabled ? 'Enabled' : 'Paused'}.<br/>
-              {creators.min_duration_seconds > 0 && <>Upload notifications: videos longer than {creators.min_duration_seconds / 60} minutes. {creators.pending_duration_checks} awaiting duration verification.<br/></>}
-              {!!creators.active_topics?.length && <>Current interests: {creators.active_topics.map(topic => topic.replaceAll('_',' ')).join(', ')}.<br/></>}
-              Quiet baseline: {creators.baselined_channels} of {creators.monitored_channels} selected creators at the last check.<br/>
-              <details><summary>{creators.creators.filter(item => item.state === 'monitoring').length} selected creators</summary>{creators.creators.filter(item => item.state === 'monitoring').map(item => item.name).join(', ') || 'Waiting for repeated recent activity.'}</details>
-              {creators.excluded.length} explicit exclusions. Current interests fade; seasonal relationships are retained.<br/>
-              {!!creators.warnings?.length && <details><summary>Source checks needing attention: {creators.warnings.length}</summary>{creators.warnings.map(warning => warning.replaceAll('_',' ')).join(' ')}</details>}
-              Manage creator uploads in Automations using the button below.
+      <div className="xc-win ytc" role="dialog" aria-modal="true" aria-label="YouTube connection">
+        <button className="xc-close ytc-close" onClick={onClose} aria-label="Close"><IcX size={15}/></button>
+        <div className="ytc-head"><YTLogo size={40}/><h2>{connected ? 'YouTube' : 'Connect YouTube'}</h2></div>
+        {busy === 'connect'
+          ? <div className="ytc-wait" role="status"><span className="ytc-spin"/><b>Waiting for Google</b><p>Finish signing in in your browser. Vellum comes back by itself.</p></div>
+          : <div className="ytc-rows">
+              <div className="ytc-row">
+                <div><b>Google account</b><span role={status && status.authorization_required ? 'alert' : undefined}>{account}</span></div>
+                {connected && <button className="ytc-link" onClick={onDisconnect}>Disconnect</button>}
+              </div>
+              <div className="ytc-row">
+                <div><b>Watch history</b><span aria-live="polite">{historyText}</span></div>
+                {history && <button className="ytc-link" disabled={!!busy} onClick={signIn ? () => onOpenHistory(history.config && history.config.url || 'https://www.youtube.com/feed/history') : refreshHistory}>{signIn ? 'Sign in' : 'Refresh'}</button>}
+              </div>
             </div>}
-            {pushStatus && <div className="gc-note" aria-live="polite">{pushStatus.endpoint_configured
-              ? <>YouTube push: {pushStatus.active_channels} of {pushStatus.desired_channels} channel subscriptions active. {pushStatus.pending_channels} awaiting verification; {pushStatus.queued_uploads} received uploads awaiting processing. Last event: {pushStatus.last_received_at ? new Date(pushStatus.last_received_at).toLocaleString() : 'None yet'}. {pushStatus.warnings?.join(' ')}
-                {typeof pushStatus.saved_subscriptions === 'number' && <div>{pushStatus.saved_subscriptions} saved YouTube subscriptions; {pushStatus.eligible_subscriptions} eligible after exclusions. The total above also includes other tracked creators.</div>}
-                {pushStatus.transport === 'hosted' && <div>Hosted receiver · {pushStatus.relay_retention_days}-day catch-up while this laptop is off. Last sync: {pushStatus.last_relay_sync_at ? new Date(pushStatus.last_relay_sync_at).toLocaleString() : 'Not synced yet'}. Older uploads are saved quietly.</div>}
-              </>
-              : <>YouTube push needs a public HTTPS callback endpoint. RSS monitoring continues with the limits above.</>}
-            </div>}
-            <div className="gc-note">Sign into YouTube once in Vellum's browser. Refresh reads up to 100 loaded history entries and saves them locally. Browser sign-in is separate from Google OAuth.</div>
-            {history && <div className="gc-note" aria-live="polite">{history.message}<br/>{history.records} dated history records saved. Last successful refresh: {history.last_success_at ? new Date(history.last_success_at).toLocaleString() : 'Never'}.</div>}
-            <label className="gc-note">History page URL<input aria-label="YouTube history page URL" value={historyUrl} onChange={event => setHistoryUrl(event.target.value)} style={{width:'100%',marginTop:6}}/></label>
-            <div className="gc-actions">
-              <button className="gc-cancel" disabled={!!busy} onClick={() => historyAction('youtube.history.configure')}>Save URL and timezone</button>
-              <button className="gc-cancel" disabled={!!busy} onClick={() => onOpenHistory(history && history.config.url || 'https://www.youtube.com/feed/history')}>Open History</button>
-              <button className="gc-btn" disabled={!!busy} onClick={() => historyAction('youtube.history.refresh')}>{busy === 'history' ? 'Working...' : 'Refresh history'}</button>
-            </div>
-            <div className="gc-note">For optional updates every 15 minutes, enable “YouTube history refresh” in Automations. Updates run quietly in a temporary tab while Vellum’s backend is running. Resume browser agent control if paused. <button className="gc-cancel" onClick={onOpenAutomations}>Open Automations</button></div>
-            {!status && !error && <div className="gc-note">Checking connection status...</div>}
-            {status && !status.configured && <div className="gc-note">Set <b>YOUTUBE_OAUTH_CLIENT_ID</b> and <b>YOUTUBE_OAUTH_CLIENT_SECRET</b> in the local .env file, then restart Vellum.</div>}
-            {error && <div className="gc-note" style={{color:'#ff7b72'}}>{error}</div>}
-            <div className="gc-actions" style={{flexWrap:'wrap'}}>
-              <button className="gc-cancel" onClick={onClose}>Cancel</button>
-              {(!connected || authorizationRequired || status?.authorization_expires_at) && <button className="gc-btn" disabled={busy === 'connect' || !!(status && !status.configured)} onClick={begin}>{busy === 'connect' ? 'Opening Google...' : authorizationRequired ? 'Reconnect with Google' : connected ? 'Renew Google access' : 'Continue with Google'}</button>}
-              {connected && <button className="gc-cancel" disabled={busy === 'sync' || authorizationRequired} onClick={sync}>{busy === 'sync' ? 'Syncing...' : 'Sync subscriptions'}</button>}
-              {connected && <button className="gc-cancel" disabled={!!busy} onClick={onDisconnect}>Disconnect Google</button>}
-              {connected && <button className="gc-btn" onClick={() => onConnected(status)}>Done</button>}
-            </div>
-          </div>
-        </div>
+        {error && <div className="ytc-error" role="alert">{error}</div>}
+        {busy === 'connect'
+          ? <button className="ytc-btn quiet" onClick={() => { attempt.current++; setBusy(''); }}>Cancel</button>
+          : needsGoogle
+            ? <button className="ytc-btn" disabled={!!busy || !status.configured} onClick={begin}>{connected || status.authorization_required ? 'Reconnect with Google' : 'Continue with Google'}</button>
+            : <button className="ytc-btn" onClick={onClose}>Done</button>}
       </div>
     </React.Fragment>
   );
@@ -11660,7 +11647,14 @@ const [slashSkills, setSlashSkills] = useState([]);
   const workspaceBrowserSelected=workspaceProperties.content==='browser';
   const workspaceBrowserVisible=workspacePanelVisible && workspaceBrowserSelected && browserFeature;
   const workspaceMode=workspaceLayout.surfaces['right-panel'].properties.layout==='full'?'full':'split';
-  const featureOwnsSidebar=['apps','music'].includes(view);
+  const featureOwnsSidebar=['apps','music','youtube'].includes(view);
+  const youtubeOpened=useRef(false);
+  if(view==='youtube')youtubeOpened.current=true;
+  const [youtubeGuideVisible,setYoutubeGuideVisible]=useState(true);
+  useEffect(()=>{
+    const listener=event=>setYoutubeGuideVisible(!!event.detail?.visible);
+    window.addEventListener('vellum:youtube-guide-state',listener);return()=>window.removeEventListener('vellum:youtube-guide-state',listener);
+  },[]);
   const [scheduledFocus, setScheduledFocus] = useState(null);
   // A task's own chat or one of its run chats keeps the Scheduled sidebar and its task selected.
   const activeScheduledTask = activeChatId ? automations.find(task => 'scheduled-task-' + task.id === activeChatId
@@ -11673,10 +11667,11 @@ const [slashSkills, setSlashSkills] = useState([]);
   const shellSidebarVisible=shellSidebarPinned||sidebarPeeking;
   const activeSidebarWidth=mainSidebarContext==='scheduled'?scheduledSidebarWidth:sidebarWidth;
   const [musicSidebarVisible,setMusicSidebarVisible]=useState(true);
-  const contextualSidebarVisible=view==='apps'?pluginSidebarVisible:view==='music'?musicSidebarVisible:shellSidebarPinned;
+  const contextualSidebarVisible=view==='apps'?pluginSidebarVisible:view==='music'?musicSidebarVisible:view==='youtube'?youtubeGuideVisible:shellSidebarPinned;
   const toggleContextualSidebar=()=>{
     if(settingsOpen)return;
     if(view==='music'){window.dispatchEvent(new Event('vellum:music-sidebar-toggle'));return;}
+    if(view==='youtube'){window.dispatchEvent(new Event('vellum:youtube-guide-toggle'));return;}
     if(view==='apps'){dispatchSurfacePresentation('plugin-sidebar',{visible:!contextualSidebarVisible},{notify:false});return;}
     if(scheduledContext){
       sidebarHoverSuppressed.current=scheduledSidebarOpen&&!!document.querySelector('.app-destination-rail:hover')?'scheduled':false;
@@ -11703,7 +11698,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     window.addEventListener('vellum:music-sidebar-state',listener);return()=>window.removeEventListener('vellum:music-sidebar-state',listener);
   },[]);
   useEffect(()=>{
-    const publish=()=>window.dispatchEvent(new CustomEvent('vellum:sidebar-state',{detail:{visible:contextualSidebarVisible,context:scheduledContext?'Scheduled':view==='apps'?'Customize':view==='music'?'Music':view==='library'?'Library':'Conversations',disabled:settingsOpen}}));
+    const publish=()=>window.dispatchEvent(new CustomEvent('vellum:sidebar-state',{detail:{visible:contextualSidebarVisible,context:scheduledContext?'Scheduled':view==='apps'?'Customize':view==='music'?'Music':view==='youtube'?'YouTube':view==='library'?'Library':'Conversations',disabled:settingsOpen}}));
     const toggle=()=>toggleContextualSidebar();
     window.addEventListener('vellum:sidebar-toggle',toggle);window.addEventListener('vellum:sidebar-ready',publish);publish();
     return()=>{window.removeEventListener('vellum:sidebar-toggle',toggle);window.removeEventListener('vellum:sidebar-ready',publish);};
@@ -12110,7 +12105,8 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenChat={openScheduledRunChat} onOpenTask={openScheduledTask} onItemsChange={setAutomations} onAction={dispatchAutomationAction}/>}
             {view === 'apps' && <BackendConnectorsView onCreatePlugin={createPlugin} sidebarPeeking={railPreview==='apps'} onPreviewEnter={revealSidebar} onPreviewLeave={hideSidebarPeek} navigationTarget={pluginNavigation} sidebarVisible={pluginSidebarVisible} onSidebarVisibility={visible=>dispatchSurfacePresentation('plugin-sidebar',{visible},{notify:false})} key={pluginDirectoryRevision} onSkillAction={dispatchSkillAction} onTry={tryPlugin} onAdd={dispatchKnowledgeAction} onConfirmAdd={confirmAppAction} onCancelAdd={cancelAppAction} renderSkills={(skill,add)=><SkillsHubView embedded initialSkill={skill} initialAdd={add} onSkillAction={dispatchSkillAction}/>} mode="directory" onManage={target=>{setSettingsPluginTarget(target);setSettingsTab('Plugins');dispatchSurfacePresentation('settings',{visible:true});}} apps={pluginCatalog.loaded?apps:[]} catalogState={pluginCatalog} onRetry={refreshPlugins} onCalendarAction={dispatchKnowledgeAction} youtubeIntelligence={ytIntelligence} onOpenSkills={() => nav('skills')} onPluginState={(pluginId,enabled) => dispatchKnowledgeAction('plugin.state.set',{plugin_id:pluginId,enabled})}/>}
             {view === 'music' && <div className="music-page-mount" ref={setMusicPageTarget}/>}
-            {view === 'youtube' && <window.VellumUI.YouTubePage/>}
+            {/* Stays mounted once opened: a video keeps playing while other pages are used. */}
+            {youtubeOpened.current && <div className="yt-host" data-active={view === 'youtube'}><window.VellumUI.YouTubePage active={view === 'youtube'} onShow={() => nav('youtube')}/></div>}
             {pluginPage(view) && <window.VellumHarness.VellumSlot name="shell.view" entryKey={view} props={{app:{view, nav, analyticsControl:observabilityControl, onAnalyticsAction:dispatchObservabilityAction}}}/>}
             {view === 'memory' && <window.VellumUI.MemoryPage onMemoryAction={dispatchMemoryAction} onOpenChat={prompt => sendMessage(prompt, [], {forceNew:true, projectId:null})} onOpenSettings={() => {setSettingsTab('Personalization');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}}/>}
             {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={models} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
@@ -12237,7 +12233,6 @@ const [slashSkills, setSlashSkills] = useState([]);
               setYtConnectOpen(false);
             } catch (error) { pushToast(error.message || 'Could not open YouTube History.'); }
           }}
-          onOpenAutomations={() => { setYtConnectOpen(false); nav('automations'); }}
           onClose={() => setYtConnectOpen(false)}
           onAction={dispatchKnowledgeAction}
           onConnected={status => { setYtConn(status); refreshYouTubeIntelligence(); setYtConnectOpen(false); pushToast('YouTube connected'); }}/>

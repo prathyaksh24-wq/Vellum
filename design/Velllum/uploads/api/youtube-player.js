@@ -19,7 +19,8 @@
     prefetch: video => client.request(base+'/prefetch?'+new URLSearchParams({video}),{method:'POST'}),
     session: signal => get('/session',null,signal),
     report: body => client.request(base+'/session/report',client.jsonOptions('POST',body)),
-    home: signal => get('/home',null,signal),
+    home: (signal, {fresh=false}={}) => get('/home',fresh?{fresh:'true'}:null,signal),
+    history: ({offset=0,limit=60}={}, signal) => get('/watch-history',{offset,limit},signal),
     search: ({q,sort,date,type,duration}, signal) => get('/search',Object.fromEntries(Object.entries({q,sort,date,type,duration}).filter(([,v]) => v)),signal),
     more: (token, endpoint, signal) => get('/more',{token,endpoint},signal),
     suggest: (q, signal) => get('/suggest',{q},signal),
@@ -34,6 +35,14 @@
     // Extras: SponsorBlock and DeArrow are asked by hash prefix; Return YouTube Dislike by video id.
     sponsorblock: (video, categories, signal) => get('/sponsorblock',{video,categories:categories.join(',')},signal),
     branding: (ids, signal) => get('/branding',{ids:ids.join(',')},signal),
+    // Channel icons for videos listed without one (watch history).
+    channelIcons: ids => get('/channel-icons',{ids:ids.join(',')}),
+    // The bell: new uploads, sharing their read state with Vellum's Notifications.
+    notifications: signal => get('/notifications',null,signal),
+    readNotifications: ids => window.VellumApi.appActions.dispatch({action_id:'automation.notifications.read',arguments:{ids}},{source:'ui'}),
+    // The account history that Vellum's signed-in Browser can read.
+    historyStatus: () => get('/history/status'),
+    refreshHistory: () => window.VellumApi.appActions.dispatch({action_id:'youtube.history.refresh',arguments:{}},{source:'ui'}),
     votes: (video, signal) => get('/votes',{video},signal),
     shorts: ({token='',seed=''}={}, signal) => get('/shorts',Object.fromEntries(Object.entries({token,seed}).filter(([,v]) => v)),signal),
     liveChat: (token, signal) => get('/live-chat',{token},signal),

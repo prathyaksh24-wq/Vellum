@@ -23,7 +23,7 @@ Run receipts include counts and status rather than video titles or account IDs.
 Sign-in or parser failures appear in history status and fail the automation run;
 an overlapping browser operation or refresh skips it. There is no second scheduler or database.
 
-The connection dialog's **Save URL and timezone** sets a validated HTTPS YouTube
+The `youtube.history.configure` App Action sets a validated HTTPS YouTube
 `/feed/` URL and an IANA timezone. The current reader records the browser's
 reported timezone on each refresh and uses it for relative headings and day
 queries; the configured timezone remains a fallback for older adapters. Renderer recognition

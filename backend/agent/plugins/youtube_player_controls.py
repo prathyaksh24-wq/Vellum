@@ -45,8 +45,9 @@ class YouTubePlayerRequest(BaseModel):
 class YouTubeNavigateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    page: Literal["home", "subscriptions", "shorts", "downloads", "settings", "search", "channel", "playlist"] = Field(
+    page: Literal["home", "subscriptions", "history", "shorts", "downloads", "settings", "search", "channel", "playlist"] = Field(
         description="home (videos picked from what was watched and searched here), subscriptions (newest uploads), "
+                    "history (what was watched), "
                     "shorts (the vertical Shorts player), downloads (downloaded videos and their progress), "
                     "settings (SponsorBlock, DeArrow, dislikes and download preferences), "
                     "search (needs `query`), channel (needs `channel`), playlist (needs `playlist`).")
@@ -131,7 +132,7 @@ def youtube_player_contribution(session_provider=player_session) -> PluginContri
             raise PluginContributionActionError("YOUTUBE_NAVIGATE_INVALID", str(exc.errors()[0].get("msg", exc))) from exc
         command = session_provider().push("navigate", **request.model_dump(exclude_none=True))
         where = {"home": "Home", "subscriptions": "Subscriptions", "search": f"results for “{request.query}”",
-                 "shorts": "Shorts", "downloads": "Downloads", "settings": "YouTube settings",
+                 "history": "your watch history", "shorts": "Shorts", "downloads": "Downloads", "settings": "YouTube settings",
                  "channel": "the channel", "playlist": "the playlist"}[request.page]
         return {"changed": True, "seq": command["seq"], "command": command, "_message": f"Showing {where} on the YouTube page."}
 
@@ -170,7 +171,7 @@ def youtube_player_contribution(session_provider=player_session) -> PluginContri
         PluginActionContribution(
             definition=AppActionDefinition(
                 id=NAVIGATE_ACTION_ID, title="Show a YouTube page",
-                description="Show Home, Subscriptions, search results, a channel or a playlist on Vellum's YouTube page.",
+                description="Show Home, Subscriptions, watch history, search results, a channel or a playlist on Vellum's YouTube page.",
                 access_class="write", idempotent=True, confirmation_rule="current_user_intent",
                 argument_schema=YouTubeNavigateRequest.model_json_schema(), audit_label=NAVIGATE_ACTION_ID,
                 required_permissions=[PLAYER_ACTION_ID], **common),

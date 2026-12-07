@@ -27,6 +27,16 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
     } catch { return null; }
   }
 
+  // Sign-in finished in another app's window. Windows ignores a plain focus() from a
+  // background app, so raise the window above the browser for a moment.
+  function bringBack(owner) {
+    if(owner.isDestroyed())return;
+    if(owner.isMinimized())owner.restore();
+    owner.setAlwaysOnTop?.(true);
+    owner.show();owner.moveTop?.();electron.app?.focus?.({steal:true});owner.focus();
+    owner.setAlwaysOnTop?.(false);
+  }
+
   function openProviderAuth(owner, url, {provider,flowId}) {
     const key=provider+':'+flowId;
     if(providerAuthSessions.has(key))return providerAuthSessions.get(key).opening;
@@ -48,7 +58,7 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
         if(response.ok){
           const result=await response.json();
           if(['connected','complete','failed','cancelled','expired'].includes(result.status)){
-            finish();if(!owner.isDestroyed()){if(owner.isMinimized())owner.restore();owner.show();owner.focus();}return;
+            finish();bringBack(owner);return;
           }
         }
       } catch {/* Original app keeps polling and exposes connection errors. */}

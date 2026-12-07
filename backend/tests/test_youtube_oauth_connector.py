@@ -476,3 +476,35 @@ def test_youtube_status_reports_known_grant_deadline_and_expiry(tmp_path,monkeyp
     store._atomic_write(store.metadata_path,metadata)
     status=youtube_runtime.youtube_status()
     assert status['authorization_required'] and status['status']=='authorization_required'
+
+
+def _subscription_client(tmp_path, passes):
+    """A client whose nth full read of the (single-page) list returns the nth pass's channel ids."""
+    module = youtube_module()
+    store = module.auth.YouTubeAuthStore(tmp_path, keyring_backend=FakeKeyring())
+    store.save_tokens({"access_token": "access", "expires_at": 10_000})
+    reads = iter(passes)
+
+    def request(_method: str, _url: str, **_kwargs):
+        return FakeResponse({"items": [{"id": c, "snippet": {"title": c, "resourceId": {"channelId": c}}} for c in next(reads)]})
+
+    return module.client.YouTubeClient(client_id="client", client_secret="secret", store=store, request_backend=request, clock=lambda: 100.0)
+
+
+def test_subscription_pages_that_repeat_channels_are_read_again_until_complete(tmp_path: Path) -> None:
+    client = _subscription_client(tmp_path, [["UC-a", "UC-a", "UC-b"], ["UC-c", "UC-b", "UC-b"]])
+    assert sorted(item["channel_id"] for item in client.list_subscriptions()) == ["UC-a", "UC-b", "UC-c"]
+    assert client.subscriptions_complete
+    client = _subscription_client(tmp_path, [["UC-a", "UC-a"]] * 8)
+    assert [item["channel_id"] for item in client.list_subscriptions()] == ["UC-a"]
+    assert not client.subscriptions_complete
+
+
+def test_an_incomplete_subscription_list_unsubscribes_nothing(tmp_path: Path) -> None:
+    store = KnowledgeStore(tmp_path / "knowledge.db", tmp_path / "blobs")
+    client = FakeYouTubeClient()
+    sync = YouTubeKnowledgeSync(client=client, core=SimpleNamespace(store=store))
+    sync.run(idempotency_key="snapshot-1")
+    client.subscriptions, client.subscriptions_complete = client.subscriptions[:1], False
+    assert sync.run(idempotency_key="snapshot-2")["stats"]["subscriptions_deactivated"] == 0
+    assert {source["status"] for source in store.list_sources(kind="youtube_subscription")} == {"active"}

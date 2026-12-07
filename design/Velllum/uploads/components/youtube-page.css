@@ -7,7 +7,8 @@
 }
 [data-background-tone="light"] .yt-page{--yt-text:#0f0f0f;--yt-muted:#606060;--yt-line:rgba(0,0,0,.1);--yt-hover:rgba(0,0,0,.05);--yt-field:#fff;--yt-raised:#f2f2f2;--yt-bg:#fff}
 .yt-page *{box-sizing:border-box}
-.yt-page button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
+/* :where keeps this reset weaker than any button class below, so their padding and fill apply. */
+.yt-page :where(button){font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:left}
 .yt-page button:disabled{opacity:.4;cursor:default}
 
 .yt-masthead{position:relative;flex:none;height:56px;display:flex;align-items:center;gap:8px;padding:0 16px}
@@ -15,6 +16,29 @@
 .yt-icon-btn:hover:not(:disabled){background:var(--yt-hover)}
 .yt-logo{display:flex;align-items:center;gap:3px;padding:0 14px 0 6px;height:40px;flex:none}
 .yt-logo span{font-family:"YouTube Sans",Roboto,Arial,sans-serif;font-weight:700;font-size:19px;letter-spacing:-.6px}
+.yt-bell{position:relative;flex:none}
+.yt-bell .yt-icon-btn{position:relative}
+.yt-bell-count{position:absolute;top:2px;left:20px;min-width:16px;padding:0 4px;box-sizing:content-box;height:16px;margin-left:-2px;border:2px solid var(--yt-bg);border-radius:10px;background:#e1002d;color:#fff;font-size:12px;line-height:16px;font-weight:400;text-align:center}
+.yt-bell-panel{position:absolute;top:44px;right:0;width:min(480px,calc(100vw - 48px));max-height:min(640px,calc(100vh - 100px));display:flex;flex-direction:column;border-radius:12px;background:#282828;box-shadow:0 4px 32px rgba(0,0,0,.4);z-index:60;overflow:hidden}
+[data-background-tone="light"] .yt-bell-panel{background:#fff;box-shadow:0 4px 32px rgba(0,0,0,.14)}
+.yt-bell-panel header{flex:none;display:flex;align-items:center;justify-content:space-between;height:48px;padding:0 16px;border-bottom:1px solid var(--yt-line)}
+.yt-page .yt-bell-panel h2{margin:0;font-size:16px;font-weight:400}
+.yt-page .yt-bell-panel h3{margin:0;padding:16px 16px 4px;font-size:16px;font-weight:500}
+.yt-bell-panel header button{color:var(--yt-muted);font-size:13px}
+.yt-bell-panel header button:hover{color:var(--yt-text)}
+.yt-bell-list{flex:1;min-height:0;overflow-y:auto;padding-bottom:8px;scrollbar-width:thin;scrollbar-color:#717171 transparent}
+.yt-page .yt-bell-row{width:100%;display:flex;align-items:flex-start;gap:16px;padding:16px 16px 16px 0;text-align:left}
+.yt-page .yt-bell-row:hover{background:var(--yt-hover)}
+.yt-bell-dot{flex:none;width:4px;height:4px;margin:22px -10px 0 6px;border-radius:50%}
+.yt-bell-dot.on{background:#3ea6ff}
+.yt-bell-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.yt-bell-title{font-size:14px;line-height:20px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.yt-bell-time{font-size:12px;line-height:18px;color:var(--yt-muted)}
+.yt-bell-thumb{flex:none;width:86px;height:48px;object-fit:cover;border-radius:4px;background:var(--yt-raised)}
+.yt-bell-empty{display:flex;flex-direction:column;align-items:center;gap:8px;padding:64px 32px;color:var(--yt-muted);font-size:14px;text-align:center}
+.yt-bell-empty strong{color:var(--yt-text);font-size:16px;font-weight:400}
+.yt-history-note{margin:-8px 0 16px;color:var(--yt-muted);font-size:14px}
+.yt-page .yt-history-note button{color:#3ea6ff;font-weight:500}
 .yt-search{flex:1;max-width:640px;margin:0 auto;display:flex;height:40px}
 .yt-search input{flex:1;min-width:0;height:40px;padding:0 4px 0 16px;border:1px solid #303030;border-right:0;border-radius:40px 0 0 40px;background:var(--yt-field);color:var(--yt-text);font:inherit;font-size:16px;outline:none}
 [data-background-tone="light"] .yt-search input{border-color:#d3d3d3}
@@ -24,7 +48,8 @@
 .yt-progress{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--yt-red);transform-origin:left;transition:transform .3s ease}
 
 .yt-body{flex:1;min-height:0;display:flex}
-.yt-guide{flex:none;width:240px;overflow-y:auto;padding:12px;scrollbar-width:thin}
+.yt-guide{flex:none;width:240px;overflow-y:auto;padding:12px;scrollbar-width:none}
+.yt-guide::-webkit-scrollbar{display:none}
 .yt-guide-row{width:100%;height:40px;display:flex;align-items:center;gap:24px;padding:0 12px;border-radius:10px}
 .yt-guide-row span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .yt-guide-row:hover{background:var(--yt-hover)}
@@ -171,7 +196,7 @@
 .yt-sentinel{min-height:1px;display:flex;justify-content:center;padding:8px 0}
 .yt-section-title{margin:0 0 16px;font-size:20px;line-height:28px;font-weight:700}
 .yt-clamp-2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.yt-page .yt-chip{margin-left:0;display:inline-flex;align-items:center;gap:6px}
+.yt-page .yt-chip{margin-left:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;flex:none}
 .yt-page .yt-chip.on{background:var(--yt-text);color:var(--yt-bg)}
 .yt-empty .yt-chip{margin-top:16px}
 .yt-card-channel{display:flex;align-items:center;gap:8px}
@@ -444,3 +469,19 @@
 .yt-downloads .yt-chip,.yt-settings .yt-chip{height:36px;padding:0 14px;border-radius:18px;background:var(--yt-hover)}
 .yt-downloads .yt-chip:hover,.yt-settings .yt-chip:hover{background:var(--yt-line)}
 .yt-short-frame::before{content:"";position:absolute;left:0;right:0;top:0;height:96px;background:linear-gradient(to bottom,rgba(0,0,0,.45),transparent);z-index:1;pointer-events:none}
+
+/* Stays mounted behind Vellum's other pages (same size, so nothing reflows) to keep playing. */
+.yt-host{flex:1;min-height:0;height:100%;width:100%}
+.yt-host[data-active=false]{position:absolute;inset:0;visibility:hidden;pointer-events:none;z-index:-1}
+.yt-background-bar{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:2px;width:300px;max-width:calc(100vw - 32px);padding:6px;border-radius:12px;background:#222;color:#f1f1f1;box-shadow:0 6px 24px rgba(0,0,0,.4);font-family:Roboto,Arial,sans-serif;font-size:13px;line-height:18px}
+.yt-background-bar button{flex:none;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:inherit;font:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.yt-background-bar button:hover{background:rgba(255,255,255,.12)}
+.yt-background-bar .yt-background-open{flex:1;min-width:0;width:auto;gap:10px;border-radius:8px;text-align:left;justify-content:flex-start}
+.yt-background-open img{width:64px;height:36px;flex:none;border-radius:6px;object-fit:cover}
+.yt-background-open span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+
+/* Watch history, by day. */
+.yt-history{max-width:1096px;margin:0 auto}
+.yt-history section{margin-bottom:32px}
+.yt-history-title{margin:0 0 24px;font-size:36px;line-height:44px;font-weight:700}
+.yt-history .yt-card-row .yt-thumb{width:min(246px,40%)}

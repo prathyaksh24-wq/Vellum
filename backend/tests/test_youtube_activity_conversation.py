@@ -135,8 +135,10 @@ def test_analysis_accumulates_only_the_freshly_verified_account(tmp_path, monkey
     assert result['total'] == 2 and result['coverage'] == 'fresh_and_accumulated'
     saved = next(item for item in result['items'] if item['video_id'] == 'video000000')
     assert saved['day_label'] == '2026-10-09'
-    with pytest.raises(history.HistoryReadError):
-        service.watch_history({'include_accumulated':True})
+    # Signed out: what is already saved for the linked account still answers, marked as saved.
+    offline = service.watch_history({'limit':100})
+    assert offline['saved_only'] and offline['refresh_problem']
+    assert {item['video_id'] for item in offline['items']} == {'video000000','video000002'}
 
 
 def test_activity_followups_route_through_the_existing_dispatcher(tmp_path):

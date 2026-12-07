@@ -147,9 +147,12 @@ def watch_details(response: dict[str, Any], video_id: str, now: float | None = N
         "likes_text": _like_count(primary),
         "description": description,
         "channel": {
-            "id": str(innertube.pointer(owner, "navigationEndpoint", "browseEndpoint", "browseId") or ""),
-            "name": innertube.text(owner.get("title")),
-            "avatar": innertube.avatar_url(innertube.best_thumb(owner.get("thumbnail"))),
+            "id": str(innertube.pointer(owner, "navigationEndpoint", "browseEndpoint", "browseId")
+                      or innertube.first_channel(owner.get("attributedTitle"))),
+            # A video by several channels names them in attributedTitle, with a stack of avatars.
+            "name": innertube.text(owner.get("title")) or innertube.text(owner.get("attributedTitle")),
+            "avatar": innertube.avatar_url(innertube.best_thumb(owner.get("thumbnail")) or innertube.best_thumb(
+                innertube.pointer(innertube.find(owner.get("avatarStack"), "avatarViewModel"), "image"))),
             "subscribers_text": innertube.text(owner.get("subscriberCountText")),
             "verified": "BADGE_STYLE_TYPE_VERIFIED" in str(owner.get("badges") or ""),
         },

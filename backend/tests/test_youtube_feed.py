@@ -3,6 +3,7 @@ import json
 
 import httpx
 
+from agent.plugins import youtube_feed
 from agent.plugins import youtube_innertube as innertube
 from agent.plugins.youtube_feed import FeedCache, SubscriptionFeed, format_ago, parse_rss
 
@@ -122,3 +123,71 @@ def test_feed_filters_by_channel_and_lists_subscriptions(tmp_path):
 def test_empty_cache_is_stale(tmp_path):
     feed, _ = make_feed(tmp_path, [], {})
     assert feed.stale() and feed.feed()["items"] == []
+
+
+def test_old_cache_gains_history_columns_and_keeps_titles(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "feed.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE watch_progress (video_id TEXT PRIMARY KEY, seconds REAL NOT NULL, duration REAL NOT NULL, updated_at REAL NOT NULL)")
+        db.execute("INSERT INTO watch_progress VALUES ('AAAAAAAAAA1', 60, 600, ?)", (NOW,))
+    cache = FeedCache(path)
+    assert cache.watch_history()[0]["title"] == ""
+    cache.save_progress("AAAAAAAAAA2", 5, 100, NOW + 1, "Second", "Beta")
+    cache.save_progress("AAAAAAAAAA2", 9, 100, NOW + 2)  # a later report without a title keeps it
+    assert [(r["id"], r["title"], r["seconds"]) for r in cache.watch_history()] == [("AAAAAAAAAA2", "Second", 9), ("AAAAAAAAAA1", "", 60)]
+    assert FeedCache(path).watch_history()[0]["channel_name"] == "Beta"
+
+
+def test_watch_history_merges_account_days_once_per_video():
+    from datetime import datetime
+
+    from agent.plugins.youtube_feed import merge_history
+
+    day = datetime.fromtimestamp(NOW).date().isoformat()
+    here = [{"id": "AAAAAAAAAA1", "seconds": 60, "duration": 600, "watched_at": NOW, "title": "Here", "channel_name": "A", "channel_id": ""},
+            {"id": "AAAAAAAAAA2", "seconds": 5, "duration": 10, "watched_at": NOW - 5 * 86400, "title": "Old here", "channel_name": "A", "channel_id": ""}]
+    account = [{"video_id": "AAAAAAAAAA1", "history_day": day, "title": "dup"},
+               {"video_id": "AAAAAAAAAA2", "history_day": day, "title": "Seen again", "channel_title": "B", "channel_id": "@b"},
+               {"video_id": "AAAAAAAAAA3", "history_day": "", "title": "no day"}]
+    items = merge_history(here, account)
+    assert [i["title"] for i in items] == ["Here", "Seen again"]
+    assert items[0]["progress"] == 0.1 and items[0]["duration_text"] == "10:00" and items[0]["watched_day"] == day
+    assert items[1]["progress"] == 0.5 and items[1]["channel_id"] == ""
+
+
+def test_collaboration_cards_take_the_first_channels_icon_and_id():
+    node = lockup("CCCCCCCCCC1", "Together", "1 day ago")
+    avatar = {"avatarViewModel": {"image": {"sources": [{"url": "https://yt3/one=s88"}]}}}
+    node["lockupViewModel"]["metadata"]["lockupMetadataViewModel"]["image"] = {"avatarStackViewModel": {
+        "avatars": [avatar, {"avatarViewModel": {"image": {"sources": [{"url": "https://yt3/two=s88"}]}}}],
+        "rendererContext": {"x": [{"browseEndpoint": {"browseId": "UCone"}}, {"browseEndpoint": {"browseId": "UCtwo"}}]}}}
+    video = innertube.collect_items(node)["items"][0]
+    assert video["channel_avatar"] == "https://yt3/one=s88" and video["channel_id"] == "UCone"
+
+
+def test_upload_notifications_become_bell_rows(tmp_path):
+    cache = youtube_feed.FeedCache(tmp_path / "bell.sqlite3")
+    cache.put("UCf1", "FORMULA_1", "https://yt3/f1", "innertube", [], 1)
+    rows = [{"id": "a", "url": "https://www.youtube.com/watch?v=G_FfByX4QBI", "created_at": "2026-12-07T01:00:00+00:00", "read_at": None,
+             "message": "FORMULA\\_1 has a new upload: Race \\[Highlights\\]\nhttps://www.youtube.com/watch?v=G_FfByX4QBI"},
+            {"id": "b", "url": "", "created_at": "2026-12-07T00:00:00+00:00", "read_at": None, "message": "Not a video"}]
+    [row] = youtube_feed.upload_notifications(rows, cache)
+    assert (row["channel_name"], row["title"], row["channel_avatar"]) == ("FORMULA_1", "Race [Highlights]", "https://yt3/f1")
+    assert row["video_id"] == "G_FfByX4QBI" and row["read"] is False
+
+
+def test_the_connected_accounts_subscriptions_replace_the_takeout(monkeypatch):
+    from types import SimpleNamespace
+
+    from agent.knowledge import runtime as knowledge
+    from agent.plugins import youtube_runtime
+    synced = {"UCme": {"UCa": "Channel A", "": "no id"}}
+    store = SimpleNamespace(youtube_push_targets=lambda account: synced.get(account, {}))
+    monkeypatch.setattr(knowledge, "get_knowledge_core", lambda: SimpleNamespace(store=store))
+    monkeypatch.setattr(youtube_runtime, "youtube_status", lambda: {"channel_id": "UCme"})
+    monkeypatch.setattr(youtube_feed, "takeout_subscriptions", lambda: [{"channel_id": "UCold", "title": "Old"}])
+    assert youtube_feed.current_subscriptions() == [{"channel_id": "UCa", "title": "Channel A"}]
+    synced.clear()
+    assert youtube_feed.current_subscriptions() == [{"channel_id": "UCold", "title": "Old"}]

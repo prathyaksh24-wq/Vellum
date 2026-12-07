@@ -216,6 +216,7 @@
     youtubePushStatus: function () { return client.request('/api/plugins/youtube/creators/push', {cache:'no-store'}); },
     youtubeHistoryStatus: function () { return client.request("/api/plugins/youtube/history/status", {cache:'no-store'}); },
     youtubeIntelligenceStatus: function () { return client.request("/api/plugins/youtube/intelligence/status"); },
+    youtubeOAuthStatus: function (flowId) { return client.request("/api/plugins/youtube/oauth/status?flow_id=" + encodeURIComponent(flowId), {cache:"no-store"}); },
     youtubeOAuthStart: function () { return client.request("/api/plugins/youtube/oauth/start", client.jsonOptions("POST")); },
     youtubeSync: function (idempotencyKey) { return client.request("/api/plugins/youtube/sync", client.jsonOptions("POST", {idempotency_key:idempotencyKey || ""})); },
     youtubeDisconnect: function () { return client.request("/api/plugins/youtube/connection", {method:"DELETE"}); },
