@@ -2,11 +2,17 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
+from functools import lru_cache
 from typing import Any, Iterable
 
+
+# Bounds the word cache: entries kept, and the longest text worth keeping.
+TOKEN_CACHE_ENTRIES = 16384
+TOKEN_CACHE_MAX_CHARS = 50_000
 
 STOP_WORDS = {
     "about", "after", "again", "also", "and", "are", "been", "before", "but", "can", "chat",
@@ -160,15 +166,26 @@ def _role(message: Any) -> str:
     return str(message.get("role") or "message").casefold() if isinstance(message, dict) else "message"
 
 
-def _tokens(text: str) -> list[str]:
+def _split_tokens(text: str) -> tuple[str, ...]:
     raw = re.findall(r"[a-z0-9]+", text.casefold())
     result: list[str] = []
     for token in raw:
         if len(token) < 2 or token in STOP_WORDS:
             continue
-        result.append(token)
+        # Interned so the cache below stores each distinct word once.
+        result.append(sys.intern(token))
         result.extend(sorted(SYNONYMS.get(token, ())))
-    return result
+    return tuple(result)
+
+
+_cached_tokens = lru_cache(maxsize=TOKEN_CACHE_ENTRIES)(_split_tokens)
+
+
+def _tokens(text: str) -> tuple[str, ...]:
+    """Words used for matching; the library and search ask for the same texts repeatedly."""
+    if len(text) > TOKEN_CACHE_MAX_CHARS:
+        return _split_tokens(text)
+    return _cached_tokens(text)
 
 
 def _conversation_text(conversation: dict[str, Any], *, include_assistant: bool = False) -> str:
