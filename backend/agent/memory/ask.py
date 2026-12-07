@@ -18,28 +18,36 @@ Given the user's request and their memories (`id: text`), return JSON:
 - update: change an existing memory's text (give memory_id and the corrected text).
 - suppress: the user wants Vellum to stop using or mentioning a memory.
 - delete: the user explicitly asked to delete or erase a memory.
-Only use ids from the list. Return {"ops": [], "reply": "..."} when no change is needed,
-for example when the user only asked a question about their memories."""
+Only use ids from the list. When the user asks a question (what you know, what is new, how memory has grown,
+why you think something), return {"ops": [], "reply": "<the answer>"}: answer it in one to five plain sentences
+to the user ("you"), using only the memories and the growth notes. Never just say that nothing changed."""
 
 
-def plan_edits(request: str, memories: list[dict[str, Any]], *, planner: Any | None = None) -> dict[str, Any]:
+def plan_edits(request: str, memories: list[dict[str, Any]], *, planner: Any | None = None,
+               context: str = "") -> dict[str, Any]:
     by_id = {int(item["id"]): item for item in memories}
-    manifest = "\n".join(f"{item['id']}: {item['text']}" for item in memories[:150])
-    prompt = f"Request: {request.strip()}\n\nMemories:\n{manifest or '(none yet)'}"
+    from agent.memory.recall import keyword_rank
+
+    relevant = keyword_rank(request, memories, limit=50)
+    ids = {item["id"] for item in relevant}
+    listed = (relevant + [item for item in memories if item["id"] not in ids])[:100]
+    manifest = "\n".join(f"{item['id']}: {item['text']}" for item in listed)
+    prompt = (f"Request: {request.strip()}\n\nMemories:\n{manifest or '(none yet)'}"
+              + (f"\n\nGrowth notes:\n{context}" if context else ""))
     try:
         if planner is not None:
             result = planner(PLANNER_SYSTEM, prompt)
         else:
             from agent.memory.local_llm import complete_json
 
-            result = complete_json(PLANNER_SYSTEM, prompt, timeout=30.0, max_tokens=500)
+            result = complete_json(PLANNER_SYSTEM, prompt, timeout=120.0, max_tokens=700)
         ops = _clean_ops(result.get("ops") if isinstance(result, dict) else None, by_id)
         reply = str(result.get("reply") or "").strip() if isinstance(result, dict) else ""
         if ops is not None:
             return {"ops": ops, "reply": reply, "planner": "model"}
     except Exception:  # noqa: BLE001 - fall back to rules
         pass
-    return {**_rule_plan(request, memories), "planner": "rules"}
+    return {**_rule_plan(request, memories, context), "planner": "rules"}
 
 
 def _clean_ops(raw: Any, by_id: dict[int, dict[str, Any]]) -> list[dict[str, Any]] | None:
@@ -65,7 +73,7 @@ def _clean_ops(raw: Any, by_id: dict[int, dict[str, Any]]) -> list[dict[str, Any
     return ops
 
 
-def _rule_plan(request: str, memories: list[dict[str, Any]]) -> dict[str, Any]:
+def _rule_plan(request: str, memories: list[dict[str, Any]], context: str = "") -> dict[str, Any]:
     from agent.memory.recall import keyword_rank
 
     clean = request.strip()
@@ -86,4 +94,9 @@ def _rule_plan(request: str, memories: list[dict[str, Any]]) -> dict[str, Any]:
         text = text[:1].upper() + text[1:]
         return {"ops": [{"op": "add", "text": text if text.endswith((".", "!", "?")) else text + "."}],
                 "reply": "Saved."}
+    if clean.endswith("?") or re.match(r"^(?:what|when|where|why|who|which|how|do|does|did|have|has|is|are|tell me)\b",
+                                       clean, re.I):
+        matches = keyword_rank(clean, memories, limit=3)
+        found = "\n".join(f"- {item['text']}" for item in matches)
+        return {"ops": [], "reply": "\n".join(filter(None, (found, context))) or "Nothing has been saved yet."}
     return {"ops": [], "reply": "Nothing to change. Try \"remember...\", \"forget...\" or \"delete...\"."}

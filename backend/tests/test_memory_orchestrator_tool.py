@@ -32,6 +32,8 @@ def test_memory_orchestrator_tool_reports_status_and_runs_dreaming(monkeypatch, 
     assert status["pending_count"] == 1
     assert dream["new_memories"][0]["text"] == "User prefers direct memory answers."
     assert store.list_pending() == []
+    growth = json.loads(memory_tool.memory_orchestrator.func(action="growth"))
+    assert growth["ok"] is True and "memories" in growth["overview"]
 
 
 def test_memory_orchestrator_tool_updates_settings(monkeypatch, tmp_path):

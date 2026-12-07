@@ -170,7 +170,13 @@
   }
 
   function SummaryBody({summary, onOpenChat}) {
+    const label = {new:'New', updated:'Updated', done:'Done', outdated:'No longer true'};
     return <React.Fragment>
+      {Array.isArray(summary.changes) && <section className="mp-summary-section mp-changes">
+        <h3>New this week</h3>
+        {summary.changes.length ? <ul>{summary.changes.map((change, index) => <li key={index}><b>{label[change.kind] || 'Changed'}</b> {change.text}</li>)}</ul>
+          : <p className="mp-muted">Nothing new in the last 7 days.</p>}
+      </section>}
       {(summary.sections || []).map((section, index) => <section key={index} className="mp-summary-section">
         {section.title && <h3>{section.title}</h3>}
         {section.body && <p>{section.body}</p>}

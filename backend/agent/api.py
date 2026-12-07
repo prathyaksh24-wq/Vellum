@@ -931,20 +931,6 @@ def _has_memory_recall_language(message: str) -> bool:
     return any(phrase in lowered for phrase in phrases)
 
 
-def _is_user_profile_recall(message: str) -> bool:
-    lowered = " ".join(message.casefold().split())
-    return any(
-        phrase in lowered
-        for phrase in (
-            "know about me",
-            "know about myself",
-            "tell me about me",
-            "tell me about myself",
-            "remember about me",
-        )
-    )
-
-
 def _is_memory_recall_request(clean_message: str, thread_id: str) -> bool:
     if _has_memory_recall_language(clean_message):
         return True
@@ -1317,94 +1303,6 @@ def _clock_followup_answer(message: str, thread_id: str) -> str | None:
     return None
 
 
-def _user_profile_recall_answer(clean_message: str, thread_id: str) -> str | None:
-    """Answer profile recall from local durable memory and the user's own messages."""
-    if not _is_user_profile_recall(clean_message):
-        return None
-
-    durable: list[str] = []
-    try:
-        store = getattr(_memory_orchestrator, "store", None)
-        rows = store.list_saved(scopes=["global", "user_profile"]) if store is not None else []
-        from agent.memory.orchestrator import _durable_memories
-        rows = _durable_memories(rows)
-        for row in rows:
-            text = " ".join(str(row.get("text") or "").split())
-            if text and text.casefold() not in {item.casefold() for item in durable}:
-                durable.append(text[:240])
-            if len(durable) >= 4:
-                break
-    except Exception:
-        durable = []
-
-    conversations = sorted(
-        _read_ui_conversations(),
-        key=_conversation_timestamp_value,
-        reverse=True,
-    )
-    recent_topics: list[str] = []
-    seen: set[str] = set()
-    generic = re.compile(
-        r"^(?:hi|hello|hey|thanks|thank you|how are you|good (?:morning|afternoon|evening))[.!? ]*$",
-        flags=re.IGNORECASE,
-    )
-    for conversation in conversations:
-        cid = str(conversation.get("thread_id") or conversation.get("id") or "")
-        title = str(conversation.get("title") or "")
-        if cid == str(thread_id) or title.casefold().startswith("automation:"):
-            continue
-        messages = conversation.get("messages") if isinstance(conversation.get("messages"), list) else []
-        for message in messages:
-            if _message_role(message) != "user":
-                continue
-            text = " ".join(_message_text(message).split())
-            if (
-                len(text) < 5
-                or generic.fullmatch(text)
-                or _is_short_correction(text)
-                or _has_memory_recall_language(text)
-                or _current_datetime_answer(text) is not None
-                or re.search(r"\b(?:for this chat only|demonstration project)\b", text, flags=re.IGNORECASE)
-                or re.search(r"\bplease use\s+\w*agent\b", text, flags=re.IGNORECASE)
-                or re.search(
-                    r"\b(?:last time we (?:spoke|spoek|talked)|first message|did we d\w+s|what did we (?:speak|talk|discuss)|what can .{0,24}tell me .{0,24}myself|(?:answer|answered) (?:the )?previous question|(?:current|this|previous) thread)\b",
-                    text,
-                    flags=re.IGNORECASE,
-                )
-            ):
-                continue
-            key = re.sub(r"\W+", " ", text.casefold()).strip()
-            if not key or key in seen:
-                continue
-            seen.add(key)
-            recent_topics.append(text[:177] + ("..." if len(text) > 177 else ""))
-            break
-        if len(recent_topics) >= 5:
-            break
-
-    sections: list[str] = []
-    if durable:
-        sections.append("Saved in your local memory:\n" + "\n".join(f"- {item}" for item in durable))
-    else:
-        sections.append("I don’t currently have explicit personal facts saved about you.")
-    if recent_topics:
-        sections.append(
-            "From your recent saved chats, you have asked about:\n"
-            + "\n".join(f"- {item}" for item in recent_topics)
-        )
-    if not sections:
-        return "I don’t have any saved personal facts or earlier chat topics for you yet."
-    qualifier = (
-        "These recent chat topics are context; enduring preferences need stronger evidence."
-        if recent_topics
-        else "Those are the personal facts currently saved in memory."
-    )
-    return (
-        "\n\n".join(sections)
-        + f"\n\n{qualifier}"
-    )
-
-
 def _time_conversion_answer(clean_message: str, thread_id: str) -> str | None:
     lowered = " ".join(clean_message.casefold().split())
     if not re.search(r"\b(?:in|to)\s+(?:ist|india standard time)\b", lowered):
@@ -1520,7 +1418,6 @@ def _direct_contextual_answer(clean_message: str, thread_id: str) -> str | None:
             date_answer = _current_datetime_answer("what is the current time?")
     return (
         date_answer
-        or _user_profile_recall_answer(clean_message, thread_id)
         or _conversation_recall_answer(clean_message, thread_id)
         or _time_conversion_answer(clean_message, thread_id)
     )
@@ -7022,6 +6919,18 @@ async def memory_about_you() -> dict[str, Any]:
     return await asyncio.to_thread(about_you.current, _memory_orchestrator)
 
 
+def _learn_before_refresh() -> None:
+    from agent.memory.learner import default_learner
+
+    settings = _memory_orchestrator.store.get_settings()
+    if not settings.get("memory_enabled", True) or not settings.get("save_new_memories", True):
+        return
+    try:
+        default_learner().run(budget_seconds=45, limit=5)
+    except Exception:  # noqa: BLE001 - the summary can still be written from what is saved
+        _LOGGER.warning("Learning before a memory refresh failed", exc_info=True)
+
+
 @router.api_route("/memory/about-you/stream", methods=["GET", "POST"])
 async def memory_about_you_stream(force: bool = False) -> StreamingResponse:
     """Stream the About-you summary: the cached copy instantly, or a fresh one as it is written."""
@@ -7029,6 +6938,10 @@ async def memory_about_you_stream(force: bool = False) -> StreamingResponse:
 
     def events():
         try:
+            if force:
+                # Refresh means "look for something new", so learn from recent chats first.
+                yield _sse("status", {"status": "generating"})
+                _learn_before_refresh()
             for kind, value in about_you.generate(_memory_orchestrator, force=force):
                 if kind == "delta":
                     yield _sse("delta", {"text": value})
@@ -7116,9 +7029,11 @@ async def memory_ask(request: MemoryAskRequest) -> dict[str, Any]:
     """"Ask or update": plan edits, apply the safe ones, return deletions for confirmation."""
     from agent.app_actions.settings_runtime import MEMORY_ENTRY_SUPPRESS_ACTION_ID
     from agent.memory.ask import plan_edits
+    from agent.memory.summary import growth_lines
 
     memories = [item for item in _memory_orchestrator.store.list_saved() if not item.get("suppressed")]
-    plan = await asyncio.to_thread(plan_edits, request.text, memories)
+    context = "\n".join(await asyncio.to_thread(growth_lines, _memory_orchestrator.store))
+    plan = await asyncio.to_thread(plan_edits, request.text, memories, context=context)
     applied: list[dict[str, Any]] = []
     needs_confirmation: list[dict[str, Any]] = []
     for op in plan["ops"]:

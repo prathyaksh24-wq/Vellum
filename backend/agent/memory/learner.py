@@ -27,6 +27,7 @@ whenever it grows.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -61,8 +62,25 @@ Rules:
 - Skip one-off tasks, questions, pasted content, and anything the assistant said that the user didn't confirm.
 - Never add something already saved. If the user changed their mind or a saved memory is wrong, use
   "update" (with the corrected sentence) or "retire" (if no longer true) with that memory's id.
+- A wish or plan ("wants to add X") is only worth saving while it is open. Retire it when the user says it is
+  done, already there, dropped, or "never mind". Do not add one the user drops in the same conversation.
+- Mentioning a saved memory's subject again is not a reason to update it. Update only to change what it says.
 - No secrets, passwords, financial or health details.
 - At most 8 adds, 4 updates, 4 retires. Empty lists are fine. JSON only, no prose."""
+
+
+DONE_SYSTEM = """A user saved wishes for their app, Vellum. Below each wish are changes shipped in Vellum since then.
+Decide which wishes are already fulfilled. Return JSON only: {"done": [{"id": 12, "change": "<sha>"}]}
+Include a wish when a listed change adds what it asks for, even if worded differently or under a shorter name.
+A bug fix, test, rename, or an unrelated feature sharing a word does not count. {"done": []} is fine."""
+
+# "The user wants to add X": something that can later be finished.
+_WISH_RE = re.compile(
+    r"\b(?:wants?|would like|plans?|planning|hopes?|intends?|going) to (?:add|integrate|build|create|make|implement|"
+    r"install|connect|support|set up|remove|redesign|replace|ship|launch)\b", re.IGNORECASE)
+_WISH_FILLER = frozenset("user users wants want would like plans planning hopes intends going vellum vellums adding "
+                         "integrate build create make implement install connect support remove redesign replace ship "
+                         "launch with from this that into their have plugin repository using".split())
 
 
 _RUN_LOCK = threading.Lock()
@@ -190,10 +208,12 @@ def _words(text: str) -> set[str]:
 
 class ConversationLearner:
     def __init__(self, store: Any, conversations: Callable[[], list[dict[str, Any]]], *,
-                 model: Callable[[str, str], str] = ask_model, clock: Callable[[], datetime] | None = None) -> None:
+                 model: Callable[[str, str], str] = ask_model, clock: Callable[[], datetime] | None = None,
+                 shipped: Callable[[], list[dict[str, Any]]] = lambda: []) -> None:
         self.store = store
         self.conversations = conversations
         self.model = model
+        self.shipped = shipped  # Vellum's own change history: {date, sha, subject}
         self.clock = clock or (lambda: datetime.now(UTC))
         self._ensure_tables()
 
@@ -304,7 +324,7 @@ class ConversationLearner:
                 continue
             known = self._known(chunk)
             known_ids = {int(m["id"]) for m in known}
-            listing = "\n".join(f"[{m['id']}] ({m.get('kind')}) {m.get('text')}" for m in known) or "(nothing yet)"
+            listing = "\n".join(f"[{m['id']}] ({m.get('kind')}, {str(m.get('created_at') or '')[:10]}) {m.get('text')}" for m in known) or "(nothing yet)"
             prompt = (f"Saved memories:\n{listing}\n\nConversation \"{item['title']}\" "
                       f"(the user's messages):\n{chunk}")
             ops = self._ask(prompt, known_ids)
@@ -331,7 +351,15 @@ class ConversationLearner:
             counts["added"] += 1
         for update in ops["update"]:
             try:
-                before = self.store.get_memory(update["id"])["text"]
+                memory = self.store.get_memory(update["id"])
+                before, key = memory["text"], _norm(update["text"])
+                # Saying the same thing again is not a correction. Recording one
+                # made stale memories look fresh and pushed them up every list.
+                if memory["status"] != "saved" or key == _norm(before):
+                    continue
+                if key in existing:  # it would now repeat another memory
+                    self.store.archive(update["id"])
+                    continue
                 self.store.update(update["id"], text=update["text"])
             except (KeyError, ValueError):
                 continue  # gone, or pinned by the user: leave it
@@ -341,14 +369,69 @@ class ConversationLearner:
         for retire in ops["retire"]:
             try:
                 memory = self.store.get_memory(retire["id"])
-                if memory.get("pinned"):
-                    continue
-                self.store.archive(retire["id"])
-            except (KeyError, ValueError):
+            except KeyError:
                 continue
-            self.store.audit("retired", retire["id"],
-                             f"From conversation {thread_id}: \"{memory['text']}\" ({retire['reason']})")
+            if memory["status"] != "saved":
+                continue
+            if re.search(r"duplicate|redundant", retire["reason"], re.IGNORECASE):
+                self.store.archive(retire["id"])  # still true, just said twice
+                continue
+            if not self.store.outdate(retire["id"], "retired",
+                                      f"From conversation {thread_id}: \"{memory['text']}\" ({retire['reason']})"):
+                continue
             counts["retired"] += 1
+        return counts
+
+    # what is already finished -----------------------------------------------------------
+
+    def settle(self) -> dict[str, int]:
+        """Merge exact duplicates and retire wishes that Vellum's change history shows are done."""
+        counts = {"merged": 0, "completed": 0}
+        kept: set[tuple[str, str]] = set()
+        for item in sorted(self.store.list_saved(), key=lambda m: (not m["pinned"], m["id"])):
+            key = (str(item.get("scope")), _norm(item["text"]))
+            if key in kept and not item["pinned"]:
+                self.store.archive(item["id"])
+                counts["merged"] += 1
+            kept.add(key)
+
+        shipped = [c for c in self.shipped() if c.get("sha") and not re.match(
+            r"(?:merge (?:main|branch|pull)|fix ci)\b", str(c.get("subject") or ""), re.IGNORECASE)]
+        offered: dict[int, dict[str, dict[str, Any]]] = {}
+        blocks: list[str] = []
+        for wish in self.store.list_saved():
+            if wish["pinned"] or not _WISH_RE.search(wish["text"]) or len(offered) >= 15:
+                continue
+            words = _words(wish["text"]) - _WISH_FILLER
+            since = str(wish.get("created_at") or "")[:10]
+            need = 2 if len(words) > 2 else 1
+            hits = []
+            for change in shipped:
+                shared = len(words & _words(re.sub(r"[-_/]", " ", str(change.get("subject") or ""))))
+                if shared >= need and str(change.get("date") or "") >= since:
+                    hits.append((shared, str(change["date"]), change))
+            if not hits:
+                continue
+            hits.sort(key=lambda hit: hit[:2], reverse=True)
+            offered[int(wish["id"])] = {str(change["sha"]): change for *_, change in hits[:5]}
+            blocks.append(f"[{wish['id']}] (saved {since}) {wish['text']}\n" + "\n".join(
+                f"  {change['sha']} {change['date']} {change['subject']}" for *_, change in hits[:5]))
+        prompt = "\n\n".join(blocks)
+        fingerprint = hashlib.sha256(prompt.encode()).hexdigest()
+        if not blocks or self.store.summary("wishes_checked") == fingerprint:
+            return counts  # nothing to ask, or already asked about exactly this
+        match = re.search(r"\{.*\}", self.model(DONE_SYSTEM, prompt) or "", re.DOTALL)
+        data = json.loads(match.group(0)) if match else {}
+        for item in _as_list(data.get("done") if isinstance(data, dict) else None):
+            try:
+                memory_id = int(item["id"])
+                change = offered[memory_id].get(str(item.get("change") or "").strip())
+            except (AttributeError, KeyError, TypeError, ValueError):
+                continue  # only wishes and changes the model was shown
+            if change and self.store.outdate(memory_id, "completed",
+                                             f"Done {change['date']}: {change['subject']} ({change['sha']})"):
+                counts["completed"] += 1
+        self.store.update_summary("wishes_checked", fingerprint)
         return counts
 
     # a run ------------------------------------------------------------------------------
@@ -391,6 +474,13 @@ class ConversationLearner:
             result["learned_from"] += 1
             for key, value in counts.items():
                 result[key] += value
+        if not result["paused"] and not user_is_active():
+            try:
+                result.update(self.settle())
+            except ModelUnavailable as exc:
+                result["paused"] = str(exc)
+            except Exception as exc:  # noqa: BLE001 - tried again next run
+                logger.warning("[LEARN] settling finished wishes failed: %s", exc)
         return result
 
     def status(self) -> dict[str, Any]:
@@ -415,7 +505,8 @@ class ConversationLearner:
 def default_learner() -> ConversationLearner:
     from agent.config import REPO_ROOT
     from agent.conversations.lifecycle import ConversationLifecycle
+    from agent.harness.history import load as shipped_changes
     from agent.memory.memory_context import _default_orchestrator
 
     lifecycle = ConversationLifecycle(path=Path(REPO_ROOT) / "data" / "ui" / "conversations.json")
-    return ConversationLearner(_default_orchestrator().store, lifecycle.list)
+    return ConversationLearner(_default_orchestrator().store, lifecycle.list, shipped=shipped_changes)

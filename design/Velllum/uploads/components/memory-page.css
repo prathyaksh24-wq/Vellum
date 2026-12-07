@@ -51,6 +51,9 @@
 .mp-summary-section{margin-bottom:18px}
 .mp-summary-section h3,.mp-dive h3,.mp-growth h3{margin:0 0 6px;font-size:14px;font-weight:600;color:var(--txt2)}
 .mp-summary-section p{margin:0}
+.mp-changes ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+.mp-changes li b{font-weight:500;color:var(--dim);margin-right:4px}
+.mp-ask-result p{white-space:pre-line}
 .mp-dive{margin-top:22px}
 .mp-dive-link{display:flex;gap:8px;align-items:baseline;border:0;background:none;padding:4px 0;color:var(--txt);font:inherit;font-size:14px;text-align:left;cursor:pointer}
 .mp-dive-link span:last-child{text-decoration:underline dotted var(--dim);text-underline-offset:4px}

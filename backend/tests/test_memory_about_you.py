@@ -195,3 +195,52 @@ def test_export_zip_has_an_index_and_one_file_per_topic():
     archive = zipfile.ZipFile(io.BytesIO(payload))
     assert sorted(archive.namelist()) == ["MEMORY.md", "topics/how-to-talk-to-me.md", "topics/vellum.md"]
     assert "- [stated] Prefers concise answers. (2026-11-01)" in archive.read("topics/how-to-talk-to-me.md").decode()
+
+
+def test_summary_is_not_reworded_when_nothing_changed(orchestrator, monkeypatch):
+    store, calls = orchestrator.store, []
+    monkeypatch.setattr(local_llm, "stream", lambda system, prompt, **k: calls.append(prompt) or iter([MARKDOWN]))
+    monkeypatch.setattr(orchestrator.provider_extensions, "get", lambda name: type("Engine", (), {
+        "recall_items": lambda self, query, limit: [{"text": f"Pattern {len(calls)}"}]})())
+    memory = store.save_memory(kind="fact", text="Lives in a coastal city.", source_thread_id="t", confidence=0.9)
+    list(summary.generate(orchestrator))
+    store.update(memory, text="Lives in a coastal city.")  # touched, not changed
+    [(kind, value)] = list(summary.generate(orchestrator, force=True))
+    assert kind == "cached" and len(calls) == 1
+    assert [change["kind"] for change in value["changes"]] == ["new"]
+
+
+def test_summary_reads_every_topic_not_just_the_busiest():
+    busy = [{"id": i, "text": f"b{i}", "topic": "Busy", "created_at": "2026-12-01"} for i in range(300)]
+    quiet = {"id": 999, "text": "q", "topic": "Quiet", "created_at": "2026-01-01"}
+    assert quiet in summary.pick_facts([*busy, quiet], 10)
+
+
+@pytest.mark.parametrize("query, expected", [
+    ("what do u know about me", True), ("how has your memory grown?", True), ("what have you learned lately", True),
+    ("fix the memory leak in this function", False), ("play some jazz", False)])
+def test_memory_questions_bring_the_overview_into_the_prompt(orchestrator, query, expected):
+    from agent.memory.memory_context import _format_memory_packet
+
+    store = orchestrator.store
+    store.save_memory(kind="fact", text="Lives in a coastal city.", source_thread_id="t", confidence=0.9)
+    wish = store.save_memory(kind="project", text="The user wants to add jazz mode.", source_thread_id="t", confidence=0.9)
+    store.outdate(wish, "completed", "Done")
+    packet = orchestrator.build_memory_packet(thread_id="t", query=query, select_with_model=True, include_external=False)
+    block = _format_memory_packet(packet)
+    assert ("What is known" in block) is expected
+    assert all(item["id"] != wish for item in packet["saved_memories"])
+    if expected:
+        assert "Already done or no longer true" in block and "jazz mode" in block
+
+
+def test_the_ask_bar_answers_questions(orchestrator, monkeypatch):
+    orchestrator.store.save_memory(kind="fact", text="Lives in a coastal city.", source_thread_id="t", confidence=0.9)
+    prompts = []
+    monkeypatch.setattr(local_llm, "complete_json", lambda system, prompt, **k: prompts.append(prompt) or {
+        "ops": [], "reply": "One new thing this week."})
+    reply = asyncio.run(api.memory_ask(api.MemoryAskRequest(text="How has your memory grown?")))
+    assert reply["reply"] == "One new thing this week." and reply["applied"] == []
+    assert "Growth notes" in prompts[0] and "learned: Lives in a coastal city." in prompts[0]
+    offline = plan_edits("what is new?", [], planner=lambda *a: 1 / 0, context="Nothing changed.")
+    assert offline["reply"] == "Nothing changed."
