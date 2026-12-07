@@ -239,7 +239,7 @@ def _append_to_task_chat(automation: dict[str, Any], text: str, delivery_id: str
     chat_id = task_conversation_id(automation["id"])
     lifecycle = ConversationLifecycle(path=api._UI_CONVERSATIONS_PATH)
     try:
-        exists = any(str(chat.get("id")) == chat_id for chat in lifecycle.list())
+        exists = any(str(chat.get("id")) == chat_id for chat in lifecycle.list_view())
         lifecycle.deliver_automation(
             delivery_id=delivery_id, text=text, name=str(automation.get("name") or "Scheduled task"),
             new_chat_id=chat_id, project_id=automation.get("project_id"),
@@ -296,7 +296,7 @@ def _deliver_result(automation: dict[str, Any], answer: str, run_id: str) -> str
             delivery_id=run_id, text=answer, name=str(automation["name"]),
             thread_id=thread_id, project_id=automation.get("project_id"), instructions=automation["instructions"],
         )
-        return next((str(chat["id"]) for chat in lifecycle.list() if chat.get("thread_id") == thread_id), None)
+        return next((str(chat["id"]) for chat in lifecycle.list_view() if chat.get("thread_id") == thread_id), None)
     except Exception as exc:  # noqa: BLE001
         logger.warning("[AUTOMATIONS] delivery failed for %s: %s", automation["id"], exc)
         return None

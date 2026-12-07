@@ -16,6 +16,7 @@ from time import sleep
 from typing import Any, Callable
 from uuid import uuid4
 
+from agent.conversations.compaction import compact_messages
 from agent.conversations.library import organization_id, organize_conversation
 from agent.contracts.conversations import ConversationProject
 
@@ -152,10 +153,33 @@ class ConversationLifecycle:
         with self._lock:
             payload = self._read_payload()
             if payload.get('storage_version') == STORAGE_VERSION or not self.path.exists():
+                self._compact_storage(payload)
                 return False
             self._write(self.list())
-            self._read_payload()
+            self._compact_storage(self._read_payload())
             return True
+
+    def _compact_storage(self, payload: dict[str, Any]) -> None:
+        """Shrink chats saved before saves were compacted; a no-op once done."""
+        changed = False
+        for row in payload.get('conversations') or []:
+            messages = row.get('messages') if isinstance(row, dict) else None
+            target = self._message_file(row.get('id')) if messages else None
+            if not isinstance(messages, list) or target is None or not target.is_file():
+                continue
+            compacted = compact_messages(messages)
+            if compacted is messages:
+                continue
+            try:
+                self._replace_file(target, json.dumps(
+                    {'id': str(row.get('id') or ''), 'messages': compacted}, ensure_ascii=False, separators=(',', ':')))
+            except OSError:
+                continue  # The original file is intact; the next launch tries again.
+            changed = True
+        if changed:
+            with _READ_SNAPSHOTS_LOCK:
+                _READ_SNAPSHOTS.pop(str(self.path.resolve(strict=False)).casefold(), None)
+            self._read_payload()
 
     def list(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -176,6 +200,16 @@ class ConversationLifecycle:
             if not isinstance(conversations, list):
                 return []
             return [self._normalize_loaded(item) for item in conversations if isinstance(item, dict)]
+
+    def _rows_to_change(self, conversation_id: str) -> list[dict[str, Any]]:
+        """All rows for a write, copying only the chat being changed.
+
+        The other rows share the read cache and are passed to _write untouched.
+        """
+        return [
+            deepcopy(row) if str(row.get("id")) == conversation_id else row
+            for row in self.list_view()
+        ]
 
     def projects(self) -> list[dict[str, Any]]:
         """Conversation folders share the conversation writer, not vault projects."""
@@ -286,7 +320,7 @@ class ConversationLifecycle:
         if not clean_id:
             raise ConversationLifecycleError("INVALID_CONVERSATION_ID", "conversation_id is required.")
         with self._lock:
-            conversations = self.list()
+            conversations = self._rows_to_change(clean_id)
             current = next((item for item in conversations if str(item.get("id")) == clean_id), None)
             # Membership changes belong to patch/App Actions. An in-flight message
             # autosave must not move a chat back after a sidebar assignment.
@@ -313,7 +347,7 @@ class ConversationLifecycle:
                            instructions: str = "", new_chat_id: str = "") -> bool:
         """Atomically append an idempotent automation message using this owner."""
         with self._lock:
-            conversations = self.list()
+            conversations = self.list_view()
             chat_id = new_chat_id or delivery_id
             target = next((item for item in conversations if str(item.get("thread_id")) == thread_id), None) if thread_id else \
                 next((item for item in conversations if item.get("id") == chat_id), None)
@@ -339,7 +373,7 @@ class ConversationLifecycle:
         expected_revision: int | None = None,
     ) -> dict[str, Any]:
         with self._lock:
-            conversations = self.list()
+            conversations = self._rows_to_change(conversation_id)
             for index, conversation in enumerate(conversations):
                 if str(conversation.get("id")) != conversation_id:
                     continue
@@ -394,7 +428,7 @@ class ConversationLifecycle:
         expected_revision: int | None = None,
     ) -> dict[str, Any]:
         with self._lock:
-            conversations = self.list()
+            conversations = self._rows_to_change(conversation_id)
             for index, conversation in enumerate(conversations):
                 if str(conversation.get("id")) != conversation_id:
                     continue
@@ -448,7 +482,7 @@ class ConversationLifecycle:
         expected_revision: int | None = None,
     ) -> dict[str, Any]:
         with self._lock:
-            conversations = self.list()
+            conversations = self._rows_to_change(conversation_id)
             for conversation in conversations:
                 if str(conversation.get("id")) != conversation_id:
                     continue
@@ -507,7 +541,7 @@ class ConversationLifecycle:
 
             existing_ids = {
                 value
-                for item in self.list()
+                for item in self.list_view()
                 for value in (str(item.get("id") or ""), str(item.get("thread_id") or ""))
                 if value
             }
@@ -647,7 +681,7 @@ class ConversationLifecycle:
         record["pinned"] = bool(record.get("pinned", False))
         record["archived"] = bool(record.get("archived", False))
         record["projectId"] = record.get("projectId")
-        record["messages"] = record.get("messages") if isinstance(record.get("messages"), list) else []
+        record["messages"] = compact_messages(record["messages"]) if isinstance(record.get("messages"), list) else []
         record["revision"] = int((current or {}).get("revision", record.get("revision", 0)) or 0)
         record["updated_at"] = self._now().isoformat(timespec="seconds")
         record["organization"] = organize_conversation(record)

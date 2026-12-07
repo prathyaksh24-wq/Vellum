@@ -168,7 +168,10 @@
       next.events = [...(old.events || [])];
       const event = {type:step.type,status:step.status,label:step.label,detail:step.detail,at:step.at || Date.now()};
       const last = next.events.at(-1);
-      if (!last || last.type !== event.type || last.status !== event.status || last.detail !== event.detail) next.events.push(event);
+      const same = last && last.type === event.type && last.status === event.status && last.label === event.label;
+      // Streamed reasoning repeats the whole text so far: keep one growing entry, not a copy per update.
+      if (same && typeof last.detail === 'string' && typeof event.detail === 'string' && event.detail.startsWith(last.detail)) next.events[next.events.length - 1] = {...last, detail:event.detail};
+      else if (!last || last.type !== event.type || last.status !== event.status || last.detail !== event.detail) next.events.push(event);
       if (index < 0) activity.push(next); else activity[index] = next;
       const ti = trace.steps.findIndex(item => item.id === id);
       if (ti < 0) trace.steps.push(next); else trace.steps[ti] = next;

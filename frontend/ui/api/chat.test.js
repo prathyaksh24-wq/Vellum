@@ -194,6 +194,20 @@ describe("Vellum default chat stream trace", () => {
     expect(traces.some((trace) => trace.steps.some((step) => step.label === "Writing answer"))).toBe(true);
   });
 
+  test("keeps one growing event for streamed reasoning instead of a copy per update", async () => {
+    const step = (detail, status = "in_progress") => 'event: agent.activity\ndata: ' + JSON.stringify({ activity: { id: "r1", type: "model_reasoning", label: "Reasoning", detail, status } }) + '\n\n';
+    const api = await loadChatApi(vi.fn(async () => ({ ok: true, body: sseStream([
+      step("a"), step("ab"), step("abc"), step("different"), step("different", "completed"),
+      'event: response.completed\ndata: {"response":{"thread_id":"t1","output_text":"ok"}}\n\n',
+    ]) })));
+    const activities = [];
+    await api.stream({ message: "x", thread_id: "t1" }, { activity: (items) => activities.push(items) });
+    const item = activities.at(-1).find((row) => row.id === "r1");
+    expect(item.events.map((event) => [event.detail, event.status])).toEqual([
+      ["abc", "in_progress"], ["different", "in_progress"], ["different", "completed"],
+    ]);
+  });
+
   test("normalizes sub-agent, SerpAPI, saved-page, and Obsidian activity labels", async () => {
     const fetchImpl = vi.fn(async () => ({
       ok: true,
