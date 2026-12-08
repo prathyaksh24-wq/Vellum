@@ -106,7 +106,7 @@ def test_management_tool_cannot_bypass_review_even_if_misannotated(connection):
     authorize(connection)
     adapter = WebMcpAdapter(connection,SimpleNamespace())
     operation = AsanaMcpOperation(tool_name='update_task')
-    with pytest.raises(ValueError,match='review'):adapter.read(operation)
+    with pytest.raises(ValueError,match='changes data'):adapter.read(operation)
     with pytest.raises(ValueError,match='confirm'):adapter.execute(operation)
 
 

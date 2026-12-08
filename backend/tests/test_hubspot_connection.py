@@ -105,7 +105,7 @@ def test_management_tool_cannot_bypass_review_even_if_misannotated(connection):
     authorize(connection)
     adapter = WebMcpAdapter(connection,SimpleNamespace())
     operation = HubSpotMcpOperation(tool_name='manage_crm_records')
-    with pytest.raises(ValueError,match='review'):adapter.read(operation)
+    with pytest.raises(ValueError,match='changes data'):adapter.read(operation)
     with pytest.raises(ValueError,match='confirm'):adapter.execute(operation)
 
 

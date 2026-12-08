@@ -21,15 +21,18 @@ class YouTubePlayerRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["open", "play", "pause", "seek", "speed", "theater", "close", "next", "queue", "autoplay",
-                    "miniplayer"] = Field(
+                    "miniplayer", "reload"] = Field(
         description="open a video on the YouTube page; play/pause; seek to `seconds`; set playback `rate`; "
                     "turn theater mode `on` or off; close the video; next plays the next video in the queue "
                     "(or autoplay's pick); queue adds `video` to the end of the queue; autoplay turns autoplay "
-                    "`on` or off; miniplayer turns the miniplayer `on` (keep playing in a corner while browsing) or off.")
+                    "`on` or off; miniplayer turns the miniplayer `on` (keep playing in a corner while browsing) or off; "
+                    "reload loads the open video again where it was, when it is stuck or will not play.")
     video: str | None = Field(default=None, max_length=2048, description="Video id or YouTube URL, for open and queue.")
     seconds: float | None = Field(default=None, ge=0, description="Start (open) or target (seek) position in seconds.")
     rate: float | None = Field(default=None, ge=0.25, le=2, description="Playback speed, for speed.")
     on: bool | None = Field(default=None, description="On or off, for theater, autoplay and miniplayer.")
+
+    new_tab: bool | None = Field(default=None, description="For open: use a new YouTube tab and leave the video that is open in its own tab.")
 
     @model_validator(mode="after")
     def _arguments(self) -> "YouTubePlayerRequest":
@@ -122,7 +125,8 @@ def youtube_player_contribution(session_provider=player_session) -> PluginContri
                     "theater": "Theater mode on." if on else "Theater mode off.",
                     "close": "Closed the video.", "next": "Playing the next video.",
                     "queue": "Added to the queue.", "autoplay": "Autoplay on." if on else "Autoplay off.",
-                    "miniplayer": "Playing in the miniplayer." if on else "Back to the full player."}
+                    "miniplayer": "Playing in the miniplayer." if on else "Back to the full player.",
+                    "reload": "Reloading the video."}
         return {"changed": True, "seq": command["seq"], "command": command, "_message": messages[request.action]}
 
     def navigate(payload) -> dict:

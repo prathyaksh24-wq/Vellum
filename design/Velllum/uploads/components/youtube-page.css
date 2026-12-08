@@ -88,7 +88,10 @@
 .yt-theater .yt-watch-side{margin-top:24px}
 @media (max-width:1100px){.yt-watch,.yt-watch.yt-theater{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "main" "side"}.yt-watch-side{margin-top:24px}}
 .yt-stage{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;background:#000;display:flex;align-items:center;justify-content:center}
-.yt-stage-msg{color:#aaa;padding:16px;text-align:center}
+.yt-stage-msg{color:#aaa;padding:16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+.yt-stage-msg p{margin:0}
+.yt-page .yt-stage-retry{height:36px;padding:0 16px 0 12px;border-radius:18px;background:rgba(255,255,255,.14);color:#f1f1f1;display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.yt-page .yt-stage-retry:hover{background:rgba(255,255,255,.22)}
 .yt-watch-title{margin:12px 0 0;font-size:20px;line-height:28px;font-weight:700;overflow-wrap:anywhere}
 .yt-owner{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:12px}
 .yt-owner-text{min-width:0;display:flex;flex-direction:column}
@@ -472,16 +475,55 @@
 
 /* Stays mounted behind Vellum's other pages (same size, so nothing reflows) to keep playing. */
 .yt-host{flex:1;min-height:0;height:100%;width:100%}
-.yt-host[data-active=false]{position:absolute;inset:0;visibility:hidden;pointer-events:none;z-index:-1}
-.yt-background-bar{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:2px;width:300px;max-width:calc(100vw - 32px);padding:6px;border-radius:12px;background:#222;color:#f1f1f1;box-shadow:0 6px 24px rgba(0,0,0,.4);font-family:Roboto,Arial,sans-serif;font-size:13px;line-height:18px}
-.yt-background-bar button{flex:none;width:36px;height:36px;padding:0;border:0;border-radius:50%;background:none;color:inherit;font:inherit;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.yt-background-bar button:hover{background:rgba(255,255,255,.12)}
-.yt-background-bar .yt-background-open{flex:1;min-width:0;width:auto;gap:10px;border-radius:8px;text-align:left;justify-content:flex-start}
-.yt-background-open img{width:64px;height:36px;flex:none;border-radius:6px;object-fit:cover}
-.yt-background-open span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.yt-host[data-active=false]{position:absolute;inset:0;visibility:hidden;pointer-events:none;z-index:30}
+/* The playing video over Vellum's other pages. */
+.yt-watch.yt-mini.yt-float{right:auto;bottom:auto;max-width:none;visibility:visible;pointer-events:auto;z-index:30;touch-action:none;user-select:none;cursor:grab}
+.yt-watch.yt-float.yt-float-held{cursor:grabbing;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+.yt-float .yt-mini-bar{height:52px;padding:0 4px 0 12px;gap:0}
+.yt-float .yt-mini-bar .yt-icon-btn{width:32px;height:32px}
+.yt-float .yt-mini-text{cursor:inherit;font-size:13px;line-height:18px}
+.yt-float .yt-mini-bar,.yt-float .yt-stage{cursor:inherit}
+.yt-float .yt-player .yt-ctl{width:34px;height:34px}
+.yt-float .yt-ctl-mini,.yt-float .yt-time{display:none}
+.yt-float-grip{position:absolute;left:0;top:0;z-index:5;width:18px;height:18px;cursor:nwse-resize}
+.yt-float-grip::before{content:"";position:absolute;left:5px;top:5px;width:8px;height:8px;border-left:2px solid #fff;border-top:2px solid #fff;border-top-left-radius:3px;opacity:0;transition:opacity .15s}
+.yt-float:hover .yt-float-grip::before{opacity:.8}
+/* Folded: only the title shows; the video keeps playing unseen. */
+.yt-float-small .yt-stage{position:absolute;left:0;top:0;opacity:0;pointer-events:none;z-index:-1}
+.yt-float-small .yt-mini-bar{padding-left:4px}
 
 /* Watch history, by day. */
 .yt-history{max-width:1096px;margin:0 auto}
 .yt-history section{margin-bottom:32px}
 .yt-history-title{margin:0 0 24px;font-size:36px;line-height:44px;font-weight:700}
 .yt-history .yt-card-row .yt-thumb{width:min(246px,40%)}
+
+/* Tabs. */
+.yt-tabstrip{flex:none;display:flex;align-items:center;gap:4px;height:42px;padding:4px 12px 0}
+.yt-wtabs{flex:0 1 auto;min-width:0;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+.yt-wtabs::-webkit-scrollbar{display:none}
+.yt-wtab{position:relative;width:210px;flex:0 1 auto;min-width:104px;height:34px;display:flex;align-items:center;border-radius:8px;color:var(--yt-muted)}
+.yt-wtab:hover{background:var(--yt-hover)}
+.yt-wtab.on{background:var(--yt-hover);color:var(--yt-text)}
+.yt-page .yt-wtab-name{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:8px;padding:0 2px 0 10px;font-size:13px}
+.yt-wtab-name span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.yt-wtab-name img{width:24px;height:16px;flex:none;object-fit:cover;border-radius:3px}
+.yt-wtab-name svg{flex:none}
+.yt-wtab-icon{display:flex;flex:none}
+.yt-wtab-icon svg{width:16px;height:16px}
+.yt-page .yt-wtab-close{flex:none;width:24px;height:24px;margin-right:5px;border-radius:50%;display:flex;align-items:center;justify-content:center;opacity:0}
+.yt-wtab-close svg{width:14px;height:14px}
+.yt-wtab:hover .yt-wtab-close,.yt-wtab.on .yt-wtab-close,.yt-wtab-close:focus-visible{opacity:1}
+.yt-wtab-close:hover,.yt-page .yt-wtab-new:hover,.yt-page .yt-wtab-web:hover{background:var(--yt-line)}
+.yt-page .yt-wtab-new{flex:none;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.yt-page .yt-wtab-web{flex:none;margin-left:auto;height:32px;padding:0 12px 0 10px;border-radius:16px;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--yt-muted)}
+.yt-page .yt-wtab-web:hover{color:var(--yt-text)}
+/* Beside a web page. */
+.yt-narrow .yt-watch,.yt-narrow .yt-watch.yt-theater{grid-template-columns:minmax(0,1fr);grid-template-areas:"stage" "main" "side"}
+.yt-narrow .yt-watch-side{margin-top:24px}
+.yt-narrow .yt-theater .yt-stage{height:auto;min-height:0;aspect-ratio:16/9}
+.yt-narrow .yt-main{padding-left:16px;padding-right:16px}
+.yt-narrow .yt-theater .yt-watch-stage{margin:-24px -16px 0}
+.yt-narrow .yt-actions{margin-left:0;flex-wrap:wrap}
+.yt-narrow .yt-owner{flex-wrap:wrap}
+.yt-narrow .yt-logo span{display:none}

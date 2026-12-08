@@ -53,6 +53,20 @@ test('shows retained unread notifications without replaying pings and dispatches
   await act(async () => [...document.body.querySelectorAll('button')].find(b => b.textContent==='Mark read').click());
   expect(onAction).toHaveBeenCalledWith('automation.notifications.read',{ids:['saved']},{notify:false});
 });
+test('new videos are left to the YouTube bell and marking read spares them',async () => {
+  const created_at=new Date(Date.now()-60000).toISOString();
+  snapshot={items:[{id:'video',upload:true,message:'Creator: New video',url:'https://www.youtube.com/watch?v=abcdefghijk',created_at},{id:'task',message:'The task failed',created_at}],recent_unread_count:2};
+  const onStateChange=vi.fn();
+  await act(async()=>root.render(React.createElement(Center,{onAction,onPing,onStateChange})));
+  expect(onStateChange).toHaveBeenLastCalledWith({unread:1,open:false,youtube:true});
+  await act(async()=>{window.dispatchEvent(new CustomEvent('vellum:youtube-bell-seen',{detail:Date.now()}));});
+  expect(onStateChange).toHaveBeenLastCalledWith({unread:1,open:false,youtube:false});
+  await act(async()=>{window.dispatchEvent(new CustomEvent('vellum:notifications-open',{detail:{}}));});
+  expect(document.body.textContent).toContain('The task failed');
+  expect(document.body.textContent).not.toContain('New video');
+  await act(async()=>[...document.body.querySelectorAll('button')].find(b=>b.textContent==='Mark recent read').click());
+  expect(onAction).toHaveBeenCalledWith('automation.notifications.read',{ids:['task']},{notify:false});
+});
 test('push change events refresh immediately and close the stream on unmount',async () => {
   let change;
   const close = vi.fn();
@@ -111,7 +125,7 @@ test('two-day-old unread items stay in dated History without a recent badge or a
   expect(document.body.textContent).not.toContain('Retained old upload');
   await act(async()=>{[...document.body.querySelectorAll('button')].find(b=>b.textContent==='History').click();});
   await act(async()=>vi.advanceTimersByTimeAsync(0));
-  expect(notifications).toHaveBeenLastCalledWith({view:'history',limit:50,offset:0,query:''});
+  expect(notifications).toHaveBeenLastCalledWith({view:'history',limit:50,offset:0,query:'',uploads:false});
   expect(document.body.textContent).toContain('Retained old upload');
   expect(document.body.querySelector('.notification-day h3').textContent).toContain('2026');
   expect(document.body.querySelector('time').getAttribute('datetime')).toBe('2026-10-09T02:00:00Z');

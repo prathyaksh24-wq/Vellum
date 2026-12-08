@@ -9,6 +9,16 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-08
+  area: youtube
+  summary: The YouTube page has tabs. Ctrl+click or middle click opens in a new tab, and Ctrl+T, Ctrl+W, Ctrl+Shift+T, Ctrl+Tab and Ctrl+1 to 9 work on them; one video plays at a time and the tabs come back after a restart. The Web button opens Vellum's Browser beside the video. New-video notifications are listed only in the YouTube page's bell, with a dot on YouTube in the left bar; their Watch video button plays in Vellum.
+  where: Tab row at the top of the YouTube page.
+  removed: New videos in Vellum's Notifications panel (pop-ups stay).
+- date: 2026-12-08
+  area: youtube
+  summary: A playing YouTube video now shows as a small floating video over Vellum's other pages. It stays clear of the message box and can be dragged, resized from its top left corner, or folded to its title. A Reload button next to Back reloads the video or page, and videos whose stream is broken switch to another one by themselves.
+  where: YouTube page, then any other page while a video plays.
+  removed: The small now-playing bar at the bottom right.
+- date: 2026-12-08
   area: models
   summary: Each chat keeps its own model and source (Local, OpenRouter or OpenAI). Changing it in one chat, or on the home page, leaves every other chat alone. The default for new chats is set in Settings.
   where: Model button in the message box; Settings, Configuration for the default.

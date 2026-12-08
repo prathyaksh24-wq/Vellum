@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from functools import lru_cache
 import hashlib
+import hmac
 import json
 import secrets
 from threading import RLock
@@ -65,7 +66,8 @@ def same_authorization(before, after):
 
 
 def _token_mark(token):
-    return hashlib.sha256(token.encode()).hexdigest()
+    # Keyed with the token itself: a fingerprint to compare, never a password to check.
+    return hmac.new(token.encode(), b"vellum-linear-grant", hashlib.sha256).hexdigest()
 
 
 def authorization_root(data):

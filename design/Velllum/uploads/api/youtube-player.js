@@ -10,7 +10,8 @@
   }
   const get = (path, params, signal) => client.request(base+path+(params?'?'+new URLSearchParams(params):''),{cache:'no-store',signal});
   window.VellumApi.youtubePlayer = {
-    resolve: (video, signal) => get('/player',{video},signal).then(info => ({...info, hls: mediaBase()+info.hls,
+    // attempt: how many times playing it has failed, so the backend tries another stream.
+    resolve: (video, signal, attempt) => get('/player',attempt?{video,attempt}:{video},signal).then(info => ({...info, hls: mediaBase()+info.hls,
       captions: (info.captions||[]).map(track => ({...track, src: mediaBase()+track.src}))})),
     watch: (video, signal) => get('/watch',{video},signal),
     related: (token, signal) => get('/related',{token},signal),

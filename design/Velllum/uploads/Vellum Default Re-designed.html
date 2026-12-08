@@ -78,7 +78,7 @@
 <script type="text/babel" data-presets="react" src="components/browser-settings.jsx"></script>
 <script src="api/conversations.js"></script>
 <script src="api/bot-computers.js"></script>
-<script src="api/plugins.js?v=20261207-yt12"></script>
+<script src="api/plugins.js?v=20261208-yt14"></script>
 <script src="api/local-music.js?v=20261107-mp3"></script>
 <script src="components/local-music-playback.js"></script>
 <script type="text/babel" data-presets="react" src="components/local-music.jsx?v=20261107-mp3"></script>
@@ -86,9 +86,9 @@
 <link rel="stylesheet" href="components/music-page.css?v=20261208-liked"/>
 <script type="text/babel" data-presets="react" src="components/music-page.jsx?v=20261208-liked"></script>
 <script src="components/vendor/hls/hls.min.js?v=1.6.19"></script>
-<script src="api/youtube-player.js?v=20261207-yt12"></script>
-<link rel="stylesheet" href="components/youtube-page.css?v=20261207-yt12"/>
-<script type="text/babel" data-presets="react" src="components/youtube-page.jsx?v=20261207-yt12"></script>
+<script src="api/youtube-player.js?v=20261208-yt14"></script>
+<link rel="stylesheet" href="components/youtube-page.css?v=20261208-yt14"/>
+<script type="text/babel" data-presets="react" src="components/youtube-page.jsx?v=20261208-yt14"></script>
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
 <script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261202-stream2"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
@@ -96,7 +96,7 @@
 <script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261208-sheet"></script>
 <script src="api/automations.js"></script>
 <link rel="stylesheet" href="components/automation-notifications.css"/>
-<script type="text/babel" data-presets="react" src="components/automation-notifications.jsx?v=20261202-stream2"></script>
+<script type="text/babel" data-presets="react" src="components/automation-notifications.jsx?v=20261208-yt14"></script>
 <link rel="stylesheet" href="components/notification-toasts.css?v=20261202-stream2"/>
 <script type="text/babel" data-presets="react" src="components/notification-toasts.jsx?v=20261202-stream2"></script>
 <script src="api/settings.js?v=20261117-mem1"></script>
@@ -2037,7 +2037,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 <link rel="stylesheet" href="components/agent-composer.css?v=20261030-morphic-3"/>
 <link rel="stylesheet" href="components/sidebar-inset.css?v=20261030-clean-music"/>
 <link rel="stylesheet" href="components/navigation-shell.css?v=20261208-drag"/>
-<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261208-drag"></script>
+<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261208-yt14"></script>
 <link rel="preload" href="assets/fonts/GeistSerifVF.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="stylesheet" href="components/typography.css"/>
 </head>
@@ -9714,7 +9714,9 @@ const [slashSkills, setSlashSkills] = useState([]);
         setScheduledFocusRef.current?.({id:target.slice(11) || null, nonce:Date.now()});
         appNavRef.current?.('scheduled');
       } else if (/^https:\/\/www\.youtube\.com\/watch\?v=[\w-]{11}$/.test(target)) {
-        window.open(target, '_blank', 'noopener,noreferrer');
+        // In Vellum's own player, beside whatever is already open there.
+        window.VellumApi.youtubePlayer.control({action:'open', video:target.slice(-11), new_tab:true}).catch(() => {});
+        appNavRef.current?.('youtube');
       }
     };
     window.addEventListener('vellum:open-target', open);
@@ -11984,7 +11986,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     const target=event?.target?.closest?event.target:document.activeElement;
     const find=surfaceFindOpen||!!browserPanelRef.current?.isFinding();
     const editing=!!target?.closest?.('input,textarea,[contenteditable="true"],.ProseMirror');
-    return {browser:workspaceBrowserVisible&&!!target?.closest?.('.browser-panel'),tabs:workspacePanelVisible&&workspaceTabs.length>0,sidebar:!settingsOpen,
+    return {browser:workspaceBrowserVisible&&!!target?.closest?.('.browser-panel'),tabs:workspacePanelVisible&&workspaceTabs.length>0||view==='youtube',sidebar:!settingsOpen,
       chat:view==='chat'&&!!activeChat,chats:visibleChats(chats).length>0,attention:visibleChats(chats).some(chat=>['attention','error'].includes(window.VellumUI.chatStatus(chat)?.id)),
       composer:!settingsOpen&&!!document.querySelector('[data-ui-reference="composer"]')?.getClientRects().length,desktop:!!window.VellumDesktop?.chrome?.zoom,
       editable:editing,find,numberPrimary:deviceSettings.values.number_shortcuts==='chats'?'chats':'tabs',
@@ -12019,6 +12021,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     if(workspacePanelVisible&&workspaceMode==='full')return workspaceViews.layout('split');
     return false;
   };
+  // On the YouTube page, tab shortcuts act on its own tabs unless the web page beside it is in use.
+  const youtubeTabs=state=>view==='youtube'&&!settingsOpen&&!state?.browser&&!document.activeElement?.closest?.('.workspace-side')&&window.VellumUI.youtubeTabs||null;
   commandStateRef.current={context:commandContext,browserVisible:workspaceBrowserVisible,handlers:{
     'app.home':()=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});navigationEpochRef.current+=1;applyNewChatNavigation();},
     'chat.new':()=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});return newChat();},'commands.open':()=>setCommandScope(current=>current?'':'all'),
@@ -12035,8 +12039,9 @@ const [slashSkills, setSlashSkills] = useState([]);
     'model.open':()=>window.dispatchEvent(new CustomEvent('vellum-composer',{detail:'model'})),
     'files.add':()=>window.dispatchEvent(new CustomEvent('vellum-composer',{detail:'addfiles'})),
     'code.copy':copyLastCodeBlock,'dev.toggle':()=>{setDevMode(value=>!value);pushToast(devMode?'Dev mode off':'Dev mode on');},
-    'browser.new':()=>workspaceBrowserVisible&&browserPanelRef.current?browserPanelRef.current.newTab():workspaceController.show('split',true),
-    'browser.close':()=>{
+    'browser.new':state=>youtubeTabs(state)?.open()||(workspaceBrowserVisible&&browserPanelRef.current?browserPanelRef.current.newTab():workspaceController.show('split',true)),
+    'browser.close':state=>{
+      if(youtubeTabs(state)?.close())return;
       const selected=document.querySelector('.workspace-pane-tabs [role=tab][aria-selected=true],.workspace-unified-tabs [role=tab][aria-selected=true]');
       const id=selected?.dataset.workspaceTab||workspaceViews.activeId;
       const item=workspaceTabs.find(tab=>tab.id===id&&!closingWorkspaceIds.current.has(tab.id));
@@ -12044,13 +12049,13 @@ const [slashSkills, setSlashSkills] = useState([]);
       return false;
     },
     'window.close':()=>window.close(),
-    'browser.reopen':async()=>{if(!workspaceBrowserVisible)await workspaceController.show('split');await commandWorkspaceBrowser('reopen_tab');},
-    'browser.next':()=>cycleTab(1),'browser.previous':()=>cycleTab(-1),
-    'browser.number':(_state,index)=>selectNumber(workspaceTabs,index,showWorkspaceItem),
+    'browser.reopen':async state=>{if(youtubeTabs(state)?.reopen())return;if(!workspaceBrowserVisible)await workspaceController.show('split');await commandWorkspaceBrowser('reopen_tab');},
+    'browser.next':state=>youtubeTabs(state)?.step(1)||cycleTab(1),'browser.previous':state=>youtubeTabs(state)?.step(-1)||cycleTab(-1),
+    'browser.number':(state,index)=>youtubeTabs(state)?.number(index)||selectNumber(workspaceTabs,index,showWorkspaceItem),
     'browser.closeOthers':async()=>{for(const tab of browserState.tabs){if(tab.id!==browserState.active_tab_id)await commandWorkspaceBrowser('close_tab',{tab_id:tab.id});}},
     'browser.address':()=>browserPanelRef.current?.focusAddress(),
     'browser.back':()=>commandWorkspaceBrowser('back'),'browser.forward':()=>commandWorkspaceBrowser('forward'),
-    'surface.reload':state=>state.browser?commandWorkspaceBrowser('reload'):window.location.reload(),
+    'surface.reload':state=>youtubeTabs(state)?.reload()||(state.browser?commandWorkspaceBrowser('reload'):window.location.reload()),
     'surface.forceReload':state=>state.browser?commandWorkspaceBrowser('reload',{ignore_cache:true}):window.location.reload(),
     'find.open':state=>{if(state.browser)return browserPanelRef.current?.openFind();if(settingsOpen){document.querySelector('input[placeholder="Search settings"]')?.focus();return;}if(commandScope||menu||searchOpen)return false;setSurfaceFindOpen(true);},
     'find.next':state=>state.browser?browserPanelRef.current?.findNext(true):rootFind(surfaceFindQuery.current,true,true),
@@ -12095,7 +12100,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         {view !== '404' && <React.Fragment>
         <SkillNotificationStack onOpenSkills={() => nav('skills')} maxVisible={3}/>
         <div inert={settingsOpen?'':undefined} aria-hidden={settingsOpen?true:undefined} data-rail-preview={railPreview||''} className={'body app-shell' + (view==='music'?' music-active':'') + (browserPanelVisible && view !== 'music' ? ' browser-active' : '')} style={{'--workspace-sidebar-width':sidebarWidth+'px'}}>
-          <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={()=>openSearch()} onNotifications={openNotifications} unread={notificationState.unread} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
+          <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={()=>openSearch()} onNotifications={openNotifications} unread={notificationState.unread} youtubeUnread={notificationState.youtube && view!=='youtube'} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
           <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={()=>openSearch()} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>railNav('apps')} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
@@ -12206,7 +12211,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {view === 'apps' && <BackendConnectorsView onCreatePlugin={createPlugin} sidebarPeeking={railPreview==='apps'} onPreviewEnter={revealSidebar} onPreviewLeave={hideSidebarPeek} navigationTarget={pluginNavigation} sidebarVisible={pluginSidebarVisible} onSidebarVisibility={visible=>dispatchSurfacePresentation('plugin-sidebar',{visible},{notify:false})} key={pluginDirectoryRevision} onSkillAction={dispatchSkillAction} onTry={tryPlugin} onAdd={dispatchKnowledgeAction} onConfirmAdd={confirmAppAction} onCancelAdd={cancelAppAction} renderSkills={(skill,add)=><SkillsHubView embedded initialSkill={skill} initialAdd={add} onSkillAction={dispatchSkillAction}/>} mode="directory" onManage={target=>{setSettingsPluginTarget(target);setSettingsTab('Plugins');dispatchSurfacePresentation('settings',{visible:true});}} apps={pluginCatalog.loaded?apps:[]} catalogState={pluginCatalog} onRetry={refreshPlugins} onCalendarAction={dispatchKnowledgeAction} youtubeIntelligence={ytIntelligence} onOpenSkills={() => nav('skills')} onPluginState={(pluginId,enabled) => dispatchKnowledgeAction('plugin.state.set',{plugin_id:pluginId,enabled})}/>}
             {view === 'music' && <div className="music-page-mount" ref={setMusicPageTarget}/>}
             {/* Stays mounted once opened: a video keeps playing while other pages are used. */}
-            {youtubeOpened.current && <div className="yt-host" data-active={view === 'youtube'}><window.VellumUI.YouTubePage active={view === 'youtube'} onShow={() => nav('youtube')}/></div>}
+            {youtubeOpened.current && <div className="yt-host" data-active={view === 'youtube'}><window.VellumUI.YouTubePage active={view === 'youtube'} onShow={() => nav('youtube')} onWeb={() => { void openBrowser({mode:'split',newTab:true}); }}/></div>}
             {pluginPage(view) && <window.VellumHarness.VellumSlot name="shell.view" entryKey={view} props={{app:{view, nav, analyticsControl:observabilityControl, onAnalyticsAction:dispatchObservabilityAction}}}/>}
             {view === 'memory' && <window.VellumUI.MemoryPage onMemoryAction={dispatchMemoryAction} onOpenSettings={() => {setSettingsTab('Personalization');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}}/>}
             {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={composerModels} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
