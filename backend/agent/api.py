@@ -4557,7 +4557,7 @@ async def _browser_step_preview(tool_name: str) -> dict[str, Any] | None:
 
     Best effort: a slow or failed capture never delays or fails the response.
     """
-    if not (tool_name.startswith("browser_") or tool_name == "browser_action"):
+    if not (tool_name.startswith("browser_") or tool_name == "dev_server"):
         return None
     try:
         from agent.mcp.browser_runtime import browser_session
@@ -4568,6 +4568,7 @@ async def _browser_step_preview(tool_name: str) -> dict[str, Any] | None:
 
 _ACTIVITY_LABELS = {
     "web_search": "Searched the web",
+    "dev_server": "Ran a local server",
     "read_file": "Read a saved page",
     "list_files": "Browsed saved pages",
     "context_mode": "Fetched a page",

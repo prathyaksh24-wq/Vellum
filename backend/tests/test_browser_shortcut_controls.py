@@ -18,6 +18,7 @@ def owner():
     browser.context = SimpleNamespace(new_page=AsyncMock(), target_for_page=lambda value: "owned-target")
     browser._closed_tabs = []
     browser._native = None
+    browser.control = 'user'
     browser.open = AsyncMock()
     browser.status = AsyncMock(return_value="status")
     browser._invalidate = Mock()

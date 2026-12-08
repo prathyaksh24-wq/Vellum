@@ -1,6 +1,8 @@
 # Browser settings and profiles
 
-Open Settings → Browser, or Browser menu → Browser settings. Named profiles
+Open Settings → Browser, or Browser menu → Browser settings. The page lists
+Browser control, General, Downloads and Permissions. **Manage** opens Profiles,
+Pointer, Browsing history, Download history, Site access and Site settings. Named profiles
 have separate Brave user-data directories, cookies, history and activity. The
 original Personal profile keeps `data/browser-session/profile`, preserving
 existing sign-ins. New profiles use `data/browser-session/profiles/<id>/profile`.
@@ -21,6 +23,8 @@ General preferences cover the five search engines, SearXNG instance URL, search
 suggestions, full URL display, web/local link destinations, history reads and
 BrowserAgent's screenshot tool. Link destinations apply to HTTP(S) links in
 Vellum's UI; in the web build, Default browser opens in the hosting browser.
+**Keep cookies** can be Always (the default) or Until quit, which signs out of
+every site when the desktop app closes.
 Preferences can be exported/imported as `vellum-browser-preferences-v1` JSON.
 Profiles, sign-ins, history and download paths are excluded from the export.
 
@@ -30,7 +34,7 @@ each interaction. **Ask for each action** restores the previous behavior. The
 server retains ownership, current snapshot, mutation-enable and site-policy
 checks. Routine actions validate the retained target rather than rejecting
 unrelated document changes. Obvious credential, upload, account and transaction controls still
-require confirmation, supplementing the planner's manual-takeover instructions.
+require confirmation, supplementing the planner's instructions to leave these to you.
 This is not a complete transaction classifier for every website.
 
 The **Cursor** tab provides Classic, Light, Ember, Mint and Pixel pointers,
@@ -45,7 +49,7 @@ the preferences export.
 Site access controls the agent's default browsing/download policies and exact
 origin exceptions. An Ask browsing approval is bound to the active session and
 page revision and grants that origin for the session. Clicks, typing and account
-actions retain their existing confirmation and takeover rules. Blocking history
+actions retain their existing confirmation rules. Blocking history
 also prevents the existing background YouTube history reader from opening a
 profile. Disabling BrowserAgent leaves manual browsing available.
 

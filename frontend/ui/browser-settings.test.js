@@ -47,6 +47,7 @@ const type=async (label,value)=>act(async () => {
 test('settings load does not open a session and creating a profile uses the canonical action',async () => {
   expect(window.VellumApi.browser.control).not.toHaveBeenCalled();
   expect(onAction).not.toHaveBeenCalled();
+  await click(host.querySelector('[aria-label="Manage profiles"]'));
   await type('New profile name','Work');
   await act(async () => host.querySelector('.bs-add').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
   expect(onAction).toHaveBeenCalledWith('browser.settings.manage',{operation:'create_profile',name:'Work',profile_id:'default'});
@@ -61,17 +62,36 @@ test('browser agent switch persists its actual preference',async () => {
 test('cursor style and routine permissions save through the canonical settings action',async()=>{
   await choose('Routine browser interactions','Ask for each action');
   expect(onAction).toHaveBeenCalledWith('browser.settings.manage',{operation:'preferences',patch:{agent_interactions:'ask'},profile_id:'default'});
-  await click(button('Cursor'));
+  await click(host.querySelector('[aria-label="Manage pointer"]'));
   await click(host.querySelector('[aria-label="Mint cursor"]'));
   expect(onAction).toHaveBeenCalledWith('browser.settings.manage',{operation:'preferences',patch:{cursor_style:'mint'},profile_id:'default'});
   expect(host.querySelector('[aria-label="Mint cursor"]').getAttribute('aria-pressed')).toBe('true');
 });
 test('clearing data presents the server confirmation and executes only after Confirm',async () => {
-  await click(button('History & downloads'));await click(button('Clear browsing data'));await click(button('Clear selected data…'));
+  await click(button('Clear browsing data'));
+  expect(host.querySelector('[role="dialog"]').textContent).toContain('Cookies and site data');
+  await click(button('Delete data'));
   expect(onConfirm).not.toHaveBeenCalled();expect(host.querySelector('[role="alertdialog"]')).not.toBeNull();
   expect(onAction).toHaveBeenCalledWith('browser.settings.data',{operation:'clear_data',data_types:['history'],profile_id:'default'});
   await click(button('Confirm'));expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({confirmation:{token:'bound-token'}}));
   expect(host.querySelector('[role="alertdialog"]')).toBeNull();
+});
+test('history is grouped by day, searchable, and returns to the main page',async () => {
+  view.activity=[{id:'1',at:new Date().toISOString(),event:'page_visited',url:'https://a.test/x',title:'Alpha'}];
+  view.history=[{url:'https://a.test/x',title:'Alpha'},{url:'https://b.test/',title:'Beta'}];
+  await act(async () => root.unmount());root=createRoot(host);
+  const onOpenPage=vi.fn();
+  await act(async () => root.render(React.createElement(window.VellumUI.BrowserSettings,{onAction,onConfirm,onCancel,onOpenPage})));
+  await click(host.querySelector('[aria-label="Manage browsing history"]'));
+  expect([...host.querySelectorAll('h3')].map(node=>node.textContent)).toEqual(['Today','Earlier']);
+  expect(host.querySelectorAll('.bs-visit')).toHaveLength(2);
+  await type('Filter browsing history','alp');
+  await click(host.querySelector('.bs-visit'));expect(onOpenPage).toHaveBeenCalledWith('https://a.test/x');
+  await click(button('Browser'));expect(host.textContent).toContain('Default search engine');
+});
+test('another surface opens a settings page directly',async () => {
+  await act(async () => window.dispatchEvent(new CustomEvent('vellum:browser-settings-section',{detail:'downloads'})));
+  expect(host.querySelector('h2').textContent).toBe('Download history');
 });
 test('failed preference save retains the old value and gives a recovery error',async () => {
   onAction.mockResolvedValue({status:'failed',message:'Storage is unavailable. Try again.'});
@@ -80,12 +100,12 @@ test('failed preference save retains the old value and gives a recovery error',a
   expect(host.querySelector('[role="alert"]').textContent).toContain('Storage is unavailable');
 });
 test('site permissions are staged until Save and WebMCP is labelled unavailable',async () => {
-  await click(button('Site access'));
+  expect(host.textContent).toContain('Website-provided agent tools are not connected');
+  await click(host.querySelector('[aria-label="Manage site settings"]'));
   await choose('Camera permission','Block');
   expect(onAction).not.toHaveBeenCalled();
-  await click(button('Save website permissions'));
+  await click(button('Save site settings'));
   expect(onAction).toHaveBeenCalledWith('browser.settings.manage',expect.objectContaining({operation:'site_defaults',defaults:expect.objectContaining({camera:'block'})}));
-  expect(host.textContent).toContain('Website-provided agent tools are not connected');
 });
 test('web and local URL destinations remain independent and reject unsafe protocols',() => {
   window.VellumApi={client:{request:vi.fn()}};

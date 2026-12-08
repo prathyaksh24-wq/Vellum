@@ -17,7 +17,7 @@ function workspace(){
     workspaceViews:{get activeId(){return state.properties.active_item;}},
     workspaceTerminalAvailable:true,
     workspaceActionRuntimeRef:{current:{previewSurface:vi.fn(()=>()=>{}),context:()=>({workspace_layout:{surfaces:{'right-panel':state}}})}},
-    runWorkspace:work=>work(),
+    runWorkspace:work=>work(),setWorkspaceError:()=>{},
     getWorkspacePresentation:()=>state,
     setWorkspace:async(p,visible=true)=>{state.properties={...state.properties,...p};state.visible=visible;},
     dispatchConversationAction:dispatch,
@@ -56,13 +56,25 @@ test('closing a legacy tab pointing to an ordinary chat preserves that chat',asy
   expect(owner.dispatch).not.toHaveBeenCalled();
   expect(owner.state.properties.items).toEqual([]);
 });
-test('closing one launcher retains and selects the remaining workspace tab',async()=>{
+test('asking for a new tab twice shows one launcher',async()=>{
   const owner=workspace();await owner.openWorkspace('launcher');await owner.openWorkspace('launcher');
+  expect(owner.state.properties.items.map(item=>item.kind)).toEqual(['launcher']);
+});
+test('closing a launcher retains and selects the remaining workspace tab',async()=>{
+  const owner=workspace();await owner.openWorkspace('terminal');await owner.openWorkspace('launcher');
   const [first,second]=owner.state.properties.items;await owner.closeWorkspaceItem(second);
   expect(owner.state.properties.items.map(x=>x.id)).toEqual([first.id]);
   expect(owner.state.properties.active_item).toBe(first.id);expect(owner.state.visible).toBe(true);
 });
 
+test('opening from the empty panel replaces its list',async()=>{
+  const owner=workspace();await owner.openWorkspace('launcher');await owner.openWorkspace('terminal');
+  expect(owner.state.properties.items.map(item=>item.kind)).toEqual(['terminal']);
+});
+test('incognito is asked of the browser itself',async()=>{
+  const owner=workspace();await owner.openWorkspace('incognito');
+  expect(owner.openBrowser).toHaveBeenCalledExactlyOnceWith({mode:'split',newTab:true,initialUrl:'',incognito:true,throwOnError:true});
+});
 test('launcher search passes its results URL into browser creation',async()=>{
   const owner=workspace();await owner.openWorkspace('browser','split','hello');
   expect(owner.openBrowser).toHaveBeenCalledExactlyOnceWith({mode:'split',newTab:true,initialUrl:'https://www.google.com/search?q=hello',throwOnError:true});

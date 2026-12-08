@@ -1,20 +1,13 @@
 const http = require('node:http');
 const CommandRegistry = require('./commands.cjs');
+const SignIn = require('./browser-signin.cjs');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const {randomBytes, randomUUID, timingSafeEqual} = require('node:crypto');
-const {needsBrowserSignIn, findSignInBrowser, runBrowserSignIn} = require('./browser-signin.cjs');
 
 function profilePath(root, identity) {
   if (!/^(default|[a-f0-9]{32})$/.test(identity)) throw new Error('Unknown browser profile.');
   return path.join(root, 'data/browser-session', ...(identity === 'default' ? [] : ['profiles', identity]), 'electron');
-}
-
-// Google sign-in rejects embedded browsers that announce themselves. Drop every
-// product token except the ones a stock Chrome user agent carries (removes the
-// app name and Electron/x.y), so pages and request headers see plain Chrome.
-function browserUserAgent(value) {
-  return String(value).replace(/\s(?!(?:Mozilla|AppleWebKit|Chrome|Safari)\/)[^\s/()]+\/[^\s()]+/g, '');
 }
 
 function webURL(value) {
@@ -28,13 +21,23 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
   const {WebContentsView, session, ipcMain, Menu, screen, dialog} = electron;
   const token = randomBytes(32).toString('hex');
   const tabs = new Map(), downloads = new Map();
-  let preferences, profile, active = '', mount = null, humanInput = false, agentAction = false, control = 'closed', still = '', signInRun = null, signInQuietUntil = 0;
+  let preferences, profile, active = '', mount = null, humanInput = false, agentAction = false, agentActed = 0, control = 'closed', still = '', stillFor = '', publishTimer = null;
+  // What the person did to tabs since the backend last asked. It adopts this, never undoes it.
+  let selection = '', signIn = null;
+  const closedPages = [];
+  const popups = new Set();
   const activeSession = () => session.fromPath(profilePath(root, profile.id));
+  // Incognito tabs share one in-memory session. The backend never hears of them, so they
+  // reach neither history nor the agent, and everything goes when the last one closes.
+  const incognitoSession = () => session.fromPartition('vellum-incognito');
+  const tabSession = incognito => incognito ? incognitoSession() : activeSession();
+  const isIncognito = id => tabs.get(id)?.incognito === true;
   const owned = contents => [...tabs.values()].find(tab => tab.view.webContents === contents);
+  const guest = contents => owned(contents) || [...popups].some(window => !window.isDestroyed() && window.webContents === contents);
   async function applyCursor(tab) {
     const settings=preferences || {};
     const signature=JSON.stringify([settings.cursor_style,settings.cursor_size,settings.cursor_image,settings.cursor_hotspot_x,settings.cursor_hotspot_y]);
-    if(tab.cursorSignature===signature || tab.view.webContents.isDestroyed()) return;
+    if(tab.cursorSignature===signature || !tab.view.webContents || tab.view.webContents.isDestroyed()) return;
     tab.cursorSignature=signature;
     if(tab.cursorCSS) await tab.view.webContents.removeInsertedCSS(tab.cursorCSS).catch(()=>{});
     tab.cursorCSS='';
@@ -59,29 +62,113 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     const rule = profile.site_rules.find(item => item.origin === origin);
     return (rule?.permissions || profile.site_defaults)[category] || 'block';
   }
+  // Tell the workspace what every tab is doing as it happens, rather than waiting for its next poll.
+  function tabState() {
+    return [...tabs].filter(([,item])=>item.view.webContents&&!item.view.webContents.isDestroyed()).map(([id,item])=>{
+      const page=item.view.webContents;
+      return {target_id:id,background:item.background,behind:item.behind===true,url:shownURL(item),pending_url:item.ready?'':item.pending||'',incognito:item.incognito,favicon:item.favicon||'',page_url:page.getURL()||'about:blank',title:pageTitle(page),
+        loading:page.isLoadingMainFrame(),error:item.error||'',can_go_back:!!page.navigationHistory?.canGoBack(),can_go_forward:!!page.navigationHistory?.canGoForward()};
+    });
+  }
+  // A first page still arriving shows as the homepage until it can be drawn.
+  function shownURL(tab) {
+    return tab.ready?tab.view.webContents.getURL()||'about:blank':'about:blank';
+  }
+  function publishNow() {
+    clearTimeout(publishTimer);publishTimer=null;
+    const window=mount?.window;
+    if (window && !window.isDestroyed()) window.webContents.send('vellum:browser-event',{type:'state',active_target_id:active,tabs:tabState().filter(tab=>!tab.background)});
+  }
+  function publish() {
+    if (publishTimer) return;
+    publishTimer=setTimeout(publishNow,30);
+    publishTimer.unref?.();
+  }
+  const visibleTabs=()=>[...tabs.keys()].filter(id=>!tabs.get(id).background);
+  function neighbour(target) {
+    const list=visibleTabs(),index=list.indexOf(target);
+    return list[index+1]||list[index-1]||'';
+  }
+  function ready(tab) {
+    clearTimeout(tab.readyTimer);
+    const page=tab.view.webContents;
+    if(tab.ready||!page||page.isDestroyed()||(page.getURL()||'about:blank')==='about:blank')return;
+    tab.ready=true;tab.pending='';present();publishNow();
+  }
+  async function openTab(details,incognito=false) {
+    const behind=details.disposition==='background-tab';
+    const {target_id}=await create(false,behind,{incognito,url:details.url==='about:blank'?'':webURL(details.url),chosen:!behind&&!agentAction});
+    const page=tabs.get(target_id)?.view.webContents;
+    if(!page)return;
+    const body=details.postBody;
+    await page.loadURL(webURL(details.url),{
+      ...(details.referrer?.url?{httpReferrer:details.referrer}:{}),
+      ...(body?.data?.length?{postData:body.data,extraHeaders:'Content-Type: '+body.contentType+(body.boundary?'; boundary='+body.boundary:'')}:{}),
+    }).catch(()=>{});
+  }
+  function openPopup(options,url,incognito=false) {
+    const size=(value,fallback,low,high)=>Math.round(Math.max(low,Math.min(high,Number.isFinite(value)&&value>0?value:fallback)));
+    const parent=mount&&!mount.window.isDestroyed()?mount.window:undefined;
+    const window=new electron.BrowserWindow({width:size(options.width,520,320,1280),height:size(options.height,680,320,960),
+      parent,center:true,show:true,autoHideMenuBar:true,webContents:options.webContents,
+      webPreferences:{session:tabSession(incognito),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
+    const contents=window.webContents;
+    popups.add(window);
+    window.once('closed',()=>popups.delete(window));
+    window.removeMenu?.();
+    // Show the real site, not a name the page chose, so a sign-in page can be recognised.
+    const title=()=>{if(window.isDestroyed())return;let host='';try{host=new URL(contents.getURL()||url).host;}catch{}window.setTitle(host||'Vellum');};
+    contents.on('page-title-updated',event=>{event.preventDefault();title();});
+    contents.on('did-navigate',()=>{
+      title();
+      if(incognito||!SignIn.signInBlocked(contents.getURL())||!mount||mount.window.isDestroyed())return;
+      mount.window.webContents.send('vellum:browser-event',{type:'signin_needed'});
+      setImmediate(()=>{if(!window.isDestroyed())window.close();});
+    });title();
+    const guard=(event,next)=>{try{webURL(next);}catch{event.preventDefault();}};
+    contents.on('will-navigate',guard);
+    contents.on('will-redirect',(event,next,_inPlace,main)=>{if(main)guard(event,next);});
+    contents.on('will-prevent-unload',event=>event.preventDefault());
+    contents.on('context-menu',(_event,info)=>{
+      if(info.isEditable||info.selectionText)Menu.buildFromTemplate([...(info.isEditable?[{role:'cut'},{role:'copy'},{role:'paste'}]:[{role:'copy'}]),{role:'selectAll'}]).popup({window});
+    });
+    contents.setWindowOpenHandler(details=>{
+      try{webURL(details.url);openTab({...details,disposition:'foreground-tab'},incognito).catch(()=>{});}catch{}
+      return {action:'deny'};
+    });
+    if(!options.webContents)window.loadURL(url).catch(()=>{});
+    return contents;
+  }
   function sendShortcut(command) {
     if (mount && !mount.window.isDestroyed()) {
       mount.window.webContents.focus();
       mount.window.webContents.send('vellum:browser-event', {type:'shortcut', command});
     }
   }
+  // Views stay attached and only switch visibility, so changing tabs redraws nothing.
   function present() {
-    for (const [id, tab] of tabs) {
-      const visible = mount && mount.visible && id === active && !tab.background && tab.view.webContents.getURL() !== 'about:blank';
-      if (!visible) {
-        if (tab.parent)captureTabPreview(tab).catch(()=>{});
-        if (tab.parent && !tab.parent.isDestroyed()) tab.parent.contentView.removeChildView(tab.view);
-        tab.parent = null;
-        continue;
+    const order=[...tabs].sort(([a],[b])=>(b===active)-(a===active)); // Show the new page before hiding the old one.
+    for (const [id, tab] of order) {
+      const page=tab.view.webContents;
+      const shows=!!(mount && mount.visible && id===active && !tab.background && page && !page.isDestroyed() && (page.getURL()||'about:blank')!=='about:blank');
+      const visible=shows && tab.ready;
+      if (shows) {
+        if (tab.parent!==mount.window) {
+          if (tab.parent && !tab.parent.isDestroyed()) tab.parent.contentView.removeChildView(tab.view);
+          mount.window.contentView.addChildView(tab.view);
+          tab.parent=mount.window;
+        }
+        const [width,height]=mount.window.getContentSize();
+        const bounds=tab.fullscreen?{x:0,y:0,width,height}:mount.bounds;
+        // A first page is drawn off to the side, then moved in once it has something to show.
+        tab.view.setBounds({x:visible?bounds.x:width+50,y:bounds.y,width:bounds.width,height:bounds.height});
+        tab.view.setVisible(true);
+      } else if (tab.parent) {
+        if (tab.shown)captureTabPreview(tab).catch(()=>{});
+        if (tab.parent.isDestroyed())tab.parent=null;
+        else tab.view.setVisible(false);
       }
-      if (tab.parent !== mount.window) {
-        if (tab.parent && !tab.parent.isDestroyed()) tab.parent.contentView.removeChildView(tab.view);
-        mount.window.contentView.addChildView(tab.view);
-        tab.parent = mount.window;
-      }
-      const bounds = tab.fullscreen ? {x:0,y:0,width:mount.window.getContentSize()[0],height:mount.window.getContentSize()[1]} : mount.bounds;
-      tab.view.setBounds({x:bounds.x,y:bounds.y,width:bounds.width,height:bounds.height});
-      tab.view.setVisible(true);
+      tab.shown=visible;
     }
   }
   async function captureTabPreview(tab,{maxAgeMs=2000}={}) {
@@ -106,10 +193,10 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     tab.previewRequest=pending;
     try{return await pending;}finally{if(tab.previewRequest===pending)tab.previewRequest=null;}
   }
-  async function create(background = false) {
+  async function create(background = false, behind = false, {incognito = false, url = '', chosen = false} = {}) {
     if (!profile) throw new Error('Open the browser profile first.');
     const view = new WebContentsView({webPreferences:{
-      session: activeSession(), sandbox:true, contextIsolation:true, nodeIntegration:false,
+      session: tabSession(incognito), sandbox:true, contextIsolation:true, nodeIntegration:false,
       webSecurity:true, preload:path.join(__dirname, 'browser-preload.cjs'),
       // Site script policy is enforced with CSP below; keep the isolated cursor preload available.
       javascript:true,
@@ -122,26 +209,36 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     // Navigation and planning may begin before the workspace has mounted the pane.
     view.setBounds({x:0,y:0,width:1280,height:800});
     const target = contents.getOrCreateDevToolsTargetId();
-    const tab = {view, background, parent:null, fullscreen:false};
+    const tab = {view, background, behind, incognito, pending:url, parent:null, fullscreen:false, ready:false};
     tabs.set(target, tab);
     contents.on('did-finish-load',()=>{captureTabPreview(tab).catch(()=>{});});
-    if (!background) active = target;
+    if (!background && !behind) active = target;
+    if (chosen) selection = target;
+    contents.on('page-favicon-updated', (_event, icons) => loadFavicon(tab, icons));
+    contents.on('did-navigate', (_event, next) => {
+      let origin='';try{origin=new URL(next).origin;}catch{}
+      if (tab.iconOrigin!==origin) { tab.iconOrigin=origin; tab.favicon=''; }
+    });
     const navigate = (event, url) => { try { webURL(url); } catch { event.preventDefault(); } };
     contents.on('will-navigate', navigate);
     contents.on('will-redirect', (event, url, _inPlace, main) => { if (main) navigate(event, url); });
-    contents.on('did-navigate', present);
-    contents.on('did-navigate', (_event, url) => {
-      if (!needsBrowserSignIn(url) || !mount || mount.window.isDestroyed()) return;
-      // Hand the person straight to their real browser; the agent's own visits
-      // and a recently finished or cancelled hand-off only offer it.
-      if (control !== 'agent' && !signInRun && Date.now() > signInQuietUntil && target === active) {
-        signIn(mount.window).catch(() => {});
-        return;
-      }
-      mount.window.webContents.send('vellum:browser-event', {type:'signin_needed', target_id:target, browser:findSignInBrowser()?.name || ''});
+    contents.on('did-navigate', () => {
+      clearTimeout(tab.readyTimer);
+      if ((contents.getURL()||'about:blank') === 'about:blank') tab.ready=false;
+      else if (!tab.ready) { tab.readyTimer=setTimeout(()=>ready(tab),1500); tab.readyTimer.unref?.(); }
+      present();
     });
+    contents.on('dom-ready', () => { if (!tab.ready) setTimeout(()=>ready(tab),60); });
+    contents.on('did-stop-loading', () => ready(tab));
     contents.on('did-finish-load',()=>{tab.cursorSignature='';applyCursor(tab).catch(()=>{});});
-    contents.on('destroyed', () => { tabs.delete(target); if (active === target) active = [...tabs.keys()][0] || ''; present(); });
+    contents.on('destroyed', () => {
+      if (active === target) active = neighbour(target);
+      if (selection === target) selection = active;
+      clearTimeout(tab.readyTimer);
+      if (tab.parent && !tab.parent.isDestroyed()) tab.parent.contentView.removeChildView(tab.view);
+      tabs.delete(target); present(); publishNow();
+      if (incognito && ![...tabs.values()].some(item=>item.incognito)) forgetIncognito().catch(()=>{});
+    });
     contents.on('enter-html-full-screen', () => {
       tab.fullscreen = true;
       if (mount) { tab.wasFullscreen = mount.window.isFullScreen(); mount.window.setFullScreen(true); }
@@ -168,34 +265,87 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
         mount.window.webContents.send('vellum:browser-event',{type:'command',input:inputEvent});
       }
     });
-    contents.setWindowOpenHandler(({url}) => {
-      if (permissionFor(contents.getURL(), 'popups') === 'allow') {
-        try { webURL(url); create(false).then(next => tabs.get(next.target_id)?.view.webContents.loadURL(url)).catch(() => {}); } catch {}
+    contents.on('input-event', (_event, input) => {
+      if (['mouseDown','mouseUp','keyDown','rawKeyDown','touchStart','touchEnd','gestureTap'].includes(input.type)) tab.gestureAt = Date.now();
+    });
+    contents.setWindowOpenHandler(details => {
+      try { webURL(details.url || 'about:blank'); } catch { return {action:'deny'}; }
+      // Like any browser: what a click asked for opens. A page opening windows on its
+      // own needs the site's pop-up permission.
+      const asked = agentAction || Date.now() - (tab.gestureAt || 0) < 5000;
+      if (!asked && permissionFor(contents.getURL(), 'popups') !== 'allow') return {action:'deny'};
+      // A sized pop-up (Google, GitHub and Apple sign-in) must stay connected to the page
+      // that opened it, or the sign-in can never report back.
+      if (details.disposition === 'new-window' && !agentAction) {
+        return popups.size >= 6 ? {action:'deny'} : {action:'allow', createWindow:options => openPopup(options, details.url, incognito)};
       }
+      openTab(details, incognito).catch(() => {});
       return {action:'deny'};
     });
+    contents.on('will-prevent-unload', event => {
+      // Electron otherwise cancels the navigation silently: the click looks dead.
+      let leave = true;
+      if (!agentAction && mount && !mount.window.isDestroyed() && mount.visible && target === active) {
+        leave = dialog.showMessageBoxSync(mount.window, {type:'question', message:'Leave this page?',
+          detail:'Changes you made may not be saved.', buttons:['Leave','Stay'], defaultId:0, cancelId:1}) === 0;
+      }
+      if (leave) event.preventDefault();
+    });
+    contents.on('render-process-gone', (_event, details) => {
+      if (['clean-exit','launch-failed','integrity-failure'].includes(details.reason)) return;
+      if (Date.now() - (tab.recoveredAt || 0) < 15000) { tab.error='This page stopped working. Reload it to try again.'; publish(); return; }
+      tab.recoveredAt = Date.now();
+      setTimeout(() => { if (!contents.isDestroyed()) contents.reload(); }, 300);
+    });
+    contents.on('did-start-navigation', details => { if (details.isMainFrame && !details.isSameDocument) { tab.error=''; publish(); } });
+    contents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return;
+      tab.pending='';
+      tab.error = code === -105 || code === -137 ? 'This site could not be found. Check the address.'
+        : code === -106 ? 'You are offline. Check your connection and reload.'
+        : code === -102 ? 'This site refused to connect.' : 'This page could not load (' + (description || code) + ').';
+      publish();
+    });
+    for (const name of ['did-start-loading','did-stop-loading','did-navigate','did-navigate-in-page','page-title-updated']) contents.on(name, publish);
     contents.on('context-menu', (_event, info) => {
       const items = info.isEditable ? [{role:'cut'}, {role:'copy'}, {role:'paste'}, {role:'selectAll'}]
         : info.selectionText ? [{role:'copy'}, {role:'selectAll'}] : [{label:'Back',click:()=>sendShortcut('back')},{label:'Reload',click:()=>sendShortcut('reload')}];
       Menu.buildFromTemplate(items).popup({window:tab.parent || ownerWindow()});
     });
     await contents.loadURL('about:blank');
-    present();
+    present(); publishNow();
     return {target_id:target};
   }
-  function configureSession() {
-    const browserSession = activeSession();
-    browserSession.setUserAgent(browserUserAgent(browserSession.getUserAgent()));
+  // Small site icons for the tab strip, read through the tab's own session.
+  async function loadFavicon(tab, icons) {
+    const page=tab.view.webContents,url=(icons||[]).find(icon=>/^https?:/.test(icon));
+    const origin=tab.iconOrigin;
+    if(!url||tab.background||page.isDestroyed())return;
+    try {
+      const response=await page.session.fetch(url),type=response.headers.get('content-type')||'';
+      const bytes=Buffer.from(await response.arrayBuffer());
+      if(!response.ok||!/^image\/[\w.+-]+/.test(type)||!bytes.length||bytes.length>65536||tab.iconOrigin!==origin)return;
+      tab.favicon='data:'+type.split(';')[0]+';base64,'+bytes.toString('base64');publish();
+    } catch {}
+  }
+  async function forgetIncognito() {
+    const browserSession=incognitoSession();
+    for (const window of [...popups]) if (!window.isDestroyed() && window.webContents.session===browserSession) window.destroy();
+    await Promise.allSettled([browserSession.clearStorageData(),browserSession.clearCache(),browserSession.clearAuthCache?.()]);
+  }
+  function configureSession(browserSession = activeSession(), incognito = false) {
     browserSession.setPermissionCheckHandler((contents, permission) => {
-      const tab = owned(contents);
-      if (!tab) return false;
-      if (permission === 'fullscreen') return true;
+      if (!guest(contents)) return false;
+      if (['fullscreen','clipboard-sanitized-write'].includes(permission)) return true;
+      // Embedded sign-in frames ask for this to see the session they just created.
+      if (['storage-access','top-level-storage-access'].includes(permission)) return profile.site_defaults.third_party_cookies !== 'block';
       const key = {geolocation:'location', media:'camera', notifications:'notifications'}[permission];
       return key && permissionFor(contents.getURL(), key) === 'allow';
     });
     browserSession.setPermissionRequestHandler(async (contents, permission, callback, details) => {
-      if (!owned(contents)) return callback(false);
-      if (permission === 'fullscreen') return callback(true);
+      if (!guest(contents)) return callback(false);
+      if (['fullscreen','clipboard-sanitized-write'].includes(permission)) return callback(true);
+      if (['storage-access','top-level-storage-access'].includes(permission)) return callback(profile.site_defaults.third_party_cookies !== 'block');
       const keys = permission === 'media' ? (details.mediaTypes || []).map(type=>type === 'audio' ? 'microphone' : 'camera')
         : [{geolocation:'location',notifications:'notifications',clipboard:'clipboard'}[permission]];
       if (!keys.length || keys.some(key => !key || permissionFor(contents.getURL(), key) === 'block')) return callback(false);
@@ -207,6 +357,12 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
         callback(answer.response === 1);
       } catch { callback(false); }
     });
+    // Inspecting every request and response slows every page, so only do it for a profile that blocks something.
+    const blocks = [profile.site_defaults, ...profile.site_rules.map(rule => rule.permissions || {})].some(rules => rules.images === 'block' || rules.javascript === 'block');
+    if (!blocks) {
+      browserSession.webRequest.onBeforeRequest(null);
+      browserSession.webRequest.onHeadersReceived(null);
+    } else {
     browserSession.webRequest.onBeforeRequest((details, callback) => callback({cancel:
       details.resourceType === 'image' && permissionFor(details.url, 'images') === 'block'}));
     browserSession.webRequest.onHeadersReceived((details,callback)=>{
@@ -217,12 +373,15 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       if (directives.length) headers['Content-Security-Policy']=[...(headers['Content-Security-Policy'] || []),directives.join('; ')];
       callback({responseHeaders:headers});
     });
+    }
     browserSession.removeAllListeners('will-download');
+    // Incognito downloads ask where to save and leave no record.
+    if (incognito) return;
     browserSession.on('will-download', (event, item, contents) => {
       const tab = owned(contents);
       if (!tab) { event.preventDefault(); return; }
       const rule = profile.site_rules.find(rule=>rule.origin === new URL(contents.getURL()).origin);
-      if (control === 'agent' && !humanInput && (rule?.downloads || preferences.agent_downloads) === 'block') { event.preventDefault(); return; }
+      if ((agentAction || Date.now() - agentActed < 5000) && (rule?.downloads || preferences.agent_downloads) === 'block') { event.preventDefault(); return; }
       const id = randomUUID();
       const directory = path.join(profilePath(root, profile.id), 'staging-downloads', id);
       const filename = path.basename(item.getFilename()).replace(/[<>:"|?*\x00-\x1f]/g, '_') || 'download';
@@ -237,6 +396,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     });
   }
   async function close() {
+    for (const window of [...popups]) if (!window.isDestroyed()) window.destroy();
     for (const record of downloads.values()) {
       if (!['completed','cancelled','interrupted'].includes(record.state)) record.item.cancel();
     }
@@ -244,60 +404,98 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       if (tab.parent && !tab.parent.isDestroyed()) tab.parent.contentView.removeChildView(tab.view);
       tab.view.webContents.close();
     }
-    tabs.clear(); active=''; control='closed'; humanInput=false;
+    tabs.clear(); active=''; selection=''; control='closed'; humanInput=false;
   }
-  // Sign in with the person's real browser, then copy that session in here.
-  function signInProfileDir(browser) {
-    const base = path.dirname(profilePath(root, profile.id));
-    const dir = path.join(base, 'signin-' + browser.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
-    // Earlier builds kept one Brave helper profile at signin-browser.
-    const legacy = path.join(base, 'signin-browser');
-    if (browser.name === 'Brave' && !require('node:fs').existsSync(dir) && require('node:fs').existsSync(legacy)) {
-      try { require('node:fs').renameSync(legacy, dir); } catch {}
-    }
-    return dir;
+  // Until a page names itself, Chromium uses its whole address as the title.
+  function pageTitle(page) {
+    const title=page.getTitle(),url=page.getURL();
+    if(!title||!/^https?:/.test(url)||!url.replace(/^https?:\/\/(www\.)?/,'').startsWith(title.replace(/^https?:\/\/(www\.)?/,'')))return title;
+    const host=new URL(url).hostname;
+    return title.length>host.length?host:title;
   }
-  function bringToFront(window) {
-    if (!window || window.isDestroyed()) return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    // Windows only lets a background app take focus while it is topmost.
-    window.setAlwaysOnTop(true);
-    window.focus();
-    setTimeout(() => { if (!window.isDestroyed()) window.setAlwaysOnTop(false); }, 400);
+  async function saveScreenshot(page) {
+    const image=await page.capturePage();
+    if(image.isEmpty())throw new Error('The screenshot could not be taken.');
+    let name='page';try{name=new URL(page.getURL()).hostname||name;}catch{}
+    const choice=await dialog.showSaveDialog(ownerWindow(),{title:'Save screenshot',defaultPath:path.join(electron.app.getPath('pictures'),name+'.png'),filters:[{name:'PNG image',extensions:['png']}]});
+    if(choice.canceled||!choice.filePath)return {saved:false};
+    await fs.writeFile(choice.filePath,image.toPNG());
+    return {saved:true};
   }
-  async function signIn(window, data = {}) {
-    if (data.cancel === true) { signInQuietUntil = Date.now() + 60000; signInRun?.controller.abort(); return {status:'cancelled'}; }
-    if (data.check === true) return {browser:findSignInBrowser()?.name || ''};
-    if (!profile) throw new Error('Open the browser first.');
-    if (signInRun) return {status:'waiting', browser:signInRun.browser.name};
-    const browser = findSignInBrowser();
-    if (!browser) throw new Error('Install Chrome, Edge or Brave to sign in to Google.');
-    const page = tabs.get(active)?.view.webContents;
-    const current = page && !page.isDestroyed() ? page.getURL() : '';
-    const url = webURL(needsBrowserSignIn(current) ? current : 'https://accounts.google.com/ServiceLogin?continue=' + encodeURIComponent(current && current !== 'about:blank' ? current : 'https://www.youtube.com/'));
-    const notify = update => { if (!window.isDestroyed()) window.webContents.send('vellum:browser-event', {type:'signin', ...update}); };
-    const controller = new AbortController();
-    signInRun = {browser, controller};
-    try {
-      const result = await runBrowserSignIn({browser, url, signal:controller.signal, targetSession:activeSession(),
-        profileDir:signInProfileDir(browser), onStatus:notify});
-      // If Google still asks to sign in after this, offer rather than loop.
-      signInQuietUntil = Date.now() + 60000;
-      if (page && !page.isDestroyed()) {
-        let next = '';
-        try { next = needsBrowserSignIn(page.getURL()) ? webURL(new URL(page.getURL()).searchParams.get('continue') || '') : ''; } catch {}
-        if (next) page.loadURL(next).catch(() => {}); else page.reload();
+  // The person's own navigation. It goes straight to the page instead of through
+  // the agent's automation connection, so it never waits for the agent.
+  async function controlTabs(data) {
+    let result={};
+    if(data.action==='new_tab') {
+      if(!profile)throw new Error('Open the browser first.');
+      const incognito=data.incognito===true,url=data.url?webURL(String(data.url)):'';
+      if(incognito)configureSession(incognitoSession(),true);
+      const {target_id}=await create(false,false,{incognito,url,chosen:true});
+      if(url)tabs.get(target_id)?.view.webContents.loadURL(url).catch(()=>{});
+      result={target_id};
+    } else {
+      const tab=tabs.get(data.target_id);
+      if(!tab||tab.background||tab.view.webContents.isDestroyed())throw new Error('This embedded tab is closed.');
+      if(data.action==='select_tab')active=selection=data.target_id;
+      else {
+        if(visibleTabs().length<2)throw new Error('The last tab closes the browser.');
+        const url=tab.view.webContents.getURL();
+        if(!tab.incognito&&/^https?:/.test(url))closedPages.push(url);
+        if(active===data.target_id)active=selection=neighbour(data.target_id);
+        present();
+        tab.view.webContents.close();
       }
-      bringToFront(window);
-      notify({status:'done', browser:browser.name, imported:result.imported});
-      return {status:'done', browser:browser.name, imported:result.imported};
-    } catch (failure) {
-      signInQuietUntil = Date.now() + 60000;
-      bringToFront(window);
-      notify({status:controller.signal.aborted ? 'cancelled' : 'error', browser:browser.name, message:failure.message});
-      throw failure;
-    } finally { signInRun = null; }
+    }
+    if(control==='agent'&&!agentAction)humanInput=true;
+    present();publishNow();
+    return result;
+  }
+  // Runs in a browser the person has; see browser-signin.cjs.
+  async function googleSignIn(data) {
+    if(data.action==='sign_in_check')return {browser:SignIn.findSignInBrowser()?.name||''};
+    if(data.action==='sign_in_done'){await signIn?.finish();return {};}
+    if(data.action==='sign_in_cancel'){signIn?.cancel();return {};}
+    if(data.action!=='sign_in')throw new Error('Unsupported browser control.');
+    if(!profile)throw new Error('Open the browser first.');
+    if(signIn)throw new Error('A sign-in window is already open.');
+    const browser=SignIn.findSignInBrowser();
+    if(!browser)throw new Error('Install Chrome, Edge or Brave to sign in to Google.');
+    const page=tabs.get(data.target_id)?.view.webContents;
+    const from=page&&!page.isDestroyed()?page.getURL():'';
+    try {
+      signIn=SignIn.startSignIn({browser,directory:path.join(path.dirname(profilePath(root,profile.id)),'signin-'+browser.name.toLowerCase()),
+        url:'https://accounts.google.com/ServiceLogin?continue='+encodeURIComponent('https://www.google.com/'),target:activeSession()});
+      const result=await signIn.result;
+      // The page that sent a sign-in pop-up reloads itself; a refused sign-in page moves on.
+      if(!result.cancelled&&page&&!page.isDestroyed()&&SignIn.signInBlocked(from))page.loadURL(SignIn.signInReturn(from)).catch(()=>{});
+      else if(!result.cancelled&&page&&!page.isDestroyed())page.reload();
+      return result;
+    } finally { signIn=null; }
+  }
+  function movePage(tab,data) {
+    const page=tab.view.webContents;
+    if(data.action==='navigate') {
+      const url=webURL(String(data.url||''));
+      tab.error='';
+      if(!tab.ready&&url!=='about:blank')tab.pending=url;
+      page.loadURL(url).catch(()=>{}); // did-fail-load reports the reason
+    } else if(data.action==='back') { if(page.navigationHistory.canGoBack())page.navigationHistory.goBack(); }
+    else if(data.action==='forward') { if(page.navigationHistory.canGoForward())page.navigationHistory.goForward(); }
+    else if(data.action==='reload') { if(data.ignore_cache===true)page.reloadIgnoringCache(); else page.reload(); }
+    else if(data.action==='stop')page.stop();
+    else throw new Error('Unsupported browser control.');
+  }
+  function navigateTab(data) {
+    if(['new_tab','select_tab','close_tab'].includes(data.action))return controlTabs(data);
+    if(String(data.action).startsWith('sign_in'))return googleSignIn(data);
+    const page=tabs.get(data.target_id)?.view.webContents;
+    if(!page||page.isDestroyed())throw new Error('This embedded tab is closed.');
+    if(data.action==='screenshot')return saveScreenshot(page);
+    if(['find','zoom','print'].includes(data.action))return commands.page_tool({target_id:data.target_id,kind:data.action,text:data.text,find_next:data.find_next,forward:data.forward,factor:data.zoom_factor});
+    movePage(tabs.get(data.target_id),data);
+    if(control==='agent'&&!agentAction)humanInput=true;
+    publish();
+    return {};
   }
   const commands = {
     async open(data) {
@@ -308,33 +506,44 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       profilePath(root,next.id);
       if (profile?.id !== next.id) await close();
       profile = next; configureSession();
-      if (!tabs.size && !data.background) await create();
+      if (![...tabs.values()].some(tab=>!tab.incognito) && !data.background) await create();
       return {cdp_endpoint:cdpEndpoint, control, ...await commands.status()};
     },
     async create(data) { return create(data.background === true); },
     async close() { await close(); return {}; },
     async activate(data) {
       if (data.target_id && !tabs.has(data.target_id)) throw new Error('This embedded tab is closed.');
-      active=data.target_id; control=data.control;
+      const before=active;
+      if(!selection&&!isIncognito(active))active=data.target_id;
+      control=data.control;
       if (data.preferences) preferences=data.preferences;
       await Promise.all([...tabs.values()].map(tab=>applyCursor(tab).catch(()=>{})));
-      if (control !== 'agent') for (const tab of tabs.values()) tab.view.webContents.send('vellum:browser-pointer', null);
-      present(); return {};
+      if (control !== 'agent') for (const tab of tabs.values()) tab.view.webContents?.send('vellum:browser-pointer', null);
+      present(); if(active!==before)publishNow();
+      return {};
     },
     async status() {
       const tab=tabs.get(active), bounds=tab?.view.getBounds();
-      const result={active_target_id:active,zoom_factor:tab?.view.webContents.getZoomFactor?.()||1,tabs:[...tabs].filter(([,item])=>!item.view.webContents.isDestroyed()).map(([id,item])=>({target_id:id,background:item.background})),
+      const result={active_target_id:isIncognito(active)?'':active,selected_target_id:isIncognito(selection)?'':selection,closed_urls:closedPages.splice(0),zoom_factor:tab?.view.webContents?.getZoomFactor?.()||1,tabs:tabState().filter(tab=>!tab.incognito),
         human_input:humanInput, viewport:bounds && bounds.width>=240 && bounds.height>=160 ? {width:bounds.width,height:bounds.height} : null,
         downloads:[...downloads.values()].filter(item=>item.profile_id===profile?.id).map(({id,name,target_id,received_bytes,total_bytes,paused})=>({id,name,target_id,received_bytes,total_bytes,paused}))};
-      humanInput=false; return result;
+      humanInput=false; selection=''; return result;
     },
-    async activity(data) { agentAction=data.active === true; return {}; },
+    // The backend's own navigation, for tabs it has not attached automation to.
+    async page(data) {
+      const page=tabs.get(data.target_id)?.view.webContents;
+      if(!page||page.isDestroyed())throw new Error('This embedded tab is closed.');
+      if(data.action==='close')page.close();
+      else movePage(tabs.get(data.target_id),data);
+      return {};
+    },
+    async activity(data) { agentAction=data.active === true; agentActed=Date.now(); return {}; },
     // A small JPEG of a tab for the chat's step previews; never brings it forward.
     async preview(data) { return {preview:await captureTabPreview(tabs.get(data.target_id))}; },
     async pointer(data) {
       const tab=tabs.get(data.target_id);
       if (!tab) throw new Error('The embedded tab changed.');
-      tab.view.webContents.send('vellum:browser-pointer', {...data.pointer, preferences:data.preferences}); return {};
+      tab.view.webContents?.send('vellum:browser-pointer', {...data.pointer, preferences:data.preferences}); return {};
     },
     async clear(data) {
       const identity = data.profile_id;
@@ -375,10 +584,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     async download_status(data) { const item=downloads.get(data.download_id); if (!item) throw new Error('Download is unavailable.'); return {state:item.state,path:item.path}; },
   };
   ipcMain.on('vellum:browser-human-input', event => {
-    if (owned(event.sender) && !agentAction) {
-      humanInput=true;
-      if (mount && !mount.window.isDestroyed()) mount.window.webContents.send('vellum:browser-event', {type:'take_over'});
-    }
+    if (owned(event.sender) && !agentAction) humanInput=true;
   });
   const server=http.createServer(async (req,res)=>{
     const received=Buffer.from(req.headers.authorization || '');
@@ -413,8 +619,10 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       // The still is cosmetic. Chromium cannot capture a hidden or unpainted view
       // (UnknownVizError); that must never stop the view being hidden or moved.
       const captureStill=async page=>{
-        if (!page || page.isDestroyed() || still) return;
-        try { const image=await page.capturePage(undefined,{stayHidden:true}); if (!image.isEmpty()) still=image.toDataURL(); } catch {}
+        const key=active+' '+(page&&!page.isDestroyed()?page.getURL():'');
+        if (stillFor!==key) still='';
+        if (!page || page.isDestroyed() || still || !tabs.get(active)?.ready) return;
+        try { const image=await page.capturePage(undefined,{stayHidden:true}); if (!image.isEmpty()) { still=image.toDataURL(); stillFor=key; } } catch {}
       };
       if (data.prepare_only === true) {
         await captureStill(tabs.get(active)?.view.webContents);
@@ -424,19 +632,22 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
         if (data.snapshot) await captureStill(tabs.get(active)?.view.webContents);
         mount={window,visible:false};present();return {still:data.snapshot ? still : ''};
       }
-      if (!tabs.has(data.target_id)) throw new Error('This embedded tab is closed.');
+      // The selected tab is decided by the click that chose it, never by a redraw.
+      if (!tabs.has(active)) active=data.target_id;
+      if (!tabs.has(active)) throw new Error('This embedded tab is closed.');
       const rect=data.bounds;
       if (!rect || !['x','y','width','height'].every(key=>Number.isFinite(rect[key]))) throw new Error('Invalid browser bounds.');
       const [width,height]=window.getContentSize();
       const zoom=window.webContents.getZoomFactor();
       const x=Math.max(0,Math.round(rect.x*zoom)), y=Math.max(0,Math.round(rect.y*zoom));
       mount={window,visible:true,bounds:{x,y,width:Math.max(1,Math.min(Math.round(rect.width*zoom),width-x)),height:Math.max(1,Math.min(Math.round(rect.height*zoom),height-y))}};
-      active=data.target_id;still='';present();
+      still='';present();publish();
     },
     unmount(window) { if(mount?.window===window) {mount=null;present();} },
-    signIn,
+    navigate(data) { return navigateTab(data); },
     async stop() {
-      await close();server.close();
+      if(profile&&preferences?.keep_cookies==='until_quit')await activeSession().clearStorageData({storages:['cookies','localstorage','indexdb','serviceworkers','cachestorage']}).catch(()=>{});
+      signIn?.cancel();await close();server.close();
       try { const value=JSON.parse(await fs.readFile(descriptorPath,'utf8')); if (value.token===token) await fs.unlink(descriptorPath); } catch {}
     },
     // Close every tab, e.g. when the backend that owned them is replaced.
@@ -459,4 +670,4 @@ async function readDebuggerEndpoint(app) {
   }
   throw new Error('Vellum embedded browser debugging transport did not start.');
 }
-module.exports={createNativeBrowser,readDebuggerEndpoint,profilePath,webURL,browserUserAgent};
+module.exports={createNativeBrowser,readDebuggerEndpoint,profilePath,webURL};
