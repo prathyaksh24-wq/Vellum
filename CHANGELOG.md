@@ -7,6 +7,7 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 ## [Unreleased]
 
 - Browser: pages load straight from the address bar, links and sign-in windows open where they should, and signing in happens on the page instead of in Brave. New tab opens one tab, Files lists the workspace, and the menu gains Stop, Copy address, Save screenshot and Keep cookies. The desktop debugging port is now a random numbered port on loopback.
+- Browser tabs open, switch and close in the desktop window itself instead of waiting for the backend. New tabs stay in the strip when you leave them, Ctrl+T keeps the full view, and opening a page from the homepage no longer flashes. When Google refuses sign-in inside the app, Vellum offers to sign in through an installed Brave, Chrome or Edge and copies that Google session across.
 - Browser settings are one page (Browser control, General, Downloads, Permissions) with Manage pages for history, downloads, profiles and sites, and a Clear browsing data dialog.
 - Vellum can start local development servers from chat (`dev_server`), open them in its browser and show a screenshot in the reply.
 

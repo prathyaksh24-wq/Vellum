@@ -126,7 +126,18 @@
         changed = true;
         return Object.assign({}, tab, next);
       });
-      return changed ? Object.assign({}, state, {tabs:tabs}) : state;
+      var merged = changed ? Object.assign({}, state, {tabs:tabs}) : state;
+      // A report naming the selected tab is the whole tab strip; without one it is only changes.
+      if (!state.running || !reported.has(event.active_target_id)) return merged;
+      var known = new Map(tabs.map(function (tab) { return [tab.native_target_id, tab]; }));
+      tabs = event.tabs.map(function (live, index) {
+        var tab = known.get(live.target_id) || {id:live.target_id, native_target_id:live.target_id, url:live.url, title:live.url === 'about:blank' ? 'New tab' : live.title || 'New tab', loading:!!live.loading, error:live.error || '', can_go_back:!!live.can_go_back, can_go_forward:!!live.can_go_forward};
+        var active = live.target_id === event.active_target_id;
+        return tab.active === active && tab.index === index ? tab : Object.assign({}, tab, {active:active, index:index});
+      });
+      var selected = tabs.find(function (tab) { return tab.active; });
+      if (merged.active_tab_id === selected.id && merged.native_target_id === selected.native_target_id && tabs.length === merged.tabs.length && tabs.every(function (tab, index) { return tab === merged.tabs[index]; })) return merged;
+      return Object.assign({}, merged, {tabs:tabs, active_tab_id:selected.id, native_target_id:selected.native_target_id});
     },
     frame: function () { return client.request('/api/browser/frame', {cache:'no-store'}); },
     viewport: function (rect) {

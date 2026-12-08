@@ -405,7 +405,9 @@ class DedicatedBrowser(BrowserSettingsMixin):
             return
         if page in self._pages.values():
             return
-        self._pages[uuid4().hex] = page
+        # A desktop tab keeps its own identity, so the window can name a tab this process has not seen yet.
+        target = self.context.target_for_page(page) if self._native is not None and self.context is not None else ''
+        self._pages[target or uuid4().hex] = page
         page.on("framenavigated", lambda frame: self._frame_navigated(page, frame))
         page.on("close", lambda: self._page_closed(page))
         if self._native is None:
@@ -820,7 +822,9 @@ class DedicatedBrowser(BrowserSettingsMixin):
         return await self.status()
 
     def _remember_closed_tab(self, page) -> None:
-        url = page.url
+        self._remember_closed_url(page.url)
+
+    def _remember_closed_url(self, url: str) -> None:
         parsed = urlsplit(url)
         if url and url != "about:blank" and parsed.scheme in {"http", "https"} and not parsed.username and not parsed.password:
             self._closed_tabs.append((self._profile().id, url))

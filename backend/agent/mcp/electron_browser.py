@@ -113,6 +113,13 @@ class ElectronContext:
             # Ctrl-click and middle-click open a tab without leaving the current one.
             if item.get('behind') and not known and selected is not None:
                 self.owner.active_page = selected
+        # Tabs the person chose or closed in the desktop window, without passing through here.
+        selected = self.targets.get(result.get('selected_target_id') or '')
+        if selected is not None and selected is not self.owner.active_page and not selected.is_closed():
+            self.owner.active_page = selected
+            self.owner._invalidate()
+        for url in result.get('closed_urls', []):
+            self.owner._remember_closed_url(url)
         viewport = result.get('viewport')
         if viewport and viewport != self.owner._viewport:
             self.owner._viewport = viewport

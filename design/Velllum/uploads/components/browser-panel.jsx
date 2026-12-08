@@ -435,7 +435,7 @@
     const current = useRef({state, frame});
     current.current = {state, frame, context, suspended};
     const active = state.tabs.find(tab => tab.active);
-    const home = !opening && (pendingTabs > 0 || !state.running || !active || active.url === 'about:blank' && !active.loading);
+    const home = !opening && (pendingTabs > 0 || !state.running || !active || active.url === 'about:blank' && (native || !active.loading));
     const preferences = state.preferences || api.defaultPreferences || fallbackPreferences;
     const engines = api.engines || fallbackEngines;
     const engine = engines.find(item => item.id === preferences.search_engine) || engines[0];
@@ -494,10 +494,30 @@
       else command('close_tab', {tab_id:tabId});
     };
     const newTab = () => {
+      // A desktop tab opens at once, so it needs no placeholder.
+      if (native && state.running && nativeBridge?.navigate) {
+        setHomeGeneration(count => count + 1);
+        focusAddress(true);
+        return command('new_tab');
+      }
       setPendingTabs(count => count + 1);
       setHomeGeneration(count => count + 1);
       focusAddress(true);
       command('new_tab').finally(() => setPendingTabs(count => Math.max(0,count - 1)));
+    };
+    // Google turns sign-in away inside app browsers; offer the person's own browser instead.
+    const blocked = native && !!nativeBridge?.navigate && /^https:\/\/accounts\.google\.com\/[^?]*\/signin\/rejected/.test(active?.url || '');
+    const [signIn,setSignIn] = useState({status:''});
+    const [signInBrowser,setSignInBrowser] = useState('');
+    const signInShown = native && (signIn.status || (blocked ? 'offer' : ''));
+    useEffect(() => {
+      if (!signInShown || signInBrowser) return;
+      nativeBridge?.navigate?.({action:'sign_in_check'}).then(result => setSignInBrowser(result?.browser || '')).catch(() => {});
+    }, [signInShown]);
+    const startSignIn = () => {
+      setSignIn({status:'waiting'});
+      nativeBridge.navigate({action:'sign_in', target_id:state.native_target_id}).then(() => setSignIn({status:''}))
+        .catch(failure => setSignIn({status:'error', message:String(failure?.message || '').replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}));
     };
     useEffect(()=>{setFindOpen(false);findQuery.current='';},[state.active_tab_id]);
     // Shared tab strips (the workspace header) show the new tab the moment it is asked for.
@@ -581,7 +601,7 @@
           const popup=node.getBoundingClientRect();
           return popup.width>0 && popup.height>0 && popup.left<rect.right && popup.right>rect.left && popup.top<rect.bottom && popup.bottom>rect.top;
         });
-        const visible=Boolean(state.running && !home && !opening && !document.hidden && !suspended && !overlayVisible && !navigationOverlay && !composerOverlay && !moreOpen && !downloadsOpen && !(addressOpen && suggestions.length) && rect.width>0 && rect.height>0);
+        const visible=Boolean(state.running && state.native_target_id && !opening && !document.hidden && !suspended && !overlayVisible && !navigationOverlay && !composerOverlay && !moreOpen && !downloadsOpen && !(addressOpen && suggestions.length) && rect.width>0 && rect.height>0);
         const bounds={x:rect.x,y:rect.y,width:rect.width,height:rect.height};
         const identity=JSON.stringify({visible,target_id:state.native_target_id,...(visible?bounds:{})});
         try {
@@ -620,6 +640,8 @@
       update();
       return ()=>{cancelled=true;cancelAnimationFrame(frame);observer?.disconnect();layoutObserver?.disconnect();window.removeEventListener('resize',update);window.removeEventListener('vellum:composer-popup',update);window.removeEventListener('vellum:shell-overlay',update);document.removeEventListener('visibilitychange',update);};
     }, [native,state.running,state.native_target_id,home,expanded,suspended,overlayVisible,moreOpen,downloadsOpen,addressOpen,suggestions.length,opening]);
+    // A picture of one page must never stand in for another.
+    useLayoutEffect(()=>{setNativeStill('');},[state.native_target_id,active?.url,home]);
     useEffect(()=>()=>{if(native)nativeBridge?.mount({visible:false}).catch(()=>{});},[native,nativeBridge]);
 
     useEffect(()=>{
@@ -628,6 +650,7 @@
         if(current.current.suspended)return;
         if (event.type==='take_over') { if (current.current.state.control==='agent') command('take_over'); return; }
         if(event.type==='command'){window.VellumCommands?.runtime?.dispatch({...event.input,preventDefault(){},stopPropagation(){}},{native:true,browser:true});return;}
+        if(event.type==='signin_needed'){setSignIn(value=>value.status?value:{status:'offer'});return;}
         if (event.type!=='shortcut') return;
         if (event.command==='address') focusAddress();
         else if (event.command==='new_tab') newTab();
@@ -717,6 +740,13 @@
       // The person's own navigation goes straight to the page. It only waits for
       // earlier commands (a tab being created or selected) that decide which page that is.
       const direct = native && nativeBridge?.navigate && ['navigate','back','forward','reload','stop'].includes(operation);
+      // So are the person's own tabs: they open, switch and close without waiting for anything.
+      const live = current.current.state;
+      const ownTab = native && live.running && nativeBridge?.navigate && (operation === 'select_tab' || operation === 'new_tab' && !arguments_.url || operation === 'close_tab' && live.tabs.length > 1);
+      const ownTarget = ownTab ? live.tabs.find(tab => tab.id === arguments_.tab_id)?.native_target_id : '';
+      if (ownTab && (ownTarget || operation === 'new_tab')) {
+        return nativeBridge.navigate({action:operation, target_id:ownTarget}).then(() => { setError(''); return true; }).catch(work);
+      }
       const go = async () => {
         const target = current.current.state.native_target_id;
         if (!direct || !current.current.state.running || !target) return operation === 'stop' ? false : work();
@@ -915,6 +945,16 @@
         </div>) : <p>No downloads in this session.</p>}
       </section>}
       {(error || viewError || active?.error) && <div className="browser-error" role="alert">{error || viewError || active.error}<button className="browser-link" onClick={() => onRefresh()}>Refresh</button></div>}
+      {signInShown && <div className="browser-signin-notice" role="status">
+        <span>{signInShown === 'waiting' ? 'Sign in to Google in the ' + (signInBrowser || 'browser') + ' window, then press Done here.'
+          : signInShown === 'importing' ? 'Bringing your sign-in into Vellum…'
+          : signInShown === 'error' ? signIn.message || 'Sign-in did not finish.'
+          : signInBrowser ? 'Google blocks sign-in inside apps. Sign in once in ' + signInBrowser + ', then come back here.' : 'Google blocks sign-in inside apps. Install Chrome, Edge or Brave to sign in through it.'}</span>
+        {['offer','error'].includes(signInShown) && signInBrowser && <button type="button" className="browser-button" onClick={startSignIn}>{signInShown === 'error' ? 'Try again' : 'Sign in with ' + signInBrowser}</button>}
+        {signInShown === 'waiting' && <button type="button" className="browser-button" onClick={() => {setSignIn({status:'importing'});nativeBridge.navigate({action:'sign_in_done'}).catch(() => {});}}>Done</button>}
+        {signInShown === 'waiting' && <button type="button" className="browser-button secondary" onClick={() => nativeBridge.navigate({action:'sign_in_cancel'}).catch(() => {})}>Cancel</button>}
+        {(signInShown === 'error' || signIn.status === 'offer' && !blocked) && <button type="button" className="browser-icon" aria-label="Dismiss sign-in notice" onClick={() => setSignIn({status:''})}><Icon name="close" size={12}/></button>}
+      </div>}
       {findOpen&&<div className="browser-find-row"><window.VellumUI.SurfaceFind label="Find in browser page" onFind={(text,find_next,forward)=>{findQuery.current=text;command('find',{text,find_next,forward});}} onClose={()=>{setFindOpen(false);command('find',{text:''});}}/></div>}
       <div ref={screenRef} className={'browser-screen' + (manual ? ' manual' : '') + (home ? ' browser-screen-home' : '')} tabIndex={state.running && !home && !native ? 0 : -1} role="region" aria-label={home ? 'Browser homepage' : native ? 'Embedded browser page' : manual ? 'Browser page. Click to focus a field, then type. Tab leaves the preview.' : 'Live browser page. Click to take control.'}
         onPointerDown={click} onPointerMove={hover} onPointerLeave={() => {

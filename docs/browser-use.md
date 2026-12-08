@@ -138,8 +138,11 @@ available beside it. **More** exposes the remaining sidebar destinations.
   playback toggle. Hovering preserves ownership and rejects stale document
   coordinates. Rapid movement keeps only the latest pending position.
 - Sign in on the page itself. In the desktop app, sign-in windows open as real
-  windows connected to the page that asked for them; there is no hand-off to
-  another browser. Some sites may still refuse an embedded browser. The profile
+  windows connected to the page that asked for them. Google refuses embedded
+  browsers; on its refusal page Vellum offers to sign in through an installed
+  Brave, Chrome or Edge, on a Vellum-owned profile. After **Done** (or closing
+  that window) only its Google and YouTube cookies are copied into the Vellum
+  profile. The profile
   survives closing and reopening unless **Stay signed in after quitting** is off. Your daily Brave profile and its tabs are separate.
 - **Downloads** lists files saved during this backend process. **Show in folder**
   selects a saved file in Windows Explorer. Vellum does not execute downloads.

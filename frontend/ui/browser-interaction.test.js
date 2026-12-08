@@ -486,3 +486,48 @@ test('tab changes reported by the desktop browser update only the tab they name'
   expect(next.tabs[1]).toBe(state.tabs[1]);
   expect(window.VellumApi.browser.applyTabState(next,{tabs:[{target_id:'one',url:'https://a.test/',title:'A',loading:true,can_go_back:true}]})).toBe(next);
 });
+
+test('desktop tabs open, switch and close in the window without waiting for the backend',async()=>{
+  const api=await autocompleteApi();
+  const navigate=vi.fn(async()=>({}));
+  window.VellumDesktop={browser:{mount:vi.fn(async()=>({})),subscribe:vi.fn(()=>()=>{}),navigate}};
+  const base=manualState();
+  const state={...base,render_transport:'native',native_target_id:'one',active_tab_id:'a',tabs:[{id:'a',native_target_id:'one',url:'https://a.test/',title:'A',active:true},{id:'b',native_target_id:'two',url:'about:blank',title:'New tab',active:false}]};
+  const panel=await mountPanel(api,state);
+  try {
+    api.control.mockClear();
+    const tabs=[...panel.container.querySelectorAll('[role=tab]')];
+    await act(async()=>tabs[1].click());
+    expect(navigate).toHaveBeenLastCalledWith({action:'select_tab',target_id:'two'});
+    expect(api.control).not.toHaveBeenCalled();
+  } finally {await panel.cleanup();delete window.VellumDesktop;}
+});
+
+test('a desktop report of the tab strip adds, removes and selects tabs at once',async()=>{
+  await autocompleteApi();
+  const state={running:true,active_tab_id:'a',native_target_id:'one',tabs:[{id:'a',index:0,native_target_id:'one',url:'https://a.test/',title:'A',loading:false,active:true}]};
+  const live=(target_id,url)=>({target_id,url,title:'',loading:false,error:''});
+  const opened=window.VellumApi.browser.applyTabState(state,{active_target_id:'two',tabs:[live('one','https://a.test/'),live('two','about:blank')]});
+  expect(opened).toMatchObject({active_tab_id:'two',native_target_id:'two'});
+  expect(opened.tabs.map(tab=>[tab.id,tab.active])).toEqual([['a',false],['two',true]]);
+  // A slower status answer that predates the new tab must not take it away again.
+  expect(window.VellumApi.browser.applyTabState(state,{active_target_id:'two',tabs:[live('one','https://a.test/'),live('two','about:blank')]}).tabs).toHaveLength(2);
+  const closed=window.VellumApi.browser.applyTabState(opened,{active_target_id:'one',tabs:[live('one','https://a.test/')]});
+  expect(closed.tabs.map(tab=>tab.id)).toEqual(['a']);
+  expect(closed.active_tab_id).toBe('a');
+});
+
+test('a refused Google sign-in offers the browser the person already has',async()=>{
+  const api=await autocompleteApi();
+  const navigate=vi.fn(async({action})=>action==='sign_in_check'?{browser:'Brave'}:new Promise(()=>{}));
+  window.VellumDesktop={browser:{mount:vi.fn(async()=>({})),subscribe:vi.fn(()=>()=>{}),navigate}};
+  const state={...manualState(),render_transport:'native',native_target_id:'one',tabs:[{id:'a',native_target_id:'one',url:'https://accounts.google.com/v3/signin/rejected?continue=x',title:'Could not sign you in',active:true}]};
+  const panel=await mountPanel(api,state);
+  try {
+    const button=[...panel.container.querySelectorAll('.browser-signin-notice button')].find(item=>item.textContent==='Sign in with Brave');
+    await act(async()=>button.click());
+    expect(navigate).toHaveBeenCalledWith({action:'sign_in',target_id:'one'});
+    await act(async()=>[...panel.container.querySelectorAll('.browser-signin-notice button')].find(item=>item.textContent==='Done').click());
+    expect(navigate).toHaveBeenLastCalledWith({action:'sign_in_done'});
+  } finally {await panel.cleanup();delete window.VellumDesktop;}
+});
