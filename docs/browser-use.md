@@ -30,7 +30,7 @@ article lookups continue through the planner to select an observed result.
 Routine search fields, suggestions, and Search buttons remain routine even
 when the form also includes an image-upload field. Password/file controls and
 the existing sensitive-action checks retain their confirmation path. CAPTCHA
-pages require human takeover; the agent does not solve or bypass them.
+pages are left to you; the agent does not solve or bypass them.
 
 Requests such as “open Wikipedia and search for the Street Fighter movie,” “open
 YouTube,” and “visit https://example.com” reach BrowserAgent without requiring
@@ -127,12 +127,10 @@ available beside it. **More** exposes the remaining sidebar destinations.
   browser menu contains session information and **Close session**. Escape stays
   inside browser input; it does not hide the panel. Page/video fullscreen remains
   separate from workspace expansion. Whole-Vellum themes are deferred.
-- **Pause** stops subsequent agent actions; **Resume agent** returns ownership.
-  If the task has already yielded, ask Vellum to continue it after resuming.
-- Clicking the page takes control and forwards that click after checking that
-  the displayed document is still current. **Take over** also allows typing,
-  paste, keypresses and scrolling. Navigation and tab controls yield ownership
-  to the user. **Resume agent** returns control when you finish.
+- You and BrowserAgent use the desktop browser side by side; there is nothing to
+  take over or hand back. While it works it stays on its own tab, and you can
+  click, type, switch tabs or browse elsewhere. When it finishes, its automation
+  disconnects from the tabs; it is never connected while only you are browsing.
 - Moving the pointer over the preview forwards bounded hover positions to the
   underlying page, so video timelines and controls appear without a click or
   playback toggle. Hovering preserves ownership and rejects stale document
@@ -179,12 +177,6 @@ using an installed browser executable.
 - Enter a website address such as `google.com` or `https://www.youtube.com` in
   the browser address field and press Enter. Check the panel's error message if
   navigation fails.
-- Address-bar navigation and manual input give you control. If chat says the
-  browser is explicitly paused, click **Resume agent**, then ask Vellum
-  to open the website again. Resuming does not rerun a task that already returned
-  a blocked response.
-  A new delegated browser task automatically takes control back after manual
-  browsing. Manual input during that task still yields control immediately.
 - For chat tasks, select an installed local model and enable
   `PLAYWRIGHT_MCP_ALLOW_MUTATIONS=true` in the local configuration before
   starting the backend. Manual address-bar navigation does not need that flag.
@@ -225,7 +217,7 @@ enabled state instead of rejecting changes elsewhere in the document. Confirmed
 actions retain the full page-observation check. Navigation, tabs, scroll and close
 are bounded tools. Login,
 passwords, CAPTCHA, uploads, purchases, messaging, deletion and account changes
-are instructed to use manual takeover. This instruction is a model boundary,
+are left to the user. This instruction is a model boundary,
 not a website transaction classifier.
 
 Manual controls dispatch the typed `browser.session.control` App Action through
@@ -299,14 +291,14 @@ Sources selects the existing Activity drawer without closing the dedicated
 session. Reopening Browser restores its session.
 
 BrowserAgent is bounded to 12 decisions and a 180-second planning loop, with
-45-second model-call deadlines. It yields on pause or takeover and does not
+45-second model-call deadlines. It stops when paused and does not
 cache/replay browser side effects. Pause waits for an already-running serialized
 browser operation to finish; it is not cancellation of an in-flight network
 request. Downloads persist on disk after close/restart; their UI metadata list
 is process-local. Closing during a download can cancel it.
 
 Focused checks cover browser permissions, local disclosure, delegation context,
-App Action receipts, takeover races and stale confirmations. Opt-in real Brave
+App Action receipts, pausing and stale confirmations. Opt-in real Brave
 tests use temporary profiles and localhost fixtures:
 
 ```powershell

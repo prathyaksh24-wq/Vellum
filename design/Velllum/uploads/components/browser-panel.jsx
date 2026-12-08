@@ -648,7 +648,6 @@
       if (!native || !nativeBridge) return;
       return nativeBridge.subscribe(event=>{
         if(current.current.suspended)return;
-        if (event.type==='take_over') { if (current.current.state.control==='agent') command('take_over'); return; }
         if(event.type==='command'){window.VellumCommands?.runtime?.dispatch({...event.input,preventDefault(){},stopPropagation(){}},{native:true,browser:true});return;}
         if(event.type==='signin_needed'){setSignIn(value=>value.status?value:{status:'offer'});return;}
         if (event.type!=='shortcut') return;
@@ -888,10 +887,6 @@
           <button className="browser-icon" title="New tab" aria-keyshortcuts="Alt+T" onClick={newTab}><Icon name="plus"/></button>
         </div>
         <div className="browser-heading-actions">
-          <span className="browser-status" title={state.control === 'user' ? 'You have control' : state.control === 'agent' ? 'Agent can browse' : state.running ? 'Paused' : 'Starting Brave'}><i className={state.control === 'agent' ? 'live' : ''}/>{state.control === 'user' ? 'Your turn' : state.control === 'agent' ? 'Ready' : state.running ? 'Paused' : 'Starting…'}</span>
-          {state.running ? <>
-            {state.control !== 'user' && <button className="browser-button secondary" onClick={() => command('take_over')} disabled={busy}>Take over</button>}
-          </> : null}
           <button className="browser-icon" title="Browser menu" aria-expanded={moreOpen} onClick={() => { setMoreOpen(!moreOpen); setDownloadsOpen(false); }}><Icon name="more"/></button>
           <button className="browser-icon" title="Hide tabs" aria-label="Hide browser tabs" onClick={onHide}><Icon name="close"/></button>
         </div>

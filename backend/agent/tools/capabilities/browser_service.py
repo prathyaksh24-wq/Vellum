@@ -23,10 +23,13 @@ class BrowserCapabilityService:
             registry.register_langchain(getattr(browser, name), access=access,
                 allowed_agents=frozenset({"BrowserAgent"}), namespace="browser",
                 requires_confirmation=name in CONFIRMED_BROWSER_TOOLS)
-        for name, operation in [("browser.session.open", "agent_open"), ("browser.session.status", "status")]:
+        for name, operation in [("browser.session.open", "agent_open"), ("browser.session.status", "agent_status")]:
             registry.register(CapabilityRecord(name=name, namespace="browser", access=CapabilityAccess.READ,
                 allowed_agents=frozenset({"BrowserAgent"}), stream_label="Browser session",
                 adapter=lambda _payload, op=operation: browser_session(op).model_dump()))
+        registry.register(CapabilityRecord(name="browser.session.release", namespace="browser", access=CapabilityAccess.READ,
+            allowed_agents=frozenset({"BrowserAgent"}), stream_label="Browser session",
+            adapter=lambda _payload: browser_session("agent_release")))
         from agent.contracts.browser import BrowserSearchEngineSelection
         registry.register(CapabilityRecord(name="browser.session.search_engine", namespace="browser", access=CapabilityAccess.WRITE,
             allowed_agents=frozenset({"BrowserAgent"}), stream_label="Change search engine",

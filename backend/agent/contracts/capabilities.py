@@ -96,7 +96,7 @@ def build_capability_contract() -> CapabilityContract:
             "browser": FeatureContract(
                 enabled=True, source="agent.mcp.browser_runtime",
                 endpoints={"status":"/api/browser/status", "frame":"/api/browser/frame", "stream":"/api/browser/stream", "suggestions":"/api/browser/suggestions", "settings":"/api/browser/settings", "control":"/api/app-actions/dispatch"},
-                notes="Named local Brave profiles, BrowserAgent tools, manual takeover, site permissions and download management. Status reports installation readiness.",
+                notes="Named local Brave profiles, BrowserAgent tools, site permissions and download management. Status reports installation readiness.",
             ),
             "chat": FeatureContract(
                 enabled=True,

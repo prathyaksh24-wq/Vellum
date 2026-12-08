@@ -34,7 +34,7 @@ each interaction. **Ask for each action** restores the previous behavior. The
 server retains ownership, current snapshot, mutation-enable and site-policy
 checks. Routine actions validate the retained target rather than rejecting
 unrelated document changes. Obvious credential, upload, account and transaction controls still
-require confirmation, supplementing the planner's manual-takeover instructions.
+require confirmation, supplementing the planner's instructions to leave these to you.
 This is not a complete transaction classifier for every website.
 
 The **Cursor** tab provides Classic, Light, Ember, Mint and Pixel pointers,
@@ -49,7 +49,7 @@ the preferences export.
 Site access controls the agent's default browsing/download policies and exact
 origin exceptions. An Ask browsing approval is bound to the active session and
 page revision and grants that origin for the session. Clicks, typing and account
-actions retain their existing confirmation and takeover rules. Blocking history
+actions retain their existing confirmation rules. Blocking history
 also prevents the existing background YouTube history reader from opening a
 profile. Disabling BrowserAgent leaves manual browsing available.
 

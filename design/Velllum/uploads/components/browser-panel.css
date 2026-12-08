@@ -2,9 +2,6 @@
 .browser-heading{display:flex;align-items:center;gap:8px;padding:0 10px;min-height:46px;background:var(--bg);flex-shrink:0;border-bottom:1px solid var(--line)}
 .browser-brand{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;white-space:nowrap}
 .browser-brand .brand-brave{color:#fa7336}
-.browser-status{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--txt);white-space:nowrap}
-.browser-status i{width:6px;height:6px;border-radius:50%;background:var(--dim)}
-.browser-status i.live{background:#58c98b}
 .browser-heading-actions{margin-left:auto;display:flex;align-items:center;gap:4px;flex-shrink:0}
 .browser-button,.browser-icon,.browser-link,.browser-tab button{font:inherit;color:inherit;cursor:pointer;border:0}
 .browser-button{display:flex;gap:6px;align-items:center;background:var(--active);padding:6px 10px;border-radius:6px;font-size:12px;white-space:nowrap;min-height:32px}
@@ -69,7 +66,7 @@
 .browser-more-arrow{margin-left:auto;transition:transform .15s ease}
 .browser-more-arrow.open{transform:rotate(90deg)}
 .browser-expanded{flex:1 1 100%;min-width:0;margin:0;z-index:130}
-@media(max-width:1100px){.browser-status{display:none}.browser-heading{gap:6px;padding:0 8px}.browser-heading-actions{gap:2px}.browser-heading-actions .secondary{display:none}}
+@media(max-width:1100px){.browser-heading{gap:6px;padding:0 8px}.browser-heading-actions{gap:2px}.browser-heading-actions .secondary{display:none}}
 /* The companion stays outside the controlled surface while browsing. */
 .win:has(.browser-active) .px-floater{left:20px!important;right:auto!important;top:auto!important;bottom:80px!important;transform:none!important}
 @media(max-width:900px){.browser-heading-actions{margin-left:auto}.browser-screen{min-height:200px}.win:has(.browser-active) .px-floater{display:none}}
@@ -104,7 +101,7 @@
 .browser-suggestion-copy small{font-size:11px;color:var(--dim);line-height:1.5}
 .browser-suggestion-hint{font-size:10px;color:var(--dim);white-space:nowrap}
 .browser-suggestions-status{display:block;padding:8px 10px;color:var(--dim);font-size:11px}
-@container(max-width:440px){.browser-suggestion-hint{display:none}.browser-status{display:none}.browser-heading-actions .secondary{display:none}}
+@container(max-width:440px){.browser-suggestion-hint{display:none}.browser-heading-actions .secondary{display:none}}
 
 /* Artwork belongs to the homepage; the surrounding Vellum theme stays intact. */
 .browser-glyph,.browser-brand-icon,.browser-shortcut-icon{display:inline-block;flex-shrink:0;background-color:currentColor;mask-repeat:no-repeat;mask-position:center;mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain}
@@ -162,7 +159,7 @@ img.browser-brand-icon{background:none;object-fit:contain}
 @container(min-width:760px){.browser-engine-menu{top:auto;bottom:-50px;left:calc(100% + 12px);right:auto}.browser-home-title:has(.browser-engine-menu){transform:translateX(-40px)}}
 @container(max-width:500px){.browser-home-shortcuts{gap:12px}.browser-shortcut-add{background:var(--home-field);border-color:var(--home-border);padding:10px 14px}.browser-home-title h1>.browser-brand-icon{width:46px!important;height:46px!important}}
 @media(min-width:1500px){.browser-home-title h1{font-size:48px;letter-spacing:0;font-weight:500}.browser-google-wordmark{width:248px}.browser-home-shortcuts{gap:16px}}
-@media(max-width:1200px){.browser-heading-actions .browser-status{display:none}.browser-home-content{width:calc(100% - 40px);max-width:640px}.browser-shortcut{min-width:104px;padding:10px}.browser-home-shortcuts{gap:12px}}
+@media(max-width:1200px){.browser-home-content{width:calc(100% - 40px);max-width:640px}.browser-shortcut{min-width:104px;padding:10px}.browser-home-shortcuts{gap:12px}}
 @media(max-width:520px){.browser-heading-actions .secondary{display:none}.browser-brand{display:none}.browser-home-content{width:calc(100% - 32px);padding-bottom:40px}.browser-home-title h1{font-size:32px;letter-spacing:0;font-weight:500}.browser-google-wordmark{width:180px}.browser-shortcut{min-width:104px}.browser-address-row{gap:2px;padding:6px}.browser-address-row>.browser-icon{width:26px}.browser-home-edit{position:relative;top:auto;left:auto;transform:none;box-sizing:border-box;margin:20px auto 0}.browser-home-title{margin-bottom:22px}}
 @media(prefers-reduced-motion:reduce){.browser-panel *{transition:none!important;animation:none!important}}
 

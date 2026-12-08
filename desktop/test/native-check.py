@@ -36,7 +36,13 @@ assert result.status=='answered',(result.summary,result.analysis)
 
 async def inspect():
     owner=browser_runtime._client._dedicated
-    assert await owner.active_page.locator('#result').inner_text()=='Applied: black holes'
+    # BrowserAgent has finished, so nothing is attached to the person's tab.
+    assert owner.control=='user' and owner._cdp_browser is None
+    await owner.request_agent_control()
+    async def page():
+        await owner.attach_automation()
+        return owner.active_page
+    assert await (await page()).locator('#result').inner_text()=='Applied: black holes'
     assert await owner.active_page.locator('[data-vellum-agent-cursor]').count()==1
     assert await owner.active_page.evaluate('typeof window.VellumDesktop')=='undefined'
     assert len(owner._pages)==1 and len(owner.context.pages)==1
@@ -76,12 +82,12 @@ async def inspect():
     await owner.manage_settings(BrowserSettingsCommand(operation='open_profile',profile_id=second))
     await owner.ui_control(BrowserControl(operation='navigate',url=fixture))
     while owner._tab_loads:await asyncio.sleep(.03)
-    assert await owner.active_page.evaluate('document.cookie')==''
+    assert await (await page()).evaluate('document.cookie')==''
     print('Second profile is isolated; checking reopen.',flush=True)
     await owner.manage_settings(BrowserSettingsCommand(operation='open_profile',profile_id='default'))
     await owner.ui_control(BrowserControl(operation='navigate',url=fixture))
     while owner._tab_loads:await asyncio.sleep(.03)
-    assert 'fixture_session=personal' in await owner.active_page.evaluate('document.cookie')
+    assert 'fixture_session=personal' in await (await page()).evaluate('document.cookie')
     print('Profile sign-in data persisted; checking clear.',flush=True)
     legacy=root/'data/browser-session/profile/Default/Network/Cookies'
     legacy.parent.mkdir(parents=True,exist_ok=True);legacy.write_text('retained Brave cookie fixture')
@@ -90,7 +96,7 @@ async def inspect():
     await owner.ui_control(BrowserControl(operation='open'))
     await owner.ui_control(BrowserControl(operation='navigate',url=fixture))
     while owner._tab_loads:await asyncio.sleep(.03)
-    assert await owner.active_page.evaluate('document.cookie')==''
+    assert await (await page()).evaluate('document.cookie')==''
     print('Cookie clearing retained the old Brave data; checking downloads.',flush=True)
     # A native download still enters the canonical owner and saved-file receipt.
     download=fixture.rsplit('/',1)[0]+'/download'

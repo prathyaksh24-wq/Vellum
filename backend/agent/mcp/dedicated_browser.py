@@ -17,6 +17,7 @@ import re
 import socket
 import sqlite3
 import subprocess
+import time
 from typing import Any
 from urllib.parse import urlsplit
 from uuid import uuid4
@@ -166,6 +167,10 @@ class DedicatedBrowser(BrowserSettingsMixin):
         self._process_job = None
         self._stderr_task: asyncio.Task | None = None
         self._cdp_browser = None
+        self._cdp_endpoint = ''
+        # The tab the person is looking at while the agent works in another.
+        self._view_id = ''
+        self._agent_at = 0.0
         self._close_task: asyncio.Task | None = None
         self.active_page = None
         self.control = "closed"
@@ -269,20 +274,19 @@ class DedicatedBrowser(BrowserSettingsMixin):
         from agent.mcp.electron_browser import ElectronBridge, ElectronContext
         self._native = ElectronBridge.discover(self._storage_path(Path('.desktop-runtime/browser-bridge.json')))
         if self._native is not None:
-            from playwright.async_api import async_playwright
             self._expire_site_permissions()
             result = await self._native.call('open', preferences=self._browser_preferences().model_dump(),background=self._opening_background)
             endpoint = urlsplit(result['cdp_endpoint'])
             if endpoint.scheme != 'ws' or endpoint.hostname != '127.0.0.1' or not endpoint.port or not re.fullmatch(r'/devtools/browser/[a-f0-9-]+',endpoint.path):
                 raise BrowserSessionError('The embedded browser transport is invalid.')
-            self.playwright = await async_playwright().start()
             try:
-                self._cdp_browser = await self.playwright.chromium.connect_over_cdp(result['cdp_endpoint'])
-                self._cdp_browser.on('disconnected', self._context_closed)
-                self.context = ElectronContext(self,self._native,self._cdp_browser)
+                self._cdp_endpoint = result['cdp_endpoint']
+                self.context = ElectronContext(self,self._native,None)
                 self.session_id = uuid4().hex
-                self.control = result.get('control') if result.get('control') in {'agent','user','paused'} else 'agent'
+                self.control = result.get('control') if result.get('control') in {'agent','user','paused'} else 'user' if self.presentation_requested else 'agent'
                 await self.context.synchronize()
+                if self._needs_automation():
+                    await self.attach_automation()
                 self.activity = 'Ready'
                 self._activity_session_started = True
                 self._record_activity('session_opened')
@@ -344,6 +348,53 @@ class DedicatedBrowser(BrowserSettingsMixin):
             await self.close()
             raise
 
+    def _needs_automation(self) -> bool:
+        # Blocking third-party cookies is enforced through the automation connection.
+        return self._profile().site_defaults.third_party_cookies == 'block'
+
+    async def attach_automation(self) -> None:
+        """Connect to the desktop tabs. Only while the agent works: a person's own browsing is never automated."""
+        if self._native is None or self.context is None or self._cdp_browser is not None:
+            return
+        from playwright.async_api import async_playwright
+        self.playwright = await async_playwright().start()
+        try:
+            self._cdp_browser = await self.playwright.chromium.connect_over_cdp(self._cdp_endpoint)
+            self._cdp_browser.on('disconnected', self._context_closed)
+            await self.context.attach(self._cdp_browser)
+        except BaseException:
+            await self.detach_automation()
+            raise
+
+    async def detach_automation(self) -> None:
+        if self._native is None or self.playwright is None:
+            return
+        browser, playwright = self._cdp_browser, self.playwright
+        self._cdp_browser = self.playwright = None
+        if browser is not None:
+            browser.remove_listener('disconnected', self._context_closed)
+        if self.context is not None:
+            self.context.detach()
+        self._dialog = None
+        await self._stop_preview()
+        await playwright.stop()
+        self._invalidate()
+
+    def agent_idle_seconds(self) -> float:
+        return time.monotonic() - self._agent_at
+
+    async def release_agent(self) -> None:
+        """The agent has finished: hand its tabs back to ordinary browsing."""
+        shown = self._pages.get(self._view_id)
+        self._view_id = ''
+        if self.control == 'agent':
+            self.control = 'user'
+        if shown is not None:
+            self.active_page = shown
+        self._invalidate(view_changed=False)
+        if not self._tab_loads and not self._needs_automation():
+            await self.detach_automation()
+
     async def _open_windows_browser(self, root: Path) -> None:
         # Branded Chromium 152+ can crash on repeated persistent-profile downloads
         # over remote-debugging-pipe (Playwright #42506). Launch only our profile
@@ -399,6 +450,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
         raise BrowserSessionError("The dedicated browser did not become ready. Try reopening it.")
 
     def _add_page(self, page) -> None:
+        from agent.mcp.electron_browser import DesktopTab
         if self._opening_background:
             if self._process_job is not None:
                 self._process_job.hide_windows()
@@ -408,16 +460,20 @@ class DedicatedBrowser(BrowserSettingsMixin):
         # A desktop tab keeps its own identity, so the window can name a tab this process has not seen yet.
         target = self.context.target_for_page(page) if self._native is not None and self.context is not None else ''
         self._pages[target or uuid4().hex] = page
+        if not isinstance(page, DesktopTab):
+            self._watch_page(page)
+        self.active_page = page
+        if self._process_job is not None:
+            self._process_job.hide_windows()
+        self._invalidate()
+
+    def _watch_page(self, page) -> None:
         page.on("framenavigated", lambda frame: self._frame_navigated(page, frame))
         page.on("close", lambda: self._page_closed(page))
         if self._native is None:
             page.on("download", self._download)
         page.on("dialog", self._set_dialog)
         page.on("console", lambda message: self._log(message.text))
-        self.active_page = page
-        if self._process_job is not None:
-            self._process_job.hide_windows()
-        self._invalidate()
 
     def _frame_navigated(self, page, frame) -> None:
         if frame is page.main_frame and page in self._pages.values():
@@ -604,6 +660,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
                     await playwright.stop()
         self._pages.clear()
         self.active_page = None
+        self._view_id = ''
         if activity_session_started:
             self._record_activity("session_closed")
         self._dialog = None
@@ -671,7 +728,11 @@ class DedicatedBrowser(BrowserSettingsMixin):
             stale.unlink(missing_ok=True)
         return {"id": identity, "url": url[:4096], "title": str(title)[:300], "image": f"/api/browser/step-previews/{identity}.jpg"}
 
-    async def status(self) -> BrowserStatus:
+    async def status(self, *, agent: bool = False) -> BrowserStatus:
+        """The session as the person sees it, or as the agent does: each may be on a different tab."""
+        if agent:
+            self._agent_at = time.monotonic()
+        shown_page = self.active_page
         ready, reason = browser_readiness()
         native_target = ''
         if self._native is not None and self.context is None:
@@ -681,15 +742,32 @@ class DedicatedBrowser(BrowserSettingsMixin):
         if self._native is not None:
             ready,reason = True,''
             if self.context is not None:
-                await self.context.synchronize()
-                native_target = self.context.target_for_page(self.active_page)
-                await self._native.call('activate', target_id=native_target, control=self.control,
+                try:
+                    await self.context.synchronize()
+                except ValueError:
+                    from agent.mcp.electron_browser import ElectronBridge
+                    current = ElectronBridge.discover(self._storage_path(Path('.desktop-runtime/browser-bridge.json')))
+                    if current is not None and current.token == self._native.token:
+                        raise
+                    self._context_closed()  # The desktop app closed or restarted; its tabs are gone.
+            if self.context is not None:
+                if self.control == 'user' and not self._tab_loads and not self._needs_automation():
+                    await self.detach_automation()
+                visible_page = self.active_page
+                if self.control == 'agent':
+                    visible_page = self._pages.get(self._view_id) or self.active_page
+                shown_page = self.active_page if agent else visible_page
+                native_target = self.context.target_for_page(shown_page)
+                await self._native.call('activate', target_id=self.context.target_for_page(visible_page), control=self.control,
                                         preferences=self._browser_preferences().model_dump())
                 if self.control == 'agent' and self.active_page is not None and self.active_page.url != 'about:blank':
                     if self._pointer is None or self._pointer.tab_id != self._page_id():
                         self._pointer = BrowserPointer(tab_id=self._page_id(),x=self._viewport['width']/2,y=self._viewport['height']/2,action='ready')
-                    await self._native.call('pointer',target_id=native_target,pointer=self._pointer.model_dump(),
+                    await self._native.call('pointer',target_id=self.context.target_for_page(self.active_page),pointer=self._pointer.model_dump(),
                         preferences=self._browser_preferences().model_dump(include={'cursor_style','cursor_size','cursor_image','cursor_hotspot_x','cursor_hotspot_y'}))
+        if self._native is None or self.context is None:
+            shown_page = self.active_page
+        shown_id = next((key for key, page in self._pages.items() if page is shown_page), '')
         tabs = []
         for index, (key, page) in enumerate(self._pages.items()):
             if not page.is_closed():
@@ -706,7 +784,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
                     loading, error = bool(shown['loading']) or loading and page.url == 'about:blank', str(shown.get('error') or '')
                     if shown.get('title') and page.url != 'about:blank' and shown.get('url') == page.url:
                         title = str(shown['title'])
-                tabs.append(BrowserTab(id=key, native_target_id=target, index=index, title=(title or "New tab")[:300], url=page.url, active=page is self.active_page,
+                tabs.append(BrowserTab(id=key, native_target_id=target, index=index, title=(title or "New tab")[:300], url=page.url, active=page is shown_page,
                     loading=loading, error=error[:300],
                     can_go_back=(shown or {}).get('can_go_back'), can_go_forward=(shown or {}).get('can_go_forward')))
                 if not loading:
@@ -717,7 +795,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
             browser_name='Chromium' if self._native is not None else 'Brave', native_target_id=native_target,
             presentation_requested=self.presentation_requested,
             presentation_revision=self.presentation_revision,
-            control=self.control, session_id=self.session_id, active_tab_id=self._page_id(), tabs=tabs,
+            control=self.control, session_id=self.session_id, active_tab_id=shown_id, tabs=tabs,
             downloads=list(self._downloads.values())[-50:], activity=self.activity, snapshot_id=self.snapshot_id,
             pointer=self._pointer if self.control == "agent" and self._pointer and self._pointer.tab_id == self._page_id() else None,
             viewport_width=self._viewport["width"], viewport_height=self._viewport["height"],
@@ -804,7 +882,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
                 pass
 
     async def request_agent_control(self) -> BrowserStatus:
-        """A new delegated browser request hands manual control back to the agent.
+        """A new browser request starts the agent's turn.
 
         Keep an explicit Pause until the user resumes it, and never change the
         user's page merely because a new goal arrived.
@@ -816,10 +894,15 @@ class DedicatedBrowser(BrowserSettingsMixin):
             await self.context.synchronize()
         self.presentation_requested = True
         self.presentation_revision += 1
+        self._take_agent_turn()
+        return await self.status(agent=True)
+
+    def _take_agent_turn(self) -> None:
+        self._agent_at = time.monotonic()
         if self.control == 'user':
             self.control = 'agent'
+            self._view_id = ''
             self._invalidate(view_changed=False)
-        return await self.status()
 
     def _remember_closed_tab(self, page) -> None:
         self._remember_closed_url(page.url)
@@ -831,6 +914,25 @@ class DedicatedBrowser(BrowserSettingsMixin):
             del self._closed_tabs[:-20]
 
     async def ui_control(self, request: BrowserControl) -> BrowserStatus:
+        """The person and the agent use the browser side by side; neither has to hand it over."""
+        if self._native is not None and self.context is not None and self.control == 'agent' and self.agent_idle_seconds() > 60 and request.operation in {'open', 'navigate', 'new_tab', 'select_tab', 'close_tab'}:
+            await self.release_agent()
+        if self._native is None or self.context is None or self.control != 'agent':
+            return await self._ui_control(request)
+        agent_id, view = self._page_id(), self._pages.get(self._view_id)
+        self._view_id = ''
+        if view is not None:
+            self.active_page = view
+        try:
+            await self._ui_control(request)
+        finally:
+            if self.control == 'agent' and agent_id in self._pages:
+                shown = self._view_id or self._page_id()
+                self._view_id = '' if shown == agent_id else shown
+                self.active_page = self._pages[agent_id]
+        return await self.status()
+
+    async def _ui_control(self, request: BrowserControl) -> BrowserStatus:
         operation = request.operation
         if operation == "preferences":
             self._update_preferences(request)
@@ -938,6 +1040,8 @@ class DedicatedBrowser(BrowserSettingsMixin):
                 raise BrowserSessionError("The page changed. Move over the current browser view.")
             if request.x >= self._viewport["width"] or request.y >= self._viewport["height"]:
                 raise BrowserSessionError("Hover is outside the browser view.")
+            await self.attach_automation()
+            page = self.active_page
             # Manual pointer movement reveals native page controls without a
             # click, playback toggle, or transfer of agent/user ownership.
             await page.mouse.move(request.x, request.y)
@@ -946,16 +1050,17 @@ class DedicatedBrowser(BrowserSettingsMixin):
             if self.context is None:
                 raise BrowserSessionError("Open the browser first.")
             if operation in {"click", "type", "press", "scroll"}:
+                await self.attach_automation()
                 if self.control != "user" and not (operation == "click" and request.take_control):
-                    raise BrowserSessionError("Take over before interacting with the page.")
+                    raise BrowserSessionError("Click the page before interacting with it.")
                 if not request.frame_id or request.frame_id != self._frame_id():
                     raise BrowserSessionError("The page changed. Refresh the browser view before interacting.")
                 if operation == "click" and (request.x >= self._viewport["width"] or request.y >= self._viewport["height"]):
                     raise BrowserSessionError("Click is outside the browser view.")
                 if operation == "click" and request.take_control:
                     self._invalidate(view_changed=False)
-            # User navigation and tab controls also yield ownership before changing the page.
-            self.control = "user"
+            if self._native is None or self.control != 'agent':
+                self.control = "user"
             page = self.active_page
             if operation == "navigate":
                 if page is None:
@@ -990,7 +1095,9 @@ class DedicatedBrowser(BrowserSettingsMixin):
                     await page.evaluate("([text, forward]) => window.find(text, false, !forward, true)", [request.text, request.forward])
             elif operation in {"back", "forward", "reload"}:
                 await self._cancel_tab_load(page)
-                if operation == "reload" and request.ignore_cache:
+                if operation == "reload" and request.ignore_cache and self._native is not None:
+                    await self._native.call('page', target_id=self.context.target_for_page(page), action='reload', ignore_cache=True)
+                elif operation == "reload" and request.ignore_cache:
                     session = await page.context.new_cdp_session(page)
                     try:
                         await session.send("Page.reload", {"ignoreCache": True})
@@ -1109,7 +1216,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
     async def sensitive_interaction(self, params: dict) -> bool:
         """Keep obvious credential/account/transaction controls on confirmation.
 
-        This supplements the planner's manual-takeover rule; it is not a
+        This supplements the planner's rule to leave these to the person; it is not a
         classifier for every possible website transaction.
         """
         target = self._refs.get(str(params.get('ref','')).lstrip('@'))
@@ -1159,7 +1266,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
         # Include the starting point so a newly mounted overlay visibly travels.
         for step in range(9):
             if self.control != 'agent' or self.active_page is not page or self._revision != revision:
-                raise BrowserSessionError('BrowserAgent yielded control before the page action.')
+                raise BrowserSessionError('The page changed before the action.')
             t = step / 8
             progress = t * t * (3 - 2 * t)
             self._pointer = BrowserPointer(tab_id=tab_id,
@@ -1171,7 +1278,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
             # The stream samples at 40 ms, independently of page pixel changes.
             await asyncio.sleep(.04)
         if self.control != 'agent' or self.active_page is not page or self._revision != revision:
-            raise BrowserSessionError('BrowserAgent yielded control before the page action.')
+            raise BrowserSessionError('The page changed before the action.')
 
     async def youtube_history(self, *, url: str | None = None, day_label: str = '') -> dict:
         """Read in a temporary background tab without changing the user's page."""
@@ -1181,6 +1288,8 @@ class DedicatedBrowser(BrowserSettingsMixin):
         if self.context is None:
             self.presentation_requested = False
         await self.open()
+        attached = self._cdp_browser is not None
+        await self.attach_automation()
         context = self.context
         previous_page, previous_activity = self.active_page, self.activity
         self._opening_background = True
@@ -1201,14 +1310,22 @@ class DedicatedBrowser(BrowserSettingsMixin):
                     self.active_page = previous_page
                 if self.context is not None:
                     self.activity = previous_activity
+                if not attached and not self._needs_automation():
+                    await self.detach_automation()
 
     async def tool(self, params: dict[str, Any]) -> str:
         if self._native is not None and self.context is not None:
             await self.context.synchronize()
+            self._take_agent_turn()
+            await self.attach_automation()
             await self._native.call('activity', active=True)
+        before = self._page_id()
         try:
             return await self._tool_owned(params)
         finally:
+            self._agent_at = time.monotonic()
+            if self._page_id() != before:
+                self._view_id = ''  # The agent moved to another tab: show it.
             if self._native is not None:
                 await self._native.call('activity', active=False)
 
@@ -1226,7 +1343,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
         if action != "close" and (policy == "block" or policy == "ask" and origin not in self._approved_origins):
             raise BrowserSessionError("BrowserAgent needs browsing approval for this site in Browser settings.")
         if self.control != "agent":
-            raise BrowserSessionError("BrowserAgent is paused or the user has control. Resume it in Vellum.")
+            raise BrowserSessionError("BrowserAgent is paused in Vellum.")
         page = self.active_page
         if action == "close":
             await self.close()
@@ -1267,7 +1384,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
                 if not await target.evaluate("(el,point) => {const hit=document.elementFromPoint(point.x,point.y);return hit===el || el.contains(hit)}", {'x':self._pointer.x,'y':self._pointer.y}):
                     raise BrowserTargetChanged("Another page element covers this control. Review the page before clicking.")
                 if self.control != 'agent':
-                    raise BrowserSessionError("BrowserAgent yielded control before clicking.")
+                    raise BrowserSessionError("The page changed before clicking.")
                 await page.mouse.click(self._pointer.x,self._pointer.y)
             elif action == "hover":
                 if not await self._point_at(target,"hover"):
