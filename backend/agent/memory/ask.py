@@ -98,5 +98,5 @@ def _rule_plan(request: str, memories: list[dict[str, Any]], context: str = "") 
                                        clean, re.I):
         matches = keyword_rank(clean, memories, limit=3)
         found = "\n".join(f"- {item['text']}" for item in matches)
-        return {"ops": [], "reply": "\n".join(filter(None, (found, context))) or "Nothing has been saved yet."}
+        return {"ops": [], "reply": "\n".join(filter(None, (found, context))) or "Nothing saved about that yet."}
     return {"ops": [], "reply": "Nothing to change. Try \"remember...\", \"forget...\" or \"delete...\"."}

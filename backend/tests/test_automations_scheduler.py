@@ -551,3 +551,62 @@ def test_catch_up_and_scheduled_runs_record_their_trigger(tmp_path) -> None:
 
     run = store.record_run(automation["id"], "run-manual", trigger="manual")
     assert run["trigger"] == "manual"
+
+
+def _manual_run(store: AutomationStore, automation_id: str, started: datetime, status: str = "complete") -> None:
+    import json
+
+    data = json.loads(store.path.read_text(encoding="utf-8"))
+    data[automation_id].setdefault("run_history", []).append({
+        "id": f"run-{status}", "started_at": started.isoformat(), "status": status, "trigger": "manual",
+    })
+    store.path.write_text(json.dumps(data), encoding="utf-8")
+
+
+def test_run_now_counts_as_todays_run_for_a_daily_task(tmp_path) -> None:
+    class Job(dict):
+        next_run_time = None
+
+    store = AutomationStore(tmp_path)
+    zone = "Asia/Kolkata"
+    daily = _create(store, name="daily", schedule={"kind": "cron", "expression": "30 17 * * *", "time_zone": zone})
+    due = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)  # 5:30 PM in Kolkata
+    _backdate(store, daily["id"], due - timedelta(hours=20))
+    scheduler = FakeScheduler()
+    automations = AutomationScheduler(store, scheduler=scheduler)
+    job = Job(id=f"{JOB_PREFIX}{daily['id']}")
+    job.next_run_time = due
+    scheduler.jobs.append(job)
+
+    _manual_run(store, daily["id"], due - timedelta(hours=5), "failed")
+    assert automations.next_run_at(daily["id"]) == due
+
+    _manual_run(store, daily["id"], due - timedelta(hours=4))
+    assert automations.next_run_at(daily["id"]) == due + timedelta(days=1)
+    # The sweep must not treat the skipped slot as a missed run.
+    assert automations.missed_fire_at(store.get(daily["id"]), due + timedelta(minutes=10)) is None
+    # Tomorrow's slot is untouched.
+    assert not automations.covered_by_manual_run(store.get(daily["id"]), due + timedelta(days=1))
+
+
+def test_run_now_does_not_skip_a_task_that_runs_several_times_a_day(tmp_path) -> None:
+    store = AutomationStore(tmp_path)
+    task = _create(store, name="often", schedule={"kind": "cron", "expression": "0 */2 * * *", "time_zone": "UTC"})
+    due = datetime(2026, 12, 8, 12, 0, tzinfo=timezone.utc)
+    _manual_run(store, task["id"], due - timedelta(minutes=30))
+    assert not AutomationScheduler(store, scheduler=FakeScheduler()).covered_by_manual_run(store.get(task["id"]), due)
+
+
+def test_scheduled_fire_is_skipped_after_run_now_today(tmp_path) -> None:
+    store = AutomationStore(tmp_path)
+    now = datetime.now(timezone.utc)
+    task = _create(store, name="daily", schedule={"kind": "cron", "expression": f"{now.minute} {now.hour} * * *", "time_zone": "UTC"})
+    _manual_run(store, task["id"], now.replace(hour=0, minute=0, second=0, microsecond=0))
+    ran: list[str] = []
+
+    async def executor(automation, _store):
+        ran.append(automation["id"])
+
+    automations = AutomationScheduler(store, scheduler=FakeScheduler(), executor=executor)
+    asyncio.run(automations._fire(task["id"]))
+    assert ran == []

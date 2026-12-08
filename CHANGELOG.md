@@ -6,6 +6,10 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 
 ## [Unreleased]
 
+- Run now on a schedule that fires once a day counts as that day's run: the next run moves to the following day and today's slot is skipped (a failed manual run leaves it in place). Run dates read Today, Tomorrow or Yesterday.
+- Sidebar: drag chats and projects to reorder them, and drag chats between Recents, projects and Pinned. Double-click a chat, or click its name in the header, to rename it in place.
+- Memory page: the whole page scrolls, Dive deeper questions are answered on the page (`/api/memory/ask` with `answer_only`, which never edits memory), and text and the Ask bar match the theme over wallpapers in light mode. The title bar matches the rail in light mode.
+
 - Vellum runs terminal commands inside a reply and shows their output as it arrives; stopping the reply stops the command. In ask mode the run waits on a dialog (Don't run, Always allow, Run) and then continues.
 - Vellum can archive or delete many chats at once, for example everything unused for two months (`vellum_chats`, `conversation.bulk.archive`, `conversation.bulk.delete`). Pinned chats and the current chat are left out. Confirmations open as a dialog in the middle of the window instead of a small bar at the bottom.
 - Fixed: Run now on one automation blocked Run now on the others. Runs start at once and go in parallel.

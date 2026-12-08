@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1144,
-      "sha256": "bb42664078a837ad1e7610e7440c233bce14873cff8e15eeb02b520716ca7686"
+      "count": 1147,
+      "sha256": "b4778ec7af68610642dc2fc9df119678f0ff3e92336017c8cb6a6eee73ca8d03"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -270,8 +270,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/workspace-controller.jsx": {
-      "count": 27,
-      "sha256": "e81297a0ead2165bfd37c65aa8086fb54a07825eb0bd7fb45dc304eb3dee4b5a"
+      "count": 33,
+      "sha256": "3ab675231e81a0b6de3460c9452e04bb43a26779fc24ab4c129a7a933a65b9ec"
     },
     "design/Velllum/uploads/components/workspace-content.jsx": {
       "count": 14,
@@ -330,8 +330,8 @@
       "sha256": "5ff4f0e85a5186933c31a58932b7e776f7eb164e2b977daaa420bf3b381cf481"
     },
     "design/Velllum/uploads/components/memory-page.jsx": {
-      "count": 58,
-      "sha256": "0aa3082b18a2bbf0247dcdcafd038971826e800ff6d4a8a3cac7695836a295eb"
+      "count": 57,
+      "sha256": "d9d4e4f4334a093126f63042fd7074fc9cf15e7d22bbdaca0170fefb18354439"
     },
     "design/Velllum/uploads/components/analytics-components.jsx": {
       "count": 16,

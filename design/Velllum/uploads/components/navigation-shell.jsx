@@ -309,5 +309,122 @@
       }}><section className="library-preview-panel" role="dialog" aria-modal="true" aria-label={'Preview '+preview.name} onClick={event=>event.stopPropagation()}><header><h2>{preview.name}</h2><button ref={previewClose} type="button" aria-label="Close preview" onClick={()=>setPreview(null)}><Icon name="X"/></button></header><div className="library-preview-content">{preview.kind==='image'&&fileUrl(preview)?<img src={fileUrl(preview)} alt={preview.name}/>:preview.attachment?.text_content?<pre>{preview.attachment.text_content}</pre>:<div className="library-empty"><KindIcon kind={preview.kind}/><p>No inline preview is available for this file.</p></div>}</div><footer><span>{preview.size} · {preview.source==='chat'?'Chat attachment':'This session'}</span>{preview.chatId&&<button type="button" className="btn" onClick={()=>{onOpenChat(preview.chatId);setPreview(null);}}>Open chat</button>}<button type="button" className="btn" disabled={!fileUrl(preview)} onClick={()=>download(preview)}>Download</button></footer></section></div>,document.body)}
     </section>;
   }
-  window.VellumUI=Object.assign(window.VellumUI||{}, {ModeSwitcher,NavigationRail,UpdateRailButton,SidebarHoverProvider,useSidebarHover,SidebarSectionMenu,ProjectHoverCard,RailContextPreview,chatStatus,ChatStatus,ChatHoverCard,LibrarySidebar,LibraryWorkspace,libraryItems});
+  // Manual sidebar order: saved ids keep their place, anything new goes on top.
+  function applySidebarOrder(items,order){
+    if(!order||!order.length)return items;
+    const place=new Map(order.map((id,index)=>[id,index]));
+    return [...items.filter(item=>!place.has(item.id)),...items.filter(item=>place.has(item.id)).sort((a,b)=>place.get(a.id)-place.get(b.id))];
+  }
+  function moveInSidebarOrder(ids,id,beforeId,afterId){
+    const rest=ids.filter(item=>item!==id);
+    const before=rest.indexOf(beforeId),after=rest.indexOf(afterId);
+    rest.splice(before>=0?before:after>=0?after+1:0,0,id);
+    return rest;
+  }
+  // Pointer dragging for sidebar rows: the row follows the cursor, the other rows
+  // part to show where it will land, the list scrolls near its edges and Escape
+  // cancels. Lists carry data-drop-zone, chat rows data-drag-chat, project groups
+  // data-drag-project, and a project's own row data-drop-project.
+  function useSidebarDrag({onDrop,onHoverProject}){
+    const [dragging,setDragging]=useState(null),callbacks=useRef({}),stop=useRef(null);
+    callbacks.current={onDrop,onHoverProject};
+    useEffect(()=>()=>stop.current?.(),[]);
+    const start=(event,item)=>{
+      if(event.button!==0||event.pointerType==='touch'||event.ctrlKey||event.metaKey||event.target.closest('input,textarea,.chat-dots,.project-disclosure'))return;
+      const source=item.kind==='project'?event.currentTarget.closest('[data-drag-project]'):event.currentTarget;
+      const scroller=source?.closest('.sb-scroll');if(!scroller)return;
+      const origin={x:event.clientX,y:event.clientY},point={...origin};
+      const row=event.currentTarget,box=row.getBoundingClientRect(),itemSelector=item.kind==='project'?'[data-drag-project]':'[data-drag-chat]';
+      let ghost=null,target=null,frame=0,last=0,hoverTimer=0,height=0;
+      const padOf=zone=>zone.querySelector(':scope>.sb-section-collapse>.sb-section-inner')||zone;
+      const idOf=node=>node?(item.kind==='project'?node.dataset.dragProject:node.dataset.dragChat):null;
+      const clearTarget=()=>{
+        clearTimeout(hoverTimer);
+        if(target?.gap){target.gap.style.marginTop='';}
+        if(target?.pad)target.pad.style.paddingBottom='';
+        target?.header?.classList.remove('is-drop-target');
+        target=null;
+      };
+      const inside=(rect,y)=>rect.height>0&&y>=rect.top&&y<rect.bottom;
+      const locate=()=>{
+        const bounds=scroller.getBoundingClientRect();
+        if(point.x<bounds.left-24||point.x>bounds.right+24||point.y<bounds.top-40||point.y>bounds.bottom+24)return null;
+        const y=Math.max(bounds.top+1,Math.min(bounds.bottom-1,point.y));
+        if(item.kind==='chat'){
+          const header=[...scroller.querySelectorAll('[data-drop-project]')].find(node=>inside(node.getBoundingClientRect(),y));
+          if(header)return {zone:'project:'+header.dataset.dropProject,header};
+        }
+        const zones=[...scroller.querySelectorAll('[data-drop-zone]')].filter(node=>(node.dataset.dropZone==='projects')===(item.kind==='project'));
+        let zone=zones.find(node=>node.classList.contains('sb-drop-hint')&&inside(node.getBoundingClientRect(),y))||zones.find(node=>node.dataset.dropZone.startsWith('project:')&&inside(node.getBoundingClientRect(),y))
+          ||zones.find(node=>!node.dataset.dropZone.startsWith('project:')&&inside(node.getBoundingClientRect(),y));
+        // Empty space under the last list belongs to Recents.
+        if(!zone&&item.kind==='chat'){const recents=zones.find(node=>node.dataset.dropZone==='recents');if(recents&&y>=recents.getBoundingClientRect().top)zone=recents;}
+        if(!zone)return null;
+        if(zone.classList.contains('sb-drop-hint'))return {zone:zone.dataset.dropZone,header:zone};
+        const rows=[...zone.querySelectorAll(itemSelector)].filter(node=>node!==source&&node.getBoundingClientRect().height>0);
+        const slot=rows.findIndex(node=>{const rect=node.getBoundingClientRect();return y<rect.top+Math.min(rect.height,64)/2;});
+        const index=slot<0?rows.length:slot;
+        return {zone:zone.dataset.dropZone,gap:rows[index]||null,pad:rows[index]?null:padOf(zone),beforeId:idOf(rows[index]),afterId:idOf(rows[index-1])};
+      };
+      const retarget=()=>{
+        const next=locate();
+        if(next?.zone===target?.zone&&next?.gap===target?.gap&&next?.header===target?.header&&!!next===!!target)return;
+        clearTarget();target=next;
+        if(!target)return;
+        if(target.header){
+          target.header.classList.add('is-drop-target');
+          const id=target.header.dataset.dropProject;
+          if(id)hoverTimer=setTimeout(()=>callbacks.current.onHoverProject?.(id),650);
+        }else if(target.gap)target.gap.style.marginTop=height+'px';
+        else target.pad.style.paddingBottom=height+'px';
+      };
+      const step=time=>{
+        const bounds=scroller.getBoundingClientRect(),dt=Math.min(50,time-(last||time));last=time;
+        const up=point.y-bounds.top,down=bounds.bottom-point.y;
+        if(point.x>=bounds.left&&point.x<=bounds.right){
+          const speed=up<36?-840*(1-Math.max(up,0)/36):down<36?840*(1-Math.max(down,0)/36):0;
+          if(speed)scroller.scrollTop+=speed*dt/1000;
+        }
+        retarget();frame=requestAnimationFrame(step);
+      };
+      const begin=()=>{
+        height=source.getBoundingClientRect().height;
+        ghost=row.cloneNode(true);ghost.removeAttribute('id');ghost.setAttribute('aria-hidden','true');
+        ghost.classList.add('sb-drag-ghost');ghost.style.width=box.width+'px';
+        document.body.appendChild(ghost);
+        scroller.setAttribute('data-dragging',item.kind);source.setAttribute('data-drag-source','');
+        document.documentElement.classList.add('sb-dragging');
+        window.getSelection?.()?.removeAllRanges();
+        setDragging(item);place();frame=requestAnimationFrame(step);
+      };
+      const place=()=>{ghost.style.transform='translate('+(box.left+point.x-origin.x)+'px,'+(box.top+point.y-origin.y)+'px)';};
+      const move=next=>{
+        point.x=next.clientX;point.y=next.clientY;
+        if(!ghost){if(Math.hypot(point.x-origin.x,point.y-origin.y)<5)return;begin();}
+        next.preventDefault();place();
+      };
+      const finish=drop=>{
+        document.removeEventListener('pointermove',move);document.removeEventListener('pointerup',up);document.removeEventListener('pointercancel',cancel);
+        document.removeEventListener('keydown',key,true);window.removeEventListener('blur',cancel);
+        stop.current=null;
+        if(!ghost)return;
+        if(drop)retarget();
+        const result=drop&&target?{...item,zone:target.zone,beforeId:target.beforeId||null,afterId:target.afterId||null,onHeader:!!target.header}:null;
+        cancelAnimationFrame(frame);clearTarget();ghost.remove();
+        scroller.removeAttribute('data-dragging');source.removeAttribute('data-drag-source');document.documentElement.classList.remove('sb-dragging');
+        // The click that ends a drag must not open the row under the cursor.
+        const swallow=click=>{click.preventDefault();click.stopPropagation();};
+        document.addEventListener('click',swallow,true);setTimeout(()=>document.removeEventListener('click',swallow,true),0);
+        setDragging(null);
+        if(result)callbacks.current.onDrop(result);
+      };
+      const up=()=>finish(true),cancel=()=>finish(false);
+      const key=pressed=>{if(pressed.key==='Escape'&&ghost){pressed.preventDefault();pressed.stopPropagation();cancel();}};
+      document.addEventListener('pointermove',move);document.addEventListener('pointerup',up);document.addEventListener('pointercancel',cancel);
+      document.addEventListener('keydown',key,true);window.addEventListener('blur',cancel);
+      stop.current=cancel;
+    };
+    return {dragging,start};
+  }
+  window.VellumUI=Object.assign(window.VellumUI||{}, {applySidebarOrder,moveInSidebarOrder,useSidebarDrag,ModeSwitcher,NavigationRail,UpdateRailButton,SidebarHoverProvider,useSidebarHover,SidebarSectionMenu,ProjectHoverCard,RailContextPreview,chatStatus,ChatStatus,ChatHoverCard,LibrarySidebar,LibraryWorkspace,libraryItems});
 })();

@@ -2,7 +2,7 @@
 .desktop-chrome-on body{padding-top:var(--desktop-chrome-height)}
 .desktop-chrome-on #root{height:calc(100dvh - var(--desktop-chrome-height))}
 .desktop-chrome-on .account-welcome{min-height:100%;height:100%}
-.desktop-titlebar{position:fixed;inset:0 0 auto;height:var(--desktop-chrome-height,38px);z-index:10000;background:var(--bg,#151313);color:var(--txt,#e8e2dc);border:0;-webkit-app-region:drag;user-select:none;display:flex;align-items:center;padding-inline-start:env(titlebar-area-x,0px)}
+.desktop-titlebar{position:fixed;inset:0 0 auto;height:var(--desktop-chrome-height,38px);z-index:10000;background:var(--chrome-bg,var(--bg,#151313));color:var(--txt,#e8e2dc);border:0;-webkit-app-region:drag;user-select:none;display:flex;align-items:center;padding-inline-start:env(titlebar-area-x,0px)}
 .desktop-menus{display:flex;align-items:center;height:100%;gap:2px;padding-inline:2px 10px;min-width:0}
 .desktop-navigation{display:flex;align-items:center;gap:2px;padding-inline:8px 4px;-webkit-app-region:no-drag}
 .desktop-navigation button{display:flex;align-items:center;justify-content:center;width:30px;height:28px;border:0;border-radius:6px;background:transparent;color:var(--dim,#b7adab);padding:0;cursor:default;-webkit-app-region:no-drag}

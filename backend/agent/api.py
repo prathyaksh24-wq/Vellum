@@ -6980,6 +6980,8 @@ class MemoryFeedbackRequest(BaseModel):
 
 class MemoryAskRequest(BaseModel):
     text: str
+    # A "Dive deeper" question: answer it, never edit memory.
+    answer_only: bool = False
 
 
 class MemoryUndoSaveRequest(BaseModel):
@@ -7119,11 +7121,11 @@ async def memory_ask(request: MemoryAskRequest) -> dict[str, Any]:
     from agent.memory.summary import growth_lines
 
     memories = [item for item in _memory_orchestrator.store.list_saved() if not item.get("suppressed")]
-    context = "\n".join(await asyncio.to_thread(growth_lines, _memory_orchestrator.store))
+    context = "" if request.answer_only else "\n".join(await asyncio.to_thread(growth_lines, _memory_orchestrator.store))
     plan = await asyncio.to_thread(plan_edits, request.text, memories, context=context)
     applied: list[dict[str, Any]] = []
     needs_confirmation: list[dict[str, Any]] = []
-    for op in plan["ops"]:
+    for op in [] if request.answer_only else plan["ops"]:
         if op["op"] == "add":
             from agent.memory.orchestrator import _candidate_kind
 

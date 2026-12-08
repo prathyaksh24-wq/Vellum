@@ -167,3 +167,7 @@
 .workspace-view-tab[data-pending]{transform-origin:left center;animation:vellum-tab-pop .8s var(--vellum-pop-spring) both,vellum-tab-fade .15s linear both}
 .workspace-view-tab[data-pending] button{cursor:progress}
 @media (prefers-reduced-motion:reduce){.workspace-view-tab[data-pending]{animation:vellum-tab-fade .15s linear both}}
+.workspace-title-button{border:0;background:none;font-family:inherit;text-align:left;padding:3px 0;cursor:text}
+.workspace-title-button:hover{color:var(--txt2)}
+.workspace-title-button:focus-visible{outline:2px solid var(--ember);outline-offset:-2px}
+.workspace-title-input,.workspace-title-input:focus,.workspace-title-input:focus-visible{font-family:inherit;width:45ch;padding:3px 0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--txt2);outline:none}

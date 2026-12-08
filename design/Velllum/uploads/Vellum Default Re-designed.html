@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="components/workspace-controller.css"/>
 <link rel="stylesheet" href="components/workspace-views.css"/>
 <script src="components/workspace-resources.js"></script>
-<script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261202-stream2"></script>
+<script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261208-rename"></script>
 <script src="api/client.js?v=20260710-routing-actions"></script>
 <script src="api/accounts.js"></script>
 <script src="components/profile-sky.js"></script>
@@ -92,8 +92,8 @@
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
 <script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261202-stream2"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
-<link rel="stylesheet" href="components/memory-page.css?v=20261119-av1"/>
-<script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261119-av1"></script>
+<link rel="stylesheet" href="components/memory-page.css?v=20261208-sheet"/>
+<script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261208-sheet"></script>
 <script src="api/automations.js"></script>
 <link rel="stylesheet" href="components/automation-notifications.css"/>
 <script type="text/babel" data-presets="react" src="components/automation-notifications.jsx?v=20261202-stream2"></script>
@@ -273,7 +273,8 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .chat-dots{display:none;background:none;border:none;color:var(--dim);cursor:pointer;border-radius:5px;padding:2px;flex-shrink:0}
 .chat-row:hover .chat-dots{display:flex}
 .chat-dots:hover{color:var(--txt2);background:var(--active)}
-.rename-input{flex:1;background:var(--input);border:1px solid var(--line2);border-radius:5px;color:var(--txt2);font:inherit;font-size:12.5px;padding:2px 6px;outline:none;min-width:0}
+/* Renaming edits the name in place: no box, no outline. */
+.rename-input,.rename-input:focus,.rename-input:focus-visible{flex:1;background:none;border:0;border-radius:0;box-shadow:none;color:var(--txt2);font:inherit;letter-spacing:inherit;padding:0;outline:none;min-width:0}
 .sb-empty{padding:8px 9px;color:var(--dim2);font-size:12px;font-style:italic}
 .chat-row.nested{margin-left:22px}
 .space-row,.smart-row{justify-content:flex-start}
@@ -1674,7 +1675,8 @@ body{font-size:14px;font-family:var(--font-ui)}
 .dock-layer[data-browser-visible=true] .dock-shell{max-width:calc(100% - 20px);width:max-content}
 .dock-layer[data-browser-visible=true] .dock{max-width:100%;box-sizing:border-box;flex-wrap:wrap}
 .dock-reveal-zone{position:absolute;z-index:1;pointer-events:auto}
-.dock-reveal-zone.top{top:0;left:25%;right:25%;height:22px}
+/* Thin, so it never covers the chat's name in the header. */
+.dock-reveal-zone.top{top:0;left:25%;right:25%;height:8px}
 .dock-reveal-zone.bottom{bottom:0;left:25%;right:25%;height:22px}
 .dock-reveal-zone.left{left:0;top:24%;bottom:24%;width:22px}
 .dock-reveal-zone.right{right:0;top:24%;bottom:24%;width:22px}
@@ -2034,8 +2036,8 @@ body{font-size:14px;font-family:var(--font-ui)}
 </style>
 <link rel="stylesheet" href="components/agent-composer.css?v=20261030-morphic-3"/>
 <link rel="stylesheet" href="components/sidebar-inset.css?v=20261030-clean-music"/>
-<link rel="stylesheet" href="components/navigation-shell.css"/>
-<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261206-yt2"></script>
+<link rel="stylesheet" href="components/navigation-shell.css?v=20261208-drag"/>
+<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261208-drag"></script>
 <link rel="preload" href="assets/fonts/GeistSerifVF.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="stylesheet" href="components/typography.css"/>
 </head>
@@ -2847,7 +2849,7 @@ const RocketBlast = ({fps=30,paused=false}) => {
 };
 
 const BACKGROUND_THEME_PROPS = [
-  '--bg','--panel','--tb','--line','--line2','--txt','--txt2','--dim','--dim2','--ember','--accent2','--glow','--glow-soft','--grad','--hover','--active','--bubble','--modal','--input','--glass','--glass-win','--glass-bar','--glass-side','--menu-solid','--stage','--winborder','--shadow','--scroll','--onember','--accent-faded','--accent-deep','--accent-bg','--background-text-shadow','--background-surface-shadow','--ascii-color','--ascii-bg'
+  '--bg','--panel','--tb','--line','--line2','--txt','--txt2','--dim','--dim2','--ember','--accent2','--glow','--glow-soft','--grad','--hover','--active','--bubble','--modal','--input','--glass','--glass-win','--glass-bar','--glass-side','--menu-solid','--stage','--winborder','--shadow','--scroll','--onember','--accent-faded','--accent-deep','--accent-bg','--background-text-shadow','--background-surface-shadow','--ascii-color','--ascii-bg','--chrome-bg'
 ];
 const backgroundRgb = hex => {
   const clean = String(hex || '#000').replace('#','');
@@ -2913,6 +2915,8 @@ const applyBackgroundTheme = (entry, mode='dark', appearance) => {
     '--glass-side':backgroundRgba(surface, density + .02),
     '--menu-solid':backgroundRgba(surface, Math.min(.98, density + .22)),
     '--stage':palette.base,
+    // The window's title bar: in light, the same pale surface as the rail rather than the wallpaper's base colour.
+    '--chrome-bg':palette.tone === 'light' ? 'color-mix(in srgb,rgb(' + surface + ') 78%,' + palette.base + ')' : palette.base,
     '--winborder':backgroundRgba(ink, .18),
     '--shadow':'0 34px 100px ' + backgroundRgba(backgroundRgb(palette.shadow || '#000000'), .42),
     '--scroll':backgroundRgba(ink, .24),
@@ -3523,7 +3527,7 @@ const SourceMarks = ({sources = [], limit = 2}) => (
   </span>
 );
 
-const ChatRow = ({chat, project, active, renaming, nested, showMeta = false, onOpen, onMenu, onRename, onPin, onArchive}) => {
+const ChatRow = ({chat, project, active, renaming, nested, showMeta = false, onOpen, onMenu, onRename, onStartRename, onDragPointer, onPin, onArchive}) => {
   const [draft, setDraft] = useState(chat.title);
   const organization = chat.organization || {};
   const rowRef=useRef(null),titleRef=useRef(null);
@@ -3536,7 +3540,7 @@ const ChatRow = ({chat, project, active, renaming, nested, showMeta = false, onO
   if (renaming) {
     return (
       <div className={'chat-row active' + (nested ? ' nested' : '')}>
-        <input className="rename-input" autoFocus value={draft}
+        <input className="rename-input" aria-label="Chat name" autoFocus onFocus={e => e.target.select()} value={draft}
           onChange={e => setDraft(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') onRename(draft); if (e.key === 'Escape') onRename(null); }}
           onBlur={() => onRename(draft)}/>
@@ -3544,7 +3548,7 @@ const ChatRow = ({chat, project, active, renaming, nested, showMeta = false, onO
     );
   }
   return (
-    <div ref={rowRef} data-hover-active={hover.open} data-sidebar-hover={hover.id} draggable onDragStart={event=>{if(event.target.closest('button,input')){event.preventDefault();return;}dismissCard();event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('application/x-vellum-chat',chat.id);}} className={'chat-row shell-chat-row' + (active ? ' active' : '') + (nested ? ' nested' : '')} role="button" tabIndex={0} aria-current={active?'page':undefined} onClick={onOpen} onKeyDown={event=>{if(event.target===event.currentTarget&&['Enter',' '].includes(event.key)){event.preventDefault();onOpen();}}} onPointerEnter={openCard} onPointerLeave={closeCard} onFocus={event=>{if(event.target===event.currentTarget)openCard();}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))closeCard();}}>
+    <div ref={rowRef} data-hover-active={hover.open} data-sidebar-hover={hover.id} data-drag-chat={chat.id} onDoubleClick={event=>{if(!onStartRename||event.target.closest('button'))return;dismissCard();onStartRename();}} onPointerDown={event=>{if(event.button===0)dismissCard();onDragPointer?.(event);}} className={'chat-row shell-chat-row' + (active ? ' active' : '') + (nested ? ' nested' : '')} role="button" tabIndex={0} aria-current={active?'page':undefined} onClick={onOpen} onKeyDown={event=>{if(event.target===event.currentTarget&&['Enter',' '].includes(event.key)){event.preventDefault();onOpen();}}} onPointerEnter={openCard} onPointerLeave={closeCard} onFocus={event=>{if(event.target===event.currentTarget)openCard();}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))closeCard();}}>
       {chat.pinned && <span className="chat-pin"><IcPin size={12}/></span>}
       <span className="chat-copy">
         <span ref={titleRef} className="chat-title"><span>{chat.title}</span></span>
@@ -3567,16 +3571,16 @@ const ChatRow = ({chat, project, active, renaming, nested, showMeta = false, onO
   );
 };
 
-const ProjectRow = ({proj, chats=[], menuOpen, renaming, open, onToggle, onMenu, onOpen, onRename, onNewChat, onDropChat, onPin, onEdit}) => {
-  const [draft,setDraft]=useState(proj.name),[dragging,setDragging]=useState(false);
-  const anchor=useRef(null),hover=window.VellumUI.useSidebarHover('project:'+proj.id,anchor,renaming||menuOpen||dragging);
+const ProjectRow = ({proj, chats=[], menuOpen, renaming, open, onToggle, onMenu, onOpen, onRename, onNewChat, onDragPointer, onPin, onEdit}) => {
+  const [draft,setDraft]=useState(proj.name);
+  const anchor=useRef(null),hover=window.VellumUI.useSidebarHover('project:'+proj.id,anchor,renaming||menuOpen);
   const close=hover.leave,dismiss=hover.dismiss;
   useEffect(()=>{if(renaming)setDraft(proj.name);},[renaming,proj.name]);
   useEffect(()=>{if(menuOpen)dismiss();},[menuOpen]);
   if(renaming)return <div className="chat-row active"><FolderIcon open={open}/><input className="rename-input" aria-label="Project name" autoFocus value={draft} onChange={event=>setDraft(event.target.value)} onKeyDown={event=>{if(event.key==='Enter')onRename(draft);if(event.key==='Escape'){event.preventDefault();onRename(null);}}} onBlur={()=>onRename(draft)}/></div>;
-  return <div ref={anchor} data-hover-active={hover.open} data-sidebar-hover={hover.id} className={'chat-row shell-project-row'+(dragging?' is-drop-target':'')} onPointerEnter={hover.enter} onPointerLeave={close} onFocus={hover.enter} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))close();}} onDragOver={event=>{if([...event.dataTransfer.types].includes('application/x-vellum-chat')){event.preventDefault();event.dataTransfer.dropEffect='move';dismiss();setDragging(true);}}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget))setDragging(false);}} onDrop={event=>{event.preventDefault();setDragging(false);dismiss();const id=event.dataTransfer.getData('application/x-vellum-chat');if(chats.some(chat=>chat.id===id))onDropChat(id);}}>
+  return <div ref={anchor} data-hover-active={hover.open} data-sidebar-hover={hover.id} data-drop-project={proj.id} onPointerDown={event=>{if(event.button===0)dismiss();onDragPointer?.(event);}} className="chat-row shell-project-row" onPointerEnter={hover.enter} onPointerLeave={close} onFocus={hover.enter} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))close();}}>
     <button type="button" className="project-disclosure" aria-label={(open?'Collapse ':'Expand ')+proj.name} aria-expanded={open} onClick={event=>{event.stopPropagation();dismiss();onToggle();}}><IcChevD size={12}/></button>
-    <button type="button" className="project-open" aria-expanded={open} onClick={()=>{dismiss();onToggle();}}><FolderIcon open={open}/><span className="chat-title">{proj.name}</span>{proj.pinned&&<IcPin size={11}/>}</button>
+    <button type="button" className="project-open" aria-expanded={open} onClick={()=>{dismiss();onToggle();}}><FolderIcon open={open}/><span className="chat-title" onDoubleClick={event=>{event.stopPropagation();dismiss();onEdit();}}>{proj.name}</span>{proj.pinned&&<IcPin size={11}/>}</button>
     <button type="button" className="chat-dots" aria-label={'Options for project '+proj.name} onClick={event=>{dismiss();onMenu(event);}}><IcDots size={14}/></button>
     <button type="button" className="chat-dots" aria-label={'New chat in '+proj.name} title="New chat in project" onClick={()=>{dismiss();onNewChat();}}><IcPencilSq size={14}/></button>
     {hover.open&&<window.VellumUI.ProjectHoverCard project={proj} chats={chats.filter(chat=>chat.projectId===proj.id&&!chat.archived)} anchor={anchor} hoverId={hover.id} hoverCardRef={hover.popup} onDismiss={dismiss} onEnter={hover.keep} onClose={close} onPin={onPin} onEdit={()=>{dismiss();onEdit();}} onOpen={()=>{dismiss();onOpen();}} onNewChat={()=>{dismiss();onNewChat();}}/>}
@@ -3607,11 +3611,11 @@ const CollapsibleRegion = ({open, id, labelledBy, children}) => (
   </div>
 );
 
-const SidebarSection = ({id, label, count, open, onToggle, actions, children}) => {
+const SidebarSection = ({id, label, count, open, onToggle, actions, dropZone, children}) => {
   const buttonId = `sidebar-section-${id}-button`;
   const regionId = `sidebar-section-${id}`;
   return (
-    <section className="sb-section">
+    <section className="sb-section" data-drop-zone={dropZone}>
       <div className="sidebar-section-heading"><button type="button" id={buttonId} className="sb-sec sb-sec-toggle"
         aria-expanded={open} aria-controls={regionId} onClick={onToggle}
         title={open ? `Collapse ${label}` : `Expand ${label}`}>
@@ -3940,33 +3944,63 @@ const runShellMotion = (kind, apply, from) => {
   } catch (_) { fly?.remove(); delete document.documentElement.dataset.shellMotion; apply(); }
 };
 
-const Sidebar = ({shellMode='vellum', onShellMode, chats, conversationLibrary, projects, automations=[], onOpenTask, activeChatId, view, renamingId, projRenamingId, secOpen, expandedProj, onToggleSec, onToggleProj, onNewChat, onSearch, onSmartView, onNav, onOpenChat, onChatMenu, onChatAction, onRename, onNewProject, onProjectMenu, onProjectRename, onOpenProject, onProjectNewChat, onMoveToProject, onProjectAction, projectMenuId, hoverEnabled=true}) => {
+const Sidebar = ({shellMode='vellum', onShellMode, chats, conversationLibrary, projects, automations=[], onOpenTask, activeChatId, view, renamingId, projRenamingId, secOpen, expandedProj, onToggleSec, onToggleProj, onNewChat, onSearch, onSmartView, onNav, onOpenChat, onChatMenu, onChatAction, onRename, onNewProject, onProjectMenu, onProjectRename, onOpenProject, onProjectNewChat, onMoveChat, onProjectAction, projectMenuId, hoverEnabled=true}) => {
   const [activityOnly,setActivityOnly]=useState(false),[recentLimit,setRecentLimit]=useState(16);
   const [projectSort,setProjectSort]=useState('recent'),[recentSort,setRecentSort]=useState('recent'),[recentFilter,setRecentFilter]=useState('unassigned');
   const sort=(a,b)=>recentSort==='name'?a.title.localeCompare(b.title):(Date.parse(b.updated_at||b.created_at)||0)-(Date.parse(a.updated_at||a.created_at)||0);
-  const sorted=chats.filter(chat=>!chat.archived&&!isSideChat(chat)&&!isAutomationChatId(chat.id)).sort(sort),status=window.VellumUI.chatStatus;
-  const projectRows=projects.slice().sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(projectSort==='name'?a.name.localeCompare(b.name):(Date.parse(b.updated_at)||0)-(Date.parse(a.updated_at)||0)));
+  // Manual order per list ("pinned", "recents", "projects", "project:<id>"), kept on this device.
+  const [orders,setOrders]=useState(()=>{try{return JSON.parse(localStorage.getItem('vellum-sidebar-order-v1'))||{};}catch{return {};}});
+  const saveOrders=change=>setOrders(current=>{const next=change(current);try{localStorage.setItem('vellum-sidebar-order-v1',JSON.stringify(next));}catch{}return next;});
+  const ordered=(zone,items)=>window.VellumUI.applySidebarOrder(items,orders[zone]);
+  // Where a dropped chat should show until its App Action lands.
+  const [placing,setPlacing]=useState({});
+  const sorted=chats.map(chat=>placing[chat.id]?{...chat,...placing[chat.id]}:chat).filter(chat=>!chat.archived&&!isSideChat(chat)&&!isAutomationChatId(chat.id)).sort(sort),status=window.VellumUI.chatStatus;
+  const projectRows=ordered('projects',projects.slice().sort((a,b)=>projectSort==='name'?a.name.localeCompare(b.name):(Date.parse(b.updated_at)||0)-(Date.parse(a.updated_at)||0))).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
   const Menu=window.VellumUI.SidebarSectionMenu;
   const attention=sorted.filter(chat=>status(chat));
-  const pinnedChats=sorted.filter(chat=>chat.pinned);
-  const rows=activityOnly?attention:sorted.filter(chat=>recentFilter==='all'||(recentFilter==='attention'?!!status(chat):!chat.projectId)).sort(sort);
+  const pinnedChats=ordered('pinned',sorted.filter(chat=>chat.pinned));
+  const projectChats=id=>ordered('project:'+id,sorted.filter(chat=>chat.projectId===id&&!chat.pinned));
+  const rows=activityOnly?attention:ordered('recents',sorted.filter(chat=>recentFilter==='all'||(recentFilter==='attention'?!!status(chat):!chat.projectId&&!chat.pinned)));
+  const chatZones=['recents',...projects.map(project=>'project:'+project.id)];
+  const manualChats=chatZones.some(zone=>orders[zone]?.length),manualProjects=!!orders.projects?.length;
+  const clearOrders=zones=>saveOrders(current=>Object.fromEntries(Object.entries(current).filter(([zone])=>!zones.includes(zone))));
+  const sortChats=value=>{if(value==='manual'){if(!manualChats)saveOrders(current=>({...current,recents:rows.map(chat=>chat.id)}));return;}clearOrders(chatZones);setRecentSort(value);};
+  const sortProjects=value=>{if(value==='manual'){if(!manualProjects)saveOrders(current=>({...current,projects:projectRows.map(project=>project.id)}));return;}clearOrders(['projects']);setProjectSort(value);};
+  const dropItem=async({kind,id,fromZone,zone,beforeId,afterId,onHeader})=>{
+    const list=zone==='projects'?projectRows:zone==='pinned'?pinnedChats:zone==='recents'?rows:projectChats(zone.slice(8));
+    if(onHeader&&fromZone===zone)return;
+    saveOrders(current=>{
+      const next={...current};
+      if(fromZone!==zone)for(const key of Object.keys(next))next[key]=next[key].filter(item=>item!==id);
+      if(!onHeader)next[zone]=window.VellumUI.moveInSidebarOrder(list.map(item=>item.id),id,beforeId,afterId);
+      return next;
+    });
+    if(kind==='project'||fromZone===zone)return;
+    const chat=chats.find(item=>item.id===id);if(!chat)return;
+    const place=zone==='pinned'?{pinned:true}:{pinned:false,projectId:zone==='recents'?null:zone.slice(8)};
+    setPlacing(current=>({...current,[id]:place}));
+    try{await onMoveChat(chat,place);}finally{setPlacing(current=>{const next={...current};delete next[id];return next;});}
+  };
+  const drag=window.VellumUI.useSidebarDrag({onDrop:dropItem,onHoverProject:id=>{if(!expandedProj[id])onToggleProj(id);}});
+  const draggingChat=drag.dragging?.kind==='chat';
   const recentRow=chat=>chat.scheduledTask
-    ? <button key={chat.id} type="button" className="sb-row au-recent-task" title={chat.title} onClick={()=>onOpenTask(chat.scheduledTask)}>
+    ? <button key={chat.id} type="button" className="sb-row au-recent-task" data-drag-chat={chat.id} title={chat.title} onClick={()=>onOpenTask(chat.scheduledTask)}>
         <span className="sb-ic"><IcGCal size={15}/></span><span className="chat-title">{chat.title}</span>
       </button>
-    : row(chat);
-  const row=chat=><ChatRow key={chat.id} chat={chat} project={projects.find(project=>project.id===chat.projectId)} active={view==='chat'&&chat.id===activeChatId} renaming={renamingId===chat.id} onOpen={()=>onOpenChat(chat.id)} onMenu={event=>onChatMenu(chat.id,event)} onRename={title=>onRename(chat.id,title)} onPin={onChatAction?()=>onChatAction(chat.id,'pin'):undefined} onArchive={onChatAction?()=>onChatAction(chat.id,'archive'):undefined}/>;
-  return <window.VellumUI.SidebarHoverProvider enabled={hoverEnabled}><aside className="sidebar shell-conversations" data-ui-reference="sidebar" aria-label="Conversations">
+    : row(chat,'recents');
+  const row=(chat,zone)=><ChatRow key={chat.id} chat={chat} project={projects.find(project=>project.id===chat.projectId)} active={view==='chat'&&chat.id===activeChatId} renaming={renamingId===chat.id} onOpen={()=>onOpenChat(chat.id)} onMenu={event=>onChatMenu(chat.id,event)} onRename={title=>onRename(chat.id,title)} onStartRename={onChatAction?()=>onChatAction(chat.id,'rename'):undefined} onDragPointer={zone?event=>drag.start(event,{kind:'chat',id:chat.id,fromZone:zone}):undefined} onPin={onChatAction?()=>onChatAction(chat.id,'pin'):undefined} onArchive={onChatAction?()=>onChatAction(chat.id,'archive'):undefined}/>;
+  return <window.VellumUI.SidebarHoverProvider enabled={hoverEnabled&&!drag.dragging}><aside className="sidebar shell-conversations" data-ui-reference="sidebar" aria-label="Conversations">
     <div className="sb-head"><window.VellumUI.ModeSwitcher mode={shellMode} onMode={onShellMode}/><div className="shell-heading-actions"><button type="button" className="tbtn" aria-label="View chat activity" aria-pressed={activityOnly} title="Chat activity" onClick={()=>setActivityOnly(!activityOnly)}><IcBell size={17}/>{attention.length>0&&<span className="shell-attention-dot"/>}</button><button type="button" className="tbtn" data-command="commands.open" aria-label="Search chats" title="Search chats" onClick={onSearch}><IcSearch size={17}/></button></div></div>
     <div className="sb-primary"><button type="button" className="sb-row" data-command="chat.new" title="New chat" onClick={onNewChat}><span className="sb-ic"><IcPencilSq/></span>New chat</button></div>
     <div className="sb-scroll">
-      {activityOnly?<section className="sidebar-recent"><h2>Activity <span>{attention.length}</span></h2>{attention.map(row)}{!attention.length&&<p className="sb-empty">No chats need attention.</p>}</section>:<>
-        {pinnedChats.length>0&&<SidebarSection id="pinned" label="Pinned" count={pinnedChats.length} open={secOpen.pinned!==false} onToggle={()=>onToggleSec('pinned')}>{pinnedChats.map(row)}</SidebarSection>}
-        <SidebarSection id="projects" label="Projects" count={projects.length} open={secOpen.projects!==false} onToggle={()=>onToggleSec('projects')} actions={<><Menu label="Project organization" groups={[{label:'Sort projects',value:projectSort,onChange:setProjectSort,options:[['recent','Recently updated'],['name','Name']]}]}/><button type="button" className="tbtn" aria-label="New project" title="New project" onClick={onNewProject}><IcPlus size={15}/></button></>}>
-          {projectRows.map(project=><React.Fragment key={project.id}><ProjectRow proj={project} menuOpen={projectMenuId===project.id} chats={chats} onPin={()=>onProjectAction(project.id,'pin')} onEdit={()=>onProjectAction(project.id,'rename')} onNewChat={()=>onProjectNewChat(project.id)} onDropChat={id=>onMoveToProject(id,project.id)} renaming={projRenamingId===project.id} open={!!expandedProj[project.id]} onToggle={()=>onToggleProj(project.id)} onOpen={()=>onOpenProject(project.id)} onMenu={event=>onProjectMenu(project.id,event)} onRename={title=>onProjectRename(project.id,title)}/>{expandedProj[project.id]&&<div className="space-chat-list">{sorted.filter(chat=>chat.projectId===project.id).map(row)}</div>}</React.Fragment>)}
+      {activityOnly?<section className="sidebar-recent"><h2>Activity <span>{attention.length}</span></h2>{attention.map(chat=>row(chat))}{!attention.length&&<p className="sb-empty">No chats need attention.</p>}</section>:<>
+        {!pinnedChats.length&&draggingChat&&<div className="sb-drop-hint-anchor"><div className="sb-drop-hint" data-drop-zone="pinned"><IcPin size={13}/>Drop here to pin</div></div>}
+        {pinnedChats.length>0&&<SidebarSection id="pinned" dropZone="pinned" label="Pinned" count={pinnedChats.length} open={secOpen.pinned!==false} onToggle={()=>onToggleSec('pinned')}>{pinnedChats.map(chat=>row(chat,'pinned'))}</SidebarSection>}
+        <SidebarSection id="projects" dropZone="projects" label="Projects" count={projects.length} open={secOpen.projects!==false} onToggle={()=>onToggleSec('projects')} actions={<><Menu label="Project organization" groups={[{label:'Sort projects',value:manualProjects?'manual':projectSort,onChange:sortProjects,options:[['recent','Recently updated'],['name','Name'],['manual','Manual order']]}]}/><button type="button" className="tbtn" aria-label="New project" title="New project" onClick={onNewProject}><IcPlus size={15}/></button></>}>
+          {projectRows.map(project=><div key={project.id} className="sb-project-group" data-drag-project={project.id}><ProjectRow proj={project} menuOpen={projectMenuId===project.id} chats={chats} onPin={()=>onProjectAction(project.id,'pin')} onEdit={()=>onProjectAction(project.id,'rename')} onNewChat={()=>onProjectNewChat(project.id)} onDragPointer={event=>drag.start(event,{kind:'project',id:project.id,fromZone:'projects'})} renaming={projRenamingId===project.id} open={!!expandedProj[project.id]} onToggle={()=>onToggleProj(project.id)} onOpen={()=>onOpenProject(project.id)} onMenu={event=>onProjectMenu(project.id,event)} onRename={title=>onProjectRename(project.id,title)}/>{expandedProj[project.id]&&<div className="space-chat-list" data-drop-zone={'project:'+project.id}>{projectChats(project.id).map(chat=>row(chat,'project:'+project.id))}</div>}</div>)}
           {!projects.length&&<p className="sb-empty">Create a project to group related chats.</p>}
         </SidebarSection>
-        <SidebarSection id="recents" label="Recents" open={secOpen.recents!==false} onToggle={()=>onToggleSec('recents')} actions={<><Menu label="Recent chat organization" groups={[{label:'Show chats',value:recentFilter,onChange:setRecentFilter,options:[['unassigned','Outside projects'],['all','All chats'],['attention','Needs attention']]},{label:'Sort chats',value:recentSort,onChange:setRecentSort,options:[['recent','Recently updated'],['name','Name']]}]}/><button type="button" className="tbtn" aria-label="New chat from Recents" title="New chat" data-command="chat.new" onClick={onNewChat}><IcPencilSq size={15}/></button></>}>{rows.slice(0,recentLimit).map(recentRow)}{rows.length>recentLimit&&<button type="button" className="sb-row shell-show-more" onClick={()=>setRecentLimit(count=>count+20)}>Show more</button>}{!rows.length&&<p className="sb-empty">Your conversations will appear here.</p>}</SidebarSection>
+        <SidebarSection id="recents" dropZone="recents" label="Recents" open={secOpen.recents!==false} onToggle={()=>onToggleSec('recents')} actions={<><Menu label="Recent chat organization" groups={[{label:'Show chats',value:recentFilter,onChange:setRecentFilter,options:[['unassigned','Outside projects'],['all','All chats'],['attention','Needs attention']]},{label:'Sort chats',value:manualChats?'manual':recentSort,onChange:sortChats,options:[['recent','Recently updated'],['name','Name'],['manual','Manual order']]}]}/><button type="button" className="tbtn" aria-label="New chat from Recents" title="New chat" data-command="chat.new" onClick={onNewChat}><IcPencilSq size={15}/></button></>}>{rows.slice(0,recentLimit).map(recentRow)}{rows.length>recentLimit&&<button type="button" className="sb-row shell-show-more" onClick={()=>setRecentLimit(count=>count+20)}>Show more</button>}{!rows.length&&<p className="sb-empty">Your conversations will appear here.</p>}</SidebarSection>
       </>}
     </div>
   </aside></window.VellumUI.SidebarHoverProvider>;
@@ -7667,8 +7701,15 @@ const automationDate = (value, zone) => {
   }
 };
 const automationScheduleZone = schedule => schedule?.time_zone || (schedule?.kind === 'cron' || schedule?.at_time ? 'UTC' : AUTOMATION_LOCAL_ZONE);
+// "Today", "Tomorrow" or "Yesterday" in the given time zone; '' for any other day.
+const automationRelativeDay = (value, zone) => {
+  const date = new Date(value);
+  if (!value || !Number.isFinite(date.getTime())) return '';
+  const day = moment => Date.parse(new Intl.DateTimeFormat('en-CA', {year:'numeric', month:'2-digit', day:'2-digit', timeZone:zone || undefined}).format(moment) + 'T00:00:00Z');
+  return {'-1':'Yesterday', '0':'Today', '1':'Tomorrow'}[Math.round((day(date) - day(new Date())) / 864e5)] || '';
+};
 const automationRunDay = (value, zone) => {
-  try {return new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',timeZone:zone}).format(new Date(value));}
+  try {return automationRelativeDay(value,zone) || new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',timeZone:zone}).format(new Date(value));}
   catch (_) {return '';}
 };
 const automationIntervalLabel = schedule => schedule.value + ' ' + (Number(schedule.value)===1 ? String(schedule.unit).replace(/s$/,'') : schedule.unit);
@@ -7952,11 +7993,11 @@ const automationStatus = (task, schedulerAvailable) => {
   if (!schedulerAvailable) return 'Scheduler unavailable';
   return task.next_run_at ? 'Active' : 'No run queued';
 };
-// "Nov 25 at 1:48 PM" (the year only when it is not this year), in the viewer's time zone.
+// "Today at 1:48 PM" or "Nov 25 at 1:48 PM" (the year only when it is not this year), in the viewer's time zone.
 const automationShortDate = value => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
-  const day = date.toLocaleDateString(undefined, {month:'short', day:'numeric', ...(date.getFullYear() !== new Date().getFullYear() ? {year:'numeric'} : {})});
+  const day = automationRelativeDay(value) || date.toLocaleDateString(undefined, {month:'short', day:'numeric', ...(date.getFullYear() !== new Date().getFullYear() ? {year:'numeric'} : {})});
   return day + ' at ' + date.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
 };
 const AutomationIcon = ({name, size=16}) => <window.VellumUI.AppIcon name={name} size={size}/>;
@@ -10204,6 +10245,18 @@ const [slashSkills, setSlashSkills] = useState([]);
     setMenu(null);
     return receipt;
   };
+  // A sidebar drop: pin or unpin the chat and put it in (or take it out of) a project.
+  const moveChat = async (chat, {pinned, projectId}) => {
+    if(pinned!==undefined&&!!chat.pinned!==pinned){
+      const receipt=await dispatchConversationAction(pinned?'conversation.pin':'conversation.unpin',{conversation_id:chat.id},{notify:false});
+      if(receipt?.status!=='applied'){pushToast('The chat could not be moved.');return;}
+    }
+    if(projectId!==undefined&&(chat.projectId||null)!==projectId){
+      const receipt=await dispatchConversationAction('conversation.project.set',{conversation_id:chat.id,project_id:projectId},{notify:false});
+      if(receipt?.status!=='applied'){pushToast('The chat could not be moved.');return;}
+      if(projectId)setExpandedProj(value=>({...value,[projectId]:true}));
+    }
+  };
   const createProject = async ({name,memory}) => {
     if(projectCreationRef.current)return projectCreationRef.current;
     const pending=(async()=>{
@@ -12057,7 +12110,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 onRename={renameChat} onProfile={openProfileMenu}
                 onNewProject={newProject}
                 onProjectMenu={(id, e) => setMenu({type: 'project', id, x: e.clientX, y: e.clientY})}
-                projectMenuId={menu?.type==='project'?menu.id:null} onProjectRename={renameProject} onOpenProject={openProject} onProjectNewChat={newProjectChat} onMoveToProject={moveToProject} onProjectAction={projectMenuAction}
+                projectMenuId={menu?.type==='project'?menu.id:null} onProjectRename={renameProject} onOpenProject={openProject} onProjectNewChat={newProjectChat} onMoveChat={moveChat} onProjectAction={projectMenuAction}
                 />}
             {shellSidebarPinned && !sidebarPeeking && <window.VellumUI.SidebarResizeHandle key={scheduledContext?'scheduled':'main'} value={activeSidebarWidth} onCollapse={scheduledContext?collapseScheduledSidebar:undefined} onChange={scheduledContext?setScheduledSidebarWidth:width=>dispatchSurfacePresentation('sidebar',{properties:{width}},{notify:false}).then(receipt=>{if(receipt?.status!=='applied')pushToast('Sidebar width could not be saved.');return receipt;})}/>}
           </div>
@@ -12072,6 +12125,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               <button type="button" onClick={()=>{setScheduledFocus({id:null,nonce:Date.now()});nav('scheduled');}}>Scheduled tasks</button><span aria-hidden="true">/</span>
               {'scheduled-task-' + activeScheduledTask.id !== activeChatId && <><button type="button" onClick={()=>{setScheduledFocus({id:activeScheduledTask.id,nonce:Date.now()});nav('scheduled');}}>{activeScheduledTask.name}</button><span aria-hidden="true">/</span></>}
             </nav> : null}
+            onRename={workspaceConversation && !(view==='chat' && activeScheduledTask) ? title=>renameChat(workspaceConversation.id,title) : undefined}
             conversation={workspaceConversation} sidebarVisible={contextualSidebarVisible} project={view==='chat'?activeChatProject:null} onNewChat={newChat} onOpenProject={openProject} detailsOpen={workspaceDetailsVisible}
             onDetails={()=>{setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}}
             onShare={()=>activeChatId && dispatchConversationAction('conversation.share',{conversation_id:activeChatId})}
@@ -12157,7 +12211,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {/* Stays mounted once opened: a video keeps playing while other pages are used. */}
             {youtubeOpened.current && <div className="yt-host" data-active={view === 'youtube'}><window.VellumUI.YouTubePage active={view === 'youtube'} onShow={() => nav('youtube')}/></div>}
             {pluginPage(view) && <window.VellumHarness.VellumSlot name="shell.view" entryKey={view} props={{app:{view, nav, analyticsControl:observabilityControl, onAnalyticsAction:dispatchObservabilityAction}}}/>}
-            {view === 'memory' && <window.VellumUI.MemoryPage onMemoryAction={dispatchMemoryAction} onOpenChat={prompt => sendMessage(prompt, [], {forceNew:true, projectId:null})} onOpenSettings={() => {setSettingsTab('Personalization');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}}/>}
+            {view === 'memory' && <window.VellumUI.MemoryPage onMemoryAction={dispatchMemoryAction} onOpenSettings={() => {setSettingsTab('Personalization');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}}/>}
             {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={models} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
           </div>
 
