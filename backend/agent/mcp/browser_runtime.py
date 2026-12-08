@@ -94,6 +94,10 @@ class _BrowserClient:
         """Close the browser session after BROWSER_INACTIVITY_TIMEOUT idle."""
         if self._dedicated is None or self._dedicated.context is None or self._busy:
             return
+        # Tabs the person opened stay open, like in any browser. Only a session the
+        # agent started in the background is cleaned up.
+        if getattr(self._dedicated, "presentation_requested", False) and getattr(self._dedicated, "_native", None) is not None:
+            return
         idle = time.monotonic() - self._last_activity
         timeout = float(get_settings().browser_inactivity_timeout)
         if idle >= timeout:
@@ -127,7 +131,7 @@ class _BrowserClient:
                 return _decorate_snapshot(text) if action == "snapshot" else text
             except Exception as exc:
                 logger.debug("[BROWSER] Action failed: %s", type(exc).__name__)
-                return "Browser action unavailable. Review the browser panel or take over before retrying."
+                return "Browser action unavailable. Review the browser panel before retrying."
             finally:
                 self._busy = False
 
@@ -165,7 +169,11 @@ class _BrowserClient:
                 return None if self._dedicated is None else await self._dedicated.step_preview()
             if operation == "youtube_history" and self._busy:
                 return {"status": "browser_busy"}
-            if self._dedicated is None and (operation == "status" or
+            if operation == "agent_release":
+                if self._dedicated is not None and self._dedicated._native is not None and self._dedicated.context is not None:
+                    await self._dedicated.release_agent()
+                return {}
+            if self._dedicated is None and (operation in {"status", "agent_status"} or
                     operation == "control" and (arguments or {}).get("operation") == "close"):
                 ready, reason = browser_readiness()
                 return BrowserStatus(available=ready, reason=reason, preferences=DedicatedBrowser.read_preferences())
@@ -215,6 +223,10 @@ class _BrowserClient:
                 return await self._dedicated.youtube_history(url=payload.get("url"), **options)
             if operation == "status":
                 return await self._dedicated.status()
+            if operation == "agent_status":
+                if self._dedicated._native is not None and self._dedicated.context is not None:
+                    self._dedicated._take_agent_turn()
+                return await self._dedicated.status(agent=True)
             if operation == "frame":
                 return await self._dedicated.frame()
             if operation in {"confirmed", "routine"}:
@@ -222,6 +234,9 @@ class _BrowserClient:
                 if not _mutations_allowed():
                     raise ValueError("Enable BROWSER_ALLOW_MUTATIONS for confirmed browser interactions.")
                 if not payload.get("snapshot_id") or payload["snapshot_id"] != self._dedicated.snapshot_id:
+                    if operation == "routine":
+                        from agent.mcp.dedicated_browser import BrowserTargetChanged
+                        raise BrowserTargetChanged("The page changed. Read it again.")
                     raise ValueError("The browser page changed since confirmation was prepared. Ask BrowserAgent to review it again.")
                 params = dict(payload.get("params") or {})
                 if params.get("action") not in {"click", "type", "press_key"}:

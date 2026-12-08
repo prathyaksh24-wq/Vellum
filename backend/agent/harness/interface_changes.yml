@@ -9,6 +9,10 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-08
+  area: models
+  summary: The user's own AI subscriptions answer in Vellum's chat. Claude, ChatGPT through Codex, and agents from the ACP Registry each have their own icon in the model picker, with their models and effort levels. Settings has a Providers page to sign in, choose models, add or remove providers and see this computer's name. Chats they answer show the computer's name in the sidebar.
+  where: Model button in the message box; Settings, Providers.
+- date: 2026-12-08
   area: youtube
   summary: The YouTube page has tabs. Ctrl+click or middle click opens in a new tab, and Ctrl+T, Ctrl+W, Ctrl+Shift+T, Ctrl+Tab and Ctrl+1 to 9 work on them; one video plays at a time and the tabs come back after a restart. The Web button opens Vellum's Browser beside the video. New-video notifications are listed only in the YouTube page's bell, with a dot on YouTube in the left bar; their Watch video button plays in Vellum.
   where: Tab row at the top of the YouTube page.

@@ -75,6 +75,12 @@ def _natural_surrogate(label: str, digest: bytes, value: str) -> str | None:
 
 
 
+# An AI account's own app on this computer (Claude Code, Codex, an ACP agent). It sends what it is given to
+# its own provider, under the user's plan with that provider, so Vellum can promise nothing about retention.
+ACCOUNT_APP_DESTINATION = "account-app"
+ACCOUNT_APP_ENDPOINT = "local-app:account"
+
+
 class ProtectionMode(StrEnum):
     local_only = "local_only"
     ask_before_sharing = "ask_before_sharing"
@@ -143,7 +149,8 @@ class DestinationPolicy:
     def __post_init__(self) -> None:
         if not self.name.strip():
             raise ValueError("destination name is required")
-        if not self.endpoint.casefold().startswith("https://"):
+        handed_to_app = self.training_accepted and self.endpoint == ACCOUNT_APP_ENDPOINT
+        if not handed_to_app and not self.endpoint.casefold().startswith("https://"):
             raise ValueError("external model destinations must use TLS")
         if not self.approved_models:
             raise ValueError("approved model allowlist cannot be empty")
@@ -165,6 +172,8 @@ def _live_approved(destination: DestinationPolicy, model: str) -> bool:
     from agent.llm.openrouter_catalog import is_free_model, live_model_ids
 
     name = destination.name.casefold()
+    if name == ACCOUNT_APP_DESTINATION:
+        return model.startswith("cli/")
     if name == "openrouter-free":
         return is_free_model(model) and model in live_model_ids()
     if name != "openrouter":

@@ -22,6 +22,6 @@ test('empty tasks do not inherit unrelated schedules or side chats',()=>{
 
 test('launcher shows available workspace tools without listing installed integrations',()=>{
   const open=vi.fn(),tools=window.VellumUI.workspaceTools({open,browserAvailable:false,terminalAvailable:true,directoryAvailable:false,catalogState:{loaded:true},plugins:[{id:'ready',name:'Connected app',installed:true,enabled:true,apps:[{}]},{id:'disabled',installed:true,enabled:false,apps:[{}]}]});
-  expect(tools.map(tool=>tool.id)).toEqual(['files','chat','terminal']);
-  tools.at(-1).open();expect(open).toHaveBeenCalledWith('terminal');
+  expect(tools.map(tool=>tool.id)).toEqual(['terminal','files','chat']);
+  tools[0].open();expect(open).toHaveBeenCalledWith('terminal');
 });

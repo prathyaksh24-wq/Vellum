@@ -89,6 +89,7 @@ class BrowserPreferences(BaseModel):
     show_full_url: bool = True
     web_link_destination: Literal["vellum", "default"] = "default"
     local_link_destination: Literal["vellum", "default"] = "default"
+    keep_cookies: Literal["always", "until_quit"] = "always"
     download_directory: str = Field(default="", max_length=1024)
     ask_download_location: bool = False
     expire_site_permissions: bool = True
@@ -135,11 +136,14 @@ class BrowserTab(BaseModel):
     active: bool
     loading: bool = False
     error: str = ""
+    can_go_back: bool | None = None
+    can_go_forward: bool | None = None
 
 
 class BrowserAddressSuggestion(BaseModel):
     title: str = Field(max_length=512)
     url: str = Field(max_length=4096)
+    visited_at: str = ""
 
 
 class BrowserAddressSuggestions(BaseModel):
@@ -180,6 +184,7 @@ class BrowserSettingsPatch(BaseModel):
     show_full_url: bool | None = None
     web_link_destination: Literal["vellum", "default"] | None = None
     local_link_destination: Literal["vellum", "default"] | None = None
+    keep_cookies: Literal["always", "until_quit"] | None = None
     download_directory: str | None = Field(default=None, max_length=1024)
     ask_download_location: bool | None = None
     expire_site_permissions: bool | None = None

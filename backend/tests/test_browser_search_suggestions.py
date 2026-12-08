@@ -5,6 +5,11 @@ from agent.contracts.browser import BrowserPreferences
 from agent.mcp import browser_suggestions
 
 
+@pytest.fixture(autouse=True)
+def fresh_connection(monkeypatch):
+    monkeypatch.setattr(browser_suggestions, '_shared', None)
+
+
 def transport(monkeypatch, handler):
     client = httpx.Client
     monkeypatch.setattr(browser_suggestions.httpx, 'Client',

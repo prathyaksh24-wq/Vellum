@@ -75,6 +75,7 @@ export const SOURCE_FILES = [
   "design/Velllum/uploads/components/bots-org.jsx",
   "design/Velllum/uploads/components/bot-panel-simple.jsx",
   "design/Velllum/uploads/components/engines-settings.jsx",
+  "design/Velllum/uploads/components/providers-settings.jsx",
   "design/Velllum/uploads/components/v-select.jsx",
   "design/Velllum/uploads/components/vellum-face.jsx",
   "design/Velllum/uploads/components/app-theme-settings.jsx",

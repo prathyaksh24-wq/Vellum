@@ -7,6 +7,18 @@ import httpx
 from agent.contracts.browser import BrowserPreferences
 
 
+_shared: httpx.Client | None = None
+
+
+def _client() -> httpx.Client:
+    """One connection for every keystroke; a fresh one costs a TLS handshake each time."""
+    global _shared
+    if _shared is None or _shared.is_closed:
+        _shared = httpx.Client(timeout=1.5, follow_redirects=True, max_redirects=2)
+    _shared.cookies.clear()
+    return _shared
+
+
 def search_completions(query: str, preferences: BrowserPreferences) -> tuple[list[str], str]:
     query = query.strip()
     if not preferences.suggestions_enabled:
@@ -28,14 +40,13 @@ def search_completions(query: str, preferences: BrowserPreferences) -> tuple[lis
     else:
         endpoint, params = endpoints[preferences.search_engine]
     try:
-        with httpx.Client(timeout=1.5, follow_redirects=True, max_redirects=2) as client:
-            with client.stream('GET', endpoint, params={**params, 'q':query}) as response:
-                response.raise_for_status()
-                content = bytearray()
-                for chunk in response.iter_bytes():
-                    content.extend(chunk)
-                    if len(content) > 65536:
-                        return [], 'unavailable'
+        with _client().stream('GET', endpoint, params={**params, 'q':query}) as response:
+            response.raise_for_status()
+            content = bytearray()
+            for chunk in response.iter_bytes():
+                content.extend(chunk)
+                if len(content) > 65536:
+                    return [], 'unavailable'
         data = json.loads(content)
         values = data[1] if isinstance(data, list) and len(data) > 1 and isinstance(data[1], list) else data
         if not isinstance(values, list):

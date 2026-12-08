@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1148,
-      "sha256": "fe4a0c88c6162ea07fc196e664673ae34354365128c02647d8eed4ca83300bfe"
+      "count": 1152,
+      "sha256": "9a3d2f3c0b665708dac96504dbfd8e00feb0c43aaa2d7530f9d07f8427fb69f6"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -34,12 +34,12 @@
       "sha256": "1155070079d47c6ae3123035c8e47c347476cca7497366b98d79c36c14301790"
     },
     "design/Velllum/uploads/components/browser-panel.jsx": {
-      "count": 81,
-      "sha256": "dd6aae8b4cb9bae8fefe412178d3e6f212071e7e630c8dc88773c4bcf46b7c3f"
+      "count": 70,
+      "sha256": "be4d160e313f2a15c05baf0d4b11cca3f6beb073a3f2a528ad94bd584a58994d"
     },
     "design/Velllum/uploads/components/browser-settings.jsx": {
-      "count": 68,
-      "sha256": "478cd8bdcce3af5626b44cefe7a554bf08a632b4a1b1a0ed0b1b90153e36ffcb"
+      "count": 78,
+      "sha256": "68826c3485844376a3eb4aa2d559e618220d95af7ce4759a2bd127339236df35"
     },
     "design/Velllum/uploads/components/dictation-settings.jsx": {
       "count": 26,
@@ -270,12 +270,12 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/workspace-controller.jsx": {
-      "count": 33,
-      "sha256": "61277ceef89e412e42cebbf6d3e4016d6045d7469f35ede008872df9d424df39"
+      "count": 37,
+      "sha256": "29f3d560cf30c71ef21e4119a6b75f0cf4f92c17456ed7145c6cd3ad347b3c05"
     },
     "design/Velllum/uploads/components/workspace-content.jsx": {
       "count": 14,
-      "sha256": "21254e8d3a250cb52aee13fa209603e8131b25ed05b00b606bcc9a8c1cd226d3"
+      "sha256": "86a0c1ab6ecdeacbfc13ace66d924cbeedc6e866f52d75babf8cac6c1876cce7"
     },
     "design/Velllum/uploads/workspace-entry.js": {
       "count": 0,
@@ -392,6 +392,10 @@
     "design/Velllum/uploads/components/youtube-page.jsx": {
       "count": 195,
       "sha256": "a69437bb071b853c2b5dde387ecbc98129f3093db601eeaacfc1d6cceb2d1e98"
+    },
+    "design/Velllum/uploads/components/providers-settings.jsx": {
+      "count": 72,
+      "sha256": "5c333bfa8fde121527a84df9b60c7b6b46439a2dc66b63b6508998c0c9653f00"
     }
   },
   "covered": [
@@ -545,7 +549,7 @@
       "actionId": "ui.surface.configure",
       "probe": {
         "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
-        "text": "properties:{content:'browser',layout:mode,active_item:''}"
+        "text": "properties:{...without,content:'browser',layout:mode,active_item:''}"
       }
     },
     {
@@ -2914,6 +2918,96 @@
         "path": "design/Velllum/uploads/components/youtube-page.jsx",
         "text": "api().control({action: 'miniplayer', on})"
       }
+    },
+    {
+      "surface": "Settings: Providers",
+      "name": "Turn a provider on or off",
+      "actionId": "providers.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/providers-settings.jsx",
+        "text": "run('providers.update', {provider:p.id, enabled})"
+      }
+    },
+    {
+      "surface": "Settings: Providers",
+      "name": "Name, color, usage access, Vellum tools, setup, variables and models",
+      "actionId": "providers.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/providers-settings.jsx",
+        "text": "run('providers.update', {provider:p.id, ...patch})"
+      }
+    },
+    {
+      "surface": "Settings: Providers",
+      "name": "Sign in or Change account",
+      "actionId": "providers.sign_in",
+      "probe": {
+        "path": "design/Velllum/uploads/components/providers-settings.jsx",
+        "text": "run('providers.sign_in', {provider:p.id})"
+      }
+    },
+    {
+      "surface": "Settings: Providers",
+      "name": "Sign out",
+      "actionId": "providers.sign_out",
+      "probe": {
+        "path": "design/Velllum/uploads/components/providers-settings.jsx",
+        "text": "run('providers.sign_out', {provider:p.id}, true)"
+      }
+    },
+    {
+      "surface": "Settings: Providers",
+      "name": "Remove provider",
+      "actionId": "providers.remove",
+      "probe": {
+        "path": "design/Velllum/uploads/components/providers-settings.jsx",
+        "text": "run('providers.remove', {provider:p.id}, true)"
+      }
+    },
+    {
+      "surface": "Settings: Providers",
+      "name": "Update and Update all",
+      "actionId": "providers.update_app",
+      "probe": {
+        "path": "design/Velllum/uploads/components/providers-settings.jsx",
+        "text": "run('providers.update_app', {})"
+      }
+    },
+    {
+      "surface": "Settings: Providers",
+      "name": "Check again",
+      "actionId": "providers.check",
+      "probe": {
+        "path": "design/Velllum/uploads/components/providers-settings.jsx",
+        "text": "run('providers.check', {})"
+      }
+    },
+    {
+      "surface": "Settings: Providers",
+      "name": "Health check interval",
+      "actionId": "providers.interval",
+      "probe": {
+        "path": "design/Velllum/uploads/components/providers-settings.jsx",
+        "text": "run('providers.interval', {seconds:view.health_interval + 30})"
+      }
+    },
+    {
+      "surface": "Settings: Providers",
+      "name": "Add provider: Add instance, Sign in and the ACP Registry",
+      "actionId": "providers.add",
+      "probe": {
+        "path": "design/Velllum/uploads/components/providers-settings.jsx",
+        "text": "act('providers.add', given)"
+      }
+    },
+    {
+      "surface": "Model picker",
+      "name": "Sign in to a signed-out account",
+      "actionId": "providers.sign_in",
+      "probe": {
+        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
+        "text": "window.VellumUI.ProvidersSettings.signIn(id)"
+      }
     }
   ],
   "exemptions": [
@@ -3248,6 +3342,10 @@
     {
       "scope": "YouTube player transport and view: play/pause, seek bar and scrubbing, volume and mute, settings menu (speed, quality, captions), theater and full screen buttons, keyboard shortcuts, description expand, chapter and timestamp seeks, share link copy, guide toggle, channel filter, refresh, search suggestions and filters panel, channel tabs and sort chips, playlist Play all, the back button and every list's infinite scroll, comments (loading, Top/Newest sort, replies, read more), the queue panel (collapse, play an entry, remove, clear), the Up next countdown (cancel, play now), playing a playlist from its page, hover previews and stream prefetch, SponsorBlock skipping (automatic skip, Undo, the Skip button, seek-bar segments), DeArrow titles and thumbnails, Return YouTube Dislike counts, the extras settings (per-category SponsorBlock mode, DeArrow, dislikes, default download format), the live chat panel (Top or Live chat, hide), the Shorts feed (scroll, arrow keys, play, pause, mute), managing downloads (cancel, remove, clear finished, show in folder), and the background bar over other Vellum pages (return to YouTube, pause, stop)",
       "reason": "These act on the page's own <video> element and layout, which must respond without a network round trip; the page reports position, pause state, speed and theater mode to the youtube session every 5 seconds and on pause, and Vellum reads it with youtube.player.now_playing and drives the same controls through youtube.player. Volume, captions-on and theater are device presentation preferences in localStorage. The feed refresh and cache are backend-owned (test_youtube_feed.py); share only writes the public video link to the clipboard. Page changes go through youtube.navigate; suggestions, filters, tabs, chips and continuations are read-only catalog requests (test_youtube_browse.py) and the back button replays the page's own history. Comments, previews and prefetch are read-only catalog requests (test_youtube_watch.py). The queue and the Up next countdown are page state: what plays next is reported to the youtube session (queue ids, up_next) and read with youtube.player.now_playing, and playing from the queue or a playlist reports youtube.player open/next. SponsorBlock, DeArrow, dislikes, live chat and the Shorts feed are read-only lookups with page-local playback preferences (test_youtube_extras.py). Starting a download is youtube.download; cancelling, removing from the list and opening the folder only manage local files the user already downloaded, through the /downloads routes."
+    },
+    {
+      "scope": "Settings: Providers: choosing which provider to look at, the Add provider dialog's steps and search, and typing a sensitive variable's value",
+      "reason": "The first three are presentation. A sensitive value goes straight to this computer's credential store (POST /api/ai-providers/{id}/secret) so it never appears in an App Action's arguments or receipt; adding and removing the variable is providers.update, which only the user may use for variables (test_ai_accounts.py)."
     }
   ],
   "deferred": [

@@ -32,7 +32,7 @@ class LocalBrowserPlanner:
                 "prefer the named site's own search field when the user names a site (for example Wikipedia). Use the selected web search engine when no site is specified or the site has no search. "
                 "type the query, inspect autocomplete suggestions, and click a matching suggestion when present. Otherwise submit the form and click an observed result when the task requests opening an article. "
                 "Do not skip searching by constructing an article URL or a search-results URL, including in a new tab. Explicit URLs supplied by the user may be opened directly. "
-                "Use snapshot refs only when interacting. Routine clicks, typing and keypresses follow the user's task; sensitive actions need confirmation or takeover. "
+                "Use snapshot refs only when interacting. Routine clicks, typing and keypresses follow the user's task; sensitive actions need confirmation. "
                 "Search input values and [focused] state are observed. After typing, submit with Enter or the page's Search button; do not type the same query again. "
                 "For a named article/page lookup, click its observed matching suggestion or result. A request just for search results can stop on those results. Do not open create/edit/redlink URLs unless the user explicitly asked to create or edit content. "
                 "Element refs are identifiers, not HTTP error codes. Report page errors only when they appear in the observed page. "
@@ -40,7 +40,7 @@ class LocalBrowserPlanner:
                 "If the desired site is already open, use its current controls. Do not navigate to the same address again or create a duplicate tab unless the user explicitly requests another tab. "
                 "For a request only to scroll up/down, scroll once then report the observed scroll position; do not keep scrolling unless asked to find something. "
                 "The input already contains a fresh snapshot of the current page; read it directly rather than requesting snapshot again. "
-                "For login, passwords, CAPTCHA, uploads, purchases, messages, deletion and account changes use ask and request manual takeover. "
+                "For login, passwords, CAPTCHA, uploads, purchases, messages, deletion and account changes use ask so the user can do it in the browser. "
                 "Never invent URLs, credentials, completion or downloads. done must report observed results. "
                 "Use ask if blocked or missing information. Do not repeat failed actions.\n" + json.dumps(BrowserStep.model_json_schema()))),
             HumanMessage(content=json.dumps({"goal":goal[:4000], "untrusted_page":snapshot[:18000], "observed_steps":history[-8:]})),
@@ -115,6 +115,18 @@ class BrowserAgent:
     def _invoke(self, name: str, payload: dict | None = None):
         return self.tool_registry.invoke(name, payload or {}, agent_name=self.name)
 
+    def _finish(self, response: SpecialistResponse) -> SpecialistResponse:
+        # A pending confirmation is bound to the page as the agent last saw it.
+        if not response.action_request:
+            self._release()
+        return response
+
+    def _release(self) -> None:
+        try:
+            self._invoke("browser.session.release")
+        except Exception:
+            pass  # The browser lets go by itself once the agent has been idle.
+
     def answer(self, query: str) -> SpecialistResponse:
         from agent.conversations.recall import is_conversation_recall
         if is_conversation_recall(user_query_text(query)):
@@ -122,8 +134,9 @@ class BrowserAgent:
         if not _BROWSER_RUN_LOCK.acquire(blocking=False):
             return self._response("blocked", "BrowserAgent is already working on another task. Wait or pause it in the browser panel.")
         try:
-            return self._run(user_query_text(query))
+            return self._finish(self._run(user_query_text(query)))
         except Exception as exc:
+            self._release()
             # Do not return exception content, which may contain page text or credentials.
             return self._response("error", "BrowserAgent could not complete this task. Check the browser panel and selected local model.", analysis=type(exc).__name__)
         finally:
@@ -146,7 +159,7 @@ class BrowserAgent:
         if state.get("preferences", {}).get("agent_enabled") is False:
             return self._response("blocked", "BrowserAgent is disabled. Enable it in Settings → Browser when you want Vellum to browse.")
         if state["control"] != "agent":
-            return self._response("blocked", "The browser is paused or you have control. Resume BrowserAgent in the panel when ready.")
+            return self._response("blocked", "The browser is paused. Resume BrowserAgent when ready.")
         history = []
         cached_observation = None
         cached_snapshot_id = None
@@ -162,7 +175,7 @@ class BrowserAgent:
             if "preferences" in state:
                 state = self._invoke("browser.session.status")
                 if state["control"] != "agent":
-                    return self._response("blocked", "BrowserAgent yielded control to you.")
+                    return self._response("blocked", "The browser is paused. Resume BrowserAgent when ready.")
             active_url = next((tab["url"] for tab in state.get("tabs", []) if tab.get("active")), "about:blank")
             if "preferences" in state and active_url != "about:blank":
                 permission = self._invoke("browser.session.permission", {"url":active_url})["permission"]
@@ -183,11 +196,11 @@ class BrowserAgent:
                 y,maximum = map(int,position.groups())
                 summary = 'At the top of the page.' if y==0 else 'At the bottom of the page.' if y==maximum else f'Scrolled {direction}.'
                 return self._response('answered',summary)
-            snapshot = cached_observation if cached_observation is not None and state['snapshot_id'] == cached_snapshot_id else self._invoke("browser_snapshot", {"full":True})
+            snapshot = cached_observation if cached_observation is not None and cached_snapshot_id and state['snapshot_id'] == cached_snapshot_id else self._invoke("browser_snapshot", {"full":True})
             cached_observation = None
             state = self._invoke("browser.session.status")
             if state["control"] != "agent":
-                return self._response("blocked", "BrowserAgent yielded control to you.")
+                return self._response("blocked", "The browser is paused. Resume BrowserAgent when ready.")
             observation = snapshot + "\nObserved downloads:\n" + json.dumps(state["downloads"])
             if state.get('preferences',{}).get('search_engine'):
                 observation += '\nSelected search engine: '+state['preferences']['search_engine']
@@ -216,7 +229,7 @@ class BrowserAgent:
                 continue
             latest = self._invoke("browser.session.status")
             if latest['control'] != 'agent':
-                return self._response("blocked", "BrowserAgent yielded control to you.")
+                return self._response("blocked", "The browser is paused. Resume BrowserAgent when ready.")
             # URL navigation has no page-element dependency. A viewport update
             # during planning must not waste another model turn on the same URL.
             navigation_target_valid = (step.action == 'navigate' and state.get('active_tab_id')
@@ -247,7 +260,7 @@ class BrowserAgent:
                     except BrowserTargetChanged:
                         refreshed_controls += 1
                         if refreshed_controls > 2:
-                            return self._response('blocked','This page keeps changing its controls. Take over in the browser panel to continue.')
+                            return self._response('blocked','This page keeps changing its controls. Finish this step in the browser, then ask again.')
                         history.append('The selected control changed before execution; no action ran. Read the fresh page and choose a current control.')
                         cached_observation = None
                         state = self._invoke('browser.session.status')
@@ -264,7 +277,7 @@ class BrowserAgent:
                         cached_observation, cached_snapshot_id = outcome['observation'], state['snapshot_id']
                         continue
                 return SpecialistResponse(agent=self.name, status="blocked", confidence=1,
-                    summary=f"Confirm this browser {step.action.replace('_', ' ')}: {step.summary or step.ref or step.key}. You can also take over in the panel.",
+                    summary=f"Confirm this browser {step.action.replace('_', ' ')}: {step.summary or step.ref or step.key}. You can also do it yourself in the browser.",
                     action_request={"action":"browser.confirmed_action", "payload":{"params":params, "snapshot_id":state["snapshot_id"], "goal":goal},
                         "preview":{"operation":step.action, "target":step.ref or step.key}},
                 )
@@ -319,8 +332,9 @@ class BrowserAgent:
         try:
             payload = dict(action_request.get("payload") or {})
             self._invoke(action_request["action"], {**payload, "confirm":True})
-            return self._run(str(payload.get("goal") or "Describe the current page."))
+            return self._finish(self._run(str(payload.get("goal") or "Describe the current page.")))
         except Exception as exc:
+            self._release()
             return self._response("blocked", "The confirmed browser interaction could not run. Review the page and ask BrowserAgent to try again.", analysis=type(exc).__name__)
         finally:
             _BROWSER_RUN_LOCK.release()

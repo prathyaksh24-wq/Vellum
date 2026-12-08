@@ -110,6 +110,7 @@ from agent.app_actions.terminal_commands import (
     normalize_arguments as normalize_terminal_arguments,
     terminal_action_definitions,
 )
+from agent.app_actions import ai_accounts
 from agent.app_actions.bots import (
     BOT_ACTION_IDS,
     BOT_CONFIRMED_ACTION_IDS,
@@ -336,6 +337,7 @@ class AppActionRuntime:
                 *knowledge_source_action_definitions(),
                 *petdex_action_definitions(),
                 *bot_action_definitions(),
+                *ai_accounts.account_action_definitions(),
                 *terminal_action_definitions(),
                 *browser_action_definitions(),
             )
@@ -1923,6 +1925,8 @@ class AppActionRuntime:
                 return self._domain_confirmation_receipt(request, context, definition, target_kind=target_kind, target_reference=target_id,
                                                          message=question)
             return self._dispatch_bot_action(request, context, definition)
+        if request.action_id in ai_accounts.ACCOUNT_ACTION_IDS:
+            return self._dispatch_account_action(request, context, definition, confirmed=False)
         if request.action_id in TERMINAL_SETTING_ACTION_IDS:
             try:
                 result = execute_terminal_action(request.action_id, dict(request.arguments), context)
@@ -2966,6 +2970,31 @@ class AppActionRuntime:
             )
         return self._domain_action_receipt(request, context, definition, result)
 
+    def _dispatch_account_action(
+        self,
+        request: AppActionRequest,
+        context: AppActionContext,
+        definition: AppActionDefinition,
+        *,
+        confirmed: bool,
+    ) -> ActionReceipt:
+        try:
+            if request.action_id in ai_accounts.ACCOUNT_CONFIRMED_ACTION_IDS and not confirmed:
+                kind, target, question = ai_accounts.confirmation_target(request.action_id, dict(request.arguments), context)
+                return self._domain_confirmation_receipt(request, context, definition, target_kind=kind, target_reference=target, message=question)
+            result = ai_accounts.execute_account_action(request.action_id, dict(request.arguments), context)
+        except ai_accounts.AccountActionError as exc:
+            return self._error_receipt(
+                request=request,
+                context=context,
+                status="unavailable" if exc.unavailable else "failed",
+                access_class=definition.access_class,
+                error_code=exc.code,
+                message=str(exc),
+                authorized=not exc.unavailable,
+            )
+        return self._domain_action_receipt(request, context, definition, result)
+
     def _dispatch_petdex_action(
         self,
         request: AppActionRequest,
@@ -3611,6 +3640,10 @@ class AppActionRuntime:
             self._receipt_store.remove_confirmation(token)
             bound = request.model_copy(update={"arguments": bound_arguments(request.action_id, dict(request.arguments), record.target_reference)})
             return self._dispatch_bot_action(bound, context, definition)
+        if request.action_id in ai_accounts.ACCOUNT_CONFIRMED_ACTION_IDS:
+            self._receipt_store.remove_confirmation(token)
+            bound = request.model_copy(update={"arguments": ai_accounts.bound_arguments(request.action_id, dict(request.arguments), record.target_reference)})
+            return self._dispatch_account_action(bound, context, definition, confirmed=True)
         if request.action_id in TERMINAL_ACTION_IDS:
             self._receipt_store.remove_confirmation(token)
             try:
