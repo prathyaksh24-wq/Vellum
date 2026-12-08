@@ -8,6 +8,7 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 
 - Fixed: choosing a model, or switching between Local, OpenRouter and OpenAI, in one chat changed every other chat and the home page. Each chat keeps its own model; the home page keeps its own choice; the app default changes only in Settings. `/api/models` lists every source's models (`sources`, `source_defaults`).
 - Music: a Spotify playlist that Spotify refuses to play as a whole plays its songs instead, Liked Songs is a card at the start of Playlists, and the remove button in your own playlists sits beside the song length and shows on hover.
+- YouTube: the summary of your watch and search history is written by local models only again; on a cloud model the agent gives its plain summary.
 - Renaming a chat no longer highlights its name; the cursor starts at the end.
 
 - Run now on a schedule that fires once a day counts as that day's run: the next run moves to the following day and today's slot is skipped (a failed manual run leaves it in place). Run dates read Today, Tomorrow or Yesterday.

@@ -90,7 +90,11 @@ class LocalYoutubeSynthesizer:
 
     def __call__(self, query: str, evidence: dict) -> str:
         from agent.llm.routing.runtime import get_routed_chat_model
+        from agent.llm.routing.models import provider_for_model
         model_id = _model_id(self.model_resolver)
+        if provider_for_model(model_id) != "ollama":
+            # Watch and search history stays on this computer; the agent then gives its plain summary.
+            raise ValueError("Select a local model to summarize personal YouTube history")
         packet = {}
         for kind in ('channels', 'search_themes'):
             for index, item in enumerate(evidence.get(kind, [])[:10]):
