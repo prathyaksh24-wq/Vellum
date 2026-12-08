@@ -96,8 +96,17 @@ class DevServer:
         return False
 
     def stop(self) -> None:
-        if self.running:
-            _kill_tree(self.process)
+        if not self.running:
+            return
+        _kill_tree(self.process)
+        # Killing returns before the tree is gone: "stopped" means its address no longer answers.
+        try:
+            self.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        port, deadline = urlsplit(self.url).port, time.monotonic() + 3
+        while port and _answers(port) and time.monotonic() < deadline:
+            time.sleep(0.05)
 
 
 _SERVERS: dict[str, DevServer] = {}
