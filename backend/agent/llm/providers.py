@@ -327,15 +327,18 @@ class ProviderRegistry:
         models = self.list_picker_models(provider)
         if not models:
             raise ValueError('No local chat model is installed in Ollama.' if provider == 'ollama' else f'Connect {provider} before choosing its models.')
+        selected = self.preferred_picker_model(models)
+        self._picker_provider = provider
+        self._active = selected
+        return selected
+
+    def preferred_picker_model(self, models: list[ModelEntry]) -> ModelEntry:
         by_id = {entry.id: entry for entry in models}
         settings = get_settings()
         # Keep the current model when the source serves it; otherwise the configured
         # cloud models, not whatever OpenRouter happened to list first.
         preferred = (self._active.id, settings.fallback_model, settings.cloud_escalation_model)
-        selected = next((by_id[canonical_model_id(i)] for i in preferred if i and canonical_model_id(i) in by_id), models[0])
-        self._picker_provider = provider
-        self._active = selected
-        return selected
+        return next((by_id[canonical_model_id(i)] for i in preferred if i and canonical_model_id(i) in by_id), models[0])
 
     def _catalog(self) -> tuple[ModelEntry, ...]:
         from agent.llm.openrouter_catalog import cached_live_models

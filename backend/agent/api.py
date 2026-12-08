@@ -7248,7 +7248,7 @@ async def privacy_classify(request: PrivacyClassifyRequest) -> dict[str, str]:
 @router.get("/models")
 async def list_models() -> dict[str, Any]:
     """Catalog the frontend reads on load to populate the model picker."""
-    from agent.llm.providers import configured_provider_keys, get_provider_registry
+    from agent.llm.providers import PICKER_PROVIDERS, configured_provider_keys, get_provider_registry
 
     registry = get_provider_registry()
     inventory = await asyncio.to_thread(registry.refresh_local_models)
@@ -7262,6 +7262,20 @@ async def list_models() -> dict[str, Any]:
         local_status = "ready" if inventory.models else "no_models"
     else:
         local_status = "unreachable"
+    sources = {source: registry.list_picker_models(source) for source in PICKER_PROVIDERS}
+
+    def public(m) -> dict[str, Any]:
+        return {
+            "id": m.id,
+            "label": m.label,
+            "provider": m.provider,
+            "context": m.context,
+            "tier": m.tier,
+            "open_weights": m.open_weights,
+            "capabilities": list(m.capabilities),
+            "tool_calling_compatibility": m.tool_calling_compatibility,
+        }
+
     return {
         "active": ({
             "id": active.id,
@@ -7276,19 +7290,11 @@ async def list_models() -> dict[str, Any]:
             {"key": g.key, "label": g.label, "default_id": g.default_id}
             for g in registry.list_groups()
         ],
-        "models": [
-            {
-                "id": m.id,
-                "label": m.label,
-                "provider": m.provider,
-                "context": m.context,
-                "tier": m.tier,
-                "open_weights": m.open_weights,
-                "capabilities": list(m.capabilities),
-                "tool_calling_compatibility": m.tool_calling_compatibility,
-            }
-            for m in picker_models
-        ],
+        "models": [public(m) for m in picker_models],
+        # Every source's models: each chat keeps its own source and model.
+        "sources": {source: [public(m) for m in entries] for source, entries in sources.items()},
+        "source_defaults": {source: registry.preferred_picker_model(entries).id
+                            for source, entries in sources.items() if entries},
         "provider_keys": provider_keys,
         "ollama": {
             "reachable": inventory.reachable,

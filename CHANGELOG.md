@@ -6,6 +6,10 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 
 ## [Unreleased]
 
+- Fixed: choosing a model, or switching between Local, OpenRouter and OpenAI, in one chat changed every other chat and the home page. Each chat keeps its own model; the home page keeps its own choice; the app default changes only in Settings. `/api/models` lists every source's models (`sources`, `source_defaults`).
+- Music: a Spotify playlist that Spotify refuses to play as a whole plays its songs instead, Liked Songs is a card at the start of Playlists, and the remove button in your own playlists sits beside the song length and shows on hover.
+- Renaming a chat no longer highlights its name; the cursor starts at the end.
+
 - Run now on a schedule that fires once a day counts as that day's run: the next run moves to the following day and today's slot is skipped (a failed manual run leaves it in place). Run dates read Today, Tomorrow or Yesterday.
 - Sidebar: drag chats and projects to reorder them, and drag chats between Recents, projects and Pinned. Double-click a chat, or click its name in the header, to rename it in place.
 - Memory page: the whole page scrolls, Dive deeper questions are answered on the page (`/api/memory/ask` with `answer_only`, which never edits memory), and text and the Ask bar match the theme over wallpapers in light mode. The title bar matches the rail in light mode.

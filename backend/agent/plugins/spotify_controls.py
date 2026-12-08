@@ -423,8 +423,47 @@ def execute_spotify_control(payload: dict) -> dict:
         artists = ", ".join(a.get("name", "") for a in track.get("artists", []))
         message = f"Playing {track.get('name', args.query)}" + (f" by {artists}." if artists else ".")
     handler = spotify_devices if args.action == "transfer" else spotify_playback
-    result = _result(handler(body, service=service))
+    try:
+        result = _result(handler(body, service=service))
+    except PluginContributionActionError as exc:
+        if args.action != "play" or exc.code not in _PLAY_REFUSED or not (args.context_uri or args.uris):
+            raise
+        result = _play_refused_source(args, body, service)
     return {"changed": True, **result, "_message": message}
+
+
+_PLAY_REFUSED = {"access_denied", "resource_unavailable"}
+
+
+def _play_refused_source(args: SpotifyPlaybackControlRequest, body: dict, service) -> dict:
+    """Spotify may refuse a playlist as a whole but still play its songs one by one."""
+    refused = PluginContributionActionError(
+        "access_denied", "Spotify would not play this from Vellum. Try another song, or open it in Spotify.")
+    start = args.offset_position or 0
+    uris: list[str] = []
+    if args.context_uri and args.context_uri.startswith("spotify:playlist:"):
+        playlist_id = args.context_uri.rsplit(":", 1)[-1]
+        try:
+            page = _result(_spotify_module.tools.spotify_playlists(
+                {"action": "tracks", "playlist_id": playlist_id, "offset": start, "limit": 50}, service=service))
+            rows = [entry.get("track") or entry.get("item") or {} for entry in page.get("items") or [] if entry]
+            rows = [row for row in rows if row.get("is_playable") is not False and not row.get("is_local")]
+        except PluginContributionActionError:
+            public = _spotify_module.public_playlist
+            try:
+                rows = public.read_public_playlist(playlist_id)[start:start + 50]
+            except public.PublicPlaylistUnavailable:
+                raise refused from None
+        uris = [row["uri"] for row in rows if re.fullmatch(r"spotify:track:[A-Za-z0-9]+", str(row.get("uri") or ""))]
+    if not uris:
+        raise refused
+    retry = {key: value for key, value in body.items() if key not in {"context_uri", "offset"}}
+    try:
+        return _result(spotify_playback({**retry, "uris": uris}, service=service))
+    except PluginContributionActionError as exc:
+        if exc.code in _PLAY_REFUSED:
+            raise refused from None
+        raise
 
 
 class SpotifyPlaybackStatusRequest(BaseModel):

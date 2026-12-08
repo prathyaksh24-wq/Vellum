@@ -143,7 +143,7 @@
     if(!onRename||!title)return <span className="workspace-title">{title}</span>;
     const finish=save=>{if(done.current)return;done.current=true;const value=String(draft||'').trim();setDraft(null);if(save&&value&&value!==title)onRename(value);};
     if(draft===null)return <button type="button" className="workspace-title workspace-title-button" aria-label={'Rename chat '+title} title="Rename chat" onClick={()=>{done.current=false;setDraft(title);}}>{title}</button>;
-    return <input className="workspace-title workspace-title-input" aria-label="Chat name" autoFocus value={draft} onFocus={event=>event.target.select()} onChange={event=>setDraft(event.target.value)}
+    return <input className="workspace-title workspace-title-input" aria-label="Chat name" autoFocus value={draft} onFocus={event=>event.target.setSelectionRange(event.target.value.length,event.target.value.length)} onChange={event=>setDraft(event.target.value)}
       onKeyDown={event=>{if(event.nativeEvent.isComposing)return;if(event.key==='Enter'){event.preventDefault();finish(true);}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finish(false);}}} onBlur={()=>finish(true)}/>;
   }
   function WorkspaceToolbar({controller:c,workspace:w,sidebar,title,titlePrefix=null,conversation,project,sidebarVisible=true,onNewChat,onOpenProject,onDetails,detailsOpen,onOptions,onRename,contextMeter=null}) {

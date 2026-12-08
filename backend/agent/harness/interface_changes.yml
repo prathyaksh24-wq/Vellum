@@ -9,6 +9,14 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-08
+  area: models
+  summary: Each chat keeps its own model and source (Local, OpenRouter or OpenAI). Changing it in one chat, or on the home page, leaves every other chat alone. The default for new chats is set in Settings.
+  where: Model button in the message box; Settings, Configuration for the default.
+- date: 2026-12-08
+  area: music
+  summary: Liked Songs is a card at the start of Playlists. Spotify playlists that Spotify refuses to play as a whole now play their songs. The remove button in your own playlists shows when you point at a song.
+  where: Music page, Playlists.
+- date: 2026-12-08
   area: sidebar
   summary: Chats and projects can be dragged to reorder them, and chats can be dragged between Recents, projects and Pinned. Double-click a chat in the sidebar, or click its name at the top of the chat, to rename it. A pinned chat shows only under Pinned.
   where: Main sidebar and chat header.

@@ -138,3 +138,16 @@ def test_local_picker_follows_whatever_model_ollama_has(monkeypatch) -> None:
         assert registry.current_model().id == f"ollama/{swapped}"
         assert [m.id for m in registry.list_picker_models("ollama")] == [f"ollama/{swapped}"]
         assert memory_engine_llm(registry=registry, installed=[swapped, embedder.id[7:]]).model == swapped
+
+
+def test_models_lists_every_source_without_changing_the_default(client: TestClient, monkeypatch) -> None:
+    monkeypatch.setattr(providers_mod, "configured_provider_keys", lambda: {"openrouter": True, "openai": True})
+    registry = providers_mod.get_provider_registry()
+    registry.select_picker_provider("openrouter")
+    before = registry.current_model().id
+    body = client.get("/api/models").json()
+    assert set(body["sources"]) == {"ollama", "openrouter", "openai"}
+    assert {m["id"] for m in body["sources"]["openrouter"]} == {m["id"] for m in body["models"]}
+    assert all(m["provider"] == "openai" for m in body["sources"]["openai"])
+    assert body["source_defaults"]["openai"] in {m["id"] for m in body["sources"]["openai"]}
+    assert registry.current_model().id == before and registry.picker_provider() == "openrouter"

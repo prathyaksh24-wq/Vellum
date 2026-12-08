@@ -226,3 +226,24 @@ def test_unexposed_playlist_contents_return_404_instead_of_unreachable(service):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(api.spotify_browse(kind='playlist_tracks',offset=0,limit=50,source_id='Mix'))
     assert exc.value.status_code==404 and 'not exposed' in exc.value.detail
+
+
+def test_playlist_spotify_refuses_to_play_starts_its_songs_instead(monkeypatch):
+    import json
+    from agent.plugins import spotify_controls
+    from agent.plugins.contributions import PluginContributionActionError
+    denied = json.dumps({'ok':False,'error':{'code':'access_denied','message':'raw provider refusal'}})
+    monkeypatch.setattr(spotify_controls,'spotify_client',lambda:Mock())
+    monkeypatch.setattr(spotify_controls._spotify_module.tools,'spotify_playlists',lambda *a,**k:denied)
+    monkeypatch.setattr(spotify_controls._spotify_module.public_playlist,'read_public_playlist',
+        lambda identity:[{'uri':f'spotify:track:S{i}'} for i in range(4)])
+    handler = Mock(side_effect=[denied,'{"ok":true,"data":{}}'])
+    monkeypatch.setattr(spotify_controls,'spotify_playback',handler)
+    request = {'arguments':{'action':'play','context_uri':'spotify:playlist:Other','offset_position':2}}
+    execute_spotify_control(request)
+    sent = handler.call_args.args[0]
+    assert sent['uris'] == ['spotify:track:S2','spotify:track:S3']
+    assert 'context_uri' not in sent and 'offset' not in sent
+    monkeypatch.setattr(spotify_controls,'spotify_playback',Mock(return_value=denied))
+    with pytest.raises(PluginContributionActionError,match='would not play this'):
+        execute_spotify_control(request)

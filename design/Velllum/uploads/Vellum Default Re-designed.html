@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="components/workspace-controller.css"/>
 <link rel="stylesheet" href="components/workspace-views.css"/>
 <script src="components/workspace-resources.js"></script>
-<script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261208-rename"></script>
+<script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261208-caret"></script>
 <script src="api/client.js?v=20260710-routing-actions"></script>
 <script src="api/accounts.js"></script>
 <script src="components/profile-sky.js"></script>
@@ -83,8 +83,8 @@
 <script src="components/local-music-playback.js"></script>
 <script type="text/babel" data-presets="react" src="components/local-music.jsx?v=20261107-mp3"></script>
 <script src="components/spotify-playback.js"></script>
-<link rel="stylesheet" href="components/music-page.css?v=20261107-mp3"/>
-<script type="text/babel" data-presets="react" src="components/music-page.jsx?v=20261107-mp3"></script>
+<link rel="stylesheet" href="components/music-page.css?v=20261208-liked"/>
+<script type="text/babel" data-presets="react" src="components/music-page.jsx?v=20261208-liked"></script>
 <script src="components/vendor/hls/hls.min.js?v=1.6.19"></script>
 <script src="api/youtube-player.js?v=20261207-yt12"></script>
 <link rel="stylesheet" href="components/youtube-page.css?v=20261207-yt12"/>
@@ -3540,7 +3540,7 @@ const ChatRow = ({chat, project, active, renaming, nested, showMeta = false, onO
   if (renaming) {
     return (
       <div className={'chat-row active' + (nested ? ' nested' : '')}>
-        <input className="rename-input" aria-label="Chat name" autoFocus onFocus={e => e.target.select()} value={draft}
+        <input className="rename-input" aria-label="Chat name" autoFocus onFocus={e => e.target.setSelectionRange(e.target.value.length, e.target.value.length)} value={draft}
           onChange={e => setDraft(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter') onRename(draft); if (e.key === 'Escape') onRename(null); }}
           onBlur={() => onRename(draft)}/>
@@ -4170,6 +4170,11 @@ const pickerModels = data => {
   const own={ollama:'ollama',openai:'openai'}[source];
   return (data.models || []).filter(model=>own?model.provider===own:model.provider!=='ollama').map(model=>({...model,label:model.label || model.id,route_provider:source}));
 };
+// Every connected source's models, so a chat can stay on one source while another chat uses a different one.
+const modelSources = data => Object.fromEntries(MODEL_SOURCES.map(({value}) => {
+  const rows = data.sources?.[value] || (data.model_provider === value ? pickerModels(data) : []);
+  return [value, rows.map(model => ({...model, label:model.label || model.id, route_provider:value}))];
+}));
 const ModelLogo = ({model}) => {
   const icon=modelVendorIcon(model || {});
   if(icon && /(?:google-deepmind|ollama-color|openai|openrouter-color|kimi-color|grok|zai|liquid|perceptron|ibm|reka|relace)\.svg$/.test(icon))return <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${icon})`,WebkitMaskImage:`url(${icon})`}} aria-hidden="true"/>;
@@ -9117,19 +9122,46 @@ const App = ({setupHandoff = null} = {}) => {
   };
   const [memory, setMemory] = useState(SEED_MEMORY);
   const [feeds, setFeeds] = useState(SEED_FEEDS);
-  const [selModel, setSelModel] = useState(readDefaultModel);
   const [defaultModel, setDefaultModel] = useState(readDefaultModel);
   const [models, setModels] = useState(MODELS);
   const [modelMetadata,setModelMetadata] = useState({});
   const refreshModelCatalogRef=useRef(null);
-  useEffect(() => {
-    if (!activeChatId) return;
-    const chat = chats.find(item => item.id === activeChatId);
-    if (!chat) return;
-    const requested = chat.model || readDefaultModel();
-    const availableIds = new Set(models.map(model => model.id));
-    setSelModel(availableIds.has(requested) ? requested : (models[0] ? models[0].id : ''));
-  }, [activeChatId, chats.length, models]);
+  // A chat's model belongs to that chat. Chats that never chose one, and choices no
+  // longer offered by any source, use the default from Settings.
+  const sourceModels = useMemo(() => modelSources(modelMetadata), [modelMetadata]);
+  const allModels = useMemo(() => {
+    const seen = new Set();
+    return [...models, ...Object.values(sourceModels).flat()].filter(model => !seen.has(model.id) && seen.add(model.id));
+  }, [models, sourceModels]);
+  MODELS = allModels;
+  // What the composer will use where no chat exists yet: the home page, and each bot.
+  const [draftModels, setDraftModels] = useState(() => { try { return {home:localStorage.getItem('vellum-home-model') || ''}; } catch { return {}; } });
+  const [pickedSources, setPickedSources] = useState({});
+  const resolveModel = id => !allModels.length ? (id || defaultModel) : allModels.some(model => model.id === id) ? id : defaultModel;
+  const modelTarget = view === 'agent' ? (agentConvos[activeAgentId] || []).find(convo => convo.id === activeConvo[activeAgentId]) || null
+    : view === 'chat' && activeChatId ? chats.find(chat => chat.id === activeChatId) || null : null;
+  const modelDraftKey = view === 'agent' ? 'bot:' + activeAgentId : 'home';
+  const modelScope = modelTarget ? modelTarget.id : modelDraftKey;
+  const selModel = resolveModel(modelTarget ? modelTarget.model : draftModels[modelDraftKey]);
+  const setDraftModel = (key, id) => {
+    setDraftModels(current => ({...current, [key]:id}));
+    if (key === 'home') try { if (id) localStorage.setItem('vellum-home-model', id); else localStorage.removeItem('vellum-home-model'); } catch {}
+  };
+  // The source a composer shows: the one picked there, while it still serves that model.
+  const modelSource = (scope, id) => {
+    const serves = value => (sourceModels[value] || []).some(model => model.id === id);
+    return [pickedSources[scope], modelMetadata.model_provider, ...MODEL_SOURCES.map(source => source.value)].find(value => value && serves(value))
+      || modelMetadata.model_provider || 'ollama';
+  };
+  const applyModelCatalog = data => {
+    if (!data || !Array.isArray(data.models)) return null;
+    setModelMetadata(data);
+    const liveModels = pickerModels(data);
+    setModels(liveModels);
+    APPLICATION_DEFAULT_MODEL = liveModels.some(model => model.id === data.active?.id) ? data.active.id : (liveModels[0]?.id || '');
+    setDefaultModel(APPLICATION_DEFAULT_MODEL);
+    return data;
+  };
   const [backendSettings, setBackendSettings] = useState(null);
   const [memoryData, setMemoryData] = useState({facts: [], entries: [], saved: [], archived: [], summary: null, settings: null, loading: true, error: ''});
 const [apps, setApps] = useState(SEED_APPS);
@@ -9478,14 +9510,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         // Each essential result becomes usable immediately; plugin/skill discovery
         // must not hold the model picker or landing page behind a shared barrier.
         const modelsReady=API.settings.models().then(modelData=>{
-          if(!alive || !Array.isArray(modelData?.models))return;
-          setModelMetadata(modelData);
-          const liveModels=pickerModels(modelData);
-          MODELS=liveModels;setModels(liveModels);
-          const ids=new Set(liveModels.map(model=>model.id));
-          const next=ids.has(modelData.active?.id)?modelData.active.id:(liveModels[0]?.id || '');
-          APPLICATION_DEFAULT_MODEL=next;setDefaultModel(next);
-          setSelModel(current=>ids.has(current)?current:next);
+          if(alive)applyModelCatalog(modelData);
         }).catch(error=>console.warn('Vellum model metadata load failed',error));
         API.settings.get().then(data=>{if(alive && data)setBackendSettings(data);}).catch(()=>{});
         // Delay nonessential discovery until the active model is usable.
@@ -9544,22 +9569,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       if(pending)return pending;
       pending=(async()=>{try {
         const modelData = await API.settings.models();
-        if (!modelData || !Array.isArray(modelData.models)) return;
-        setModelMetadata(modelData);
-        const liveModels = pickerModels(modelData);
-        MODELS = liveModels;
-        setModels(liveModels);
-        const availableIds = new Set(liveModels.map(model => model.id));
-        const backendActive = modelData.active && modelData.active.id;
-        APPLICATION_DEFAULT_MODEL = backendActive && availableIds.has(backendActive) ? backendActive : (liveModels[0] ? liveModels[0].id : '');
-        setDefaultModel(APPLICATION_DEFAULT_MODEL);
-        setSelModel(current => {
-          if (availableIds.has(current)) return current;
-          const backendActive = modelData.active && modelData.active.id;
-          const nextModel = backendActive && availableIds.has(backendActive) ? backendActive : (liveModels[0] ? liveModels[0].id : '');
-          return nextModel;
-        });
-        return modelData;
+        return applyModelCatalog(modelData);
       } catch (err) {
         console.warn('Vellum model refresh failed', err);
         return null;
@@ -9601,7 +9611,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   };
   useEffect(() => () => clearTimeout(libraryRefreshTimer.current), []);
 
-  const applyNewChatNavigation = (projectId=null) => { setDraftProjectId(projectId); const saved = readDefaultModel(); const nextModel = models.some(model => model.id === saved) ? saved : (models[0] ? models[0].id : ''); setView('chat'); setActiveChatId(null); setSelModel(nextModel); try { localStorage.removeItem('vellum-active-chat-id'); } catch {} setMenu(null); setActivityMsg(null); };
+  const applyNewChatNavigation = (projectId=null) => { setDraftProjectId(projectId); setView('chat'); setActiveChatId(null); try { localStorage.removeItem('vellum-active-chat-id'); } catch {} setMenu(null); setActivityMsg(null); };
   const newChat = () => {
     setPluginDraft(null);
     navigationEpochRef.current += 1;
@@ -9653,7 +9663,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if(projectId){setSecOpen(value=>({...value,projects:true}));setExpandedProj(value=>({...value,[projectId]:true}));}
     navigationEpochRef.current += 1;
     const chat = chats.find(item => item.id === id);
-    setView('chat'); setActiveChatId(id); setSelModel((chat && chat.model) || readDefaultModel());
+    setView('chat'); setActiveChatId(id);
     try { localStorage.setItem('vellum-active-chat-id', id); } catch {}
     setMenu(null); setActivityMsg(null);
     if (window.matchMedia('(max-width: 720px)').matches) dispatchSidebarVisibility(false, {notify:false});
@@ -9891,13 +9901,13 @@ const [slashSkills, setSlashSkills] = useState([]);
   const sendFromBotsHome = (text, attach, opts = {}) => {
     const reference = (attach || []).find(item => item && item.reference && item.reference.kind === 'agent');
     if (!reference || !availableAgents.some(a => a.id === reference.reference.id)) { pushToast('Start with @ and a bot\u2019s name, so the right bot gets it.'); return null; }
-    handoffToBot(reference.reference, text, (attach || []).filter(item => item !== reference), opts);
+    handoffToBot(reference.reference, text, (attach || []).filter(item => item !== reference), {...opts, model:selModel});
     return null;
   };
   // Bot chats are saved as ordinary conversations tagged with agent_id, so a bot's chat
   // survives restarts. A save happens when a turn settles and the content changed.
   const botSavedRef = useRef({}), botLoadingRef = useRef({}), handoffRef = useRef(null);
-  const botSignature = convo => { const list = convo.messages || [], last = list[list.length - 1] || {}; return list.length + ':' + String(last.text || '').length + ':' + (last.error ? 1 : 0); };
+  const botSignature = convo => { const list = convo.messages || [], last = list[list.length - 1] || {}; return list.length + ':' + String(last.text || '').length + ':' + (last.error ? 1 : 0) + ':' + (convo.model || ''); };
   const mergeBotConversations = records => {
     const rows = (records || []).filter(record => record && record.agent_id && !record.archived);
     if (!rows.length) return;
@@ -9908,7 +9918,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         const agentId = String(record.agent_id), list = next[agentId] || [];
         if (list.some(convo => convo.id === record.id)) return;
         const messages = Array.isArray(record.messages) ? record.messages : [];
-        next[agentId] = [...list, {id:record.id, title:record.title || 'Chat', when:'', reasoning_mode:record.reasoning_mode || '', updated_at:record.updated_at || '', messages, history_loaded:messages.length > 0}]
+        next[agentId] = [...list, {id:record.id, title:record.title || 'Chat', when:'', model:record.model || '', reasoning_mode:record.reasoning_mode || '', updated_at:record.updated_at || '', messages, history_loaded:messages.length > 0}]
           .sort((a, b) => String(b.updated_at || '9').localeCompare(String(a.updated_at || '9')));
       });
       return next;
@@ -9922,7 +9932,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       const signature = botSignature(convo);
       if (botSavedRef.current[convo.id] === signature) return;
       botSavedRef.current[convo.id] = signature;
-      saveConversation({id:convo.id, thread_id:convo.id, title:convo.title || 'Chat', agent_id:agentId, reasoning_mode:convo.reasoning_mode || '', messages});
+      saveConversation({id:convo.id, thread_id:convo.id, title:convo.title || 'Chat', agent_id:agentId, model:convo.model || '', reasoning_mode:convo.reasoning_mode || '', messages});
     }));
   }, [agentConvos]);
   // The roster shows each bot's latest message, so the ongoing chat of every bot is loaded once.
@@ -9934,7 +9944,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       botLoadingRef.current[convo.id] = true;
       API.conversations.get(convo.id).then(data => {
         const messages = data?.conversation?.messages;
-        if (Array.isArray(messages)) botSavedRef.current[convo.id] = botSignature({messages});
+        if (Array.isArray(messages)) botSavedRef.current[convo.id] = botSignature({messages, model:convo.model});
         setAgentConvos(current => ({...current, [agentId]: (current[agentId] || []).map(c => c.id === convo.id ? {...c, history_loaded:true, messages:c.messages && c.messages.length ? c.messages : (messages || [])} : c)}));
       }).catch(() => { botLoadingRef.current[convo.id] = false; });
     });
@@ -9989,8 +9999,8 @@ const [slashSkills, setSlashSkills] = useState([]);
       ? `[Vellum UI context: the user is currently chatting in the ${agent.name} view. Answer normally and allow casual conversation. Use ${agent.name} as a specialist tool only when it is actually useful for this request.]\n\n${message}`
       : message;
     const completedSpotifyTools = new Set();
-    const requestModel=selModel;
-    updateAgentTurn(agent.id,convoId,assistantId,m=>({...m,responseModel:responseModelSnapshot(requestModel,models)}));
+    const requestModel=opts.model || resolveModel((agentConvos[agent.id] || []).find(convo => convo.id === convoId)?.model || draftModels['bot:' + agent.id]);
+    updateAgentTurn(agent.id,convoId,assistantId,m=>({...m,responseModel:responseModelSnapshot(requestModel,allModels)}));
     try {
       await API.chat.stream(
         {message: routedMessage, action_message: opts.submittedText || message, thread_id: convoId, bot_id: agent.id, model: requestModel, reasoning_mode: opts.reasoningMode || null, store: opts.storeToMemory !== false, attachments, force_web_search: !!opts.forceWebSearch, action_context: workspaceActionRuntimeRef.current.context('nlp', convoId)},
@@ -10124,11 +10134,12 @@ const [slashSkills, setSlashSkills] = useState([]);
     const existingConvo = cid ? (agentConvos[ag.id] || []).find(c => c.id === cid) : null;
     const turnReasoningMode = existingConvo ? existingConvo.reasoning_mode || '' : opts.reasoningMode ?? draftReasoningMode;
     const queuedBehindTurn = !!(existingConvo && existingConvo.messages.some(m => m.streaming));
-    const aMsg = {id: uid(), role: 'assistant', responseModel:responseModelSnapshot(selModel,models), sent_at:new Date().toISOString(), text: '', full: reply, streaming: true, queued:queuedBehindTurn, activity: [], sources: act.sources, tools: [], phase:queuedBehindTurn ? 'queued' : 'thinking', refShown:0, refLines:act.refLines, steps:act.steps, duration:act.duration, leadIn:act.leadIn, suppressActivity: !!act.suppressActivity};
+    const turnModel = opts.model || resolveModel(existingConvo ? existingConvo.model : draftModels['bot:' + ag.id]);
+    const aMsg = {id: uid(), role: 'assistant', responseModel:responseModelSnapshot(turnModel,allModels), sent_at:new Date().toISOString(), text: '', full: reply, streaming: true, queued:queuedBehindTurn, activity: [], sources: act.sources, tools: [], phase:queuedBehindTurn ? 'queued' : 'thinking', refShown:0, refLines:act.refLines, steps:act.steps, duration:act.duration, leadIn:act.leadIn, suppressActivity: !!act.suppressActivity};
     if (!cid) {
       cid = uid();
       const title = (text.trim().replace(/\s+/g, ' ').slice(0, 42)) || 'New conversation';
-      setAgentConvos(ac => ({...ac, [ag.id]: [{id: cid, title, reasoning_mode:turnReasoningMode, when: 'now', messages: [userMsg, aMsg]}, ...(ac[ag.id] || [])]}));
+      setAgentConvos(ac => ({...ac, [ag.id]: [{id: cid, title, model:turnModel, reasoning_mode:turnReasoningMode, when: 'now', messages: [userMsg, aMsg]}, ...(ac[ag.id] || [])]}));
       setActiveConvo(a => ({...a, [ag.id]: cid}));
     } else {
       setAgentConvos(ac => ({...ac, [ag.id]: (ac[ag.id] || []).map(cv => cv.id === cid ? {...cv, messages: [...cv.messages, userMsg, aMsg]} : cv)}));
@@ -10136,7 +10147,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (FEATURE_FLAGS.realChat) {
       enqueueTurn('agent:' + ag.id + ':' + cid, () => {
         updateAgentTurn(ag.id, cid, aMsg.id, m => ({...m, queued:false, phase:'thinking'}));
-        return streamBackendAgentReply(ag, cid, aMsg.id, messageForBackend(text, attach, existingConvo), attach, {...opts, playbackRequest, submittedText:text, reasoningMode:turnReasoningMode});
+        return streamBackendAgentReply(ag, cid, aMsg.id, messageForBackend(text, attach, existingConvo), attach, {...opts, model:turnModel, playbackRequest, submittedText:text, reasoningMode:turnReasoningMode});
       });
     } else {
       streamAgentReply(ag.id, cid, aMsg.id, {...act, answer: reply});
@@ -10174,7 +10185,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     const text = kind === 'edit' ? newText : user.text;
     const act = activitySeedForMode(text);
     const reply = agentReply(ag, text);
-    const aMsg = {id: uid(), role: 'assistant', responseModel:responseModelSnapshot(selModel,models), sent_at:new Date().toISOString(), text: '', full: reply, streaming: true, activity: [], sources: act.sources, tools: [], phase:'thinking', refShown:0, refLines:act.refLines, steps:act.steps, duration:act.duration, leadIn:act.leadIn, suppressActivity: !!act.suppressActivity};
+    const aMsg = {id: uid(), role: 'assistant', responseModel:responseModelSnapshot(resolveModel(convo.model),allModels), sent_at:new Date().toISOString(), text: '', full: reply, streaming: true, activity: [], sources: act.sources, tools: [], phase:'thinking', refShown:0, refLines:act.refLines, steps:act.steps, duration:act.duration, leadIn:act.leadIn, suppressActivity: !!act.suppressActivity};
     const next = kind === 'edit' ? Branches.edit(convo.messages, msgId, text, aMsg) : Branches.retry(convo.messages, msgId, aMsg);
     setAgentConvos(ac => ({...ac, [ag.id]: ac[ag.id].map(cv => cv.id === cid ? {...cv, messages: next} : cv)}));
     if (FEATURE_FLAGS.realChat) streamBackendAgentReply(ag, cid, aMsg.id, messageForBackend(text, user.attachments || [], convo), user.attachments || [], {submittedText:text});
@@ -10602,7 +10613,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     const task = automations.find(item=>scheduledTaskConversationId(item.id)===chatId);
     const scheduledChat = opts.scheduledChat || scheduledChatScopes.current.get(chatId) ||
       (task && {task_id:task.id,time_zone:AUTOMATION_LOCAL_ZONE});
-    updateTurn(chatId,assistantId,m=>({...m,responseModel:responseModelSnapshot(modelId,models)}));
+    updateTurn(chatId,assistantId,m=>({...m,responseModel:responseModelSnapshot(modelId,allModels)}));
     activeRunsRef.current.add(chatId);
     let turnAborted = false;
     try {
@@ -10864,14 +10875,13 @@ const [slashSkills, setSlashSkills] = useState([]);
       return chatId;
     }
     const turnReasoningMode = existingChat ? existingChat.reasoning_mode || '' : opts.reasoningMode ?? draftReasoningMode;
-    const requestedModel = (existingChat && existingChat.model) || selModel;
-    const turnModel = models.some(model => model.id === requestedModel) ? requestedModel : selModel;
+    const turnModel = resolveModel(existingChat ? existingChat.model : draftModels.home);
     const userMsg = {id: uid(), role: 'user', text, attachments: attach, sent_at:new Date().toISOString()};
     const playbackRequest = FEATURE_FLAGS.realChat ? window.VellumSpotifyPlayback?.beginRequest?.(text) : undefined;
     const reply = vellumReply(text);
     const act = activitySeedForMode(text);
     const queuedBehindTurn = !!(existingChat && existingChat.messages.some(m => m.streaming));
-    const aMsg = {id: uid(), role: 'assistant', responseModel:responseModelSnapshot(turnModel,models), text: '', full: reply, streaming: true, queued:queuedBehindTurn, activity: [], sources: act.sources, tools: [], phase:queuedBehindTurn ? 'queued' : 'thinking', refShown:0, refLines:act.refLines, steps:act.steps, duration:act.duration, leadIn:act.leadIn, suppressActivity: !!act.suppressActivity};
+    const aMsg = {id: uid(), role: 'assistant', responseModel:responseModelSnapshot(turnModel,allModels), text: '', full: reply, streaming: true, queued:queuedBehindTurn, activity: [], sources: act.sources, tools: [], phase:queuedBehindTurn ? 'queued' : 'thinking', refShown:0, refLines:act.refLines, steps:act.steps, duration:act.duration, leadIn:act.leadIn, suppressActivity: !!act.suppressActivity};
     const backendMessage = messageForBackend(text, attach, existingChat);
     const freshAttach = (attach || []).filter(a => a.fresh);
     if (freshAttach.length) {
@@ -10939,7 +10949,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (FEATURE_FLAGS.realChat) {
       const stream = () => {
         if (closingSideChats.current.has(chat.id)) return;
-        return streamBackendReply(chat.id, msgId, messageForBackend(prevUser ? prevUser.text : '', prevUser ? prevUser.attachments : [], chat), threadRef.current[chat.id] || chat.thread_id, prevUser ? prevUser.attachments : [], {reasoningMode:chat.reasoning_mode, storeToMemory:!isSideChat(chat) && chat.store_to_memory !== false}, chat.model || selModel);
+        return streamBackendReply(chat.id, msgId, messageForBackend(prevUser ? prevUser.text : '', prevUser ? prevUser.attachments : [], chat), threadRef.current[chat.id] || chat.thread_id, prevUser ? prevUser.attachments : [], {reasoningMode:chat.reasoning_mode, storeToMemory:!isSideChat(chat) && chat.store_to_memory !== false}, resolveModel(chat.model));
       };
       if (isSideChat(chat)) enqueueTurn('chat:' + chat.id, stream);
       else stream();
@@ -10999,7 +11009,6 @@ const [slashSkills, setSlashSkills] = useState([]);
       const targetAgentId = availableAgents.find(agent => (agentConvos[agent.id] || []).some(convo => convo.id === runtimeTargetId))?.id;
       if (Object.prototype.hasOwnProperty.call(controlPatch, 'agent_id')) applyAgentSelection(controlPatch.agent_id);
       if (Object.prototype.hasOwnProperty.call(controlPatch, 'model_id') && targetAgentId) {
-        setSelModel(controlPatch.model_id);
         updateAgentConvo(targetAgentId, runtimeTargetId, convo => ({...convo, model:controlPatch.model_id}));
       } else if (Object.prototype.hasOwnProperty.call(controlPatch, 'model_id')) applyModelSelection(controlPatch.model_id, targetChatId);
       if (Object.prototype.hasOwnProperty.call(controlPatch, 'reasoning_mode') && targetAgentId) {
@@ -11158,7 +11167,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       }
       if (receipt && receipt.status === 'applied' && receipt.action_id === 'settings.default_model.set' && receipt.result && receipt.result.model) {
         if (receipt.result.model_provider) window.dispatchEvent(new CustomEvent('vellum:model-provider-changed'));
-        setSelModel(receipt.result.model.id);
+        setDraftModel('home', '');
         APPLICATION_DEFAULT_MODEL = receipt.result.model.id;
         setDefaultModel(receipt.result.model.id);
       }
@@ -11177,14 +11186,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         }
         setTimeout(() => window.dispatchEvent(new CustomEvent('vellum:provider-configured', {detail:{provider}})), 0);
         API.settings.models().then(result => {
-          if(result)setModelMetadata(result);
-          const liveModels = Array.isArray(result && result.models) ? pickerModels(result) : [];
-          MODELS = liveModels; setModels(liveModels);
-          if (result && result.active && result.active.id) {
-            APPLICATION_DEFAULT_MODEL = result.active.id;
-            setDefaultModel(result.active.id);
-            setSelModel(result.active.id);
-          }
+          applyModelCatalog(result);
         }).catch(() => {});
         API.settings.get().then(setBackendSettings).catch(() => {});
       }
@@ -11603,19 +11605,11 @@ const [slashSkills, setSlashSkills] = useState([]);
     workspaceActionRuntimeRef.current.maybeApply({conversationId:activeChatId, onReceipt:showAppActionReceipt}).catch(() => {});
   }, [activeProjectId, activeAgentId, view]);
   const applyModelSelection = (id, chatId = activeChatId) => {
-    if(!chatId || chatId===activeChatId)setSelModel(id);
-    if (chatId) {
-      updateChat(chatId, chat => ({...chat, model: id}), true);
-      return;
-    }
+    if (chatId) updateChat(chatId, chat => ({...chat, model: id}), true);
   };
   const selectModel = async id => {
-    const agentConversationId = view === 'agent' && activeAgentId ? activeConvo[activeAgentId] : null;
-    if (!activeChatId && !agentConversationId) {
-      applyModelSelection(id, null);
-      return;
-    }
-    await dispatchConversationAction('model.select', {model_id:id});
+    if (!modelTarget) { setDraftModel(modelDraftKey, id); return; }
+    await dispatchConversationAction('model.select', {model_id:id}, {conversationId:modelTarget.thread_id || modelTarget.id});
   };
   const selectReasoning = async mode => {
     const conversationId=view==='agent' ? activeConvo[activeAgentId] : activeChatId;
@@ -11631,13 +11625,15 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (receipt) applyAppActionReceipt(receipt, {notify:false});
     return receipt;
   };
-  const selectComposerProvider = async provider => {
-    const receipt=await selectModelProvider(provider);
-    if(receipt?.status!=='applied')throw new Error(receipt?.message || 'The provider could not be changed.');
-    const catalog=await refreshModelCatalogRef.current?.();
-    if(catalog?.model_provider!==provider){setModels([]);setModelMetadata(current=>({...current,model_provider:provider}));throw new Error('The provider changed, but its models could not be loaded. Select the provider again to retry.');}
-    const conversationId=view==='agent' ? activeConvo[activeAgentId] : activeChatId;
-    if(conversationId && catalog.active?.id)await dispatchConversationAction('model.select', {model_id:catalog.active.id});
+  // Switching between Local, OpenRouter and OpenAI in a composer moves that chat only;
+  // the default for every new chat is set in Settings.
+  const selectComposerProvider = async (provider, scope = modelScope, current = selModel, choose = selectModel) => {
+    let data=modelMetadata,rows=sourceModels[provider] || [];
+    if(!rows.length){data=await refreshModelCatalogRef.current?.() || data;rows=modelSources(data)[provider] || [];}
+    if(!rows.length)throw new Error(provider==='ollama'?'No local model is ready. Start Ollama and try again.':'These models could not be loaded. Try again.');
+    const next=[current,defaultModel,data.source_defaults?.[provider]].find(id=>rows.some(model=>model.id===id)) || rows[0].id;
+    if(next!==current)await choose(next);
+    setPickedSources(sources=>({...sources,[scope]:provider}));
   };
   const updateMemorySettings = async patch => {
     const receipt = await dispatchConversationAction('memory.settings.update', {patch});
@@ -11690,8 +11686,9 @@ const [slashSkills, setSlashSkills] = useState([]);
 
   // per-chat app selection ? landing/new-chat and project composers draw on a draft pool
   const selTargetIsChat = view === 'chat' && !!activeChat;
-  const composerProvider=modelMetadata.model_provider || models[0]?.route_provider || 'ollama';
-  const composerSources=MODEL_SOURCES.map(source=>({...source,available:source.value===composerProvider || (source.value==='ollama'?!!modelMetadata.ollama?.reachable:!!modelMetadata.provider_keys?.[source.value])}));
+  const composerProvider=modelSource(modelScope,selModel);
+  const composerModels=sourceModels[composerProvider]?.length?sourceModels[composerProvider]:models;
+  const composerSources=MODEL_SOURCES.map(source=>({...source,available:!!sourceModels[source.value]?.length || (source.value==='ollama'?!!modelMetadata.ollama?.reachable:!!modelMetadata.provider_keys?.[source.value])}));
   const currentReasoningMode = view==='agent' ? (activeAgentConvo ? activeAgentConvo.reasoning_mode || '' : draftReasoningMode) : (activeChat ? activeChat.reasoning_mode || '' : draftReasoningMode);
   const currentSel = selTargetIsChat ? (activeChat.appIds || []) : draftApps;
   const toggleSel = id => {
@@ -12131,7 +12128,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             onShare={()=>activeChatId && dispatchConversationAction('conversation.share',{conversation_id:activeChatId})}
             onOptions={event=>setMenu({type:'chathead',x:event.currentTarget.getBoundingClientRect().right,y:event.currentTarget.getBoundingClientRect().bottom})}
             contextMeter={workspaceConversation && window.VellumUI.ContextMeter ? <window.VellumUI.ContextMeter threadId={workspaceConversation.thread_id || workspaceConversation.id || ''}
-              refreshKey={(workspaceConversation.messages || []).some(message => message.streaming) ? 'busy' : 'idle'} openSignal={contextSignal} model={selModel} contextWindow={(models.find(entry=>entry.id===selModel) || {}).context} placement="below"/> : null}/>}
+              refreshKey={(workspaceConversation.messages || []).some(message => message.streaming) ? 'busy' : 'idle'} openSignal={contextSignal} model={selModel} contextWindow={(allModels.find(entry=>entry.id===selModel) || {}).context} placement="below"/> : null}/>}
           <div className="workspace-panels">
           <window.VellumUI.BrowserSplitView active={workspacePanelVisible} mode={workspaceMode} onMotionChange={setWorkspaceMotion} value={workspaceLayout.surfaces['right-panel'].properties.chat_ratio || 38}
             onChange={chat_ratio=>dispatchSurfacePresentation('right-panel',{properties:{chat_ratio}},{notify:false})} onDismiss={workspaceController.hide}>
@@ -12140,7 +12137,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='teammap' && window.VellumUI.BotsOrg && <window.VellumUI.BotsOrg.TeamMapPage rows={botRosterRows} chiefId={botRoster.chief}
               onOpenBot={openBotFromRoster} onEditBot={id => { openBotFromRoster(id); setBotPanel({open:true, section:'Identity'}); }}
               renderPanel={(id, close) => { const ub = userBotsById[id], row = botRosterRows.find(r => r.bot.id === id), bot = ub ? {...ub} : {id, name:row ? botDisplayName(row.bot.name) : id, face:row?.bot.face};
-                const props = {bot, isChief:id === botRoster.chief, user:!!ub, models, threads:agentConvos[id] || [], activeThreadId:activeConvo[id], computer:null, initialSection:'Identity',
+                const props = {bot, isChief:id === botRoster.chief, user:!!ub, models:allModels, threads:agentConvos[id] || [], activeThreadId:activeConvo[id], computer:null, initialSection:'Identity',
                   onUpdate:patch => botRoster.update(id, patch), onChief:() => botRoster.setChief(id === botRoster.chief ? null : id).catch(botErr),
                   onOpenThread:cid => { openBotFromRoster(id); setActiveConvo(current => ({...current, [id]:cid})); }, onComputer:() => openBotFromRoster(id), onDelete:() => { close(); deleteBot(id); }, onClose:close,
                   onNewThread:() => botNewThread(id), onFind:() => openBotFromRoster(id), onStartFresh:() => botNewThread(id), onOpenActivity:() => openBotFromRoster(id)};
@@ -12158,11 +12155,11 @@ const [slashSkills, setSlashSkills] = useState([]);
                   onAskBot={(id, text) => { const row = botRosterRows.find(r => r.bot.id === id); if (row) handoffToBot({kind:'agent', id, label:botDisplayName(row.bot.name)}, text, [], {}); }}/>
               : <BotsTriggers automations={(automations||[]).filter(task=>!task.builtin)} onOpen={openTriggerInVellum}/>)}
             {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='home' && !botRosterRows.length && window.VellumUI.BotsOrg && <window.VellumUI.BotsOrg.NoBots/>}
-            {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='home' && (botRosterRows.length > 0 || !window.VellumUI.BotsOrg) && <BotsHome bots={availableAgents} convosFor={id=>(agentConvos[id]||[]).find(c=>c.id===botConvoId(id))} onQuick={quickStartBot} onSend={sendFromBotsHome} model={selModel} setModel={selectModel} models={models}
+            {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='home' && (botRosterRows.length > 0 || !window.VellumUI.BotsOrg) && <BotsHome bots={availableAgents} convosFor={id=>(agentConvos[id]||[]).find(c=>c.id===botConvoId(id))} onQuick={quickStartBot} onSend={sendFromBotsHome} model={selModel} setModel={selectModel} models={composerModels}
               composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openBot, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
             {shellMode==='bots' && !botsHome && activeAgent && <BotsView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} userBot={userBotsById[activeAgentId] || null} isChief={activeAgentId === botRoster.chief} botsAdvanced={botsAdvanced} botPanel={botPanel} onBotPanel={setBotPanel} activity={botActivity} onActivity={setBotActivity} roles={botRoster.roles} onGreetPick={option => greetPick(activeAgentId, option)} onGreetDismiss={() => botRoster.update(activeAgentId, {greeted:true}).catch(botErr)} onUpdateBot={patch => botRoster.update(activeAgentId, patch)} onChiefToggle={() => botRoster.setChief(activeAgentId === botRoster.chief ? null : activeAgentId).catch(botErr)} onDeleteBot={() => deleteBot(activeAgentId)} onOpenThread={convoId => openBotThread(activeAgentId, convoId)} onFind={() => setSurfaceFindOpen(true)} botModels={models} booksSurface={booksSurface} agent={{...activeAgent, name:botDisplayName(activeAgent.name)}} convos={agentConvos[activeAgentId] || []} activeConvoId={botConvoId(activeAgentId)} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled !== false}
               onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled !== false)}}))}
-              onNewConvo={() => setActiveConvo(a => ({...a, [activeAgentId]: ''}))} model={selModel} setModel={selectModel} models={models}
+              onNewConvo={() => setActiveConvo(a => ({...a, [activeAgentId]: ''}))} model={selModel} setModel={selectModel} models={composerModels}
               onSend={sendFromBotChat} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onRunHistory={() => openBotsPage('triggers')} onRetry={id => branchAgentTurn('retry', id)} onEditUser={(id, text) => branchAgentTurn('edit', id, text)} onSwitchBranch={switchAgentBranch} onManageAccounts={() => { setSettingsTab('AI'); dispatchSurfacePresentation('settings', {visible:true}, {notify:false}); }} onViewImage={setViewer}
               onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onAppActionReceipt={applyAppActionReceipt} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}
               onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails({visible:true}, {notify:false,persistence:'session'}); }}
@@ -12177,7 +12174,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenChat={id => runShellMotion('push-back', () => { setShellMode('vellum'); openChat(id); })}
               onOpenAutomation={id => { const task = (automations || []).find(item => item.id === id); if (task) openTriggerInVellum(task); }}
               onClose={() => setBotsInboxOpen(false)}/>}
-            {view === 'chat' && <ChatView hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={models} onSend={sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
+            {view === 'chat' && <ChatView hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
               onFork={messageId => dispatchConversationAction('conversation.fork', {conversation_id:activeChatId, through_message_id:messageId})}
@@ -12194,7 +12191,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {view === 'library' && librarySection !== 'books' && <LibraryView projects={projects} items={libraryProjection} section={librarySection} onSection={setLibrarySection} onUpdate={updateLibraryItems} onUpload={uploadLibraryFiles} onOpenChat={openChat}/>}
             {view === 'projects' && <ProjectsView projects={projects} chats={chats} onNewProject={newProject} onOpenProject={openProject}/>}
             {view === 'project' && activeProject && <ProjectPage project={activeProject} chats={chats}
-              model={selModel} setModel={selectModel} models={models}
+              model={selModel} setModel={selectModel} models={composerModels}
               onNewChat={newProjectChat} onSend={sendInProject(activeProject.id)} onOpenChat={openChat}
               onAddSource={()=>{newProjectChat(activeProject.id);requestAnimationFrame(()=>requestAnimationFrame(addSource));}}
               onChatMenu={(id, e) => setMenu({type: 'chat', id, x: e.clientX, y: e.clientY})}
@@ -12212,7 +12209,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {youtubeOpened.current && <div className="yt-host" data-active={view === 'youtube'}><window.VellumUI.YouTubePage active={view === 'youtube'} onShow={() => nav('youtube')}/></div>}
             {pluginPage(view) && <window.VellumHarness.VellumSlot name="shell.view" entryKey={view} props={{app:{view, nav, analyticsControl:observabilityControl, onAnalyticsAction:dispatchObservabilityAction}}}/>}
             {view === 'memory' && <window.VellumUI.MemoryPage onMemoryAction={dispatchMemoryAction} onOpenSettings={() => {setSettingsTab('Personalization');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}}/>}
-            {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={models} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
+            {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={composerModels} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
           </div>
 
             {(workspaceItems.length>0 || browserState.running || browserPanelVisible) && <aside className="workspace-side" aria-label="Workspace content" data-side-chat={!workspaceBrowserSelected&&workspaceActiveItem?.kind==='chat'}>
@@ -12231,7 +12228,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               directoryAvailable={directoryAvailable} plugins={apps} catalogState={pluginCatalog} suggestions={workspaceResources.outputs} onOpenResource={openWorkspaceResource} onEnvironment={setWorkspaceEnvironment} fileFocus={workspaceFileFocus}
               renderIntegration={item=><BackendConnectorsView key={item.reference_id} sidebarVisible={false} initialRoute={{v:'detail',p:item.reference_id}} apps={apps} catalogState={pluginCatalog} onRetry={refreshPlugins} onPluginState={(pluginId,enabled)=>dispatchKnowledgeAction('plugin.state.set',{plugin_id:pluginId,enabled})} onAdd={dispatchKnowledgeAction} onConfirmAdd={confirmAppAction} onCancelAdd={cancelAppAction} onSkillAction={dispatchSkillAction} onTry={tryPlugin} onManage={target=>{setSettingsPluginTarget(target);setSettingsTab('Plugins');dispatchSurfacePresentation('settings',{visible:true});}}/>}
               onOpenTool={(kind,referenceId,replaceId)=>openWorkspace(kind,workspaceMode,referenceId,replaceId)}
-              renderChat={(chat,itemId)=><ChatView key={itemId} sideChat chat={chat} model={chat.model||selModel} setModel={id=>updateSideSession(chat,{model:id},'model.select',{model_id:id})} models={models}
+              renderChat={(chat,itemId)=><ChatView key={itemId} sideChat chat={chat} model={resolveModel(chat.model)} setModel={id=>updateSideSession(chat,{model:id},'model.select',{model_id:id})} models={sourceModels[modelSource(chat.id,resolveModel(chat.model))] || models}
                 onSend={async(text,attachments)=>{try{const receipt=await pendingSideChatCreates.current.get(itemId);const id=receipt?.result?.conversation?.id||chat.id;if(closingWorkspaceIds.current.has(itemId))return;if(receipt&&receipt.status!=='applied')throw new Error(receipt.message||'The side chat could not be opened.');return await sendMessage(text,attachments,{conversationId:id,background:true});}catch(error){pushToast(error.message||'The side chat could not send.');}}} onStop={()=>stopActiveTurn(chat.id)}
                 onRegen={messageId=>regenerate(messageId,chat.id)} onViewImage={setViewer}
                 onAnswerNow={messageId=>answerNow(messageId)} onOpenActivity={message=>{setActivityMsg(message);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
@@ -12240,7 +12237,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
                   onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
                   voiceEnabled:deviceSettings.values.personalization.voice !== false,
-                  reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:composerProvider,providerSources:composerSources,onProviderChange:selectComposerProvider}}/>}/>
+                  reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>}/>
           </aside>}
           </window.VellumUI.BrowserSplitView>
           {workspaceDetailsVisible && <window.VellumUI.WorkspaceDetails chat={workspaceConversation} activity={activityMsg} pinned={!!chatDetails.properties.pinned} resources={workspaceResources} onOpen={openWorkspaceResource} tabsVisible={workspacePanelVisible}

@@ -7,7 +7,7 @@
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
       "count": 1147,
-      "sha256": "b4778ec7af68610642dc2fc9df119678f0ff3e92336017c8cb6a6eee73ca8d03"
+      "sha256": "4030c58004884e745df000de9bdc0bf399f0bcc3b2d7fdd7ff9a25f7e659e685"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -66,8 +66,8 @@
       "sha256": "43ab3456f08fa593edd8bae157ef5a4272f00d7d7f018b2b09b65a2425cc8c29"
     },
     "design/Velllum/uploads/components/music-page.jsx": {
-      "count": 112,
-      "sha256": "212e9cc1f18f0438d1626d66077129cd19a7c4861f0cf39aefb74ecda3668759"
+      "count": 111,
+      "sha256": "c9baeadd632e1d8df4abdfb20c496e712cc78448f943ee561b7b6bb5a140f5ca"
     },
     "design/Velllum/uploads/components/automation-notifications.jsx": {
       "count": 22,
@@ -271,7 +271,7 @@
     },
     "design/Velllum/uploads/components/workspace-controller.jsx": {
       "count": 33,
-      "sha256": "3ab675231e81a0b6de3460c9452e04bb43a26779fc24ab4c129a7a933a65b9ec"
+      "sha256": "61277ceef89e412e42cebbf6d3e4016d6045d7469f35ede008872df9d424df39"
     },
     "design/Velllum/uploads/components/workspace-content.jsx": {
       "count": 14,
@@ -698,7 +698,7 @@
       "actionId": "model.select",
       "probe": {
         "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
-        "text": "dispatchConversationAction('model.select', {model_id:id})"
+        "text": "dispatchConversationAction('model.select', {model_id:id}, {conversationId:modelTarget.thread_id || modelTarget.id})"
       }
     },
     {
