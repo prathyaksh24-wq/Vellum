@@ -77,6 +77,23 @@ the visible page, tab list, input frame identity, ownership and panel state.
 They work while you have control or agent actions are paused. A background-only session does not request
 that the UI open the browser panel; explicitly opening Browser still does.
 
+### Desktop app navigation
+
+In the desktop app the person's own navigate, Back, Forward, Reload, Stop and
+Save screenshot go straight to the page over `vellum:browser-navigate`, outside
+the `browser.session.control` queue, so a busy agent cannot slow them down. Tab
+titles, addresses and loading state are pushed to the UI as they change. Agent
+actions still use the queue, ownership and approval checks.
+
+### Local servers in chat
+
+The `dev_server` tool starts, stops, lists and reads the logs of a local
+development server. Starting one follows the same approval as a terminal command.
+When the site answers, it opens in the browser and a screenshot joins the reply.
+Servers stop when Vellum quits.
+
+### Using the browser
+
 Install the backend dependencies and Brave, then restart Vellum. Select an
 installed local chat model. Open **Browser** in the sidebar, or ask Vellum to
 open a website. The right panel shows the separate browser while chat remains
@@ -120,8 +137,10 @@ available beside it. **More** exposes the remaining sidebar destinations.
   underlying page, so video timelines and controls appear without a click or
   playback toggle. Hovering preserves ownership and rejects stale document
   coordinates. Rapid movement keeps only the latest pending position.
-- Sign in manually in this dedicated session. Its profile survives closing and
-  reopening. Your daily Brave profile and its tabs are separate.
+- Sign in on the page itself. In the desktop app, sign-in windows open as real
+  windows connected to the page that asked for them; there is no hand-off to
+  another browser. Some sites may still refuse an embedded browser. The profile
+  survives closing and reopening unless **Stay signed in after quitting** is off. Your daily Brave profile and its tabs are separate.
 - **Downloads** lists files saved during this backend process. **Show in folder**
   selects a saved file in Windows Explorer. Vellum does not execute downloads.
 - **Close session** closes the dedicated browser; hiding the panel leaves it

@@ -79,7 +79,7 @@
         if(!showing.current||!trigger.current?.isConnected)return;
         const bounds=trigger.current.getBoundingClientRect(),width=Math.min(320,innerWidth-24);
         setImage('');setPreview({left:Math.max(12,Math.min(bounds.left,innerWidth-width-12)),top:Math.min(bounds.bottom+8,Math.max(12,innerHeight-250)),width});setPhase('entering');
-      },100);
+      },450);
     };
     useEffect(()=>()=>{clearTimeout(timer.current);},[]);
     useEffect(()=>{if(active)trigger.current?.scrollIntoView?.({block:'nearest',inline:'nearest'});},[active]);

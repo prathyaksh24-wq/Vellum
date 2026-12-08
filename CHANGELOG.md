@@ -6,6 +6,10 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 
 ## [Unreleased]
 
+- Browser: pages load straight from the address bar, links and sign-in windows open where they should, and signing in happens on the page instead of in Brave. New tab opens one tab, Files lists the workspace, and the menu gains Stop, Copy address, Save screenshot and Keep cookies. The desktop debugging port is now a random numbered port on loopback.
+- Browser settings are one page (Browser control, General, Downloads, Permissions) with Manage pages for history, downloads, profiles and sites, and a Clear browsing data dialog.
+- Vellum can start local development servers from chat (`dev_server`), open them in its browser and show a screenshot in the reply.
+
 - Fixed: choosing a model, or switching between Local, OpenRouter and OpenAI, in one chat changed every other chat and the home page. Each chat keeps its own model; the home page keeps its own choice; the app default changes only in Settings. `/api/models` lists every source's models (`sources`, `source_defaults`).
 - Music: a Spotify playlist that Spotify refuses to play as a whole plays its songs instead, Liked Songs is a card at the start of Playlists, and the remove button in your own playlists sits beside the song length and shows on hover.
 - Renaming a chat no longer highlights its name; the cursor starts at the end.

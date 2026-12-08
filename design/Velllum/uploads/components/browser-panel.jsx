@@ -391,20 +391,12 @@
     </section>;
   }
 
-  function BrowserPanel({state, onRefresh, onHide, onCloseTab, context, onReceipt, onSettings, suspended=false, overlayVisible=false, hidden=false, layoutMode='split', onLayoutModeChange, controllerRef, autoFocus=true,sharedTabs=false}) {
+  function BrowserPanel({state, onRefresh, onHide, onCloseTab, context, onReceipt, onSettings, suspended=false, overlayVisible=false, hidden=false, layoutMode='split', onLayoutModeChange, controllerRef, autoFocus=true,sharedTabs=false,opening=''}) {
     const api = window.VellumApi.browser;
     const native = state.render_transport === 'native';
     const nativeBridge = window.VellumDesktop?.browser;
     const [frame, setFrame] = useState(null);
     const [nativeStill,setNativeStill] = useState('');
-    // Google refuses sign-in inside embedded browsers; hand it to a real one.
-    const [signin,setSignin] = useState(null);
-    const [signinBrowser,setSigninBrowser] = useState('');
-    const startSignIn = () => {
-      setMoreOpen(false);
-      setSignin({status:'waiting', browser:signinBrowser});
-      nativeBridge?.signIn?.().catch(failure => setSignin(current => current?.status==='cancelled' ? null : {status:'error', browser:signinBrowser, message:String(failure?.message || '').replace(/^Error invoking remote method '[^']+': (Error: )?/,'') || 'Sign-in did not finish.'}));
-    };
     const [localPointer,setLocalPointer]=useState(null);
     const [error, setError] = useState('');
     const [viewError, setViewError] = useState('');
@@ -424,6 +416,7 @@
     const screenRef = useRef(null);
     const addressRef = useRef(null);
     const queue = useRef(Promise.resolve());
+    const waiting = useRef(0);
     const textBuffer = useRef({text:'', tab_id:''});
     const textTimer = useRef(null);
     const wheelBuffer = useRef(0);
@@ -442,7 +435,7 @@
     const current = useRef({state, frame});
     current.current = {state, frame, context, suspended};
     const active = state.tabs.find(tab => tab.active);
-    const home = pendingTabs > 0 || !state.running || !active || active.url === 'about:blank' && !active.loading;
+    const home = !opening && (pendingTabs > 0 || !state.running || !active || active.url === 'about:blank' && !active.loading);
     const preferences = state.preferences || api.defaultPreferences || fallbackPreferences;
     const engines = api.engines || fallbackEngines;
     const engine = engines.find(item => item.id === preferences.search_engine) || engines[0];
@@ -472,6 +465,12 @@
       return () => { alive = false; clearTimeout(timer); };
     }, [addressOpen, addressQuery, engine.id, preferences.suggestions_enabled]);
     const manual = state.control === 'user';
+    const pageUrl = active?.url && active.url !== 'about:blank' ? active.url : '';
+    const saveSetting = patch => window.VellumApi.appActions.dispatch(
+      {action_id:'browser.settings.manage', action_version:'1', arguments:{operation:'preferences', profile_id:preferences.active_profile_id || 'default', patch}},
+      {...(context || {}), source:'ui'},
+    ).then(receipt => { if (receipt.status !== 'applied') throw new Error(receipt.message || 'The change could not be saved.'); return onRefresh(); })
+      .catch(failure => setError(failure.message));
     const focusAddress = (empty=false) => {
       if (native) nativeBridge?.mount({focus_chrome:true}).catch(()=>{});
       if (empty) setAddress('');
@@ -503,11 +502,12 @@
     useEffect(()=>{setFindOpen(false);findQuery.current='';},[state.active_tab_id]);
     // Shared tab strips (the workspace header) show the new tab the moment it is asked for.
     useEffect(()=>{window.dispatchEvent(new CustomEvent('vellum:browser-pending-tabs',{detail:pendingTabs}));},[pendingTabs]);
-    const reloading = Boolean(active?.loading && !home);
+    const reloading = Boolean((opening || active?.loading) && !home);
+    const canStop = native && reloading && !!nativeBridge?.navigate;
     const shortcut = event => window.VellumCommands?.runtime?.dispatch(event,{browser:true,native:!home&&!!event.target?.closest?.('.browser-screen')});
     useEffect(() => {
-      if (!editingAddress.current) setAddress(displayAddress(active?.url));
-    }, [active?.url, active?.id, preferences.show_full_url]);
+      if (!editingAddress.current) setAddress(displayAddress(opening || active?.url));
+    }, [active?.url, active?.id, preferences.show_full_url, opening]);
     useEffect(() => {
       if (home || native) { setFrame(null); setViewError(''); return; }
       if(suspended)return;
@@ -581,12 +581,12 @@
           const popup=node.getBoundingClientRect();
           return popup.width>0 && popup.height>0 && popup.left<rect.right && popup.right>rect.left && popup.top<rect.bottom && popup.bottom>rect.top;
         });
-        const visible=Boolean(state.running && !home && !document.hidden && !suspended && !overlayVisible && !navigationOverlay && !composerOverlay && !moreOpen && !downloadsOpen && !(addressOpen && suggestions.length) && rect.width>0 && rect.height>0);
+        const visible=Boolean(state.running && !home && !opening && !document.hidden && !suspended && !overlayVisible && !navigationOverlay && !composerOverlay && !moreOpen && !downloadsOpen && !(addressOpen && suggestions.length) && rect.width>0 && rect.height>0);
         const bounds={x:rect.x,y:rect.y,width:rect.width,height:rect.height};
         const identity=JSON.stringify({visible,target_id:state.native_target_id,...(visible?bounds:{})});
         try {
           if(identity===lastMounted)return;
-          if (!visible && !home && !suspended && !document.hidden) {
+          if (!visible && !home && !opening && !suspended && !document.hidden) {
             const result=await mountNative({prepare_only:true,target_id:state.native_target_id});
             if(cancelled)return;
             if(result?.still) {
@@ -619,16 +619,12 @@
       document.addEventListener('visibilitychange',update);
       update();
       return ()=>{cancelled=true;cancelAnimationFrame(frame);observer?.disconnect();layoutObserver?.disconnect();window.removeEventListener('resize',update);window.removeEventListener('vellum:composer-popup',update);window.removeEventListener('vellum:shell-overlay',update);document.removeEventListener('visibilitychange',update);};
-    }, [native,state.running,state.native_target_id,home,expanded,suspended,overlayVisible,moreOpen,downloadsOpen,addressOpen,suggestions.length,signin?.status]);
+    }, [native,state.running,state.native_target_id,home,expanded,suspended,overlayVisible,moreOpen,downloadsOpen,addressOpen,suggestions.length,opening]);
     useEffect(()=>()=>{if(native)nativeBridge?.mount({visible:false}).catch(()=>{});},[native,nativeBridge]);
-    useEffect(()=>{if(native)nativeBridge?.signIn?.({check:true}).then(result=>setSigninBrowser(result?.browser||'')).catch(()=>{});},[native,nativeBridge]);
-    useEffect(()=>{if(signin?.status!=='done')return;const timer=setTimeout(()=>setSignin(null),8000);return()=>clearTimeout(timer);},[signin]);
 
     useEffect(()=>{
       if (!native || !nativeBridge) return;
       return nativeBridge.subscribe(event=>{
-        if (event.type==='signin_needed') { if(event.browser)setSigninBrowser(event.browser); setSignin(state=>state && ['checking','waiting','finishing','importing'].includes(state.status) ? state : {status:'offer', browser:event.browser || ''}); return; }
-        if (event.type==='signin') { setSignin(event.status==='cancelled' ? null : event); return; }
         if(current.current.suspended)return;
         if (event.type==='take_over') { if (current.current.state.control==='agent') command('take_over'); return; }
         if(event.type==='command'){window.VellumCommands?.runtime?.dispatch({...event.input,preventDefault(){},stopPropagation(){}},{native:true,browser:true});return;}
@@ -718,7 +714,21 @@
         } catch (failure) { if (operation !== 'hover') setError(failure.message); }
         finally { if (!input && operation !== 'resize') setBusy(false); if (operation === 'click') takingOver.current = false; }
       };
-      queue.current = queue.current.then(work, work);
+      // The person's own navigation goes straight to the page. It only waits for
+      // earlier commands (a tab being created or selected) that decide which page that is.
+      const direct = native && nativeBridge?.navigate && ['navigate','back','forward','reload','stop'].includes(operation);
+      const go = async () => {
+        const target = current.current.state.native_target_id;
+        if (!direct || !current.current.state.running || !target) return operation === 'stop' ? false : work();
+        try {
+          await nativeBridge.navigate({action:operation, target_id:target, url:arguments_.url, ignore_cache:arguments_.ignore_cache === true});
+          setError('');
+          return true;
+        } catch (_) { return operation === 'stop' ? false : work(); }
+      };
+      if (direct && waiting.current === 0) return go();
+      waiting.current += 1;
+      queue.current = queue.current.then(go, go).finally(() => { waiting.current -= 1; });
       return queue.current;
     };
     useEffect(() => {
@@ -832,8 +842,8 @@
     };
     const transfers=state.downloads||[],activeTransfers=transfers.filter(file=>file.state==='downloading'),known=activeTransfers.length>0&&activeTransfers.every(file=>file.total_bytes>0),totalBytes=activeTransfers.reduce((sum,file)=>sum+(file.total_bytes||0),0),received=activeTransfers.reduce((sum,file)=>sum+(file.received_bytes||0),0),percent=known?Math.min(100,Math.round(received/totalBytes*100)):null;
     const allPaused=activeTransfers.length>0&&activeTransfers.every(file=>file.paused),attention=transfers.filter(file=>!file.acknowledged&&['failed','saved'].includes(file.state)).sort((a,b)=>Number(b.state==='failed')-Number(a.state==='failed'))[0];
-    // Downloads live in Settings > Browser > History & downloads, not a popup.
-    const toggleDownloads=()=>{setMoreOpen(false);setDownloadsOpen(false);command('ack_downloads');onSettings?.('History & downloads');};
+    // Downloads live in Settings > Browser > Download history, not a popup.
+    const toggleDownloads=()=>{setMoreOpen(false);setDownloadsOpen(false);command('ack_downloads');onSettings?.('downloads');};
     const downloadLabel=activeTransfers.length?(allPaused?'Downloads paused':known?'Downloading · '+percent+'%':'Downloads in progress'):attention?.state==='failed'?'Download failed':attention?'Download complete':'Downloads';
     return <aside hidden={hidden} inert={hidden?'':undefined} className={'browser-panel' + (expanded ? ' browser-expanded' : '')} aria-label="Vellum browser" data-ui-reference="browser-panel" data-shared-tabs={sharedTabs}
       onKeyDownCapture={shortcut} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setDownloadsOpen(false); setMoreOpen(false); } }}>
@@ -858,9 +868,9 @@
       </header>
       <>
         <form className="browser-address-row" onSubmit={navigate}>
-          <button type="button" className="browser-icon" title="Back" onClick={() => command('back')} disabled={!active || busy}><Icon name="back"/></button>
-          <button type="button" className="browser-icon" title="Forward" onClick={() => command('forward')} disabled={!active || busy}><Icon name="forward"/></button>
-          <button type="button" className="browser-icon browser-reload" title="Reload" data-loading={reloading || undefined} onClick={() => command('reload')} disabled={!active || busy}><Icon name="reload"/></button>
+          <button type="button" className="browser-icon" title="Back" onClick={() => command('back')} disabled={!active || (native ? active.can_go_back === false : busy)}><Icon name="back"/></button>
+          <button type="button" className="browser-icon" title="Forward" onClick={() => command('forward')} disabled={!active || (native ? active.can_go_forward === false : busy)}><Icon name="forward"/></button>
+          <button type="button" className="browser-icon browser-reload" title={canStop ? 'Stop loading' : 'Reload'} data-loading={reloading && !canStop || undefined} onClick={() => command(canStop ? 'stop' : 'reload')} disabled={!active || !native && busy}><Icon name={canStop ? 'close' : 'reload'}/></button>
           <button type="button" className="browser-icon" title="Home" onClick={() => command('navigate', {url:'about:blank'})}><Icon name="home"/></button>
           <div className="browser-omnibox-wrap">
             <label className="browser-omnibox"><BrandIcon engine={engine} size={16}/><input ref={addressRef} aria-label="Browser address" aria-keyshortcuts="Alt+L" role="combobox" aria-autocomplete="both" aria-expanded={addressOpen && suggestions.length > 0} aria-controls="browser-address-suggestions" aria-activedescendant={addressOpen && selectedSuggestion >= 0 ? 'browser-suggestion-' + selectedSuggestion : undefined} autoComplete="off" placeholder={'Search ' + engine.name + ' or enter address'} value={address} onFocus={() => { editingAddress.current = true; if (!focusingBlankAddress.current && address === displayAddress(active?.url)) setAddress(active?.url === 'about:blank' ? '' : active?.url || ''); setAddressQuery(addressRef.current?.value || ''); setAddressOpen(false); setSelectedSuggestion(-1); addressRef.current?.select(); }} onBlur={() => { editingAddress.current = false; setAddressOpen(false); if (!address.trim() || address === active?.url) setAddress(displayAddress(active?.url)); }} onChange={changeAddress} onKeyDown={addressKeyDown} spellCheck={false}/></label>
@@ -879,10 +889,19 @@
         {state.features?.find&&<button type="button" className="browser-menu-row" onClick={()=>{setFindOpen(true);setMoreOpen(false);}}><Icon name="search"/>Find in page</button>}
         {state.features?.zoom&&<div className="browser-zoom-controls"><span>Zoom</span><button type="button" aria-label="Zoom out" disabled={state.zoom_factor<=0.25} onClick={()=>command('zoom',{zoom_factor:Math.max(0.25,(state.zoom_factor||1)-0.1)})}><window.VellumUI.WorkspaceIcon name="Minus" size={14}/></button><button type="button" aria-label="Reset zoom" onClick={()=>command('zoom',{zoom_factor:1})}>{Math.round((state.zoom_factor||1)*100)}%</button><button type="button" aria-label="Zoom in" disabled={state.zoom_factor>=3} onClick={()=>command('zoom',{zoom_factor:Math.min(3,(state.zoom_factor||1)+0.1)})}><window.VellumUI.AppIcon name="Plus" size={14}/></button></div>}
         {state.features?.print&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);command('print');}}>Print…</button>}
-        {native&&nativeBridge?.signIn&&signinBrowser&&<button type="button" className="browser-menu-row" onClick={startSignIn}><Icon name="globe"/>Sign in to Google with {signinBrowser}</button>}
+        {pageUrl&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);navigator.clipboard?.writeText(pageUrl).catch(()=>setError('The address could not be copied.'));}}><Icon name="globe"/>Copy address</button>}
+        {pageUrl&&native&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);window.open(pageUrl,'_blank','noopener');}}><Icon name="forward"/>Open in default browser</button>}
+        {pageUrl&&native&&nativeBridge?.navigate&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);nativeBridge.navigate({action:'screenshot',target_id:state.native_target_id}).catch(()=>setError('The screenshot could not be saved.'));}}><Icon name="download"/>Save screenshot…</button>}
         <button type="button" className="browser-menu-row" onClick={toggleDownloads}><Icon name="download"/>Downloads</button>
-        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.();}}><Icon name="settings"/>History and browser settings</button>
-        <label className="browser-menu-row"><input type="checkbox" checked={preferences.suggestions_enabled !== false} onChange={event => command('preferences', {suggestions_enabled:event.target.checked})}/>Search suggestions</label><p>Suggestions use {engine.name}.</p>
+        <div className="browser-menu-divider"/>
+        <label className="browser-menu-row"><input type="checkbox" checked={preferences.web_link_destination === 'vellum'} onChange={event => saveSetting({web_link_destination:event.target.checked ? 'vellum' : 'default'})}/>Open links in this browser</label>
+        <label className="browser-menu-row"><input type="checkbox" checked={preferences.suggestions_enabled !== false} onChange={event => command('preferences', {suggestions_enabled:event.target.checked})}/>Search suggestions</label>
+        {native&&<label className="browser-menu-row"><input type="checkbox" checked={preferences.keep_cookies !== 'until_quit'} onChange={event => saveSetting({keep_cookies:event.target.checked ? 'always' : 'until_quit'})}/>Stay signed in after quitting</label>}
+        <div className="browser-menu-divider"/>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('sites');}}><Icon name="settings"/>Manage allowed sites…</button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);window.VellumUI.browserSettingsClear=true;onSettings?.('main');}}><Icon name="close"/>Clear browsing data…</button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('history');}}><Icon name="settings"/>History</button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('main');}}><Icon name="settings"/>Browser settings</button>
         <button type="button" className="browser-menu-row" onClick={closeWindow}><Icon name="close"/>Close session</button>
       </section>}
       {attention&&!downloadsOpen&&<button type="button" className="browser-download-peek" role="status" onClick={toggleDownloads}><Icon name="download"/><span>{attention.state==='failed'?'Download failed':'Downloaded'}<strong>{attention.name}</strong></span></button>}
@@ -896,20 +915,6 @@
         </div>) : <p>No downloads in this session.</p>}
       </section>}
       {(error || viewError || active?.error) && <div className="browser-error" role="alert">{error || viewError || active.error}<button className="browser-link" onClick={() => onRefresh()}>Refresh</button></div>}
-      {signin && native && (()=>{const name=signin.browser||signinBrowser;return <div className="browser-signin-notice" role="status" data-status={signin.status}>
-        <Icon name="globe" size={16}/>
-        <span>{signin.status==='offer' ? (name ? 'Google doesn’t allow signing in inside app browsers. Sign in once with '+name+' and Vellum keeps you signed in here.' : 'Google doesn’t allow signing in inside app browsers. Install Chrome, Edge or Brave to sign in.')
-          : signin.status==='checking' ? 'Checking your Google sign-in…'
-          : signin.status==='waiting' ? 'Google sign-in opened in '+(name||'your browser')+'. Finish signing in there and Vellum brings you back automatically.'
-          : signin.status==='finishing' ? 'Signed in. Closing '+(name||'the browser')+' and bringing you back…'
-          : signin.status==='importing' ? 'Bringing your sign-in into Vellum…'
-          : signin.status==='done' ? (signin.imported ? 'Signed in. Vellum copied your session from '+name+'.' : 'No sign-in was found in '+name+'. Try again and finish signing in before closing it.')
-          : signin.message || 'Sign-in did not finish.'}</span>
-        {signin.status==='offer' && name && <button type="button" className="browser-button" onClick={startSignIn}>Sign in with {name}</button>}
-        {signin.status==='error' && name && <button type="button" className="browser-button secondary" onClick={startSignIn}>Try again</button>}
-        {signin.status==='waiting' && <button type="button" className="browser-button secondary" onClick={()=>{setSignin(null);nativeBridge?.signIn?.({cancel:true}).catch(()=>{});}}>Cancel</button>}
-        {!['checking','waiting','finishing','importing'].includes(signin.status) && <button type="button" className="browser-icon" aria-label="Dismiss sign-in notice" onClick={()=>setSignin(null)}><Icon name="close" size={12}/></button>}
-      </div>;})()}
       {findOpen&&<div className="browser-find-row"><window.VellumUI.SurfaceFind label="Find in browser page" onFind={(text,find_next,forward)=>{findQuery.current=text;command('find',{text,find_next,forward});}} onClose={()=>{setFindOpen(false);command('find',{text:''});}}/></div>}
       <div ref={screenRef} className={'browser-screen' + (manual ? ' manual' : '') + (home ? ' browser-screen-home' : '')} tabIndex={state.running && !home && !native ? 0 : -1} role="region" aria-label={home ? 'Browser homepage' : native ? 'Embedded browser page' : manual ? 'Browser page. Click to focus a field, then type. Tab leaves the preview.' : 'Live browser page. Click to take control.'}
         onPointerDown={click} onPointerMove={hover} onPointerLeave={() => {

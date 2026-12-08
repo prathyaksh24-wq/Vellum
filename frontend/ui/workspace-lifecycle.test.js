@@ -56,8 +56,12 @@ test('closing a legacy tab pointing to an ordinary chat preserves that chat',asy
   expect(owner.dispatch).not.toHaveBeenCalled();
   expect(owner.state.properties.items).toEqual([]);
 });
-test('closing one launcher retains and selects the remaining workspace tab',async()=>{
+test('asking for a new tab twice shows one launcher',async()=>{
   const owner=workspace();await owner.openWorkspace('launcher');await owner.openWorkspace('launcher');
+  expect(owner.state.properties.items.map(item=>item.kind)).toEqual(['launcher']);
+});
+test('closing a launcher retains and selects the remaining workspace tab',async()=>{
+  const owner=workspace();await owner.openWorkspace('terminal');await owner.openWorkspace('launcher');
   const [first,second]=owner.state.properties.items;await owner.closeWorkspaceItem(second);
   expect(owner.state.properties.items.map(x=>x.id)).toEqual([first.id]);
   expect(owner.state.properties.active_item).toBe(first.id);expect(owner.state.visible).toBe(true);

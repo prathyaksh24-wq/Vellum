@@ -53,10 +53,6 @@
 .browser-download small{display:block;margin-top:5px;color:var(--dim)}
 .browser-downloads p{font-size:12px;color:var(--dim)}
 .browser-error{padding:10px 16px;display:flex;gap:16px;align-items:center;font-size:12px;line-height:1.5;background:var(--active);flex-shrink:0}
-.browser-signin-notice{padding:8px 12px 8px 16px;display:flex;gap:12px;align-items:center;font-size:12px;line-height:1.5;background:var(--active);color:var(--txt2);flex-shrink:0}
-.browser-signin-notice>span{flex:1;min-width:0}
-.browser-signin-notice>svg{flex-shrink:0;color:var(--dim)}
-.browser-signin-notice .browser-button{white-space:nowrap}
 .body.browser-active .sidebar{background:color-mix(in srgb,var(--bg) 92%,transparent)}
  .body.browser-active .workspace-split>.main{background:transparent;overflow:hidden}
 .body.browser-active .msgs{padding:24px 24px 16px}
@@ -185,3 +181,4 @@ img.browser-brand-icon{background:none;object-fit:contain}
 .browser-reload svg{transition:opacity .15s linear}
 .browser-reload[data-loading] svg{animation:vellum-reload-spin .769s linear infinite}
 @media (prefers-reduced-motion:reduce){.browser-home{animation:none}.browser-reload[data-loading] svg{animation:none;opacity:.55}}
+.browser-menu-divider{height:1px;margin:6px 8px;background:var(--line)}

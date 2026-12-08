@@ -94,6 +94,10 @@ class _BrowserClient:
         """Close the browser session after BROWSER_INACTIVITY_TIMEOUT idle."""
         if self._dedicated is None or self._dedicated.context is None or self._busy:
             return
+        # Tabs the person opened stay open, like in any browser. Only a session the
+        # agent started in the background is cleaned up.
+        if getattr(self._dedicated, "presentation_requested", False) and getattr(self._dedicated, "_native", None) is not None:
+            return
         idle = time.monotonic() - self._last_activity
         timeout = float(get_settings().browser_inactivity_timeout)
         if idle >= timeout:

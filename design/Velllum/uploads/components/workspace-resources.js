@@ -57,8 +57,7 @@
     return sections;
   }
   function workspaceTools({browserAvailable,terminalAvailable,directoryAvailable,open}){
-    const tools=[{id:'files',title:'Files and previews',icon:'FolderOpen',kind:'files',open:()=>open('files')},{id:'chat',title:'Side chat',icon:'Chat',kind:'chat',open:()=>open('chat')}];
-    if(directoryAvailable)tools.unshift({id:'directory',title:'Workspace files',icon:'FolderOpen',kind:'directory',open:()=>open('directory','workspace')});
+    const tools=[directoryAvailable?{id:'directory',title:'Files',icon:'FolderOpen',kind:'directory',open:()=>open('directory','workspace')}:{id:'files',title:'Files',icon:'FolderOpen',kind:'files',open:()=>open('files')},{id:'chat',title:'Side chat',icon:'Chat',kind:'chat',open:()=>open('chat')}];
     if(terminalAvailable)tools.push({id:'terminal',title:'Terminal',icon:'Terminal',kind:'terminal',open:()=>open('terminal')});
     if(browserAvailable)tools.push({id:'browser',title:'Browser',icon:'Globe',kind:'browser',open:()=>open('browser')});
     return tools;

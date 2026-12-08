@@ -17,10 +17,17 @@
 .workspace-control-divider{height:15px;width:1px;background:var(--line);margin:0 6px}
 .workspace-header-start{min-width:0;flex:1;gap:8px}.workspace-title{font-size:15px;font-weight:600;line-height:1.4;color:var(--txt);opacity:1;max-width:45ch;min-width:0}
 .workspace-new-tab-page{width:100%;height:100%;overflow:auto;padding:32px 24px;box-sizing:border-box;scrollbar-width:thin;background:var(--bg);color:var(--txt)}
-.workspace-new-address{display:flex;align-items:center;gap:12px;max-width:880px;margin:0 auto;padding:7px 12px;background:var(--input);border:1px solid var(--line);border-radius:22px;color:var(--dim)}
+.workspace-new-address{position:relative;display:flex;align-items:center;gap:12px;max-width:880px;margin:0 auto;padding:7px 12px;background:var(--input);border:1px solid var(--line);border-radius:22px;color:var(--dim)}
 .workspace-new-address:focus-within{border-color:var(--ember)}
 .workspace-new-address input{flex:1;min-width:0;background:transparent;border:0;outline:none;color:var(--txt);font:inherit;font-size:13px;padding:4px 0}
 .workspace-new-address .tbtn{width:28px;height:28px}
+.workspace-new-address[aria-busy=true]{opacity:.7}
+.workspace-address-suggestions{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 6px);padding:6px;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.28);display:flex;flex-direction:column}
+.workspace-address-suggestions button{display:flex;align-items:center;gap:12px;min-height:34px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:var(--txt);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.workspace-address-suggestions button:hover,.workspace-address-suggestions button[aria-selected=true]{background:var(--hover)}
+.workspace-address-suggestions span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.workspace-address-suggestions small{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.workspace-directory-heading{margin:10px 10px 4px;font-size:11px;font-weight:500;color:var(--dim)}
 .workspace-tool-section{width:min(660px,100%);margin:38px auto 0}
 .workspace-tool-section h2{font-size:12px;font-weight:500;margin:0 0 17px;color:var(--dim)}
 .workspace-tool-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}

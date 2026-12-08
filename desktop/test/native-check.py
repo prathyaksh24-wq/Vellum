@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 from agent.contracts.browser import BrowserControl,BrowserSettingsCommand
 
-from agent.mcp import dedicated_browser, electron_browser, playwright_tools
+from agent.mcp import dedicated_browser, electron_browser, browser_runtime
 from agent.agents.browser import BrowserAgent
 from agent.tools.capabilities.browser_service import BrowserCapabilityService
 
@@ -13,7 +13,7 @@ root=Path(os.environ['VELLUM_NATIVE_TEST_ROOT'])
 dedicated_browser._resolve_against_repo=lambda value:root/Path(value)
 electron_browser._resolve_against_repo=lambda value:root/Path(value)
 fixture=os.environ['VELLUM_NATIVE_FIXTURE_URL']
-state=playwright_tools.browser_session('agent_open')
+state=browser_runtime.browser_session('agent_open')
 assert state.render_transport=='native' and state.running and len(state.tabs)==1
 assert state.browser_name=='Chromium' and state.native_target_id
 
@@ -35,7 +35,7 @@ result=agent.answer('Use the browser to type black holes in the fixture search a
 assert result.status=='answered',(result.summary,result.analysis)
 
 async def inspect():
-    owner=playwright_tools._client._dedicated
+    owner=browser_runtime._client._dedicated
     assert await owner.active_page.locator('#result').inner_text()=='Applied: black holes'
     assert await owner.active_page.locator('[data-vellum-agent-cursor]').count()==1
     assert await owner.active_page.evaluate('typeof window.VellumDesktop')=='undefined'
@@ -104,7 +104,7 @@ async def inspect():
     assert not (await owner.status()).running
 
 try:
-    playwright_tools._worker.submit(inspect()).result(timeout=30)
+    browser_runtime._worker.submit(inspect()).result(timeout=30)
     search_step=0
     def search_plan(goal,snapshot,history):
         global search_step
@@ -122,11 +122,11 @@ try:
     assert search_result.status=='answered',(search_result.summary,search_result.analysis)
     assert search_step==5
     async def check_search():
-        owner=playwright_tools._client._dedicated
+        owner=browser_runtime._client._dedicated
         assert owner.active_page.url.endswith('/article')
         await owner.close()
-    playwright_tools._worker.submit(check_search()).result(timeout=10)
+    browser_runtime._worker.submit(check_search()).result(timeout=10)
     print('Visible native search passed: rejected guessed URL, typed query, observed delayed suggestion, clicked its real link.')
     print('Verified BrowserAgent actions, cursor, tabs, fullscreen exit, separate profiles, cookie clearing, downloads, and no streaming.')
 finally:
-    playwright_tools.shutdown()
+    browser_runtime.shutdown()

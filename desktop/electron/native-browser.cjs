@@ -3,7 +3,6 @@ const CommandRegistry = require('./commands.cjs');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const {randomBytes, randomUUID, timingSafeEqual} = require('node:crypto');
-const {needsBrowserSignIn, findSignInBrowser, runBrowserSignIn} = require('./browser-signin.cjs');
 
 function profilePath(root, identity) {
   if (!/^(default|[a-f0-9]{32})$/.test(identity)) throw new Error('Unknown browser profile.');
@@ -28,9 +27,11 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
   const {WebContentsView, session, ipcMain, Menu, screen, dialog} = electron;
   const token = randomBytes(32).toString('hex');
   const tabs = new Map(), downloads = new Map();
-  let preferences, profile, active = '', mount = null, humanInput = false, agentAction = false, control = 'closed', still = '', signInRun = null, signInQuietUntil = 0;
+  let preferences, profile, active = '', mount = null, humanInput = false, agentAction = false, control = 'closed', still = '', publishTimer = null;
+  const popups = new Set();
   const activeSession = () => session.fromPath(profilePath(root, profile.id));
   const owned = contents => [...tabs.values()].find(tab => tab.view.webContents === contents);
+  const guest = contents => owned(contents) || [...popups].some(window => !window.isDestroyed() && window.webContents === contents);
   async function applyCursor(tab) {
     const settings=preferences || {};
     const signature=JSON.stringify([settings.cursor_style,settings.cursor_size,settings.cursor_image,settings.cursor_hotspot_x,settings.cursor_hotspot_y]);
@@ -58,6 +59,62 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     try { origin = new URL(url).origin; } catch { return 'block'; }
     const rule = profile.site_rules.find(item => item.origin === origin);
     return (rule?.permissions || profile.site_defaults)[category] || 'block';
+  }
+  // Tell the workspace what every tab is doing as it happens, rather than waiting for its next poll.
+  function tabState() {
+    return [...tabs].filter(([,item])=>!item.view.webContents.isDestroyed()).map(([id,item])=>{
+      const page=item.view.webContents;
+      return {target_id:id,background:item.background,behind:item.behind===true,url:page.getURL()||'about:blank',title:pageTitle(page),
+        loading:page.isLoadingMainFrame(),error:item.error||'',can_go_back:!!page.navigationHistory?.canGoBack(),can_go_forward:!!page.navigationHistory?.canGoForward()};
+    });
+  }
+  function publish() {
+    if (publishTimer) return;
+    publishTimer=setTimeout(()=>{
+      publishTimer=null;
+      const window=mount?.window;
+      if (window && !window.isDestroyed()) window.webContents.send('vellum:browser-event',{type:'state',active_target_id:active,tabs:tabState().filter(tab=>!tab.background)});
+    },30);
+    publishTimer.unref?.();
+  }
+  async function openTab(details) {
+    const behind=details.disposition==='background-tab';
+    const {target_id}=await create(false,behind);
+    const page=tabs.get(target_id)?.view.webContents;
+    if(!page)return;
+    const body=details.postBody;
+    await page.loadURL(webURL(details.url),{
+      ...(details.referrer?.url?{httpReferrer:details.referrer}:{}),
+      ...(body?.data?.length?{postData:body.data,extraHeaders:'Content-Type: '+body.contentType+(body.boundary?'; boundary='+body.boundary:'')}:{}),
+    }).catch(()=>{});
+  }
+  function openPopup(options,url) {
+    const size=(value,fallback,low,high)=>Math.round(Math.max(low,Math.min(high,Number.isFinite(value)&&value>0?value:fallback)));
+    const parent=mount&&!mount.window.isDestroyed()?mount.window:undefined;
+    const window=new electron.BrowserWindow({width:size(options.width,520,320,1280),height:size(options.height,680,320,960),
+      parent,center:true,show:true,autoHideMenuBar:true,webContents:options.webContents,
+      webPreferences:{session:activeSession(),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
+    const contents=window.webContents;
+    popups.add(window);
+    window.once('closed',()=>popups.delete(window));
+    window.removeMenu?.();
+    // Show the real site, not a name the page chose, so a sign-in page can be recognised.
+    const title=()=>{if(window.isDestroyed())return;let host='';try{host=new URL(contents.getURL()||url).host;}catch{}window.setTitle(host||'Vellum');};
+    contents.on('page-title-updated',event=>{event.preventDefault();title();});
+    contents.on('did-navigate',title);title();
+    const guard=(event,next)=>{try{webURL(next);}catch{event.preventDefault();}};
+    contents.on('will-navigate',guard);
+    contents.on('will-redirect',(event,next,_inPlace,main)=>{if(main)guard(event,next);});
+    contents.on('will-prevent-unload',event=>event.preventDefault());
+    contents.on('context-menu',(_event,info)=>{
+      if(info.isEditable||info.selectionText)Menu.buildFromTemplate([...(info.isEditable?[{role:'cut'},{role:'copy'},{role:'paste'}]:[{role:'copy'}]),{role:'selectAll'}]).popup({window});
+    });
+    contents.setWindowOpenHandler(details=>{
+      try{webURL(details.url);openTab({...details,disposition:'foreground-tab'}).catch(()=>{});}catch{}
+      return {action:'deny'};
+    });
+    if(!options.webContents)window.loadURL(url).catch(()=>{});
+    return contents;
   }
   function sendShortcut(command) {
     if (mount && !mount.window.isDestroyed()) {
@@ -106,7 +163,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     tab.previewRequest=pending;
     try{return await pending;}finally{if(tab.previewRequest===pending)tab.previewRequest=null;}
   }
-  async function create(background = false) {
+  async function create(background = false, behind = false) {
     if (!profile) throw new Error('Open the browser profile first.');
     const view = new WebContentsView({webPreferences:{
       session: activeSession(), sandbox:true, contextIsolation:true, nodeIntegration:false,
@@ -122,26 +179,16 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     // Navigation and planning may begin before the workspace has mounted the pane.
     view.setBounds({x:0,y:0,width:1280,height:800});
     const target = contents.getOrCreateDevToolsTargetId();
-    const tab = {view, background, parent:null, fullscreen:false};
+    const tab = {view, background, behind, parent:null, fullscreen:false};
     tabs.set(target, tab);
     contents.on('did-finish-load',()=>{captureTabPreview(tab).catch(()=>{});});
-    if (!background) active = target;
+    if (!background && !behind) active = target;
     const navigate = (event, url) => { try { webURL(url); } catch { event.preventDefault(); } };
     contents.on('will-navigate', navigate);
     contents.on('will-redirect', (event, url, _inPlace, main) => { if (main) navigate(event, url); });
     contents.on('did-navigate', present);
-    contents.on('did-navigate', (_event, url) => {
-      if (!needsBrowserSignIn(url) || !mount || mount.window.isDestroyed()) return;
-      // Hand the person straight to their real browser; the agent's own visits
-      // and a recently finished or cancelled hand-off only offer it.
-      if (control !== 'agent' && !signInRun && Date.now() > signInQuietUntil && target === active) {
-        signIn(mount.window).catch(() => {});
-        return;
-      }
-      mount.window.webContents.send('vellum:browser-event', {type:'signin_needed', target_id:target, browser:findSignInBrowser()?.name || ''});
-    });
     contents.on('did-finish-load',()=>{tab.cursorSignature='';applyCursor(tab).catch(()=>{});});
-    contents.on('destroyed', () => { tabs.delete(target); if (active === target) active = [...tabs.keys()][0] || ''; present(); });
+    contents.on('destroyed', () => { tabs.delete(target); if (active === target) active = [...tabs.keys()][0] || ''; present(); publish(); });
     contents.on('enter-html-full-screen', () => {
       tab.fullscreen = true;
       if (mount) { tab.wasFullscreen = mount.window.isFullScreen(); mount.window.setFullScreen(true); }
@@ -168,34 +215,71 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
         mount.window.webContents.send('vellum:browser-event',{type:'command',input:inputEvent});
       }
     });
-    contents.setWindowOpenHandler(({url}) => {
-      if (permissionFor(contents.getURL(), 'popups') === 'allow') {
-        try { webURL(url); create(false).then(next => tabs.get(next.target_id)?.view.webContents.loadURL(url)).catch(() => {}); } catch {}
+    contents.on('input-event', (_event, input) => {
+      if (['mouseDown','mouseUp','keyDown','rawKeyDown','touchStart','touchEnd','gestureTap'].includes(input.type)) tab.gestureAt = Date.now();
+    });
+    contents.setWindowOpenHandler(details => {
+      try { webURL(details.url || 'about:blank'); } catch { return {action:'deny'}; }
+      // Like any browser: what a click asked for opens. A page opening windows on its
+      // own needs the site's pop-up permission.
+      const asked = agentAction || Date.now() - (tab.gestureAt || 0) < 5000;
+      if (!asked && permissionFor(contents.getURL(), 'popups') !== 'allow') return {action:'deny'};
+      // A sized pop-up (Google, GitHub and Apple sign-in) must stay connected to the page
+      // that opened it, or the sign-in can never report back.
+      if (details.disposition === 'new-window' && !agentAction) {
+        return popups.size >= 6 ? {action:'deny'} : {action:'allow', createWindow:options => openPopup(options, details.url)};
       }
+      openTab(details).catch(() => {});
       return {action:'deny'};
     });
+    contents.on('will-prevent-unload', event => {
+      // Electron otherwise cancels the navigation silently: the click looks dead.
+      let leave = true;
+      if (!agentAction && mount && !mount.window.isDestroyed() && mount.visible && target === active) {
+        leave = dialog.showMessageBoxSync(mount.window, {type:'question', message:'Leave this page?',
+          detail:'Changes you made may not be saved.', buttons:['Leave','Stay'], defaultId:0, cancelId:1}) === 0;
+      }
+      if (leave) event.preventDefault();
+    });
+    contents.on('render-process-gone', (_event, details) => {
+      if (['clean-exit','launch-failed','integrity-failure'].includes(details.reason)) return;
+      if (Date.now() - (tab.recoveredAt || 0) < 15000) { tab.error='This page stopped working. Reload it to try again.'; publish(); return; }
+      tab.recoveredAt = Date.now();
+      setTimeout(() => { if (!contents.isDestroyed()) contents.reload(); }, 300);
+    });
+    contents.on('did-start-navigation', details => { if (details.isMainFrame && !details.isSameDocument) { tab.error=''; publish(); } });
+    contents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
+      if (!isMainFrame || code === -3) return;
+      tab.error = code === -105 || code === -137 ? 'This site could not be found. Check the address.'
+        : code === -106 ? 'You are offline. Check your connection and reload.'
+        : code === -102 ? 'This site refused to connect.' : 'This page could not load (' + (description || code) + ').';
+      publish();
+    });
+    for (const name of ['did-start-loading','did-stop-loading','did-navigate','did-navigate-in-page','page-title-updated']) contents.on(name, publish);
     contents.on('context-menu', (_event, info) => {
       const items = info.isEditable ? [{role:'cut'}, {role:'copy'}, {role:'paste'}, {role:'selectAll'}]
         : info.selectionText ? [{role:'copy'}, {role:'selectAll'}] : [{label:'Back',click:()=>sendShortcut('back')},{label:'Reload',click:()=>sendShortcut('reload')}];
       Menu.buildFromTemplate(items).popup({window:tab.parent || ownerWindow()});
     });
     await contents.loadURL('about:blank');
-    present();
+    present(); publish();
     return {target_id:target};
   }
   function configureSession() {
     const browserSession = activeSession();
     browserSession.setUserAgent(browserUserAgent(browserSession.getUserAgent()));
     browserSession.setPermissionCheckHandler((contents, permission) => {
-      const tab = owned(contents);
-      if (!tab) return false;
-      if (permission === 'fullscreen') return true;
+      if (!guest(contents)) return false;
+      if (['fullscreen','clipboard-sanitized-write'].includes(permission)) return true;
+      // Embedded sign-in frames ask for this to see the session they just created.
+      if (['storage-access','top-level-storage-access'].includes(permission)) return profile.site_defaults.third_party_cookies !== 'block';
       const key = {geolocation:'location', media:'camera', notifications:'notifications'}[permission];
       return key && permissionFor(contents.getURL(), key) === 'allow';
     });
     browserSession.setPermissionRequestHandler(async (contents, permission, callback, details) => {
-      if (!owned(contents)) return callback(false);
-      if (permission === 'fullscreen') return callback(true);
+      if (!guest(contents)) return callback(false);
+      if (['fullscreen','clipboard-sanitized-write'].includes(permission)) return callback(true);
+      if (['storage-access','top-level-storage-access'].includes(permission)) return callback(profile.site_defaults.third_party_cookies !== 'block');
       const keys = permission === 'media' ? (details.mediaTypes || []).map(type=>type === 'audio' ? 'microphone' : 'camera')
         : [{geolocation:'location',notifications:'notifications',clipboard:'clipboard'}[permission]];
       if (!keys.length || keys.some(key => !key || permissionFor(contents.getURL(), key) === 'block')) return callback(false);
@@ -207,6 +291,12 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
         callback(answer.response === 1);
       } catch { callback(false); }
     });
+    // Inspecting every request and response slows every page, so only do it for a profile that blocks something.
+    const blocks = [profile.site_defaults, ...profile.site_rules.map(rule => rule.permissions || {})].some(rules => rules.images === 'block' || rules.javascript === 'block');
+    if (!blocks) {
+      browserSession.webRequest.onBeforeRequest(null);
+      browserSession.webRequest.onHeadersReceived(null);
+    } else {
     browserSession.webRequest.onBeforeRequest((details, callback) => callback({cancel:
       details.resourceType === 'image' && permissionFor(details.url, 'images') === 'block'}));
     browserSession.webRequest.onHeadersReceived((details,callback)=>{
@@ -217,6 +307,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       if (directives.length) headers['Content-Security-Policy']=[...(headers['Content-Security-Policy'] || []),directives.join('; ')];
       callback({responseHeaders:headers});
     });
+    }
     browserSession.removeAllListeners('will-download');
     browserSession.on('will-download', (event, item, contents) => {
       const tab = owned(contents);
@@ -237,6 +328,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     });
   }
   async function close() {
+    for (const window of [...popups]) if (!window.isDestroyed()) window.destroy();
     for (const record of downloads.values()) {
       if (!['completed','cancelled','interrupted'].includes(record.state)) record.item.cancel();
     }
@@ -246,58 +338,40 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     }
     tabs.clear(); active=''; control='closed'; humanInput=false;
   }
-  // Sign in with the person's real browser, then copy that session in here.
-  function signInProfileDir(browser) {
-    const base = path.dirname(profilePath(root, profile.id));
-    const dir = path.join(base, 'signin-' + browser.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'));
-    // Earlier builds kept one Brave helper profile at signin-browser.
-    const legacy = path.join(base, 'signin-browser');
-    if (browser.name === 'Brave' && !require('node:fs').existsSync(dir) && require('node:fs').existsSync(legacy)) {
-      try { require('node:fs').renameSync(legacy, dir); } catch {}
-    }
-    return dir;
+  // Until a page names itself, Chromium uses its whole address as the title.
+  function pageTitle(page) {
+    const title=page.getTitle(),url=page.getURL();
+    if(!title||!/^https?:/.test(url)||!url.replace(/^https?:\/\/(www\.)?/,'').startsWith(title.replace(/^https?:\/\/(www\.)?/,'')))return title;
+    const host=new URL(url).hostname;
+    return title.length>host.length?host:title;
   }
-  function bringToFront(window) {
-    if (!window || window.isDestroyed()) return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    // Windows only lets a background app take focus while it is topmost.
-    window.setAlwaysOnTop(true);
-    window.focus();
-    setTimeout(() => { if (!window.isDestroyed()) window.setAlwaysOnTop(false); }, 400);
+  async function saveScreenshot(page) {
+    const image=await page.capturePage();
+    if(image.isEmpty())throw new Error('The screenshot could not be taken.');
+    let name='page';try{name=new URL(page.getURL()).hostname||name;}catch{}
+    const choice=await dialog.showSaveDialog(ownerWindow(),{title:'Save screenshot',defaultPath:path.join(electron.app.getPath('pictures'),name+'.png'),filters:[{name:'PNG image',extensions:['png']}]});
+    if(choice.canceled||!choice.filePath)return {saved:false};
+    await fs.writeFile(choice.filePath,image.toPNG());
+    return {saved:true};
   }
-  async function signIn(window, data = {}) {
-    if (data.cancel === true) { signInQuietUntil = Date.now() + 60000; signInRun?.controller.abort(); return {status:'cancelled'}; }
-    if (data.check === true) return {browser:findSignInBrowser()?.name || ''};
-    if (!profile) throw new Error('Open the browser first.');
-    if (signInRun) return {status:'waiting', browser:signInRun.browser.name};
-    const browser = findSignInBrowser();
-    if (!browser) throw new Error('Install Chrome, Edge or Brave to sign in to Google.');
-    const page = tabs.get(active)?.view.webContents;
-    const current = page && !page.isDestroyed() ? page.getURL() : '';
-    const url = webURL(needsBrowserSignIn(current) ? current : 'https://accounts.google.com/ServiceLogin?continue=' + encodeURIComponent(current && current !== 'about:blank' ? current : 'https://www.youtube.com/'));
-    const notify = update => { if (!window.isDestroyed()) window.webContents.send('vellum:browser-event', {type:'signin', ...update}); };
-    const controller = new AbortController();
-    signInRun = {browser, controller};
-    try {
-      const result = await runBrowserSignIn({browser, url, signal:controller.signal, targetSession:activeSession(),
-        profileDir:signInProfileDir(browser), onStatus:notify});
-      // If Google still asks to sign in after this, offer rather than loop.
-      signInQuietUntil = Date.now() + 60000;
-      if (page && !page.isDestroyed()) {
-        let next = '';
-        try { next = needsBrowserSignIn(page.getURL()) ? webURL(new URL(page.getURL()).searchParams.get('continue') || '') : ''; } catch {}
-        if (next) page.loadURL(next).catch(() => {}); else page.reload();
-      }
-      bringToFront(window);
-      notify({status:'done', browser:browser.name, imported:result.imported});
-      return {status:'done', browser:browser.name, imported:result.imported};
-    } catch (failure) {
-      signInQuietUntil = Date.now() + 60000;
-      bringToFront(window);
-      notify({status:controller.signal.aborted ? 'cancelled' : 'error', browser:browser.name, message:failure.message});
-      throw failure;
-    } finally { signInRun = null; }
+  // The person's own navigation. It goes straight to the page instead of through
+  // the agent's automation connection, so it never waits for the agent.
+  function navigateTab(data) {
+    const page=tabs.get(data.target_id)?.view.webContents;
+    if(!page||page.isDestroyed())throw new Error('This embedded tab is closed.');
+    if(data.action==='navigate') {
+      const url=webURL(String(data.url||''));
+      tabs.get(data.target_id).error='';
+      page.loadURL(url).catch(()=>{}); // did-fail-load reports the reason
+    } else if(data.action==='back') { if(page.navigationHistory.canGoBack())page.navigationHistory.goBack(); }
+    else if(data.action==='forward') { if(page.navigationHistory.canGoForward())page.navigationHistory.goForward(); }
+    else if(data.action==='reload') { if(data.ignore_cache===true)page.reloadIgnoringCache(); else page.reload(); }
+    else if(data.action==='stop')page.stop();
+    else if(data.action==='screenshot')return saveScreenshot(page);
+    else throw new Error('Unsupported browser control.');
+    if(control==='agent'&&!agentAction)humanInput=true;
+    publish();
+    return {};
   }
   const commands = {
     async open(data) {
@@ -323,7 +397,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     },
     async status() {
       const tab=tabs.get(active), bounds=tab?.view.getBounds();
-      const result={active_target_id:active,zoom_factor:tab?.view.webContents.getZoomFactor?.()||1,tabs:[...tabs].filter(([,item])=>!item.view.webContents.isDestroyed()).map(([id,item])=>({target_id:id,background:item.background})),
+      const result={active_target_id:active,zoom_factor:tab?.view.webContents.getZoomFactor?.()||1,tabs:tabState(),
         human_input:humanInput, viewport:bounds && bounds.width>=240 && bounds.height>=160 ? {width:bounds.width,height:bounds.height} : null,
         downloads:[...downloads.values()].filter(item=>item.profile_id===profile?.id).map(({id,name,target_id,received_bytes,total_bytes,paused})=>({id,name,target_id,received_bytes,total_bytes,paused}))};
       humanInput=false; return result;
@@ -431,11 +505,12 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       const zoom=window.webContents.getZoomFactor();
       const x=Math.max(0,Math.round(rect.x*zoom)), y=Math.max(0,Math.round(rect.y*zoom));
       mount={window,visible:true,bounds:{x,y,width:Math.max(1,Math.min(Math.round(rect.width*zoom),width-x)),height:Math.max(1,Math.min(Math.round(rect.height*zoom),height-y))}};
-      active=data.target_id;still='';present();
+      active=data.target_id;still='';present();publish();
     },
     unmount(window) { if(mount?.window===window) {mount=null;present();} },
-    signIn,
+    navigate(data) { return navigateTab(data); },
     async stop() {
+      if(profile&&preferences?.keep_cookies==='until_quit')await activeSession().clearStorageData({storages:['cookies','localstorage','indexdb','serviceworkers','cachestorage']}).catch(()=>{});
       await close();server.close();
       try { const value=JSON.parse(await fs.readFile(descriptorPath,'utf8')); if (value.token===token) await fs.unlink(descriptorPath); } catch {}
     },

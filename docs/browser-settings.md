@@ -1,6 +1,8 @@
 # Browser settings and profiles
 
-Open Settings → Browser, or Browser menu → Browser settings. Named profiles
+Open Settings → Browser, or Browser menu → Browser settings. The page lists
+Browser control, General, Downloads and Permissions. **Manage** opens Profiles,
+Pointer, Browsing history, Download history, Site access and Site settings. Named profiles
 have separate Brave user-data directories, cookies, history and activity. The
 original Personal profile keeps `data/browser-session/profile`, preserving
 existing sign-ins. New profiles use `data/browser-session/profiles/<id>/profile`.
@@ -21,6 +23,8 @@ General preferences cover the five search engines, SearXNG instance URL, search
 suggestions, full URL display, web/local link destinations, history reads and
 BrowserAgent's screenshot tool. Link destinations apply to HTTP(S) links in
 Vellum's UI; in the web build, Default browser opens in the hosting browser.
+**Keep cookies** can be Always (the default) or Until quit, which signs out of
+every site when the desktop app closes.
 Preferences can be exported/imported as `vellum-browser-preferences-v1` JSON.
 Profiles, sign-ins, history and download paths are excluded from the export.
 

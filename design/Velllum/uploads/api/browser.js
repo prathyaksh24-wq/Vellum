@@ -113,6 +113,21 @@
       },this);
       return items.slice(0,8);
     },
+    // Merge what the desktop browser just reported into the last known session state.
+    applyTabState: function (state, event) {
+      var reported = new Map((event.tabs || []).map(function (tab) { return [tab.target_id, tab]; }));
+      var changed = false;
+      var tabs = (state.tabs || []).map(function (tab) {
+        var live = reported.get(tab.native_target_id);
+        if (!live) return tab;
+        var title = live.url === 'about:blank' ? 'New tab' : live.title || tab.title;
+        var next = {url:live.url, title:title, loading:!!live.loading, error:live.error || '', can_go_back:!!live.can_go_back, can_go_forward:!!live.can_go_forward};
+        if (Object.keys(next).every(function (key) { return tab[key] === next[key]; })) return tab;
+        changed = true;
+        return Object.assign({}, tab, next);
+      });
+      return changed ? Object.assign({}, state, {tabs:tabs}) : state;
+    },
     frame: function () { return client.request('/api/browser/frame', {cache:'no-store'}); },
     viewport: function (rect) {
       // Preserve the panel's aspect ratio within the transport's bounded viewport.
@@ -148,6 +163,8 @@
       var target = new URL(url);
       if (!['http:', 'https:'].includes(target.protocol)) throw new Error('Open an http or https website.');
       var local = ['localhost','127.0.0.1','[::1]'].includes(target.hostname.toLowerCase());
+      // The desktop app never hands a local address to another browser, so it would open nowhere.
+      if (local && window.VellumDesktop && window.VellumDesktop.browser) return 'vellum';
       return (preferences || {})[local ? 'local_link_destination' : 'web_link_destination'] || 'default';
     },
     point: function (rect, frame, clientX, clientY) {

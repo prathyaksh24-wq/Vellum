@@ -695,9 +695,19 @@ class DedicatedBrowser(BrowserSettingsMixin):
                 if page.url != "about:blank" and id(page) not in self._tab_loads:
                     title = self._tab_titles.get(id(page)) or urlsplit(page.url).hostname or "Page"
                     self._request_title(page)
-                tabs.append(BrowserTab(id=key, native_target_id=self.context.target_for_page(page) if self._native is not None and self.context is not None else '', index=index, title=title or "New tab", url=page.url, active=page is self.active_page,
-                    loading=id(page) in self._tab_loads, error=self._tab_errors.get(id(page), "")))
-                if id(page) not in self._tab_loads:
+                target = self.context.target_for_page(page) if self._native is not None and self.context is not None else ''
+                loading, error = id(page) in self._tab_loads, self._tab_errors.get(id(page), "")
+                # The desktop page knows its own state, including navigation the person
+                # started that never passed through this process.
+                shown = getattr(self.context, 'tab_states', {}).get(target) if target else None
+                if shown and 'loading' in shown:
+                    loading, error = bool(shown['loading']) or loading and page.url == 'about:blank', str(shown.get('error') or '')
+                    if shown.get('title') and page.url != 'about:blank' and shown.get('url') == page.url:
+                        title = str(shown['title'])
+                tabs.append(BrowserTab(id=key, native_target_id=target, index=index, title=(title or "New tab")[:300], url=page.url, active=page is self.active_page,
+                    loading=loading, error=error[:300],
+                    can_go_back=(shown or {}).get('can_go_back'), can_go_forward=(shown or {}).get('can_go_forward')))
+                if not loading:
                     self._remember_address(page.url, title)
         native_tools = self._native is not None and self.active_page is not None
         return BrowserStatus(available=ready, reason=reason, zoom_factor=getattr(self,"_zoom_factor",1), features={"find": self.active_page is not None, "zoom": native_tools, "print": native_tools, "download_controls": self._native is not None}, running=self.context is not None,

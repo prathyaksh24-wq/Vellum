@@ -460,23 +460,29 @@ test('native home never streams frames or forwards typing, and switching engines
   } finally {await act(async()=>root.unmount());rootContainer.remove();}
 });
 
-test('a blocked Google sign-in offers the real-browser hand-off and tracks it to completion',async()=>{
+test('desktop navigation goes straight to the page and stays out of the automation queue',async()=>{
   const api=await autocompleteApi();
-  let emit=()=>{};
-  const native={mount:vi.fn(async()=>({})),subscribe:vi.fn(callback=>{emit=callback;return()=>{};}),
-    signIn:vi.fn(async data=>data?.check ? {browser:'Brave'} : new Promise(()=>{}))};
+  const native={mount:vi.fn(async()=>({})),subscribe:vi.fn(()=>()=>{}),navigate:vi.fn(async()=>({}))};
   window.VellumDesktop={browser:native};
-  const panel=await mountPanel(api,{...manualState(),render_transport:'native',native_target_id:'owned-guest'});
+  const state={...manualState(),render_transport:'native',native_target_id:'owned-guest'};
+  const panel=await mountPanel(api,state);
   try {
-    expect(native.signIn).toHaveBeenCalledWith({check:true});
-    expect(panel.container.querySelector('.browser-signin-notice')).toBeNull();
-    await act(async()=>emit({type:'signin_needed',target_id:'owned-guest',browser:'Brave'}));
-    const notice=panel.container.querySelector('.browser-signin-notice');
-    expect(notice.textContent).toContain('Google doesn’t allow signing in inside app browsers');
-    await act(async()=>[...notice.querySelectorAll('button')].find(button=>button.textContent==='Sign in with Brave').click());
-    expect(native.signIn).toHaveBeenLastCalledWith();
-    expect(panel.container.querySelector('.browser-signin-notice').textContent).toContain('Vellum brings you back automatically');
-    await act(async()=>emit({type:'signin',status:'done',browser:'Brave',imported:42}));
-    expect(panel.container.querySelector('.browser-signin-notice').textContent).toContain('Signed in. Vellum copied your session from Brave.');
+    expect(panel.container.textContent).not.toContain('Sign in with');
+    api.control.mockClear();
+    await act(async()=>panel.container.querySelector('[title="Reload"],[title="Stop loading"]').click());
+    expect(native.navigate).toHaveBeenLastCalledWith({action:'reload',target_id:'owned-guest',url:undefined,ignore_cache:false});
+    expect(api.control).not.toHaveBeenCalled();
+    native.navigate.mockRejectedValueOnce(new Error('closed'));
+    await act(async()=>panel.container.querySelector('[title="Reload"]').click());
+    expect(api.control).toHaveBeenLastCalledWith({operation:'reload'},undefined);
   } finally {await panel.cleanup();delete window.VellumDesktop;}
+});
+
+test('tab changes reported by the desktop browser update only the tab they name',async()=>{
+  const api=await autocompleteApi();
+  const state={tabs:[{id:'a',native_target_id:'one',url:'about:blank',title:'New tab',loading:false},{id:'b',native_target_id:'two',url:'https://b.test/',title:'B',loading:false}]};
+  const next=window.VellumApi.browser.applyTabState(state,{tabs:[{target_id:'one',url:'https://a.test/',title:'A',loading:true,can_go_back:true}]});
+  expect(next.tabs[0]).toMatchObject({id:'a',url:'https://a.test/',title:'A',loading:true,can_go_back:true});
+  expect(next.tabs[1]).toBe(state.tabs[1]);
+  expect(window.VellumApi.browser.applyTabState(next,{tabs:[{target_id:'one',url:'https://a.test/',title:'A',loading:true,can_go_back:true}]})).toBe(next);
 });

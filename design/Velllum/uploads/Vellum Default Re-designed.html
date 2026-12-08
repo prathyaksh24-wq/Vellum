@@ -7399,7 +7399,7 @@ const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='to
   return <React.Fragment>{page}{renderDock ? renderDock(compact, open, () => setOpen(false)) : compact}</React.Fragment>;
 };
 
-const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
+const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onOpenBrowserPage, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
   // Vellum mode has the full-screen Settings; Bots mode has its own window with bot pages only (settings-shell.jsx).
   const tab = ['Reflections','Saved','Feeds'].includes(initialTab) ? 'General' : initialTab === 'Accounts' ? 'Account' : ['Overview','Bots'].includes(initialTab) || !initialTab ? 'General' : initialTab;
   const setTab = onTabChange;
@@ -7627,7 +7627,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           {petdexOn && tab === 'Petdex' && (
             <PetdexTab manifest={petManifest} loading={petLoading} error={petError} installed={petInstalled} active={petActive} size={petSize} hidden={petHidden} onToggleInstall={onPetToggleInstall} onSetActive={onPetSetActive} onSize={onPetSize} onHidden={onPetHidden}/>
           )}
-          {tab === 'Browser' && <window.VellumUI.BrowserSettings onAction={onBrowserSettings} onConfirm={onConfirmBrowserSettings} onCancel={onCancelBrowserSettings} onRefresh={onRefreshBrowser}/>}
+          {tab === 'Browser' && <window.VellumUI.BrowserSettings onAction={onBrowserSettings} onConfirm={onConfirmBrowserSettings} onCancel={onCancelBrowserSettings} onRefresh={onRefreshBrowser} onOpenPage={onOpenBrowserPage && (url=>{onClose();onOpenBrowserPage(url);})}/>}
           {tab === 'Computer use' && <ComputerUseSettings/>}
           {tab === 'Shortcuts' && (
             <React.Fragment>
@@ -8855,10 +8855,18 @@ const App = ({setupHandoff = null} = {}) => {
   const [workspaceEnvironment,setWorkspaceEnvironment]=useState(null);
   const [workspaceFileFocus,setWorkspaceFileFocus]=useState(null);
   const directoryAvailable=!!window.VellumDesktop?.files?.read;
-  const [browserState, setBrowserState] = useState({available:false, running:false, control:'closed', tabs:[], downloads:[]});
+  const [browserState, storeBrowserState] = useState({available:false, running:false, control:'closed', tabs:[], downloads:[]});
+  // The whole app renders from here. A poll that found nothing new must not redraw it.
+  const setBrowserState = React.useCallback(next => storeBrowserState(previous => {
+    const value = typeof next === 'function' ? next(previous) : next;
+    return JSON.stringify(value) === JSON.stringify(previous) ? previous : value;
+  }), []);
+  const browserStateRef = useRef(browserState);
+  browserStateRef.current = browserState;
   const browserSeenSession = useRef(null);
   const browserSuppressed = useRef(false);
   const browserRequestEpoch = useRef(0);
+  const [browserOpening, setBrowserOpening] = useState('');
   const refreshBrowser = async () => {
     const status = await API.browser.status();
     setBrowserState(status);
@@ -8887,6 +8895,14 @@ const App = ({setupHandoff = null} = {}) => {
     }).catch(() => {});
     return () => { alive = false; clearTimeout(timer); };
   }, []);
+  // The desktop browser reports each tab as it changes; polling only confirms it.
+  useEffect(() => window.VellumDesktop?.browser?.subscribe?.(event => {
+    if (event.type === 'closed') { refreshBrowser().catch(() => {}); return; }
+    if (event.type !== 'state') return;
+    const known = new Map((browserStateRef.current.tabs || []).map(tab => [tab.native_target_id, tab]));
+    if (event.tabs.length !== known.size || event.tabs.some(tab => !known.has(tab.target_id))) refreshBrowser().catch(() => {});
+    setBrowserState(previous => window.VellumApi.browser.applyTabState(previous, event));
+  }), []);
   const petdexStateRef = useRef({
     revision: pxLsGet(PETDEX_LS.revision, 0),
     installed: pxLsGet(PETDEX_LS.installed, ['boba']),
@@ -11504,9 +11520,10 @@ const [slashSkills, setSlashSkills] = useState([]);
     try {
       const requestEpoch=++browserRequestEpoch.current;
       const present=async()=>{const receipt=await dispatchSurfacePresentation('right-panel',{visible:true,properties:{content:'browser',layout:mode,active_item:''}},{notify:false,persistence:'session'});if(receipt?.status!=='applied')throw new Error(receipt?.message||'Workspace tabs could not be shown.');};
-      // With an address, start loading it before the panel appears, so the panel never
-      // shows the current (often blank home) tab first and then jumps to the site.
-      const [status]=await Promise.all([refreshBrowser(),initialUrl?null:present()]);
+      // Show the panel at once. With an address it shows that address loading, so it
+      // never flashes the current (often blank home) tab first.
+      if(initialUrl)setBrowserOpening(initialUrl);
+      const [status]=await Promise.all([refreshBrowser(),present()]);
       if(requestEpoch!==browserRequestEpoch.current)return null;
       if(!status.available)throw new Error(status.reason || 'The embedded browser is unavailable. Check Browser settings.');
       // The browser cannot show over Music or Plugins: return to chat so the new tab is visible.
@@ -11520,15 +11537,17 @@ const [slashSkills, setSlashSkills] = useState([]);
         if(initialUrl&&receipt?.status!=='applied')throw new Error(receipt?.message||'The browser could not open that address.');
         applyAppActionReceipt(receipt,{notify:false});
       }else if(newTab||initialUrl){
-        // A blank home tab is reused for the address instead of leaving it behind.
-        const active=(status.tabs||[]).find(tab=>tab.active);
-        const reuse=initialUrl&&active&&active.url==='about:blank'&&!active.loading;
-        const applied=reuse?await commandWorkspaceBrowser('navigate',{url:initialUrl}):await commandWorkspaceBrowser('new_tab',initialUrl?{url:initialUrl}:{});
+        // A blank home tab is reused instead of leaving it behind.
+        const blanks=(status.tabs||[]).filter(tab=>tab.url==='about:blank'&&!tab.loading);
+        const blank=blanks.find(tab=>tab.active)||blanks[0],reuse=!!blank;
+        let applied=true;
+        if(blank&&!blank.active)applied=await commandWorkspaceBrowser('select_tab',{tab_id:blank.id});
+        if(applied)applied=!reuse?await commandWorkspaceBrowser('new_tab',initialUrl?{url:initialUrl}:{}):initialUrl?await commandWorkspaceBrowser('navigate',{url:initialUrl}):true;
         if(!applied)throw new Error(reuse?'The browser could not open that address.':'A new browser tab could not be created.');
       }
-      if(initialUrl&&requestEpoch===browserRequestEpoch.current)await present();
       if(requestEpoch===browserRequestEpoch.current)return await refreshBrowser();
     }catch(error){if(throwOnError)throw error;pushToast(error.message);return null;}
+    finally{if(initialUrl)setBrowserOpening(current=>current===initialUrl?'':current);}
   };
   browserLinkHandler.current = event => {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -11538,17 +11557,15 @@ const [slashSkills, setSlashSkills] = useState([]);
     try { destination = API.browser.linkDestination(link.href, browserState.preferences); } catch (_) { return; }
     if (destination !== 'vellum') return;
     event.preventDefault(); event.stopPropagation();
-    openBrowser().then(status => status?.running ? API.browser.control({operation:'new_tab',url:link.href}) : null).then(refreshBrowser).catch(error => pushToast(error.message));
+    openBrowser({newTab:true,initialUrl:link.href});
   };
   // Show a page from a chat preview: its tab when still open, else a new tab.
   browserPageHandler.current = event => {
     const url = String(event.detail?.url || '');
     if (!/^https?:\/\//i.test(url)) return;
-    openBrowser().then(async status => {
-      if (!status?.running) return null;
-      const tab = (status.tabs || []).find(item => item.url === url);
-      return API.browser.control(tab ? {operation:'select_tab',tab_id:tab.id} : {operation:'new_tab',url});
-    }).then(refreshBrowser).catch(error => pushToast(error.message));
+    const tab = (browserStateRef.current.tabs || []).find(item => item.url === url);
+    if (!tab) { openBrowser({newTab:true,initialUrl:url}); return; }
+    openBrowser().then(status => status?.running ? commandWorkspaceBrowser('select_tab',{tab_id:tab.id}) : null).catch(error => pushToast(error.message));
   };
   const hideBrowserPanel = () => {
     browserPanelRef.current?.prepareHide();
@@ -11847,7 +11864,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if(kind==='chat'&&referenceId&&!isSideChat(chats.find(chat=>chat.id===referenceId)))return;
     const properties=getWorkspacePresentation().properties,items=(properties.items||[]).filter(item=>item.id!==replaceId);
     const reference=referenceId || (kind==='files'?(activeChatId||'library'):['launcher','directory'].includes(kind)?'workspace':'');
-    let item=items.find(item=>item.kind===kind && (['files','directory','integration','chat'].includes(kind)&&reference&&item.reference_id===reference));
+    let item=items.find(item=>item.kind===kind && (['launcher','files','directory','integration','chat'].includes(kind)&&reference&&item.reference_id===reference));
     if(!item){
       if(items.length>=12)throw new Error('Close a workspace view before opening another.');
       let chat,opening;
@@ -11865,7 +11882,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         setChats(previous=>previous.some(row=>row.id===chat.id)?previous:[chat,...previous]);
         } finally {finishOpening();}
       }
-      item={id:opening?.id||'view:'+crypto.randomUUID(),kind,reference_id:chat?.id||(kind==='terminal'?crypto.randomUUID():reference),title:kind==='launcher'?'New tab':kind==='chat'?'Side chat':kind==='terminal'?'Terminal '+(items.filter(row=>row.kind==='terminal').length+1):kind==='directory'?'Workspace files':kind==='integration'?(apps.find(app=>app.id===reference)?.name||'Plugin'):'Files and previews'};
+      item={id:opening?.id||'view:'+crypto.randomUUID(),kind,reference_id:chat?.id||(kind==='terminal'?crypto.randomUUID():reference),title:kind==='launcher'?'New tab':kind==='chat'?'Side chat':kind==='terminal'?'Terminal '+(items.filter(row=>row.kind==='terminal').length+1):kind==='directory'?'Files':kind==='integration'?(apps.find(app=>app.id===reference)?.name||'Plugin'):'Files'};
       try {
         await setWorkspace({items:[...items,item],content:'workspace',active_item:item.id,layout:mode});
       } catch (error) {
@@ -11925,20 +11942,24 @@ const [slashSkills, setSlashSkills] = useState([]);
       // another page or the entire session.
       await commandWorkspaceBrowser('close_tab',{tab_id:item.reference_id});
       const status=await refreshBrowser();
-      if(status.tabs?.length)return;
+      if(status.tabs?.some(tab=>tab.url!=='about:blank'||tab.loading))return;
     }else{
       if (item.kind === 'chat') {
         const ready=await pendingSideChatCreates.current.get(item.id);
         await discardSideChat(ready?.result?.conversation||chats.find(chat => chat.id === item.reference_id));
       }
       const properties=getWorkspacePresentation().properties,remaining=(properties.items||[]).filter(row=>row.id!==item.id);
+      const pages=browserState.tabs.filter(tab=>tab.url!=='about:blank'||tab.loading);
       if (properties.content === 'browser' && browserState.tabs.length) {
         await setWorkspace({items:remaining,content:'browser',active_item:''},getWorkspacePresentation().visible);
         return;
       }
       const active=properties.active_item===item.id?remaining[0]:remaining.find(row=>row.id===properties.active_item);
       if(active){await setWorkspace({items:remaining,active_item:active.id,content:'workspace'});return;}
-      if(browserState.tabs.length){await setWorkspace({items:remaining,active_item:'',content:'browser'});return;}
+      if(pages.length){
+        if(!pages.some(tab=>tab.active))await commandWorkspaceBrowser('select_tab',{tab_id:pages[0].id});
+        await setWorkspace({items:remaining,active_item:'',content:'browser'});return;
+      }
       await setWorkspace({items:remaining,active_item:''},false);return;
     }
     const items=getWorkspacePresentation().properties.items||[];
@@ -11959,7 +11980,8 @@ const [slashSkills, setSlashSkills] = useState([]);
   };
   const closeWorkspaceSummary=()=>{setActivityMsg(null);configureChatDetails({visible:false},{notify:false,persistence:'session'});requestAnimationFrame(()=>document.querySelector('.workspace-summary-toggle')?.focus({preventScroll:true}));};
   const pendingBrowserTabs=usePendingBrowserTabs();
-  const workspaceTabs=[...(browserState.tabs||[]).map(tab=>({id:'browser:'+tab.id,kind:'browser',reference_id:tab.id,preview_target_id:tab.native_target_id||(tab.active?browserState.native_target_id:''),title:tab.title||'New tab',url:tab.url})),...workspaceItems.map(item=>item.kind==='chat'?{...item,title:chats.find(chat=>chat.id===item.reference_id)?.title||item.title}:item)].filter(item=>!closingWorkspaceTabs.includes(item.id)).concat(Array.from({length:pendingBrowserTabs},(_,index)=>({id:'browser:pending-'+index,kind:'browser',title:'New tab',url:'',pending:true})));
+  // A blank page is the browser's home, not a tab of its own: list it only while it is the view being shown.
+  const workspaceTabs=[...(browserState.tabs||[]).filter(tab=>tab.loading||tab.url!=='about:blank'||(workspaceBrowserSelected&&tab.active&&!pendingBrowserTabs)).map(tab=>({id:'browser:'+tab.id,kind:'browser',reference_id:tab.id,preview_target_id:tab.native_target_id||(tab.active?browserState.native_target_id:''),title:tab.title||'New tab',url:tab.url})),...workspaceItems.map(item=>item.kind==='chat'?{...item,title:chats.find(chat=>chat.id===item.reference_id)?.title||item.title}:item)].filter(item=>!closingWorkspaceTabs.includes(item.id)).concat(Array.from({length:pendingBrowserTabs},(_,index)=>({id:'browser:pending-'+index,kind:'browser',title:'New tab',url:'',pending:true})));
   // Show what is actually retained. The saved panel can say "workspace" with no
   // matching item (e.g. only a browser tab survived), which the backend rejects
   // with "Choose an available workspace view before showing it."
@@ -12007,7 +12029,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if(shortcutsOpen){setShortcutsOpen(false);return;}
     if(menu){setMenu(null);return;}
     if(searchOpen){setSearchOpen(false);setSearchPreset(null);return;}
-    const localPopup=[...document.querySelectorAll('[role="menu"],[role="listbox"]:not([aria-hidden="true"]),[data-composer-popup]')].some(node=>node.getClientRects().length>0);
+    const localPopup=[...document.querySelectorAll('[role="menu"],[role="listbox"]:not([aria-hidden="true"]),[data-composer-popup],.bs-dialog')].some(node=>node.getClientRects().length>0);
     if(localPopup)return false;
     if(viewer){setViewer(null);return;}
     if(spacePickerChatId){setSpacePickerChatId(null);return;}
@@ -12220,7 +12242,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {(workspaceItems.length>0 || browserState.running || browserPanelVisible) && <aside className="workspace-side" aria-label="Workspace content" data-side-chat={!workspaceBrowserSelected&&workspaceActiveItem?.kind==='chat'}>
             {workspaceMode!=='full'&&<window.VellumUI.WorkspacePaneTabs workspace={workspaceViews} controller={workspaceController}/>}
           {(browserPanelVisible || browserState.running) && <window.VellumUI.BrowserPanel state={browserState} onRefresh={refreshBrowser}
-            hidden={!workspaceBrowserSelected} sharedTabs layoutMode={workspaceMode} onLayoutModeChange={workspaceController.layout} controllerRef={browserPanelRef} autoFocus={false}
+            hidden={!workspaceBrowserSelected} sharedTabs opening={browserOpening} layoutMode={workspaceMode} onLayoutModeChange={workspaceController.layout} controllerRef={browserPanelRef} autoFocus={false}
             overlayVisible={notificationState.open || Boolean(toast?.notificationPing)}
             suspended={Boolean(!workspaceBrowserVisible || workspaceMotion || commandScope || settingsOpen || searchOpen || menu || agentSettingsOpen || createOpen || shortcutsOpen || customInstrOpen || spotifyConnectOpen || xConnectOpen || ytConnectOpen || spacePickerChatId)}
             onHide={workspaceController.hide} onCloseTab={tabId=>closeWorkspaceItem({kind:'browser',reference_id:tabId})} onSettings={section => {if(typeof section==='string'){window.VellumUI.browserSettingsSection=section;window.dispatchEvent(new CustomEvent('vellum:browser-settings-section',{detail:section}));}setSettingsTab('Browser');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}}
@@ -12230,7 +12252,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             }}/>}
             <window.VellumUI.WorkspaceContent items={workspaceItems} activeId={workspaceBrowserSelected?'':workspaceProperties.active_item} visible={workspacePanelVisible}
               chats={chats} library={libraryProjection} browserAvailable={browserFeature} terminalAvailable={workspaceTerminalAvailable}
-              directoryAvailable={directoryAvailable} plugins={apps} catalogState={pluginCatalog} suggestions={workspaceResources.outputs} onOpenResource={openWorkspaceResource} onEnvironment={setWorkspaceEnvironment} fileFocus={workspaceFileFocus}
+              directoryAvailable={directoryAvailable} activeChat={workspaceConversation} browser={browserState} plugins={apps} catalogState={pluginCatalog} suggestions={workspaceResources.outputs} onOpenResource={openWorkspaceResource} onEnvironment={setWorkspaceEnvironment} fileFocus={workspaceFileFocus}
               renderIntegration={item=><BackendConnectorsView key={item.reference_id} sidebarVisible={false} initialRoute={{v:'detail',p:item.reference_id}} apps={apps} catalogState={pluginCatalog} onRetry={refreshPlugins} onPluginState={(pluginId,enabled)=>dispatchKnowledgeAction('plugin.state.set',{plugin_id:pluginId,enabled})} onAdd={dispatchKnowledgeAction} onConfirmAdd={confirmAppAction} onCancelAdd={cancelAppAction} onSkillAction={dispatchSkillAction} onTry={tryPlugin} onManage={target=>{setSettingsPluginTarget(target);setSettingsTab('Plugins');dispatchSurfacePresentation('settings',{visible:true});}}/>}
               onOpenTool={(kind,referenceId,replaceId)=>openWorkspace(kind,workspaceMode,referenceId,replaceId)}
               renderChat={(chat,itemId)=><ChatView key={itemId} sideChat chat={chat} model={resolveModel(chat.model)} setModel={id=>updateSideSession(chat,{model:id},'model.select',{model_id:id})} models={sourceModels[modelSource(chat.id,resolveModel(chat.model))] || models}
@@ -12295,7 +12317,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             const receipt = await dispatchConversationAction(actionId,args,{conversationId:activeChatId,notify:false});
             if (receipt?.status === 'applied' && args.operation === 'open_profile') { browserSuppressed.current=false; dispatchSurfacePresentation('right-panel',{visible:true,properties:{content:'browser'}},{notify:false,persistence:'session'}); }
             return receipt;
-          }} onConfirmBrowserSettings={confirmAppAction} onCancelBrowserSettings={cancelAppAction} onRefreshBrowser={refreshBrowser}
+          }} onConfirmBrowserSettings={confirmAppAction} onCancelBrowserSettings={cancelAppAction} onRefreshBrowser={refreshBrowser} onOpenBrowserPage={url=>openBrowser({newTab:true,initialUrl:url})}
           feeds={feeds} onToggleFeed={toggleFeed}
           onMemoryChanged={refreshMemoryData}
           onStartAutomationChat={startAutomationChat}

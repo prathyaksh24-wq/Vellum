@@ -28,8 +28,7 @@ test('workspace folders use the bounded native reader and chat files keep their 
   expect(read).toHaveBeenCalledWith({operation:'read',relativePath:'notes.txt'});
   expect(host.querySelector('pre').textContent).toBe('Local file fixture');
   await act(async()=>root.render(React.createElement(window.VellumUI.WorkspaceContent,{items,activeId:'files',directoryAvailable:true,visible:true,chats:[],library:[]})));
-  expect(host.querySelector('[aria-label="Files and previews"]')).toBeTruthy();
-  expect(read).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('[data-workspace-item=files] [aria-label="Files"]').textContent).toContain('notes.txt');
 });
 
 
@@ -45,7 +44,7 @@ test('workspace add tab stays outside the scroll strip and focus previews actual
     expect(plus.closest('[role=tablist]')).toBeNull();
     const content=document.createElement('div');content.dataset.workspaceItem='tab-0';content.textContent='Current pane contents';host.append(content);
     await act(async()=>host.querySelector('[role=tab]').focus());
-    await act(async()=>vi.advanceTimersByTimeAsync(120));
+    await act(async()=>vi.advanceTimersByTimeAsync(500));
     expect(document.querySelector('[role=tooltip]').textContent).toContain('Current pane contents');
     await act(async()=>plus.click());
     expect(open).toHaveBeenCalledWith('launcher','split');

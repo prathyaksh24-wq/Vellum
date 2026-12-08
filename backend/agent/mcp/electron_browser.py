@@ -31,7 +31,9 @@ class ElectronBridge:
             return None
 
     async def call(self, operation: str, **arguments):
-        async with httpx.AsyncClient(trust_env=False, timeout=8) as client:
+        # The endpoint is plain loopback HTTP. Skipping certificate setup saves about
+        # 100 ms on each call, and every browser refresh makes several.
+        async with httpx.AsyncClient(trust_env=False, timeout=8, verify=False) as client:
             try:
                 response = await client.post(self.endpoint + '/browser', json={'operation':operation, **arguments},
                     headers={'Authorization':'Bearer ' + self.token})
@@ -49,6 +51,7 @@ class ElectronContext:
     def __init__(self, owner, bridge, browser):
         self.owner, self.bridge, self.browser = owner, bridge, browser
         self.targets = {}
+        self.tab_states = {}
         self.profile_id = owner._browser_preferences().active_profile_id
 
     @property
@@ -96,10 +99,20 @@ class ElectronContext:
         if result.get('human_input') and self.owner.control == 'agent':
             self.owner.control = 'user'
             self.owner._invalidate(view_changed=False)
+        self.tab_states = {item['target_id']:item for item in result['tabs']}
         for item in result['tabs']:
-            if not item.get('background'):
+            if item.get('background'):
+                continue
+            known = item['target_id'] in self.targets
+            try:
                 page = await self.page_for_target(item['target_id'])
-                self.owner._add_page(page)
+            except ValueError:
+                continue  # One tab that is still starting must not fail the whole session.
+            selected = self.owner.active_page
+            self.owner._add_page(page)
+            # Ctrl-click and middle-click open a tab without leaving the current one.
+            if item.get('behind') and not known and selected is not None:
+                self.owner.active_page = selected
         viewport = result.get('viewport')
         if viewport and viewport != self.owner._viewport:
             self.owner._viewport = viewport

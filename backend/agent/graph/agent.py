@@ -100,6 +100,7 @@ from agent.tools.web_extract_pages import web_extract_pages
 from agent.tools.web_research import web_research
 from agent.tools.delegation import available_delegation_tool
 from agent.tools.app_actions import app_action, app_action_confirmation_pending
+from agent.tools.dev_server import dev_server
 from agent.tools.terminal_command import run_command
 
 VELLUM_SYSTEM_PROMPT = """## Vellum operating specifics
@@ -587,10 +588,12 @@ def core_tool_registry() -> ToolRegistry:
         "escalate_to_cloud",
         "cronjob",
         "run_command",
+        "dev_server",
     }
     tools = [
         app_action,
         run_command,
+        dev_server,
         conversation_history,
         vellum_chats,
         spotify_listening,
@@ -810,7 +813,7 @@ _DONE_CLAIM = re.compile(
 
 
 def _only_read(message) -> bool:
-    if getattr(message, "name", "") in {"delegate_to_agent", "tool_call", "agent_desktop", "run_command"}:
+    if getattr(message, "name", "") in {"delegate_to_agent", "tool_call", "agent_desktop", "run_command", "dev_server"}:
         return False  # these can change things whatever their result looks like
     return bool((getattr(message, "additional_kwargs", None) or {}).get("vellum_read_only"))
 
@@ -995,7 +998,7 @@ def _runtime_tools_snapshot() -> tuple[list[StructuredTool], set[str]]:
     # Spotify's raw tools and skill belong to MusicAgent. Preserve other portables.
     portables = [tool for tool in portable_agent_tools() if not tool.name.startswith("spotify_")]
     tools = [*core_tools(), *portables]
-    directly_visible = {"run_command", "conversation_history", "vellum_chats", "spotify_listening", "gmail_users_messages_send", "web_search", "delegate_to_agent", "app_action", "cronjob", "google_workspace_read", "plugins_list", "skills_list",
+    directly_visible = {"run_command", "dev_server", "conversation_history", "vellum_chats", "spotify_listening", "gmail_users_messages_send", "web_search", "delegate_to_agent", "app_action", "cronjob", "google_workspace_read", "plugins_list", "skills_list",
                         "context_status", "search_context", "decompress", "compress",
                         "harness_inspect", "plugin_manager", "workspace_files", "skill_view", "skill_manage"}
     deferred_names = {tool.name for tool in tools if tool.name not in directly_visible}
