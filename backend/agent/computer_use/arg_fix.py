@@ -8,6 +8,8 @@ call works instead of failing with INVALID_ARGS and burning a retry:
 * ``focus-window ChatGPT``                -> ``focus-window --title ChatGPT``
 * ``find "New chat"``                     -> ``find --name "New chat"``
 * ``press --key ctrl+n``                  -> ``press ctrl+n``
+* ``set-value @e4 --value Hi``            -> ``set-value @e4 Hi`` (also ``type --text``)
+* ``wait --ms 3000`` / ``--seconds 3``    -> ``wait 3000``
 * ``"None"`` / ``"null"`` items           -> dropped
 """
 
@@ -32,6 +34,20 @@ def _split(item: str) -> list[str]:
     return [item]
 
 
+def _take(items: list[str], flags: set[str], taken: list[str]) -> list[str]:
+    """Move the values of these invented flags into ``taken``."""
+    rest, index = [], 0
+    while index < len(items):
+        flag, separator, inline = items[index].partition("=")
+        if flag in flags and (separator or index + 1 < len(items)):
+            taken.append(inline if separator else items[index + 1])
+            index += 1 if separator else 2
+            continue
+        rest.append(items[index])
+        index += 1
+    return rest
+
+
 def normalize_args(command: str, args) -> list[str]:
     if args is None:
         return []
@@ -45,6 +61,18 @@ def normalize_args(command: str, args) -> list[str]:
         for item in args:
             items.extend(_split(str(item)))
     items = [item for item in items if item.strip().casefold() not in _EMPTY]
+
+    trailing: list[str] = []
+    if command in {"set-value", "type"}:
+        items = _take(items, {"--value", "--text", "--content"}, trailing)
+    elif command == "wait":
+        items = _take(items, {"--ms", "--milliseconds", "--duration", "--time", "--delay"}, trailing)
+        seconds: list[str] = []
+        items = _take(items, {"--seconds", "--secs", "--s"}, seconds)
+        try:
+            trailing += [str(int(float(value) * 1000)) for value in seconds]
+        except ValueError:
+            trailing += seconds
 
     out: list[str] = []
     index = 0
@@ -60,6 +88,7 @@ def normalize_args(command: str, args) -> list[str]:
         out.append(item)
         index += 1
 
+    out += trailing
     flag = _POSITIONAL_TO_FLAG.get(command)
     if flag:
         words, rest, skip = [], [], False

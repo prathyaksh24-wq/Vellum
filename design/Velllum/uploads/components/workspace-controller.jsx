@@ -137,7 +137,16 @@
       </div></aside>,document.body)}
     </div>;
   }
-  function WorkspaceToolbar({controller:c,workspace:w,sidebar,title,titlePrefix=null,conversation,project,sidebarVisible=true,onNewChat,onOpenProject,onDetails,detailsOpen,onOptions,contextMeter=null}) {
+  // Click the chat's name to rename it: Enter or clicking away saves, Escape cancels.
+  function WorkspaceTitle({title,onRename}) {
+    const [draft,setDraft]=React.useState(null),done=React.useRef(false);
+    if(!onRename||!title)return <span className="workspace-title">{title}</span>;
+    const finish=save=>{if(done.current)return;done.current=true;const value=String(draft||'').trim();setDraft(null);if(save&&value&&value!==title)onRename(value);};
+    if(draft===null)return <button type="button" className="workspace-title workspace-title-button" aria-label={'Rename chat '+title} title="Rename chat" onClick={()=>{done.current=false;setDraft(title);}}>{title}</button>;
+    return <input className="workspace-title workspace-title-input" aria-label="Chat name" autoFocus value={draft} onFocus={event=>event.target.setSelectionRange(event.target.value.length,event.target.value.length)} onChange={event=>setDraft(event.target.value)}
+      onKeyDown={event=>{if(event.nativeEvent.isComposing)return;if(event.key==='Enter'){event.preventDefault();finish(true);}else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finish(false);}}} onBlur={()=>finish(true)}/>;
+  }
+  function WorkspaceToolbar({controller:c,workspace:w,sidebar,title,titlePrefix=null,conversation,project,sidebarVisible=true,onNewChat,onOpenProject,onDetails,detailsOpen,onOptions,onRename,contextMeter=null}) {
     const full=w.mode==='full'&&w.tabs.length>0;
     const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
     const count=w.tabs.filter(tab=>!(tab.kind==='browser'&&(!tab.url||tab.url==='about:blank'))).length,showRetained=!w.visible&&w.seen!==false&&count>0;
@@ -155,7 +164,7 @@
         if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
         const tabs=[...event.currentTarget.querySelectorAll('[role=tab]')],index=tabs.indexOf(document.activeElement);
         if(index<0)return;event.preventDefault();tabs[event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length].focus();
-      }}><WorkspaceTab tab={{id:'main',kind:'main',title:title||'Current chat'}} active={!w.visible} icon="Chat" onSelect={w.showMain}/>{w.tabs.map(tab=><WorkspaceTab key={tab.id} tab={tab} active={w.visible&&w.activeId===tab.id} icon={tabIcon(tab)} onSelect={w.select} onClose={w.close}/>)}</div>{newTab}</div>:<div className="workspace-header-start">{sidebar}{conversation&&!sidebarVisible&&<button type="button" className="tbtn" aria-label="New chat" data-command="chat.new" onClick={onNewChat}><Icon name="PencilSquare" size={18}/></button>}{conversation&&project&&!sidebarVisible&&<button type="button" className="tbtn workspace-project-context" aria-label={'Project: '+project.name} onClick={()=>onOpenProject(project.id)}><Icon name="Folder" size={17}/></button>}{titlePrefix}<span className="workspace-title">{title}</span></div>}
+      }}><WorkspaceTab tab={{id:'main',kind:'main',title:title||'Current chat'}} active={!w.visible} icon="Chat" onSelect={w.showMain}/>{w.tabs.map(tab=><WorkspaceTab key={tab.id} tab={tab} active={w.visible&&w.activeId===tab.id} icon={tabIcon(tab)} onSelect={w.select} onClose={w.close}/>)}</div>{newTab}</div>:<div className="workspace-header-start">{sidebar}{conversation&&!sidebarVisible&&<button type="button" className="tbtn" aria-label="New chat" data-command="chat.new" onClick={onNewChat}><Icon name="PencilSquare" size={18}/></button>}{conversation&&project&&!sidebarVisible&&<button type="button" className="tbtn workspace-project-context" aria-label={'Project: '+project.name} onClick={()=>onOpenProject(project.id)}><Icon name="Folder" size={17}/></button>}{titlePrefix}<WorkspaceTitle key={conversation?.id||'none'} title={title} onRename={conversation?onRename:undefined}/></div>}
       {full&&<button type="button" className="tbtn" aria-label={w.visible?'Enter split view':'Enter full view'} data-tip={w.visible?'Enter split view':'Enter full view'} onClick={()=>w.layout(w.visible?'split':'full')}><Icon name={w.visible?'Split':'Full'} size={18}/></button>}
       {actions}{(c.error||w.error)&&<div className="workspace-control-error" role="alert">{w.error||c.error}</div>}
     </header>;

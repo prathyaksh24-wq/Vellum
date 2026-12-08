@@ -13,8 +13,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from mcp import ClientSession
-from mcp.client.streamable_http import streamablehttp_client
+from agent.mcp.lazy_sdk import ClientSession
+from agent.mcp.lazy_sdk import streamablehttp_client
 
 from agent.config import get_settings
 from agent.mcp.common import content_text, run_sync, run_with_timeout, tool_names

@@ -507,6 +507,34 @@ class ConversationLifecycle:
                 }
         raise ConversationLifecycleError("CONVERSATION_NOT_FOUND", "Conversation not found.")
 
+    def delete_many(self, revisions: dict[str, int]) -> dict[str, list[str]]:
+        """Delete several chats in one write. A chat that changed since it was reviewed is kept."""
+        with self._lock:
+            rows = self.list_view()
+            removed = [row for row in rows if revisions.get(str(row.get("id"))) == int(row.get("revision", 0))]
+            gone = {str(row["id"]) for row in removed}
+            if gone:
+                self._write([row for row in rows if str(row.get("id")) not in gone])
+        for row in removed:
+            thread_id = str(row.get("thread_id") or row["id"])
+            self._delete_fts(thread_id)
+            self._delete_session(thread_id)
+        return {"deleted": sorted(gone), "kept": sorted(set(revisions) - gone)}
+
+    def archive_many(self, conversation_ids: list[str]) -> list[dict[str, Any]]:
+        """Archive several chats in one write, keeping each chat's last-used time."""
+        wanted, changed = set(conversation_ids), []
+        with self._lock:
+            rows = []
+            for row in self.list_view():
+                if str(row.get("id")) in wanted and not row.get("archived"):
+                    row = {**row, "archived": True, "revision": int(row.get("revision", 0)) + 1}
+                    changed.append({"id": str(row["id"]), "revision": row["revision"]})
+                rows.append(row)
+            if changed:
+                self._write(rows)
+        return changed
+
     def fork(
         self,
         conversation_id: str,

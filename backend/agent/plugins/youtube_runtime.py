@@ -193,7 +193,9 @@ class YouTubeKnowledgeSync:
                 reactivated += 1
 
         deactivated = 0
-        for source in existing.values():
+        # A list with gaps is no evidence that the missing channels were unsubscribed.
+        complete = getattr(self.client, "subscriptions_complete", True)
+        for source in existing.values() if complete else ():
             source_id = str(source["id"])
             if source_id in active_source_ids or str(source.get("status") or "") != "active":
                 continue

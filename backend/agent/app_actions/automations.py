@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 from hashlib import sha256
+import logging
 from threading import Lock
+from time import monotonic, sleep
 from typing import Any, Awaitable, Callable
 
 from agent.app_actions.models import AppActionContext, AppActionDefinition
@@ -17,6 +19,8 @@ from agent.automations.validation import (
     validate_notifications_level,
 )
 from agent.tools.registry import CapabilityAccess
+
+logger = logging.getLogger(__name__)
 
 
 AUTOMATION_CREATE_ACTION_ID = "automation.create"
@@ -272,13 +276,41 @@ class AutomationActionService:
         }
 
     def _run(self, store: AutomationStore, record: dict[str, Any]) -> dict[str, Any]:
+        """Start the run and return at once, so any number of tasks can run side by side.
+
+        Without a server loop (tests, the command line) the run finishes before returning.
+        """
+        from agent.automations import server_loop
+
         lock = self._run_lock(record["id"])
         if not lock.acquire(blocking=False):
             raise AutomationActionError("AUTOMATION_BUSY", f"{record['name']} is already running.", unavailable=True)
+        started = None
         try:
             current = store.get(record["id"])
             if any(run.get("status") == "running" for run in current.get("run_history", [])):
                 raise AutomationActionError("AUTOMATION_BUSY", f"{record['name']} is already running.", unavailable=True)
+
+            async def run_and_release() -> dict[str, Any]:
+                try:
+                    return await self._runner(current, store)
+                except Exception:
+                    logger.exception("[AUTOMATIONS] run of %s failed", record["id"])
+                    raise
+                finally:
+                    lock.release()
+
+            started = server_loop.submit(run_and_release)
+            if started is not None:
+                # Show the run in history right away; it records itself as it begins.
+                if not server_loop.on_server_loop():
+                    deadline = monotonic() + 2
+                    known = {run.get("id") for run in current.get("run_history", [])}
+                    while monotonic() < deadline and not started.done():
+                        if any(run.get("id") not in known for run in store.get(record["id"]).get("run_history", [])):
+                            break
+                        sleep(0.05)
+                return self._automation_result(store.get(record["id"]), message=f"Started {record['name']}.")
             try:
                 run = self._run_awaitable(lambda: self._runner(current, store))
             except AutomationActionError:
@@ -287,7 +319,8 @@ class AutomationActionService:
                 raise AutomationActionError("AUTOMATION_RUN_FAILED", "The automation could not be run.") from exc
             updated = store.get(record["id"])
         finally:
-            lock.release()
+            if started is None:
+                lock.release()
         return self._automation_result(
             updated,
             message=f"Ran automation {record['name']}: {run.get('status', 'complete')}.",

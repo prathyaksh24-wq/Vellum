@@ -234,12 +234,15 @@ def builtin_profiles() -> dict[str, AgentProfile]:
                 "youtube.takeout_library",
                 "youtube.personal_context",
                 "youtube.subscription_feed",
+                "youtube.notifications",
                 "youtube.search_videos",
                 "youtube.fetch_transcript",
             ],
             skills=["skill-youtube-transcript-memory-v1"],
             cache_first=False,
-            version=4,
+            version=5,
+            # Runs on the chat's model, local or cloud, like every other Vellum feature.
+            source_egress="external",
         ),
         "DiscordAgent": AgentProfile(
             id="DiscordAgent",

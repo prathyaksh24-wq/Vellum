@@ -232,11 +232,12 @@ class BrowseService:
         return playlist_page(response, playlist_id, self.clock())
 
     async def home(self, seeds: list[str], searches: list[str], related: Callable[[str], Any],
-                   exclude: set[str]) -> list[dict[str, Any]]:
+                   exclude: set[str], *, fresh: bool = False, mark: str = "") -> list[dict[str, Any]]:
         """Related videos of recent watches and results of recent searches, newest interests first,
         at most four per channel, without anything already watched (Stream Tube's recommend.rs)."""
-        mark = "|".join(seeds + searches)
-        if self._home and self._home[1] == mark and self.clock() - self._home[0] < 20 * 60:
+        # The history this answer was made for: the caller's `mark` when it picked seeds from it.
+        mark = mark or "|".join(seeds + searches)
+        if not fresh and self._home and self._home[1] == mark and self.clock() - self._home[0] < 10 * 60:
             return self._home[2]
         async with self._lock:
             lists: list[list[dict[str, Any]]] = []

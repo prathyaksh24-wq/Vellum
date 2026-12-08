@@ -193,3 +193,14 @@ def test_growth_ledger_and_recall_never_resurface_deleted_text(world):
     deleted = next(row for row in view["ledger"] if row["verb"] == "Deleted")
     assert deleted["title"] == "" and deleted["memory_id"] is None
     assert view["topics"] and view["recall"]["total"] >= 0
+
+
+def test_growth_counts_what_was_learned_later_on_a_snapshot_day(world):
+    from datetime import UTC, datetime
+
+    _orchestrator, store, _fts, _provider, _backdate = world
+    now = datetime.now(UTC)
+    snapshot_growth(store, now=now - timedelta(hours=1))
+    memory_id = _add(store, "Plays chess on weekends.", origin="inferred")
+    store.audit("learned", memory_id, "From a conversation")
+    assert snapshot_growth(store, now=now + timedelta(days=1))["counts"]["learning"]["learned"] == 1

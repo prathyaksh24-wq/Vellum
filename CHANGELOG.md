@@ -6,6 +6,23 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 
 ## [Unreleased]
 
+- Fixed: choosing a model, or switching between Local, OpenRouter and OpenAI, in one chat changed every other chat and the home page. Each chat keeps its own model; the home page keeps its own choice; the app default changes only in Settings. `/api/models` lists every source's models (`sources`, `source_defaults`).
+- Music: a Spotify playlist that Spotify refuses to play as a whole plays its songs instead, Liked Songs is a card at the start of Playlists, and the remove button in your own playlists sits beside the song length and shows on hover.
+- Renaming a chat no longer highlights its name; the cursor starts at the end.
+
+- Run now on a schedule that fires once a day counts as that day's run: the next run moves to the following day and today's slot is skipped (a failed manual run leaves it in place). Run dates read Today, Tomorrow or Yesterday.
+- Sidebar: drag chats and projects to reorder them, and drag chats between Recents, projects and Pinned. Double-click a chat, or click its name in the header, to rename it in place.
+- Memory page: the whole page scrolls, Dive deeper questions are answered on the page (`/api/memory/ask` with `answer_only`, which never edits memory), and text and the Ask bar match the theme over wallpapers in light mode. The title bar matches the rail in light mode.
+
+- Vellum runs terminal commands inside a reply and shows their output as it arrives; stopping the reply stops the command. In ask mode the run waits on a dialog (Don't run, Always allow, Run) and then continues.
+- Vellum can archive or delete many chats at once, for example everything unused for two months (`vellum_chats`, `conversation.bulk.archive`, `conversation.bulk.delete`). Pinned chats and the current chat are left out. Confirmations open as a dialog in the middle of the window instead of a small bar at the bottom.
+- Fixed: Run now on one automation blocked Run now on the others. Runs start at once and go in parallel.
+- Quote tasks copy a passage word for word from the user's own books, change book every run and never repeat one; the local model picks and explains it. Recurring tasks see their last results so they bring something new. Fixed: with computer use on, short follow-ups such as "expand on this" were answered about Vellum's own note.
+- Music tasks read the user's listening (Spotify recently played, liked songs and playlists, and the local library) before running, on local and cloud models, and chat gains `spotify_listening`.
+- Fixed: Create plugin and Try plugin did nothing, because the composer bundle did not export `commandReference`.
+
+- Memory answers and growth. "What do you know about me?" is answered by the model instead of a fixed list. Questions about memory get what is known, how it grew and what changed this week, in chat and in the Memory page's Ask bar. The About you summary shows "New this week", covers every topic, and is rewritten only when a memory changes; Refresh first learns from recent chats. The learner no longer records rewordings that change nothing, merges duplicates, and retires wishes that Vellum's change history shows are done. Retired memories are no longer recalled from the archive.
+
 - Fixed: every cloud model failed with "The request could not finish. Your partial answer is preserved" on a chat the privacy guard held back: its explanation was longer than `ProviderFailure.summary`'s 240-character limit, so a validation error replaced it (limit now 1200). The guard also flagged code such as `token = self._alias(...)`, `password = get_password()` and `secret = os.environ[...]` as secrets; attribute, call and subscript values are code, not credentials. Generic stream failures now name the error, and timeouts say how long Vellum waited.
 - Local Ollama models that report the `thinking` capability think lightly by default, so their reasoning streams into the Thinking dropdown.
 - Previous-chat recall folds short forms and plurals (PRs → pull requests, repo → repository), and the prompt says to check earlier chats before re-fetching something the user asks whether Vellum already has.

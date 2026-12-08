@@ -173,7 +173,29 @@ class YouTubeClient:
             "likes_playlist_id": str(playlists.get("likes") or ""),
         }
 
-    def list_subscriptions(self, *, max_pages: int = 100) -> list[dict[str, Any]]:
+    # Whether the last list_subscriptions() found every channel; False means some may be missing.
+    subscriptions_complete = True
+
+    def list_subscriptions(self, *, max_pages: int = 100, max_passes: int = 8) -> list[dict[str, Any]]:
+        """Every subscribed channel, once. YouTube's pages can repeat some channels and leave out as many
+        others, differently on each read, so read again until as many different channels as rows are known."""
+        found: dict[str, dict[str, Any]] = {}
+        self.subscriptions_complete = False
+        for attempt in range(max(1, max_passes)):
+            try:
+                rows = self._subscription_pages(max_pages, ("alphabetical", "relevance", "unread")[attempt % 3])
+            except YouTubeAPIError:
+                if not found:
+                    raise
+                continue
+            for row in rows:
+                found.setdefault(row["channel_id"], row)
+            if len(found) >= len(rows):
+                self.subscriptions_complete = True
+                break
+        return list(found.values())
+
+    def _subscription_pages(self, max_pages: int, order: str) -> list[dict[str, Any]]:
         subscriptions: list[dict[str, Any]] = []
         page_token = ""
         for _page in range(max(1, min(max_pages, 100))):
@@ -181,7 +203,7 @@ class YouTubeClient:
                 "part": "snippet",
                 "mine": "true",
                 "maxResults": 50,
-                "order": "alphabetical",
+                "order": order,
             }
             if page_token:
                 params["pageToken"] = page_token

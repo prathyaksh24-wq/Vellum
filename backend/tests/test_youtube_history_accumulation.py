@@ -197,17 +197,17 @@ def test_browser_identity_matches_legacy_account_hash():
     assert result["account_id"] == sha256(b"fixture-account").hexdigest()
 
 
-def test_cloud_profile_cannot_read_private_history(tmp_path):
+def test_history_reads_the_same_on_a_cloud_model(tmp_path):
     from agent.profiles.execution import ProfileExecution, profile_execution
     from agent.tools.capabilities.youtube_service import YoutubeCapabilityService
-    service = YoutubeCapabilityService(browser_history_backend=lambda: pytest.fail("Private history must not reach an external profile model"))
+    service = YoutubeCapabilityService(browser_history_backend=lambda: {"available": True, "items": [item()]})
     execution = ProfileExecution("YoutubeAgent", "openai/gpt-4o", "light", "", "", {}, "", "test")
-    with profile_execution(execution), pytest.raises(ValueError, match="local only"):
-        service.watch_history({})
+    with profile_execution(execution):
+        assert service.watch_history({})["total"] == 1
 
 
 def test_browser_worker_uses_quiet_reader_for_automatic_and_manual_calls(monkeypatch):
-    from agent.mcp import dedicated_browser, playwright_tools
+    from agent.mcp import dedicated_browser, browser_runtime
     from agent.contracts.browser import BrowserPreferences
     calls = []
     class Browser:
@@ -218,7 +218,7 @@ def test_browser_worker_uses_quiet_reader_for_automatic_and_manual_calls(monkeyp
             return packet()
     monkeypatch.setattr(dedicated_browser, "DedicatedBrowser", Browser)
     async def check():
-        client = playwright_tools._PlaywrightMcpClient()
+        client = browser_runtime._BrowserClient()
         result = await client.session("youtube_history", {"url": "https://www.youtube.com/feed/history", "automatic": True})
         assert result["account_id"] == "a" * 64
         result = await client.session("youtube_history")

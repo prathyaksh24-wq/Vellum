@@ -181,11 +181,13 @@ def snapshot_growth(store: Any, *, now: datetime | None = None) -> dict[str, Any
             milestones.append({"kind": "topic", "text": f"Started learning about {topic.lower()}"})
     if counts["by_kind"].get("correction", 0) and not before.get("by_kind", {}).get("correction", 0):
         milestones.append({"kind": "correction", "text": "Took your first correction on board"})
-    since = (previous["day"] if previous else "0000")
+    # From the moment of the last snapshot: comparing days lost everything that
+    # happened later on the day a snapshot was taken.
+    since = (previous["at"] if previous else "0000")
     # What the learner did since the last snapshot: learning and self-correction, day by day.
     learning = {"learned": 0, "corrected": 0, "retired": 0}
     for entry in store.audit_log(limit=5000):
-        if entry.get("event") in learning and str(entry.get("created_at") or "")[:10] > since:
+        if entry.get("event") in learning and str(entry.get("created_at") or "") > since:
             learning[entry["event"]] += 1
     counts["learning"] = learning
     if learning["corrected"] or learning["retired"]:
@@ -193,11 +195,11 @@ def snapshot_growth(store: Any, *, now: datetime | None = None) -> dict[str, Any
         milestones.append({"kind": "correction",
                            "text": f"Corrected itself {fixes} time{'s' if fixes != 1 else ''}"})
     for item in store.list_saved():
-        if (str(item.get("created_at") or "")[:10] > since and item.get("origin") == "stated"
+        if (str(item.get("created_at") or "") > since and item.get("origin") == "stated"
                 and item.get("kind") in {"preference", "correction"}):
             milestones.append({"kind": "learned", "text": f"Learned: {item.get('title') or item['text']}",
                                "memory_id": str(item["id"])})
-    store.record_growth(day, counts, milestones[:12])
+    store.record_growth(day, counts, milestones[:12], at=now.isoformat())
     return {"day": day, "counts": counts, "milestones": milestones[:12]}
 
 
@@ -220,6 +222,7 @@ LEDGER_EVENTS = {
     "learned": ("Learned from a conversation", "", "Saved"),
     "corrected": ("Corrected itself", "", ""),
     "retired": ("Retired an outdated memory", "Saved", "Archived"),
+    "completed": ("Marked as done", "Saved", "Archived"),
 }
 # Cleanup events describe things that were never real memories: a reason, never the text.
 FILTER_EVENTS = {"noise_archived", "quality_archived", "quality_cleanup_archived"}
@@ -280,7 +283,8 @@ def _ledger(store: Any, items: dict[int, dict[str, Any]], durable_ids: set[int],
             item = items.get(int(memory_id)) if memory_id is not None else None
             deleted = event in {"deleted", "retention_deleted"}
             # Deleted memories never resurface; other rows need a real, durable memory.
-            if not deleted and (item is None or int(item["id"]) not in durable_ids):
+            outdated = event in {"retired", "completed"}
+            if not deleted and (item is None or (int(item["id"]) not in durable_ids and not outdated)):
                 continue
             item = {} if deleted else item
             rows.append({"id": int(entry["id"]), "event": event, "verb": verb, "count": 1, "reason": "",

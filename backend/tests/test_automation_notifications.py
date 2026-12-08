@@ -159,3 +159,16 @@ def test_notification_automation_run_opens_its_own_chat(tmp_path, monkeypatch):
     item = store.notification_snapshot()['items'][0]
     assert item['message'] == 'A new result' and item['conversation_id'] == 'automation-run-chat'
     assert delivered == ['A new result']
+
+
+def test_new_videos_are_marked_and_can_be_left_out(tmp_path, monkeypatch):
+    store = AutomationStore(tmp_path)
+    item = {'automation_id': 'a', 'title': 'T', 'created_at': '2026-10-11T02:00:00+00:00', 'read_at': None}
+    watch = 'https://www.youtube.com/watch?v=abcdefghijk'
+    monkeypatch.setattr(store, '_read', lambda: {
+        'yt': {'builtin_key': 'youtube_creator_tracking', 'notification_history': [
+            {**item, 'id': 'video', 'message': 'New video', 'url': watch}, {**item, 'id': 'failed', 'message': 'Task failed', 'url': ''}]},
+        'own': {'notification_history': [{**item, 'id': 'own', 'message': 'Look', 'url': watch}]}})
+    assert {i['id'] for i in store.notification_snapshot()['items'] if i['upload']} == {'video'}
+    rest = store.notification_snapshot(uploads=False)
+    assert {i['id'] for i in rest['items']} == {'failed', 'own'} and rest['total_count'] == 2

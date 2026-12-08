@@ -355,6 +355,27 @@ class SQLiteMemoryStore:
         self.audit("archived", memory_id, archived["text"])
         return archived
 
+    def outdate(self, memory_id: int, event: str, detail: str) -> bool:
+        """Retire a memory that is no longer true: archived, out of recall, forgotten by the mirror.
+
+        Archived memories stay recallable, so an outdated one is also suppressed.
+        Pinned memories are the user's call and are left alone.
+        """
+        if self.get_memory(memory_id)["pinned"]:
+            return False
+        self.archive(memory_id)
+        with self._connect() as conn:
+            conn.execute("UPDATE memory_items SET suppressed = 1 WHERE id = ?", (int(memory_id),))
+            conn.execute("UPDATE memory_sync SET state = 'forget', attempts = 0 WHERE memory_id = ? AND doc_id != ''",
+                         (int(memory_id),))
+        self.audit(event, memory_id, detail)
+        return True
+
+    def list_outdated(self) -> list[dict[str, Any]]:
+        """Memories Vellum itself found done or no longer true (not ones the user hid)."""
+        ids = set(self.audit_memory_ids("completed")) | set(self.audit_memory_ids("retired"))
+        return [item for item in self.list_archived() if item["id"] in ids and item.get("suppressed")]
+
     def restore(self, memory_id: int) -> dict[str, Any]:
         """Bring an archived memory back to saved."""
         now = self._now()
@@ -584,16 +605,17 @@ class SQLiteMemoryStore:
 
     # -- growth snapshots -----------------------------------------------------
 
-    def record_growth(self, day: str, counts: dict[str, Any], milestones: list[dict[str, Any]]) -> None:
+    def record_growth(self, day: str, counts: dict[str, Any], milestones: list[dict[str, Any]],
+                      *, at: str = "") -> None:
         with self._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO memory_growth (day, counts_json, milestones_json, created_at)
                 VALUES (?, ?, ?, ?)
                 ON CONFLICT(day) DO UPDATE SET counts_json = excluded.counts_json,
-                    milestones_json = excluded.milestones_json
+                    milestones_json = excluded.milestones_json, created_at = excluded.created_at
                 """,
-                (day, json.dumps(counts, sort_keys=True), json.dumps(milestones), self._now()),
+                (day, json.dumps(counts, sort_keys=True), json.dumps(milestones), at or self._now()),
             )
 
     def growth(self, *, limit: int = 90) -> list[dict[str, Any]]:
@@ -607,6 +629,7 @@ class SQLiteMemoryStore:
                 "day": row["day"],
                 "counts": json.loads(row["counts_json"]),
                 "milestones": json.loads(row["milestones_json"]),
+                "at": row["created_at"],
             })
         return out
 
@@ -865,6 +888,43 @@ class MemoryOrchestrator:
             policy=profile.cache,
         )
 
+    def sync_external_turn(
+        self,
+        *,
+        thread_id: str,
+        query: str,
+        answer: str,
+        tools: list[dict[str, Any]] | None = None,
+        sources: list[str] | None = None,
+        confidence: float = 0.0,
+        agent_name: str = "VellumAgent",
+    ) -> list[dict[str, Any]]:
+        """Send one turn to Honcho and Hindsight, whose fact extraction runs on the chat model."""
+        query, answer = user_words(query), answer.strip()
+        if self.honcho is not None:
+            session_id = self.honcho.get_or_create_session(thread_id)
+            self.honcho.add_message(session_id, content=query, role="user")
+            self.honcho.add_message(session_id, content=answer, role="assistant")
+        if self.provider_extensions is None:
+            return []
+        external_sync = self.provider_extensions.sync_turn(
+            query,
+            answer,
+            session_id=thread_id,
+            metadata={
+                "agent_name": agent_name,
+                "tools": [_compact_tool(tool) for tool in tools or []],
+                "sources": [str(source) for source in sources or [] if str(source).strip()],
+                "confidence": confidence,
+            },
+        )
+        if self.store is not None:
+            # Turn documents are history: the retention job deletes them
+            # from the provider once they pass delete_after_days.
+            for synced in external_sync:
+                self.store.record_provider_doc(str(synced.get("doc_id") or ""), str(synced.get("provider")), "turn")
+        return external_sync
+
     def record_turn(
         self,
         *,
@@ -877,6 +937,7 @@ class MemoryOrchestrator:
         agent_name: str = "VellumAgent",
         external_query: str | None = None,
         external_answer: str | None = None,
+        sync_external: bool = True,
     ) -> dict[str, Any]:
         # History, Honcho and Hindsight learn from what the user said, never
         # from the context blocks the UI and graph append to the message.
@@ -910,29 +971,10 @@ class MemoryOrchestrator:
         # high-confidence turn must not create a second durable authority.
         memory_card_path = ""
 
-        if self.honcho is not None:
-            session_id = self.honcho.get_or_create_session(thread_id)
-            self.honcho.add_message(session_id, content=provider_query, role="user")
-            self.honcho.add_message(session_id, content=provider_answer, role="assistant")
-
-        external_sync = []
-        if self.provider_extensions is not None:
-            external_sync = self.provider_extensions.sync_turn(
-                provider_query,
-                provider_answer,
-                session_id=thread_id,
-                metadata={
-                    "agent_name": agent_name,
-                    "tools": compact_tools,
-                    "sources": source_list,
-                    "confidence": confidence,
-                },
-            )
-            if self.store is not None:
-                # Turn documents are history: the retention job deletes them
-                # from the provider once they pass delete_after_days.
-                for synced in external_sync:
-                    self.store.record_provider_doc(str(synced.get("doc_id") or ""), str(synced.get("provider")), "turn")
+        external_sync = self.sync_external_turn(
+            thread_id=thread_id, query=provider_query, answer=provider_answer, tools=tools,
+            sources=source_list, confidence=confidence, agent_name=agent_name,
+        ) if sync_external else []
 
         knowledge_core_result: dict[str, Any] = {"stored": False, "reason": "knowledge_core_unavailable"}
         if self.knowledge_core is not None:
@@ -1012,7 +1054,10 @@ class MemoryOrchestrator:
         honcho_context = ""
         if live_honcho and self.honcho is not None and (not strict_profile_scope or "user_profile" in scopes):
             try:
-                honcho_context = str(self.honcho.chat(session_id=thread_id, query=clean_query) or "")
+                from agent.memory.engines.model_gate import chat_waits_for_engine
+
+                with chat_waits_for_engine():
+                    honcho_context = str(self.honcho.chat(session_id=thread_id, query=clean_query) or "")
             except Exception:
                 honcho_context = ""
         docs = docs or (
@@ -1045,6 +1090,18 @@ class MemoryOrchestrator:
             "scopes": scopes,
             "settings": settings,
         }
+        if select_with_model and self.store is not None:
+            from agent.memory.recall import keyword_rank
+            from agent.memory.summary import in_past, is_memory_question, overview
+
+            about_memory = is_memory_question(clean_query)
+            if about_memory:
+                packet["memory_overview"] = overview(self)
+                packet["global_summary"] = ""  # the overview covers it
+            # Chat history and the long-term engines still hold the old wording.
+            outdated = self.store.list_outdated()
+            outdated = outdated[:8] if about_memory else keyword_rank(clean_query, outdated, limit=4)
+            packet["outdated"] = "\n".join(f"- {in_past(str(item['text']))}" for item in outdated)
         if cloud_safe:
             packet = _scrub_packet(packet)
         return packet
@@ -1849,7 +1906,7 @@ def _scrub_packet(packet: dict[str, Any]) -> dict[str, Any]:
 
     scrubber = PrivacyScrubber()
     scrubbed = dict(packet)
-    for key in ("global_summary", "honcho_context", "project_context", "recent_context"):
+    for key in ("global_summary", "honcho_context", "project_context", "recent_context", "memory_overview", "outdated"):
         scrubbed[key] = scrubber.scrub(str(scrubbed.get(key) or ""))[0]
     memories = []
     for item in scrubbed.get("saved_memories", []):

@@ -119,7 +119,7 @@ class YouTubePushDelivery:
         duration = (self.store.get_sync_cursor('youtube_upload_durations', config.account_id) or {}).get('state') or {}
         result.authorization_required = self.tracking.authorization_required(config)
         if result.authorization_required:
-            result.warnings.append('Reconnect YouTube with Google to resume video-length checks and upload notifications. Saved uploads are retained.')
+            result.warnings.append('Reconnect YouTube with Google to update your subscription list. Upload notifications keep working meanwhile.')
             result.status = 'authorization_required'
         elif (_time(duration.get('provider_next_at')) or self.clock()) > self.clock():
             result.warnings.append('Duration metadata is unavailable; unverified uploads stay queued.')
@@ -307,7 +307,7 @@ class YouTubePushDelivery:
                 state = (self.store.get_sync_cursor('youtube_upload_durations', config.account_id) or {}).get('state') or {}
                 budget = (self.store.get_sync_cursor('youtube_creator_feed', config.account_id+':budget') or {}).get('state') or {}
                 quota_closed = budget.get('day') == now.date().isoformat() and budget.get('duration_units',0) >= config.duration_units_per_day
-                provider_waiting = self.tracking.authorization_required(config) or (_time(state.get('provider_next_at')) or now) > now
+                provider_waiting = (_time(state.get('provider_next_at')) or now) > now
                 due = any(not (cached := (state.get('videos') or {}).get(item['video_id'])) or
                     cached.get('channel_id') != item['channel_id'] or
                     (cached.get('duration_seconds') is None and (_time(cached.get('next_at')) or now) <= now) or

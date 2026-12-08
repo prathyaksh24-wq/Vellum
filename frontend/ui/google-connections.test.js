@@ -49,10 +49,10 @@ test('existing selections are preserved and disabled services are labelled Off',
   expect(host.textContent).toContain('Turning a service off keeps its existing Google permission');
 });
 
-test('desktop install asks the backend to open the default browser',async()=>{
+test('desktop install opens Google through the app so it can return by itself',async()=>{
   window.VellumDesktop={invoke:vi.fn()};
   await render();await click(button('Connect Google'));await click(button('Install selected plugins'));
-  expect(api.appActions.dispatch.mock.calls[0][0].arguments.open_browser).toBe(true);
+  expect(api.appActions.dispatch.mock.calls[0][0].arguments.open_browser).toBe(false);
   expect(api.plugins.navigateToGoogle).toHaveBeenCalledOnce();
 });
 

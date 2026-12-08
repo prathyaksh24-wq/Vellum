@@ -12,7 +12,7 @@ pytestmark = pytest.mark.skipif(os.environ.get('VELLUM_BROWSER_PLANNER_SMOKE') !
 def test_local_model_reads_actual_dedicated_browser_page(monkeypatch, tmp_path):
     from agent.agents.browser import BrowserAgent
     from agent.llm.providers import get_provider_registry
-    from agent.mcp import dedicated_browser, playwright_tools
+    from agent.mcp import dedicated_browser, browser_runtime
     from agent.tools.capabilities.browser_service import BrowserCapabilityService
     class Pages(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -36,8 +36,8 @@ def test_local_model_reads_actual_dedicated_browser_page(monkeypatch, tmp_path):
         print(f'Local model: {available[0].id}; browser response: {response.model_dump_json()}')
         assert response.status == 'answered'
         assert 'separate place' in response.summary.lower()
-        assert playwright_tools.browser_session('status').tabs[0].url == url
+        assert browser_runtime.browser_session('status').tabs[0].url == url
     finally:
-        asyncio.run(playwright_tools.shutdown_async())
+        asyncio.run(browser_runtime.shutdown_async())
         server.shutdown()
         server.server_close()

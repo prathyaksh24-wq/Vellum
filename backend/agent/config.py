@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -70,6 +70,11 @@ class Settings(BaseSettings):
         default=300.0,
         alias="OLLAMA_REQUEST_TIMEOUT_SECONDS",
     )
+    # How long Ollama keeps the local model loaded after a request: its prompt
+    # cache lives only while the model is loaded, like a cloud cache's TTL
+    # (Anthropic 5 min / 1 h, OpenAI up to 24 h). Ollama's own default of 5 min
+    # made a reply after a short pause reload the model and re-read the prompt.
+    ollama_keep_alive: str = Field(default="1h", alias="OLLAMA_KEEP_ALIVE")
     # Transport ceiling; role budgets below choose the actual request window.
     ollama_context_length: int = Field(default=32768, ge=4096, le=262144, alias="OLLAMA_CONTEXT_LENGTH")
     # Unset: the main agent's window follows the chosen model's own limit.
@@ -202,16 +207,14 @@ class Settings(BaseSettings):
     firecrawl_api_key: str = Field(default="", alias="FIRECRAWL_API_KEY")
     firecrawl_mcp_command: str = Field(default="npx", alias="FIRECRAWL_MCP_COMMAND")
     firecrawl_mcp_args: str = Field(default="-y firecrawl-mcp", alias="FIRECRAWL_MCP_ARGS")
-    playwright_mcp_command: str = Field(default="npx", alias="PLAYWRIGHT_MCP_COMMAND")
-    playwright_mcp_args: str = Field(default="-y @playwright/mcp@latest --isolated", alias="PLAYWRIGHT_MCP_ARGS")
-    playwright_mcp_allow_mutations: bool = Field(default=False, alias="PLAYWRIGHT_MCP_ALLOW_MUTATIONS")
+    # The second name is the setting's old one, still used by existing .env files.
+    browser_allow_mutations: bool = Field(
+        default=False, validation_alias=AliasChoices("BROWSER_ALLOW_MUTATIONS", "PLAYWRIGHT_MCP_ALLOW_MUTATIONS"))
     browser_inactivity_timeout: int = Field(default=120, alias="BROWSER_INACTIVITY_TIMEOUT")
     browser_cleanup_interval: int = Field(default=30, alias="BROWSER_CLEANUP_INTERVAL")
-    browser_headed: bool = Field(default=False, alias="BROWSER_HEADED")
     browser_snapshot_budget: int = Field(default=15000, alias="BROWSER_SNAPSHOT_BUDGET")
     browser_cache_dir: Path = Field(default=Path("data/browser-cache"), alias="BROWSER_CACHE_DIR")
     browser_executable_path: str = Field(default="", alias="BROWSER_EXECUTABLE_PATH")
-    browser_cdp_url: str = Field(default="", alias="BROWSER_CDP_URL")
     browser_dialog_policy: Literal["must_respond", "auto_dismiss", "auto_accept"] = Field(
         default="must_respond",
         alias="BROWSER_DIALOG_POLICY",

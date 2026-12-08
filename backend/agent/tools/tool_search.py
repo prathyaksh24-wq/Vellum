@@ -482,9 +482,31 @@ def _bridge_result(payload: Any) -> str:
     return json.dumps(payload, ensure_ascii=False, default=str)
 
 
-def build_tool_search_bridge(catalog: list[CatalogEntry]) -> StructuredTool:
+def _named_service_first(catalog: list[CatalogEntry], query: str, matches: list[CatalogEntry], limit: int) -> list[CatalogEntry]:
+    """A service the query names ("notion page Vellum") leads with its own search and
+    catalog tools; ranking by words alone buried them under unrelated tools."""
+    words = set(re.findall(r"[a-z0-9]+", query.casefold()))
+    by_name = {entry.name: entry for entry in catalog}
+    lead = []
+    for service in sorted(words):
+        if f"{service}_mcp_catalog" in by_name:
+            own = [f"{service}_tool_{service}_search", f"{service}_tool_search", f"{service}_mcp_catalog"]
+            if words & {"page", "note", "add", "update", "edit", "write"}:
+                own.insert(1, f"{service}_tool_{service}_update_page")
+            if words <= {service, "mcp", "tool", "tools"}:
+                # Only the name ("swiggy"): start from what it can look up, not from whatever ranks first.
+                own[0:0] = [name for name in by_name if name.startswith(f"{service}_tool_") and "search" in name][:3]
+            own = list(dict.fromkeys(own))
+            lead += [by_name[name] for name in own if name in by_name]
+    return [*lead, *(entry for entry in matches if entry not in lead)][:max(limit, len(lead))] if lead else matches
+
+
+def build_tool_search_bridge(catalog: list[CatalogEntry], visible: dict[str, Any] | None = None) -> StructuredTool:
     def run(query: str, limit: int = DEFAULT_SEARCH_LIMIT) -> str:
-        matches = search_catalog(catalog, query, limit=limit)
+        ready = _already_visible(query, visible or {})
+        if ready:
+            return _bridge_result({"query": query, "matches": [], **ready})
+        matches = _named_service_first(catalog, query, search_catalog(catalog, query, limit=limit), limit)
         if not matches:
             return _bridge_result(
                 {
@@ -505,6 +527,7 @@ def build_tool_search_bridge(catalog: list[CatalogEntry]) -> StructuredTool:
                     }
                     for entry in matches
                 ],
+                "next_step": "These are tools, not the user's content. Call the best one now; to find one of their pages, files or messages, call that service's own search tool.",
             }
         )
 
@@ -513,14 +536,18 @@ def build_tool_search_bridge(catalog: list[CatalogEntry]) -> StructuredTool:
         name=TOOL_SEARCH_NAME,
         description="Search deferred general capabilities by task or topic.",
         args_schema=ToolSearchArgs,
+        metadata={"read_only": True},
     )
 
 
-def build_tool_describe_bridge(catalog: list[CatalogEntry]) -> StructuredTool:
+def build_tool_describe_bridge(catalog: list[CatalogEntry], visible: dict[str, Any] | None = None) -> StructuredTool:
     by_name = {entry.name: entry for entry in catalog}
 
     def run(name: str) -> str:
         entry = by_name.get(name)
+        ready = _already_visible(name, visible or {}) if entry is None else None
+        if ready:
+            return _bridge_result(ready)
         if entry is None:
             return _bridge_result(
                 {
@@ -544,7 +571,80 @@ def build_tool_describe_bridge(catalog: list[CatalogEntry]) -> StructuredTool:
         name=TOOL_DESCRIBE_NAME,
         description="Describe one deferred capability's schema.",
         args_schema=ToolDescribeArgs,
+        metadata={"read_only": True},
     )
+
+
+MAX_SEEDED_TURNS = 12
+
+
+def _discovered_names(message, by_name) -> list:
+    """Registry names that one message found, inspected or called."""
+    from langchain_core.messages import AIMessage, ToolMessage
+
+    candidates = []
+    if isinstance(message, ToolMessage) and message.name in {TOOL_SEARCH_NAME, TOOL_DESCRIBE_NAME}:
+        try:
+            result = json.loads(message.content)
+        except (ValueError, TypeError):
+            return []
+        if not isinstance(result, dict):
+            return []
+        if message.name == TOOL_SEARCH_NAME:
+            matches = result.get("matches", [])
+            if isinstance(matches, list):
+                candidates = [item.get("name") for item in matches if isinstance(item, dict)]
+        else:
+            candidates = [result.get("name")]
+    elif isinstance(message, ToolMessage) and message.name == "skill_view":
+        # A loaded skill's instructions name the tools it uses (skill_hub,
+        # github_read...). Declare those registry entries so the model can
+        # call them instead of concluding they are not callable.
+        text = message.content if isinstance(message.content, str) else json.dumps(message.content, default=str)
+        candidates = [name for name in re.findall(r"[A-Za-z][A-Za-z0-9_]{2,}", text) if name in by_name]
+    elif isinstance(message, AIMessage):
+        for call in message.tool_calls:
+            name = call.get("name")
+            if name == TOOL_CALL_NAME and isinstance(call.get("args"), dict):
+                name = call["args"].get("name")
+            candidates.append(name)
+            # Calling a connector through its bridge: also show the real tool, whose
+            # own fields the model can fill in, instead of a free-form object.
+            match = _CONNECTOR_BRIDGE.fullmatch(str(call.get("name") or ""))
+            if match and isinstance(call.get("args"), dict):
+                candidates.append(_connector_tool(match[1], call["args"].get("tool_name"), by_name))
+    elif isinstance(message, ToolMessage) and (match := _CONNECTOR_BRIDGE.fullmatch(str(message.name or ""))):
+        try:
+            result = json.loads(message.content)
+        except (ValueError, TypeError):
+            return []
+        if match[2] == "catalog" and isinstance(result, dict) and isinstance(result.get("tools"), list):
+            found = [item.get("name") for item in result["tools"][:CATALOG_DIRECT_TOOLS] if isinstance(item, dict)]
+            candidates = [_connector_tool(match[1], name, by_name) for name in found]
+    return candidates
+
+
+_CONNECTOR_BRIDGE = re.compile(r"(\w+?)_mcp_(catalog|describe|read|execute)")
+CATALOG_DIRECT_TOOLS = 2
+# A huge schema costs a local model more to read than the catalog step it saves.
+MAX_DIRECT_SCHEMA_CHARS = 12_000
+
+
+def _connector_tool(prefix: str, published: Any, by_name) -> str | None:
+    """Vellum's own registry entry for a connector's published tool, if small enough."""
+    def bare(value):
+        return re.sub(r"[^a-z0-9]", "", str(value).casefold())
+    wanted = bare(published or "")
+    if not wanted:
+        return None
+    wanted = wanted.removeprefix(bare(prefix)) or wanted
+    for name, definition in by_name.items():
+        if not name.startswith(prefix + "_") or "_mcp_" in name:
+            continue
+        own = bare(name.removeprefix(prefix + "_")).removeprefix("tool").removeprefix(bare(prefix))
+        if own == wanted.removeprefix("tool").removeprefix(bare(prefix)):
+            return name if len(json.dumps(definition)) <= MAX_DIRECT_SCHEMA_CHARS else None
+    return None
 
 
 def activate_discovered_tool_defs(
@@ -557,8 +657,6 @@ def activate_discovered_tool_defs(
     payloads cannot supply definitions or grant execution permission. This is
     turn-local and bounded, with the same result used for context budgeting.
     """
-    from langchain_core.messages import AIMessage, ToolMessage
-
     if max_active <= 0:
         return list(visible)
     by_name = {entry.name: entry.tool_def for entry in catalog}
@@ -567,32 +665,7 @@ def activate_discovered_tool_defs(
     visible_names = {_def_name(item) for item in visible}
     selected = []
     for message in reversed(messages):
-        candidates = []
-        if isinstance(message, ToolMessage) and message.name in {TOOL_SEARCH_NAME, TOOL_DESCRIBE_NAME}:
-            try:
-                result = json.loads(message.content)
-            except (ValueError, TypeError):
-                continue
-            if not isinstance(result, dict):
-                continue
-            if message.name == TOOL_SEARCH_NAME:
-                matches = result.get("matches", [])
-                if isinstance(matches, list):
-                    candidates = [item.get("name") for item in matches if isinstance(item, dict)]
-            else:
-                candidates = [result.get("name")]
-        elif isinstance(message, ToolMessage) and message.name == "skill_view":
-            # A loaded skill's instructions name the tools it uses (skill_hub,
-            # github_read...). Declare those registry entries so the model can
-            # call them instead of concluding they are not callable.
-            text = message.content if isinstance(message.content, str) else json.dumps(message.content, default=str)
-            candidates = [name for name in re.findall(r"[A-Za-z][A-Za-z0-9_]{2,}", text) if name in by_name]
-        elif isinstance(message, AIMessage):
-            for call in message.tool_calls:
-                name = call.get("name")
-                if name == TOOL_CALL_NAME and isinstance(call.get("args"), dict):
-                    name = call["args"].get("name")
-                candidates.append(name)
+        candidates = _discovered_names(message, by_name)
         for name in candidates:
             if isinstance(name, str) and name in by_name and name not in visible_names and name not in selected:
                 source=sources[name]
@@ -607,9 +680,100 @@ def activate_discovered_tool_defs(
     return [*visible, *(by_name[name] for name in selected)]
 
 
+def stable_tool_defs(
+    visible: list[dict[str, Any]], catalog: list[CatalogEntry], messages, *,
+    seeds=None, max_active: int = 16, source_limits: dict[str, int] | None = None,
+) -> list[dict[str, Any]]:
+    """The tools a chat has discovered, in an order that only grows.
+
+    A local model keeps what it has already read only up to the first change,
+    and tool schemas come near the start of its prompt. Moving the latest tool to
+    the front made every step re-read the whole conversation. So tools stay in
+    the order they were first seen; only when there are too many does one trim
+    drop the half used longest ago. ``seeds(query, messages)`` names the tools
+    to show for one user message.
+    """
+    by_name = {entry.name: entry.tool_def for entry in catalog}
+    sources = {entry.name: entry.source for entry in catalog}
+    shown = {_def_name(item) for item in visible}
+    limits = source_limits or {}
+    order: list[str] = []
+    used: dict[str, int] = {}
+    seeded: set[str] = set()
+    messages = list(messages)
+    asked = [i for i, m in enumerate(messages) if getattr(m, "type", "") in {"human", "user"}]
+    recent = set(asked[-MAX_SEEDED_TURNS:])
+
+    def usable(name) -> bool:
+        return isinstance(name, str) and name in by_name and name not in shown
+
+    for step, message in enumerate(messages):
+        if step in recent and seeds is not None:
+            seeded = {name for name in seeds(_message_text(message), messages[:step + 1]) if usable(name)}
+            names = [entry.name for entry in catalog if entry.name in seeded]
+        else:
+            names = []
+            per_source: dict[str, int] = {}
+            for name in dict.fromkeys(name for name in _discovered_names(message, by_name) if usable(name)):
+                source = sources[name]
+                if per_source.get(source, 0) >= limits.get(source, max_active):
+                    continue
+                per_source[source] = per_source.get(source, 0) + 1
+                names.append(name)
+            names = names[:max(1, max_active // 2)]
+        for name in names:
+            if name not in order:
+                order.append(name)
+            used[name] = step
+        # A source over its limit lets go of the tool it used longest ago.
+        for source, limit in limits.items():
+            while True:
+                held = [name for name in order if sources[name] == source and name not in seeded]
+                if len(held) <= limit:
+                    break
+                order.remove(min(held, key=lambda name: used[name]))
+        if len(order) > max_active:
+            newest = sorted(order, key=lambda name: (name in seeded, used[name]), reverse=True)
+            keep = set(newest[:max_active // 2])
+            order = [name for name in order if name in keep]
+    return [*visible, *(by_name[name] for name in order)]
+
+
+def _message_text(message) -> str:
+    content = getattr(message, "content", "")
+    if isinstance(content, str):
+        return content
+    return "\n".join(str(part.get("text") or "") for part in content or []
+                     if isinstance(part, dict) and part.get("type") in {"text", "input_text"})
+
+
+def _harness_call(name: str) -> dict[str, Any] | None:
+    """harness_inspect's query when ``name`` is one of its methods ("Changes.listChanges")."""
+    if not re.fullmatch(r"(?:(?:host|client)[./:])?[A-Z][A-Za-z]+[.:/]\w+|[a-z]+[A-Z]\w+", str(name).strip()):
+        return None
+    from agent.tools.harness import InspectArgs, _directory
+
+    query = InspectArgs(query=str(name).strip()).query
+    known = {(row["provider"], item["method"]) for row in _directory()["providers"] for item in row["methods"]}
+    return query.model_dump(exclude_none=True) if query and (query.provider, query.method) in known else None
+
+
+def _already_visible(name: str, described: dict[str, str]) -> dict[str, Any] | None:
+    """What to do instead of searching for something that can be called right now."""
+    clean = str(name).strip()
+    if clean in described:
+        return {"name": clean, "callable_now": True, "next_step": f"{clean} is already one of your tools: call it now, do not search for it.",
+                "parameters": described[clean]}
+    query = _harness_call(clean)
+    return {"callable_now": True, "next_step": "That is a harness_inspect method. Call harness_inspect now with this query.",
+            "tool": "harness_inspect", "arguments": {"query": query}} if query else None
+
+
 def build_tool_call_bridge(tools_by_name: dict[str, StructuredTool]) -> StructuredTool:
     def run(name: str, arguments: dict[str, Any], config: RunnableConfig | None = None) -> str:
         tool = tools_by_name.get(name)
+        if tool is None and "harness_inspect" in tools_by_name and (query := _harness_call(name)):
+            tool, arguments = tools_by_name["harness_inspect"], {"query": {**query, "input": arguments or query.get("input")}}
         if tool is None:
             return _bridge_result({"error": f"Unknown tool '{name}'."})
         from agent.graph.tool_args import coerce_tool_args, repair_tool_args
@@ -634,9 +798,11 @@ def build_bridge_tools(
     catalog: list[CatalogEntry],
 ) -> list[StructuredTool]:
     tools_by_name = {tool.name: tool for tool in tools}
+    deferred = {entry.name for entry in catalog}
+    visible = {tool.name: _def_parameters(item) for tool in tools if tool.name not in deferred for item in to_openai_defs([tool])}
     return [
-        build_tool_search_bridge(catalog),
-        build_tool_describe_bridge(catalog),
+        build_tool_search_bridge(catalog, visible),
+        build_tool_describe_bridge(catalog, visible),
         build_tool_call_bridge(tools_by_name),
     ]
 

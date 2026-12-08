@@ -112,7 +112,7 @@ def test_youtube_oauth_callback_saves_channel_profile(monkeypatch) -> None:
     )
 
     assert response.status_code == 200
-    assert "YouTube OAuth complete" in response.text
+    assert "YouTube is connected" in response.text
     assert client.exchange == {
         "code": "authorization-code",
         "redirect_uri": youtube_api.YOUTUBE_REDIRECT_URI,

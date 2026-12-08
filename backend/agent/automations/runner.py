@@ -71,7 +71,7 @@ async def run_automation_now(
                                     conversation_id=conversation_id,
                                     message_id=run["id"] if conversation_id else None)
         execution = {**automation, "_execution_thread_id": _fresh_thread_id(automation)}
-        answer = await _execute_reasoning_turn(execution)
+        answer = await _book_quote(execution, store) or await _execute_reasoning_turn(execution)
         if not str(answer or "").strip() or answer == "No response.":
             raise RuntimeError("The model returned no answer for this run.")
         destination = (automation.get("destination") or {}).get("kind")
@@ -115,14 +115,74 @@ async def _execute_reasoning_turn(automation: dict[str, Any]) -> str:
     reasoning_mode = _resolve_reasoning_mode(model_profile.get("reasoning_mode"))
     thread_id = automation.get("_execution_thread_id") or _fresh_thread_id(automation)
 
+    prompt = run_message(automation) + await _listening(automation)
     result = await api.agent.ainvoke(
-        {"messages": [{"role": "user", "content": run_message(automation)}]},
+        {"messages": [{"role": "user", "content": prompt}]},
         config=api._thread_config(thread_id),
         model=model,
         reasoning_mode=reasoning_mode,
     )
     messages = result.get("messages", []) if isinstance(result, dict) else []
+    await _drop_run_note(api, thread_id, messages, automation, model)
     return api._message_content(messages[-1] if messages else None) or "No response."
+
+
+async def _listening(automation: dict[str, Any]) -> str:
+    """A music task gets the user's listening data up front, so any model can use it."""
+    import asyncio
+
+    from agent.tools.spotify_listening import listening_block
+
+    try:
+        return await asyncio.to_thread(listening_block, str(automation.get("instructions") or ""))
+    except Exception as exc:  # noqa: BLE001 - the run can still use its tools
+        logger.warning("[AUTOMATIONS] listening data failed for %s: %s", automation.get("id"), type(exc).__name__)
+        return ""
+
+
+async def _book_quote(automation: dict[str, Any], store: AutomationStore) -> str | None:
+    """A quote-from-my-books task takes its quote from the library, not from a model."""
+    import asyncio
+
+    from agent.automations.book_quotes import book_quote, is_quote_task
+
+    if not is_quote_task(automation):
+        return None
+    try:
+        answer = await asyncio.to_thread(book_quote, automation, store)
+    except Exception as exc:  # noqa: BLE001 - the ordinary run can still answer
+        logger.warning("[AUTOMATIONS] book quote failed for %s: %s", automation.get("id"), exc)
+        return None
+    if answer:
+        await _remember_exchange(automation["_execution_thread_id"], str(automation["instructions"]), answer)
+    return answer
+
+
+async def _remember_exchange(thread_id: str, request: str, answer: str) -> None:
+    """Put a result the agent did not write into its chat, so a follow-up there knows about it."""
+    from agent import api
+
+    try:
+        await api._checkpoint_specialist_exchange(request, answer, thread_id, active_chat_model())
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("[AUTOMATIONS] could not add the result to the chat's context: %s", exc)
+
+
+async def _drop_run_note(api, thread_id: str, messages: list[Any], automation: dict[str, Any], model: str | None) -> None:
+    """Leave only the task's own words in the chat: "nobody will answer" is untrue once the user replies."""
+    from langchain_core.messages import HumanMessage
+
+    update = getattr(api.agent, "aupdate_state", None)
+    sent = next((message for message in reversed(messages) if getattr(message, "type", "") == "human"
+                 and str(getattr(message, "content", "")).startswith("[Automation run of the task")), None)
+    if update is None or sent is None or not getattr(sent, "id", None):
+        return
+    try:
+        await update(api._thread_config(thread_id),
+                     {"messages": [HumanMessage(id=sent.id, content=str(automation.get("instructions") or ""))]},
+                     as_node="agent", model=model)
+    except Exception as exc:  # noqa: BLE001 - the result is already safe
+        logger.warning("[AUTOMATIONS] could not tidy the chat's context: %s", exc)
 
 
 RUN_NOTE = (
@@ -179,7 +239,22 @@ def run_message(automation: dict[str, Any]) -> str:
     full_access = bool((automation.get("permission") or {}).get("full_access"))
     note = RUN_NOTE.format(name=automation.get("name") or "Scheduled task",
                            approval="" if full_access else ASK_FIRST_APPROVAL)
-    return note + instructions
+    return note + instructions + _previous_results(automation)
+
+
+def _previous_results(automation: dict[str, Any], count: int = 3) -> str:
+    """What recent runs delivered, so a recurring task brings something new each time."""
+    from agent.automations.book_quotes import is_quote_task
+
+    if (automation.get("schedule") or {}).get("kind") == "once" or is_quote_task(automation):
+        return ""
+    done = [" ".join(str(run.get("output") or "").split()) for run in automation.get("run_history") or []
+            if run.get("status") == "complete" and run.get("output")]
+    if not done:
+        return ""
+    return ("\n\n[What the last runs of this task delivered, oldest first. Where the task is to suggest, recommend, quote or "
+            "pick something, choose something different this time; otherwise use this only to see what is new.]\n"
+            + "\n".join(f"- {text[:500]}" for text in done[-count:]))
 
 
 def _deliver_creator_upload(automation, delivery_id, text, store):

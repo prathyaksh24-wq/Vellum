@@ -114,14 +114,44 @@ class AtomFeedReader:
         return entries
 
 
+def public_video_durations(video_ids):
+    """Length and channel of each video as YouTube shows them to anyone; needs no Google sign-in."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import httpx
+
+    from agent.plugins import youtube_innertube as innertube
+
+    found, errors = {}, []
+    with httpx.Client(timeout=15) as client:
+        def read(video):
+            try:
+                response = client.post(f"{innertube.BASE}/player?prettyPrint=false",
+                                       json={"videoId": video, "context": innertube.web_context()})
+                response.raise_for_status()
+                details = response.json().get("videoDetails") or {}
+                # A running stream or a premiere has no length yet; it is asked again later.
+                seconds = int(details.get("lengthSeconds") or 0)
+                if seconds:
+                    found[video] = {"duration_seconds": seconds, "channel_id": str(details.get("channelId") or "")}
+            except (httpx.HTTPError, ValueError) as exc:
+                errors.append(exc)
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(read, video_ids))
+    if errors and len(errors) == len(video_ids):
+        raise errors[0]
+    return found
+
+
 class YouTubeCreatorTracking:
-    def __init__(self, *, store=None, reader=None, clock=None, metadata_provider=None, uploads_provider=None, duration_provider=None, conversation_provider=None, channel_profile_provider=None):
+    def __init__(self, *, store=None, reader=None, clock=None, metadata_provider=None, uploads_provider=None, duration_provider=None, conversation_provider=None, channel_profile_provider=None, public_duration_provider=None):
         self.store = store if store is not None else get_knowledge_core().store
         self.reader = reader or AtomFeedReader()
         self.clock = clock or (lambda: datetime.now(UTC))
         self.metadata_provider = metadata_provider
         self.uploads_provider = uploads_provider
         self.duration_provider = duration_provider
+        self.public_duration_provider = public_duration_provider or public_video_durations
         self.conversation_provider = conversation_provider
         self.channel_profile_provider = channel_profile_provider
 
@@ -710,14 +740,17 @@ class YouTubeCreatorTracking:
         # Push events may validate promptly, coalesced to one batch per ten
         # seconds. Both transports reserve the same persisted daily quota.
         batch_ready = not times or push and all(_time(stamp) <= now-timedelta(seconds=10) for stamp in times)
-        if due and batch_ready and not self.authorization_required(config) and budget.get("duration_units", 0) < config.duration_units_per_day and (_time(state.get("provider_next_at")) or now) <= now:
+        if due and batch_ready and budget.get("duration_units", 0) < config.duration_units_per_day and (_time(state.get("provider_next_at")) or now) <= now:
             videos = due[:50]
             # Reserve before I/O, including failed calls and restart retries.
             budget["duration_units"] = budget.get("duration_units", 0) + 1
             budget["duration_request_times"].append(now.isoformat())
             self.store.save_sync_cursor(SyncCursorInput(connector="youtube_creator_feed", account_id=config.account_id+":budget", state=budget))
             try:
-                if self.duration_provider is None:
+                if self.authorization_required(config):
+                    # An expired Google sign-in must not stop notifications: the length is public.
+                    provider = self.public_duration_provider
+                elif self.duration_provider is None:
                     from agent.plugins.youtube_runtime import youtube_client
                     provider = youtube_client().video_durations
                 else:

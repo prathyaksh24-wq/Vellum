@@ -227,6 +227,38 @@
         preview.url && h('button',{type:'button',className:'agent-browser-card-open',onClick:()=>openPage(preview.url)},'Open')));
   }
 
+  // --- Terminal commands ---------------------------------------------------------
+  // Each command the agent runs: output streams in while it runs, then it folds to one line.
+  function TerminalCard({item,live}) {
+    const meta=item.metadata || {}, running=live && !terminal(item.status);
+    const [choice,setChoice]=window.React.useState(null);
+    const screen=window.React.useRef(null),following=window.React.useRef(true);
+    const region='terminal-'+window.React.useId().replace(/:/g,'');
+    const output=typeof meta.output==='string'?meta.output:meta.output==null?'':JSON.stringify(meta.output,null,2);
+    const waiting=running && meta.phase==='approval', open=choice ?? (running && !waiting);
+    window.React.useEffect(()=>{if(open && following.current && screen.current)screen.current.scrollTop=screen.current.scrollHeight;},[open,output]);
+    const failed=item.status==='failed' || meta.timed_out || typeof meta.exit_code==='number' && meta.exit_code!==0;
+    const status=waiting?'Needs your approval':running?'Running':meta.phase==='denied'?'Not allowed':meta.phase==='expired'?'Not approved':!terminal(item.status) || ['stopped'].includes(meta.phase) || ['interrupted','cancelled'].includes(item.status)?'Stopped':
+      meta.timed_out?'Time limit reached':item.status==='failed'?'Failed':(meta.exit_code?'Exit code '+meta.exit_code:'Done')+(meta.duration_seconds>=1?' · '+duration(meta.duration_seconds):'');
+    return h('div',{className:'agent-terminal','data-running':running || undefined,'data-failed':failed || undefined},
+      h('button',{type:'button',className:'agent-terminal-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setChoice(!open)},
+        h('span',{className:'agent-terminal-prompt','aria-hidden':true},meta.shell==='bash'?'$':'>'),
+        h('code',null,String(meta.command || '').split('\n')[0]),
+        h('span',{className:'agent-terminal-status',role:'status'},status),
+        h('span',{className:'agent-terminal-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:12}))),
+      open && h('div',{id:region,className:'agent-terminal-body'},
+        h('div',{className:'agent-terminal-cwd'},meta.cwd || ''),
+        String(meta.command || '').includes('\n') && h('pre',{className:'agent-terminal-command'},meta.command),
+        h('pre',{ref:screen,className:'agent-terminal-output',tabIndex:0,'aria-label':'Command output',
+          onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
+          output || (running?'':'No output'),running && h('span',{className:'agent-terminal-cursor','aria-hidden':true}))));
+  }
+  function TerminalCards({msg}) {
+    const items=window.VellumUI.workItems(msg).filter(item=>item.type==='terminal_command');
+    if(!items.length)return null;
+    return h('div',{className:'agent-terminals'},items.map(item=>h(TerminalCard,{key:item.id,item,live:!!msg.streaming})));
+  }
+
   // The live phase line (Gathering context, Thinking, Reviewing results...) holds
   // each phase long enough to read; phases that came and went meanwhile are skipped.
   const PHASE_DWELL_MS=1400;
@@ -454,18 +486,15 @@
           expanded && h('div',{id:idPrefix+'-'+id+'-detail',className:'agent-citation-detail'},h(SourceDetails,{source})));
       })));
   }
+  // Text between steps at least this long is an answer, not a remark about the work.
+  const ANSWER_LENGTH=240;
   function StreamingResponse({msg,actions,onOpenActivity}) {
     const prefs=window.VellumUI.useResponsePreferences();
     const reveal=window.VellumUI.useStreamingText(msg.text || '',!!msg.streaming,prefs.speed);
-    const responseRef=window.React.useRef(null),following=window.React.useRef(true);
-    window.React.useLayoutEffect(()=>{
-      const box=responseRef.current?.closest('.msgs');if(!box)return;
-      const track=()=>{following.current=box.scrollHeight-box.scrollTop-box.clientHeight<160;};
-      track();box.addEventListener('scroll',track,{passive:true});return()=>box.removeEventListener('scroll',track);
-    },[]);
+    const responseRef=window.React.useRef(null);
     window.React.useLayoutEffect(()=>{
       const root=responseRef.current,box=root?.closest('.msgs');
-      if(reveal.animated && following.current && box && !root.querySelector('.is-open,.agent-thought-heading[aria-expanded="true"]'))box.scrollTop=box.scrollHeight;
+      if(reveal.animated && box && window.VellumUI.chatFollower(box).following && !root.querySelector('.is-open,.agent-thought-heading[aria-expanded="true"]'))window.VellumUI.chatFollower(box).toBottom();
     },[reveal.text,reveal.animated]);
     const [activeId,setActiveId]=window.React.useState(null);
     const sources=responseSources(msg);
@@ -487,13 +516,21 @@
       if(msg.text)body.push(textBlock(reveal.text,'text',reveal.animated));
     } else {
       // Narration between steps ("Calculator's open, typing the sum now") belongs
-      // to the work, so it joins the timeline; only the final answer stays below.
+      // to the work, so it joins the timeline once newer text replaces it. What was
+      // last said stays in view until then, and a real answer stays for good: more
+      // work, or a failed step, must never make a reply disappear.
       const full=String(msg.text || '');
       let position=0;
       const notes=runs.map(run=>{const note=cleanText(full.slice(position,run.offset)).trim();position=Math.max(position,run.offset);return {...run,note};});
-      body.push(h(ResponseProgress,{key:'work',msg,runs:notes,previews,onPreview:setViewer}));
-      body.push(textBlock(reveal.text.length>position?reveal.text.slice(position):'','text-end',reveal.animated));
+      const ending=reveal.text.length>position?reveal.text.slice(position):'';
+      const latest=cleanText(ending).trim()?-1:notes.findLastIndex(run=>run.note);
+      const kept=notes.map((run,index)=>!!run.note && (index===latest || run.note.length>=ANSWER_LENGTH));
+      body.push(h(ResponseProgress,{key:'work',msg,runs:notes.map((run,index)=>kept[index]?{...run,note:''}:run),previews,onPreview:setViewer}));
+      notes.forEach((run,index)=>{if(kept[index])body.push(textBlock(reveal.text.slice(index?runs[index-1].offset:0,run.offset),'text-'+run.offset,reveal.animated && index===latest));});
+      body.push(textBlock(ending,'text-end',reveal.animated));
     }
+    const workAt=body.findIndex(node=>node && node.key==='work');
+    body.splice(workAt+1,0,h(TerminalCards,{key:'terminals',msg}));
     body.push(h(BrowserPreviewCard,{key:'browser-card',previews,onOpen:setViewer}));
     if(viewer!==null)body.push(h(PreviewViewer,{key:'viewer',previews,index:Math.min(viewer,previews.length-1),onIndex:setViewer,onClose:()=>setViewer(null)}));
     return h('div',{className:'agent-response',ref:responseRef,'data-status':status},

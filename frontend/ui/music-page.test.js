@@ -114,7 +114,7 @@ test('collection sorting fetches later pages and refresh restores provider order
   const browse=api.spotifyBrowse.getMockImplementation();
   api.spotifyBrowse.mockImplementation(args=>args.kind==='playlists'?Promise.resolve(args.offset?{items:[playlist('A','A playlist')],total:2,next_offset:null}:{items:[playlist('Z','Z playlist')],total:2,next_offset:20}):browse(args));
   await render();await navigate('Playlists');await click('Sort music collection');await press('Name A–Z');
-  expect([...host.querySelectorAll('.music-collection-card b')].map(node=>node.textContent)).toEqual(['A playlist','Z playlist']);
+  expect([...host.querySelectorAll('.music-collection-card b')].map(node=>node.textContent)).toEqual(['Liked Songs','A playlist','Z playlist']);
   await click('Refresh music collection');expect(host.querySelector('[aria-label="Sort music collection"]').textContent).toContain('Spotify order');
 });
 test('rename reviews the exact playlist and saves only after confirmation',async()=>{

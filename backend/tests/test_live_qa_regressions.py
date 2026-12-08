@@ -46,7 +46,7 @@ def test_time_followup_with_long_whitespace_runs_promptly(monkeypatch, ending, e
     monkeypatch.setattr(api, "_failed_tool_followup_answer", lambda *a: None)
     monkeypatch.setattr(api, "_thread_user_messages", lambda *a, **k: ["today?"])
     monkeypatch.setattr(api, "_current_datetime_answer", lambda text: "Current time" if text in {"today?", "what is the current time?"} else None)
-    for helper in ("_user_profile_recall_answer", "_conversation_recall_answer", "_time_conversion_answer"):
+    for helper in ("_conversation_recall_answer", "_time_conversion_answer"):
         monkeypatch.setattr(api, helper, lambda *a: None)
     question = "and" + " \t\u2003" * 20_000 + "also " + ending
     start = perf_counter()
@@ -203,11 +203,6 @@ def test_mentions_of_confirmation_are_not_authorization(message):
 def test_current_chat_seed_does_not_fetch_unrelated_chats(monkeypatch):
     monkeypatch.setattr(api,'_read_ui_conversations',lambda: (_ for _ in ()).throw(AssertionError('loaded unrelated chats')))
     assert api._recent_conversation_context('For this chat only the label is ORCHID-42', 'current') == ''
-
-def test_temporary_chat_labels_do_not_become_profile_topics(monkeypatch):
-    monkeypatch.setattr(api, '_read_ui_conversations', lambda: [{'id':'qa','messages':[{'role':'user','text':'For this chat only, the demonstration project is ORCHID-42.'}]}])
-    monkeypatch.setattr(api, '_memory_orchestrator', SimpleNamespace(store=SimpleNamespace(list_saved=lambda **kwargs:[])))
-    assert 'ORCHID' not in api._user_profile_recall_answer('What do you know about me?', 'current')
 
 def test_specialist_model_scope_does_not_mutate_global_selection(monkeypatch):
     from agent.llm.providers import ProviderRegistry, request_model_scope

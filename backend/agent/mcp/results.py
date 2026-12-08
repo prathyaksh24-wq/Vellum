@@ -25,8 +25,8 @@ _FAILURE_PREFIXES = (
     "gitmcp timed out after ",
     "obsidian mcp failed:",
     "obsidian mcp timed out after ",
-    "playwright mcp failed:",
-    "playwright mcp timed out after ",
+    "browser failed:",
+    "browser timed out after ",
     "tavily mcp failed:",
     "tavily mcp timed out after ",
 )

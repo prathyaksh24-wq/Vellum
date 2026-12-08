@@ -9,7 +9,7 @@ import threading
 import time
 
 import pytest
-from agent.mcp import dedicated_browser, playwright_tools
+from agent.mcp import dedicated_browser, browser_runtime
 
 pytestmark = pytest.mark.skipif(os.environ.get('VELLUM_BROWSER_SMOKE') != '1', reason='Set VELLUM_BROWSER_SMOKE=1 for installed Brave')
 
@@ -145,21 +145,21 @@ def test_real_brave_session_tabs_preview_takeover_download_and_shutdown(monkeypa
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     monkeypatch.setattr(dedicated_browser, '_resolve_against_repo', lambda path: tmp_path / path.name)
-    old_client = playwright_tools._client
-    asyncio.run(playwright_tools.shutdown_async())
-    monkeypatch.setattr(playwright_tools, '_client', playwright_tools._PlaywrightMcpClient())
+    old_client = browser_runtime._client
+    asyncio.run(browser_runtime.shutdown_async())
+    monkeypatch.setattr(browser_runtime, '_client', browser_runtime._BrowserClient())
     base = f'http://127.0.0.1:{server.server_port}'
-    control = lambda **args: playwright_tools.browser_session('control', args)
+    control = lambda **args: browser_runtime.browser_session('control', args)
     try:
         opened = control(operation='open')
         if os.name == 'nt':
-            assert visible_owned_windows(playwright_tools._client._dedicated._process.pid) == 0
+            assert visible_owned_windows(browser_runtime._client._dedicated._process.pid) == 0
         assert opened.running and opened.control == 'agent'
         assert (tmp_path/'browser-session/profile').is_dir()
         state = control(operation='navigate', url=base)
         first = state.active_tab_id
         assert state.control == 'user'
-        frame = playwright_tools.browser_session('frame')
+        frame = browser_runtime.browser_session('frame')
         assert frame.data_url.startswith('data:image/jpeg;base64,')
         assert (frame.width,frame.height) == (1280,800)
         control(operation='new_tab', url=base + '/second')
@@ -167,27 +167,27 @@ def test_real_brave_session_tabs_preview_takeover_download_and_shutdown(monkeypa
             control(operation='click', x=10, y=10, frame_id=frame.frame_id)
         control(operation='select_tab', tab_id=first)
         control(operation='resume')
-        snapshot = playwright_tools.run_tool({'action':'snapshot','full':True})
+        snapshot = browser_runtime.run_tool({'action':'snapshot','full':True})
         assert '@e1' in snapshot and 'Disposable page' in snapshot
-        prepared = playwright_tools.browser_session('status').snapshot_id
+        prepared = browser_runtime.browser_session('status').snapshot_id
         # Dynamic page edits must invalidate an already prepared confirmation.
         async def change_link():
-            await playwright_tools._client._dedicated.active_page.locator('a').evaluate("el => el.href='/changed'")
-        playwright_tools._worker.submit(change_link()).result(timeout=10)
+            await browser_runtime._client._dedicated.active_page.locator('a').evaluate("el => el.href='/changed'")
+        browser_runtime._worker.submit(change_link()).result(timeout=10)
         with pytest.raises(ValueError, match='page content changed'):
-            playwright_tools.browser_session('confirmed', {'snapshot_id':prepared, 'params':{'action':'click','ref':'e2'}})
+            browser_runtime.browser_session('confirmed', {'snapshot_id':prepared, 'params':{'action':'click','ref':'e2'}})
         control(operation='pause')
-        assert 'unavailable' in playwright_tools.run_tool({'action':'click','ref':'e1'}).lower()
-        assert playwright_tools.browser_session('status').running
+        assert 'unavailable' in browser_runtime.run_tool({'action':'click','ref':'e1'}).lower()
+        assert browser_runtime.browser_session('status').running
         control(operation='take_over')
-        fresh = playwright_tools.browser_session('frame')
+        fresh = browser_runtime.browser_session('frame')
         control(operation='click', x=35, y=90, frame_id=fresh.frame_id)
         control(operation='resume')
-        result = playwright_tools.run_tool({'action':'navigate','url':base + '/download'})
+        result = browser_runtime.run_tool({'action':'navigate','url':base + '/download'})
         assert 'unavailable' not in result.lower()
         deadline = time.monotonic()+10
         while time.monotonic()<deadline:
-            downloads = playwright_tools.browser_session('status').downloads
+            downloads = browser_runtime.browser_session('status').downloads
             if downloads and downloads[-1].state == 'saved': break
             time.sleep(.1)
         assert downloads[-1].state == 'saved'
@@ -202,16 +202,16 @@ def test_real_brave_session_tabs_preview_takeover_download_and_shutdown(monkeypa
             control(operation='close_tab', tab_id=tab.id)
         state = control(operation='navigate', url=base)
         assert state.tabs and state.active_tab_id
-        assert playwright_tools.browser_session('frame').tab_id == state.active_tab_id
+        assert browser_runtime.browser_session('frame').tab_id == state.active_tab_id
         control(operation='navigate', url=base + '/download')
         deadline = time.monotonic()+10
         while time.monotonic()<deadline:
-            second = playwright_tools.browser_session('status').downloads[-1]
+            second = browser_runtime.browser_session('status').downloads[-1]
             if second.id != downloads[-1].id and second.state == 'saved': break
             time.sleep(.1)
         assert second.id != downloads[-1].id and second.state == 'saved'
     finally:
-        asyncio.run(playwright_tools.shutdown_async())
-        monkeypatch.setattr(playwright_tools, '_client', old_client)
+        asyncio.run(browser_runtime.shutdown_async())
+        monkeypatch.setattr(browser_runtime, '_client', old_client)
         server.shutdown()
         server.server_close()

@@ -44,7 +44,9 @@ def memory_orchestrator(
     """Inspect and operate Vellum's core memory system.
 
     Actions: status, settings, update_settings, summary, search, build_packet,
-    save_candidate, run_dreaming, list_saved, list_archived.
+    save_candidate, run_dreaming, list_saved, list_archived, growth.
+    Use growth when the user asks what you know about them, what you learned
+    lately, or how your memory has grown or changed.
     Use this for Dreaming status, memory toggles, memory summary, and explicit
     requests to run memory consolidation.
     """
@@ -68,6 +70,14 @@ def memory_orchestrator(
                 "global_summary": store.global_summary(),
             }
         )
+
+    if normalized == "growth":
+        from agent.memory.summary import overview
+        from agent.privacy.scrubber import PrivacyScrubber
+
+        if not store.get_settings().get("memory_enabled", True):
+            return _json({"action": normalized, "ok": False, "error": "memory is turned off"})
+        return _json({"action": normalized, "ok": True, "overview": PrivacyScrubber().scrub(overview(orchestrator))[0]})
 
     if normalized == "update_settings":
         patch = {
@@ -159,6 +169,6 @@ def memory_orchestrator(
         {
             "action": normalized,
             "ok": False,
-            "error": "Unsupported memory action. Use status, settings, update_settings, summary, search, build_packet, save_candidate, run_dreaming, list_saved, or list_archived.",
+            "error": "Unsupported memory action. Use status, settings, update_settings, summary, search, build_packet, save_candidate, run_dreaming, list_saved, list_archived, or growth.",
         }
     )

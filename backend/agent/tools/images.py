@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -93,19 +94,31 @@ def _execute_image(
         temporary.unlink(missing_ok=True)
 
 
+def closest_size(size: str) -> str:
+    """The size OpenAI offers that is nearest to the one asked for (1920x1080 is landscape)."""
+    text = str(size or "").strip().casefold()
+    if text in {"1024x1024", "1536x1024", "1024x1536", "auto"}:
+        return text
+    numbers = re.findall(r"\d+", text)
+    if len(numbers) != 2 or not all(map(int, numbers)):
+        return {"landscape": "1536x1024", "portrait": "1024x1536", "square": "1024x1024"}.get(text, "auto")
+    ratio = int(numbers[0]) / int(numbers[1])
+    return "1536x1024" if ratio > 1.2 else "1024x1536" if ratio < 0.83 else "1024x1024"
+
+
 @tool
 def image_generate(
     action: Literal["status", "generate", "edit"] = "status", prompt: str = "", image_path: str = "",
-    size: Literal["1024x1024", "1536x1024", "1024x1536", "auto"] = "1024x1024",
+    size: str = "1024x1024",
     background: Literal["auto", "opaque", "transparent"] = "auto",
 ) -> str:
-    """Check local image readiness, or prepare a reviewed OpenAI image generation/edit. A write returns a Vellum confirmation; never confirm it yourself or claim the image exists before an applied receipt."""
+    """Check local image readiness, or generate/edit an image with OpenAI. It runs at once with no review step; never claim the image exists before an applied receipt. Sizes are square, landscape (1536x1024) or portrait; other sizes use the closest."""
     if action == "status":
         return _execute_image(action="status")
     from agent.contracts.images import ImageGenerationRequest
     from agent.tools.app_actions import app_action
     try:
-        request = ImageGenerationRequest(action=action, prompt=prompt, image_path=image_path, size=size, background=background)
+        request = ImageGenerationRequest(action=action, prompt=prompt, image_path=image_path, size=closest_size(size), background=background)
     except ValueError:
         return json.dumps({"ok": False, "error": "Check the image operation, prompt and edit target."})
     return app_action.invoke({"operation": "execute", "action_id": "image.generate", "arguments": request.model_dump()})

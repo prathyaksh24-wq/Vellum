@@ -400,6 +400,12 @@ _voice_session: LfmVoiceSession | None = None
 _dictation_session: WhisperDictationSession | None = None
 
 
+# The dictation model shares the graphics card with the local chat model. Left
+# loaded it filled the memory, and the next reply took minutes or never came.
+DICTATION_IDLE_SECONDS = 60.0  # loaded, but nothing said yet
+DICTATION_DONE_SECONDS = 5.0  # the message is usually sent right away
+
+
 class WhisperDictationSession(LfmVoiceSession):
     """Transcription mode using the same bounded local-worker lifecycle as voice.
 
@@ -467,7 +473,43 @@ class WhisperDictationSession(LfmVoiceSession):
             self._warmup_task = asyncio.create_task(self._warm_worker())
         return self.status()
 
+    _idle_timer: asyncio.TimerHandle | None = None
+    _idle_task: asyncio.Task[None] | None = None
+
+    def _unload_when_idle(self, seconds: float | None = None) -> None:
+        if self._idle_timer is not None:
+            self._idle_timer.cancel()
+        self._idle_timer = asyncio.get_running_loop().call_later(
+            DICTATION_IDLE_SECONDS if seconds is None else seconds, self._start_unload)
+
+    def _start_unload(self) -> None:
+        self._idle_task = asyncio.get_running_loop().create_task(self._unload())
+
+    async def _unload(self) -> None:
+        if self._lock.locked():
+            return self._unload_when_idle()
+        async with self._lock:
+            await self._stop_worker()
+            self._state = "cold"
+
+    async def _warm_worker(self) -> None:
+        try:
+            await super()._warm_worker()
+        finally:
+            self._unload_when_idle()
+
+    async def close(self) -> None:
+        if self._idle_timer is not None:
+            self._idle_timer.cancel()
+        await super().close()
+
     async def transcribe(self, audio: bytes, *, duration_seconds: float, language: str | None = None, dictionary: list[str] | None = None) -> DictationTranscript:
+        try:
+            return await self._transcribe(audio, duration_seconds=duration_seconds, language=language, dictionary=dictionary)
+        finally:
+            self._unload_when_idle(DICTATION_DONE_SECONDS)
+
+    async def _transcribe(self, audio: bytes, *, duration_seconds: float, language: str | None = None, dictionary: list[str] | None = None) -> DictationTranscript:
         from agent.voice.dictation_models import validate_language
         requested=validate_language(language or 'auto')
         transcript = None

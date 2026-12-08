@@ -90,7 +90,7 @@ def test_step_preview_route_serves_only_saved_pictures(tmp_path, monkeypatch):
 
 def test_only_browser_tools_capture_a_step_preview(monkeypatch):
     from agent import api
-    import agent.mcp.playwright_tools as tools
+    import agent.mcp.browser_runtime as tools
     calls = []
     monkeypatch.setattr(tools, "browser_session", lambda operation: calls.append(operation) or {"image": "/x.jpg"})
     assert asyncio.run(api._browser_step_preview("web_search")) is None

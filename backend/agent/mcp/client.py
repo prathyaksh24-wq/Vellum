@@ -16,7 +16,7 @@ from agent.mcp import (
     firecrawl_tools,
     github_tools,
     gitmcp_tools,
-    playwright_tools,
+    browser_runtime,
     tavily_tools,
 )
 
@@ -49,8 +49,7 @@ SERVER_RUNNERS: dict[str, ToolFn] = {
     "repo_docs": gitmcp_tools.run_tool_async,
     "context_mode": context_mode_tools.run_tool_async,
     "ctx": context_mode_tools.run_tool_async,
-    "playwright": playwright_tools.run_tool_async,
-    "browser": playwright_tools.run_tool_async,
+    "browser": browser_runtime.run_tool_async,
     "tavily": tavily_tools.run_tool_async,
     "web_research": tavily_tools.run_tool_async,
     "firecrawl": firecrawl_tools.run_tool_async,

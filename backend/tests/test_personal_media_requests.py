@@ -180,13 +180,16 @@ def test_creator_filter_reads_beyond_first_page_and_preserves_renames():
     assert [item['title'] for item in result['items']]==['Recent','Old channel alias video']
 
 
-def test_personal_synthesis_does_not_send_data_to_cloud():
+@pytest.mark.parametrize('model_id',['ollama/gemma4:12b','openai/gpt-4o'])
+def test_personal_synthesis_works_the_same_on_local_and_cloud_models(model_id):
     from agent.agents.youtube_synthesis import LocalYoutubeSynthesizer
-    calls=[]
-    synth=LocalYoutubeSynthesizer(model_resolver=lambda:'openai/gpt-4o',model_factory=lambda *a:calls.append(a))
-    with pytest.raises(ValueError,match='local'):
-        synth('summarize my data',{'channels':[{'label':'Private channel'}]})
-    assert calls==[]
+    class Model:
+        def invoke(self,*args,**kwargs):
+            return SimpleNamespace(content='{"sentences":[{"text":"You watch one channel.","evidence_ids":["channels-1"]}]}')
+    used=[]
+    synth=LocalYoutubeSynthesizer(model_resolver=lambda:model_id,model_factory=lambda model,*_args:used.append(model) or Model())
+    assert synth('summarize my data',{'channels':[{'label':'A channel'}]})=='You watch one channel.'
+    assert used==[model_id]
 
 
 def test_personal_synthesis_rejects_unknown_evidence_ids():

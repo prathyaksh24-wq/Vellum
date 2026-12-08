@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 from typing import Any, Callable
 
-from agent.mcp.playwright_tools import run_tool as playwright_run
+from agent.mcp.browser_runtime import run_tool as browser_run
 
 
 class WorkspaceActionError(ValueError):
@@ -48,11 +48,11 @@ class LocalWorkspaceWorker:
     def __init__(
         self,
         *,
-        playwright_runner: Callable[[dict[str, Any]], str] = playwright_run,
+        browser_runner: Callable[[dict[str, Any]], str] = browser_run,
         command_runner: Callable[[str, Path], dict[str, Any]] = _default_command_runner,
         cwd: Path | None = None,
     ) -> None:
-        self.playwright_runner = playwright_runner
+        self.browser_runner = browser_runner
         self.command_runner = command_runner
         self.cwd = cwd or Path(__file__).resolve().parents[2]
 
@@ -84,12 +84,12 @@ class LocalWorkspaceWorker:
 
     def _browser_open(self, params: dict[str, Any]) -> WorkspaceActionResult:
         url = str(params.get("url") or "about:blank").strip()
-        message = self.playwright_runner({"action": "tabs", "tab_action": "new", "url": url})
+        message = self.browser_runner({"action": "tabs", "tab_action": "new", "url": url})
         return WorkspaceActionResult("browser.open", "ok", message, {"url": url})
 
     def _browser_navigate(self, params: dict[str, Any]) -> WorkspaceActionResult:
         url = _required(params, "url", "browser.navigate requires url")
-        message = self.playwright_runner({"action": "navigate", "url": url})
+        message = self.browser_runner({"action": "navigate", "url": url})
         return WorkspaceActionResult("browser.navigate", "ok", message, {"url": url})
 
     def _input_click(self, params: dict[str, Any]) -> WorkspaceActionResult:
@@ -97,7 +97,7 @@ class LocalWorkspaceWorker:
         call = {"action": "click", "target": target}
         if params.get("element"):
             call["element"] = str(params["element"])
-        message = self.playwright_runner(call)
+        message = self.browser_runner(call)
         return WorkspaceActionResult("input.click", "ok", message, {"target": target})
 
     def _input_type(self, params: dict[str, Any]) -> WorkspaceActionResult:
@@ -108,19 +108,19 @@ class LocalWorkspaceWorker:
             call["element"] = str(params["element"])
         if params.get("submit") is not None:
             call["submit"] = bool(params["submit"])
-        message = self.playwright_runner(call)
+        message = self.browser_runner(call)
         return WorkspaceActionResult("input.type", "ok", message, {"target": target, "text": "[redacted]"})
 
     def _input_scroll(self, params: dict[str, Any]) -> WorkspaceActionResult:
         amount = int(params.get("amount") or 1)
         key = "PageDown" if amount >= 0 else "PageUp"
         for _ in range(max(1, abs(amount))):
-            self.playwright_runner({"action": "press_key", "key": key})
+            self.browser_runner({"action": "press_key", "key": key})
         return WorkspaceActionResult("input.scroll", "ok", f"Workspace scrolled with {key}.", {"amount": amount})
 
     def _screenshot(self, params: dict[str, Any]) -> WorkspaceActionResult:
         filename = str(params.get("filename") or "workspace.png")
-        message = self.playwright_runner({"action": "screenshot", "filename": filename, "full_page": True})
+        message = self.browser_runner({"action": "screenshot", "filename": filename, "full_page": True})
         return WorkspaceActionResult("screen.screenshot", "ok", message, {"filename": filename})
 
     def _terminal_run(self, params: dict[str, Any]) -> WorkspaceActionResult:

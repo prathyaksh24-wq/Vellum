@@ -76,8 +76,9 @@ describe("Vellum plugins API adapter", () => {
       assign.mockClear();
       api.navigateToGoogle({authorization_url,browser_opened:true});
       expect(assign).not.toHaveBeenCalled();
-      window.VellumDesktop={invoke:vi.fn()};
-      expect(()=>api.navigateToGoogle({authorization_url})).toThrow('Continue to Google');
+      window.VellumDesktop={invoke:vi.fn()};window.open=vi.fn();
+      api.navigateToGoogle({authorization_url});
+      expect(window.open).toHaveBeenCalledExactlyOnceWith(authorization_url,'_blank','noopener,noreferrer');
       expect(assign).not.toHaveBeenCalled();
       for(const url of ['javascript:alert(1)','https://accounts.google.com.example.test/o/oauth2/v2/auth','https://accounts.google.com/wrong']) {
         expect(()=>api.navigateToGoogle({authorization_url:url})).toThrow('invalid');

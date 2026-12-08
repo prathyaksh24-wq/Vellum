@@ -25,8 +25,19 @@ def test_creator_upload_day_uses_saved_records_without_search(tmp_path, question
     assert calls==[{'limit':20,'creator':'ohnepixel','day_label':'Yesterday'}]
 
 
+@pytest.mark.parametrize('failing',[False,True])
+def test_a_creator_with_no_saved_uploads_is_looked_up_on_youtube(failing):
+    def search(query,_limit):
+        if failing:
+            raise RuntimeError('offline')
+        return [{'title':'New one','url':'https://www.youtube.com/watch?v=video000001','channel':'KSI'}]
+    service=YoutubeCapabilityService(search_backend=search)
+    service.subscription_feed=lambda payload: {'configured':True,'uploads':[],'coverage':'Saved uploads only.'}
+    response=YoutubeAgent(youtube_service=service,planner=lambda *_: pytest.fail('planner')).answer('what did KSI upload')
+    assert ('no saved uploads' in response.summary) if failing else ('New one' in response.summary)
+
+
 @pytest.mark.parametrize('question',[
-    'what did KSI upload',
     'what did ohnepixel upload yesterday',
 ])
 def test_missing_saved_uploads_report_coverage_without_search_or_planner(tmp_path, question):

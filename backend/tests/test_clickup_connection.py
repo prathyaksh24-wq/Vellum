@@ -148,7 +148,7 @@ def test_timer_write_cannot_use_read_or_unconfirmed_execution(connection):
     authorize(connection)
     adapter = WebMcpAdapter(connection, SimpleNamespace())
     operation = ClickUpMcpOperation(tool_name='clickup_start_time_tracking')
-    with pytest.raises(ValueError, match='review'):
+    with pytest.raises(ValueError, match='changes data'):
         adapter.read(operation)
     with pytest.raises(ValueError, match='confirm'):
         adapter.execute(operation)

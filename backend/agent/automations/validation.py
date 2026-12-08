@@ -58,8 +58,8 @@ def validate_model_profile(
     if reasoning_mode:
         from agent.llm.reasoning import resolve_reasoning_mode
 
-        resolve_reasoning_mode(reasoning_mode)  # raises ValueError when unknown
-        fields["reasoning_mode"] = reasoning_mode
+        if resolve_reasoning_mode(reasoning_mode) is not None:  # raises ValueError when unknown
+            fields["reasoning_mode"] = reasoning_mode
     return fields
 
 

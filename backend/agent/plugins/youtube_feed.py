@@ -1,10 +1,10 @@
-"""Subscriptions feed built from the channels in the user's Google Takeout.
+"""Subscriptions feed built from the connected YouTube account's channels, or a Google Takeout's.
 
 Ported from Stream Tube's `src/feed.rs` (https://github.com/Avaneesh-Inamdar/Stream-Tube-Desktop,
 MIT License, Copyright (c) Avaneesh Inamdar): each subscribed channel's Videos tab is fetched
 through InnerTube, eight channels at a time, with the channel's public RSS feed as the fallback.
 Results are cached per channel in a local SQLite file, merged and sorted newest first. No
-Google account is needed and nothing about the subscriptions leaves the machine except the
+Google account is needed (a Takeout's channel list is enough) and nothing about the subscriptions leaves the machine except the
 public per-channel requests YouTube itself serves.
 """
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import sqlite3
 import threading
 import time
@@ -34,6 +35,19 @@ _ATOM = {"atom": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xm
 
 Subscription = dict[str, str]
 SubscriptionSource = Callable[[], list[Subscription]]
+
+
+def current_subscriptions() -> list[Subscription]:
+    """The connected account's subscriptions as last synced (Vellum syncs them every six hours);
+    the imported Takeout's when no account has been synced."""
+    from agent.knowledge.runtime import get_knowledge_core
+    from agent.plugins.youtube_runtime import youtube_status
+
+    account = str(youtube_status().get("channel_id") or "")
+    synced = get_knowledge_core().store.youtube_push_targets(account) if account else {}
+    channels = [{"channel_id": channel_id, "title": str(title or channel_id)}
+                for channel_id, title in synced.items() if channel_id.startswith("UC")]
+    return channels or takeout_subscriptions()
 
 
 def takeout_subscriptions() -> list[Subscription]:
@@ -73,6 +87,13 @@ class FeedCache:
             db.execute("CREATE TABLE IF NOT EXISTS feed_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             db.execute("""CREATE TABLE IF NOT EXISTS watch_progress (
                 video_id TEXT PRIMARY KEY, seconds REAL NOT NULL, duration REAL NOT NULL, updated_at REAL NOT NULL)""")
+            # Titles for the watch history page; caches made before it lack these columns.
+            known = {row[1] for row in db.execute("PRAGMA table_info(watch_progress)")}
+            for column in ("title", "channel_name", "channel_id"):
+                if column not in known:
+                    db.execute(f"ALTER TABLE watch_progress ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+            db.execute("""CREATE TABLE IF NOT EXISTS video_channel (
+                video_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, name TEXT NOT NULL, avatar TEXT NOT NULL)""")
             db.execute("CREATE TABLE IF NOT EXISTS search_history (query TEXT PRIMARY KEY, searched_at REAL NOT NULL)")
 
     def _connect(self) -> sqlite3.Connection:
@@ -101,9 +122,41 @@ class FeedCache:
                     out.extend(json.loads(raw))
         return out
 
-    def save_progress(self, video_id: str, seconds: float, duration: float, at: float) -> None:
+    def save_progress(self, video_id: str, seconds: float, duration: float, at: float,
+                      title: str = "", channel_name: str = "") -> None:
         with self._lock, self._connect() as db:
-            db.execute("INSERT OR REPLACE INTO watch_progress VALUES (?, ?, ?, ?)", (video_id, seconds, duration, at))
+            db.execute("""INSERT INTO watch_progress (video_id, seconds, duration, updated_at, title, channel_name)
+                VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(video_id) DO UPDATE SET seconds = excluded.seconds,
+                duration = excluded.duration, updated_at = excluded.updated_at,
+                title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END,
+                channel_name = CASE WHEN excluded.channel_name != '' THEN excluded.channel_name ELSE channel_name END""",
+                       (video_id, seconds, duration, at, title, channel_name))
+
+    def describe_watched(self, video_id: str, title: str, channel_name: str, channel_id: str) -> None:
+        with self._lock, self._connect() as db:
+            db.execute("UPDATE watch_progress SET title = ?, channel_name = ?, channel_id = ? WHERE video_id = ?",
+                       (title, channel_name, channel_id, video_id))
+
+    def put_video_channel(self, video_id: str, channel_id: str, name: str, avatar: str) -> None:
+        with self._lock, self._connect() as db:
+            db.execute("INSERT OR REPLACE INTO video_channel VALUES (?, ?, ?, ?)", (video_id, channel_id, name, avatar))
+
+    def video_channels(self, video_ids: list[str]) -> dict[str, dict[str, str]]:
+        """Who uploaded each video (id, name and icon), for the videos already looked up."""
+        if not video_ids:
+            return {}
+        with self._lock, self._connect() as db:
+            rows = db.execute("SELECT video_id, channel_id, name, avatar FROM video_channel "
+                              f"WHERE video_id IN ({','.join('?' * len(video_ids))})", video_ids).fetchall()
+        return {r[0]: {"channel_id": r[1], "channel_name": r[2], "channel_avatar": r[3]} for r in rows}
+
+    def watch_history(self) -> list[dict[str, Any]]:
+        """Everything watched here, latest first."""
+        with self._lock, self._connect() as db:
+            rows = db.execute("SELECT video_id, seconds, duration, updated_at, title, channel_name, channel_id "
+                              "FROM watch_progress ORDER BY updated_at DESC").fetchall()
+        return [{"id": r[0], "seconds": r[1], "duration": r[2], "watched_at": r[3], "title": r[4],
+                 "channel_name": r[5], "channel_id": r[6]} for r in rows]
 
     def progress(self, video_ids: list[str]) -> dict[str, tuple[float, float]]:
         if not video_ids:
@@ -174,6 +227,71 @@ def parse_rss(xml_text: str) -> tuple[str, list[dict[str, Any]]]:
     return channel_name, items
 
 
+def merge_history(here: list[dict[str, Any]], account: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Videos watched here (exact times) and the locally saved YouTube account history (days only),
+    one entry per video at its latest viewing, newest first."""
+    best: dict[str, tuple[tuple[str, float], dict[str, Any]]] = {}
+    for row in here:
+        key = (datetime.fromtimestamp(row["watched_at"]).date().isoformat(), float(row["watched_at"]))
+        best[row["id"]] = (key, row)
+    for item in account:
+        video_id, day = str(item.get("video_id") or ""), str(item.get("history_day") or "")
+        if not video_id or not day:
+            continue
+        # A day has no time, so within a day these follow what was watched here.
+        if video_id in best and best[video_id][0] >= (day, 0.0):
+            continue
+        known = best[video_id][1] if video_id in best else {}
+        best[video_id] = ((day, 0.0), {"seconds": 0.0, "duration": 0.0, "watched_at": None, **known, "id": video_id,
+                                       "title": item.get("title") or known.get("title") or "",
+                                       "channel_name": item.get("channel_title") or known.get("channel_name") or "",
+                                       "channel_id": item.get("channel_id") or known.get("channel_id") or ""})
+    out = []
+    for (day, _), row in sorted(best.values(), key=lambda pair: pair[0], reverse=True):
+        channel_id = row["channel_id"] if str(row["channel_id"]).startswith("UC") else ""
+        minutes, secs = divmod(int(row["duration"] or 0), 60)
+        hours, minutes = divmod(minutes, 60)
+        length = f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+        video = innertube._video(id=row["id"], title=row["title"], channel_name=row["channel_name"], channel_id=channel_id,
+                                 thumbnail=f"https://i.ytimg.com/vi/{row['id']}/hqdefault.jpg",
+                                 duration_text=length if row["duration"] else "")
+        video["progress"] = round(min(1.0, row["seconds"] / row["duration"]), 3) if row["duration"] else 0
+        video["watched_day"] = day
+        out.append(video)
+    return out
+
+
+_UPLOAD_TEXT = re.compile(r"^(?:New from (?P<a>.+?): |Rediscover (?P<b>.+?): |(?P<c>.+?) has a new upload: |(?P<d>.+?) just uploaded )(?P<title>.+)$")
+
+
+def upload_notifications(rows: list[dict[str, Any]], cache: FeedCache) -> list[dict[str, Any]]:
+    """Upload notifications as bell rows: channel, icon, video title and thumbnail, newest first."""
+    videos = {row["id"]: match.group(1) for row in rows
+              if (match := re.search(r"[?&]v=([\w-]{11})", str(row.get("url") or "")))}
+    known = {item["id"]: item for item in cache.items(list(cache.channels()))} if videos else {}
+    owners = cache.video_channels(list(set(videos.values())))
+    by_name = {channel["name"]: (channel_id, channel["avatar"]) for channel_id, channel in cache.channels().items()}
+    out = []
+    for row in rows:
+        video_id = videos.get(row["id"])
+        if not video_id:
+            continue
+        # The message is Markdown-escaped: "FORMULA 1 has a new upload: ...".
+        line = re.sub(r"\\([\\`*_{}\[\]<>])", r"\1", str(row.get("message") or "").split("\n")[0])
+        match = _UPLOAD_TEXT.match(line)
+        name = next((match[g] for g in "abcd" if match[g]), "") if match else ""
+        owner = {key: value for source in (owners.get(video_id, {}), known.get(video_id, {}))
+                 for key, value in source.items() if value}
+        name = owner.get("channel_name") or name
+        channel_id, avatar = by_name.get(name, ("", ""))
+        out.append({"id": row["id"], "video_id": video_id, "title": owner.get("title") or (match["title"] if match else line),
+                    "channel_name": name, "channel_id": owner.get("channel_id") or channel_id,
+                    "channel_avatar": owner.get("channel_avatar") or avatar,
+                    "thumbnail": f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg",
+                    "created_at": row["created_at"], "read": bool(row.get("read_at"))})
+    return out
+
+
 def format_ago(ts: int | None, now: float) -> str:
     if not ts:
         return ""
@@ -203,7 +321,7 @@ class RefreshState:
 @dataclass
 class SubscriptionFeed:
     cache: FeedCache
-    subscriptions: SubscriptionSource = takeout_subscriptions
+    subscriptions: SubscriptionSource = current_subscriptions
     transport: httpx.AsyncBaseTransport | None = None
     clock: Callable[[], float] = time.time
     state: RefreshState = field(default_factory=RefreshState)
@@ -218,6 +336,7 @@ class SubscriptionFeed:
     async def _fetch_channel(self, client: httpx.AsyncClient, sub: Subscription) -> bool:
         channel_id = sub["channel_id"]
         now = self.clock()
+        avatar = ""
         try:
             page = await innertube.channel_tab(client, channel_id, now=now)
             items = [item for item in page["items"] if item["type"] == "video"]
@@ -233,10 +352,13 @@ class SubscriptionFeed:
                 name, items = parse_rss(response.text)
                 items = [item for item in items if not item["is_short"]]
                 name = name or sub["title"]
-                avatar = self.cache.channels().get(channel_id, {}).get("avatar", "")
+                avatar = avatar or self.cache.channels().get(channel_id, {}).get("avatar", "")
                 source = "rss"
             except (httpx.HTTPError, ElementTree.ParseError):
-                return False
+                if not avatar:
+                    return False
+                # A channel without videos still has a name and an icon.
+                items, source = [], "innertube"
         for item in items:
             item["channel_id"] = item["channel_id"] or channel_id
             item["channel_name"] = item["channel_name"] or name
@@ -284,10 +406,11 @@ class SubscriptionFeed:
         at = self.refreshed_at()
         return at is None or self.clock() - at > STALE_AFTER
 
-    def save_progress(self, video_id: str, seconds: float, duration: float) -> None:
+    def save_progress(self, video_id: str, seconds: float, duration: float, title: str = "", channel_name: str = "") -> None:
         if duration > 0 and seconds >= 0:
             # Within the last 15 seconds counts as finished: the bar fills and the video starts over.
-            self.cache.save_progress(video_id, duration if duration - seconds < 15 else seconds, duration, self.clock())
+            self.cache.save_progress(video_id, duration if duration - seconds < 15 else seconds, duration, self.clock(),
+                                     title, channel_name)
 
     def resume_at(self, video_id: str) -> float:
         seconds, duration = self.cache.progress([video_id]).get(video_id, (0.0, 0.0))

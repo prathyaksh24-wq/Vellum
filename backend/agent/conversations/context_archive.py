@@ -374,17 +374,20 @@ _SYSTEM = (
 
 
 def ollama_summarizer(*, base_url: str, model: str, num_ctx: int = 32768, timeout: float = 180.0):
-    """Same num_ctx as chat: a different value makes Ollama reload the model before the next reply."""
-    import httpx
+    """Same num_ctx and num_batch as chat: a different value makes Ollama reload the model."""
+    from agent.llm.context import local_batch
+    from agent.llm.routing.adapters import ollama_keep_alive
+    from agent.memory.engines.model_gate import post_json
 
     def summarize(working_state: dict, text: str, kind: str) -> dict:
         intro = ("Previous working state:\n" + json.dumps(working_state, ensure_ascii=False)
                  + ("\n\nOlder summaries to fold into one (keep every specific they share):\n" if kind == "merge"
                     else "\n\nConversation part that just left the working context:\n"))
-        response = httpx.post(base_url.rstrip("/").removesuffix("/v1") + "/api/chat", timeout=timeout, json={
-            "model": model, "stream": False, "think": False, "format": "json", "keep_alive": "10m",
+        response = post_json(base_url.rstrip("/").removesuffix("/v1") + "/api/chat", timeout=timeout, body={
+            "model": model, "stream": False, "think": False, "format": "json", "keep_alive": ollama_keep_alive(),
             "messages": [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": intro + text}],
-            "options": {"temperature": 0.1, "num_predict": 900, "num_ctx": num_ctx}})
+            "options": {"temperature": 0.1, "num_predict": 900, "num_ctx": num_ctx,
+                        "num_batch": local_batch()}})
         response.raise_for_status()
         return json.loads((response.json().get("message") or {}).get("content") or "{}")
     return summarize

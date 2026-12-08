@@ -180,3 +180,67 @@ def test_learning_waits_while_the_user_is_chatting(store, monkeypatch):
     assert "chatting" in learner.run()["paused"] and calls == []
     monkeypatch.setattr(foreground, "_last_active", -1e12)  # quiet again
     assert learner.run()["learned_from"] == 1 and calls == [1]
+
+
+def saved(store, text, kind="project", **fields):
+    memory_id = store.add_pending(kind=kind, text=text, source_thread_id="old", confidence=0.9, **fields)
+    store.promote(memory_id)
+    return memory_id
+
+
+def test_repeating_a_memory_is_not_a_correction(store):
+    wish = saved(store, "The user wants to add a Shazam plugin to Vellum.")
+    before = store.get_memory(wish)["updated_at"]
+    learner = ConversationLearner(store, lambda: [conversation("c7", "what changed in the shazam plugin")],
+                                  model=lambda s, p: answer(update=[
+                                      {"id": wish, "text": "The user wants to add a Shazam plugin to Vellum",
+                                       "reason": "already saved"}]))
+    assert learner.run()["corrected"] == 0
+    assert store.get_memory(wish)["updated_at"] == before and not events(store, "corrected")
+
+
+SHIPPED = [{"date": "2999-11-23", "sha": "feebfc32", "subject": "Harness creator mode"},
+           {"date": "2000-01-01", "sha": "01d01d01", "subject": "Shazam plugin song button"}]
+
+
+def test_a_wish_the_change_history_shows_is_done_is_retired_and_stays_retired(store):
+    wish = saved(store, "The user wants to add a DeepSeek creator mode plugin to Vellum.")
+    older = saved(store, "The user wants to add a Shazam plugin song button.")
+    pinned = saved(store, "The user wants to add creator mode themes.")
+    store.pin(pinned)
+    prompts = []
+
+    def model(system, prompt):
+        prompts.append(prompt)
+        return json.dumps({"done": [{"id": wish, "change": "feebfc32"}, {"id": older, "change": "01d01d01"},
+                                    {"id": pinned, "change": "feebfc32"}]})
+
+    learner = ConversationLearner(store, lambda: [], model=model, shipped=lambda: SHIPPED)
+    assert learner.run()["completed"] == 1
+    assert "01d01d01" not in prompts[0]  # shipped before the wish was made
+    assert store.get_memory(older)["status"] == "saved" and store.get_memory(pinned)["status"] == "saved"
+    done = store.get_memory(wish)
+    assert done["status"] == "archived" and done["suppressed"] == 1  # archived alone is still recalled
+    assert [m["id"] for m in store.list_outdated()] == [wish]
+
+    from agent.memory.retention import growth_view
+    from agent.memory.summary import recent_changes
+    assert "Marked as done" in [row["verb"] for row in growth_view(store)["ledger"]]
+    assert ("done", "The user wanted to add a DeepSeek creator mode plugin to Vellum.") in [(c["kind"], c["text"]) for c in recent_changes(store)]
+
+
+def test_an_unanswered_wish_is_asked_about_once(store):
+    saved(store, "The user wants to add a DeepSeek creator mode plugin to Vellum.")
+    calls = []
+    learner = ConversationLearner(store, lambda: [], shipped=lambda: SHIPPED,
+                                  model=lambda s, p: calls.append(p) or '{"done": []}')
+    learner.run()
+    learner.run()
+    assert len(calls) == 1
+
+
+def test_exact_duplicates_are_merged_but_still_true(store):
+    first, second = saved(store, "Lives near the sea.", "fact"), saved(store, "lives near the sea", "fact")
+    assert ConversationLearner(store, lambda: []).run()["merged"] == 1
+    assert store.get_memory(first)["status"] == "saved"
+    assert store.get_memory(second)["status"] == "archived" and store.get_memory(second)["suppressed"] == 0

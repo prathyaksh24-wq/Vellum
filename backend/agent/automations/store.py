@@ -265,14 +265,18 @@ class AutomationStore:
             return False
 
     def notification_snapshot(self, *, limit: int = 200, view: str = 'all', offset: int = 0,
-                              query: str = '', builtin_key: str = '') -> dict[str, Any]:
+                              query: str = '', builtin_key: str = '', uploads: bool = True) -> dict[str, Any]:
         if view not in {'all', 'recent', 'history'}:
             raise ValueError('Unknown notification view')
         now = datetime.now(timezone.utc)
         with self._lock:
-            items = [dict(item) for record in self._read().values()
+            items = [{**item, 'upload': record.get('builtin_key') == 'youtube_creator_tracking'
+                      and str(item.get('url') or '').startswith('https://www.youtube.com/watch?v=')}
+                     for record in self._read().values()
                      if not builtin_key or record.get('builtin_key') == builtin_key
                      for item in record.get("notification_history", [])]
+        if not uploads:
+            items = [item for item in items if not item['upload']]
         items.sort(key=lambda item: (item["created_at"], item["id"]), reverse=True)
         recent = [item for item in items if not item.get('read_at') and self._notification_recent(item, now)]
         selected = recent if view == 'recent' else items

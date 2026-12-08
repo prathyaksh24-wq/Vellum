@@ -66,9 +66,10 @@ async def read_history_page(page, *, history_url=HISTORY_URL, scroll_limit=6, ca
                 and page.url.rstrip('/') == history_url.rstrip('/'))
     if not allowed():
         return {"status":"page_unreadable"}
-    deadline = time.monotonic() + 20
     first = None
-    for _ in range(10):
+    # YouTube draws its history well after the page loads (a cold start or slow network
+    # takes many seconds), so wait up to 15 s for it; 5 s is enough to tell "signed out".
+    for attempt in range(60):
         if not can_continue():
             raise ValueError('The browser was paused or taken over during the history read.')
         if not allowed():
@@ -76,7 +77,10 @@ async def read_history_page(page, *, history_url=HISTORY_URL, scroll_limit=6, ca
         first = await _bounded(page.evaluate(HISTORY_DOM))
         if first.get('signed_in') and (first.get('items') or first.get('empty')):
             break
+        if not first.get('signed_in') and attempt >= 20:
+            break
         await _bounded(page.wait_for_timeout(250))
+    deadline = time.monotonic() + 20
     if not first.get('signed_in'):
         return {"status":"signed_out"}
     identity = first.get('identity')

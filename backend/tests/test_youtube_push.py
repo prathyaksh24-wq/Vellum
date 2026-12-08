@@ -415,7 +415,7 @@ def test_push_status_route_is_typed_uncached_and_redacted(setup, monkeypatch):
     assert hub.calls[0]['hub.secret'] not in response.text
 
 
-def test_rejected_google_grant_is_explicit_and_does_not_consume_repeated_duration_budget(setup,monkeypatch):
+def test_rejected_google_grant_is_explicit_and_public_lengths_keep_notifications_coming(setup,monkeypatch):
     from agent.plugins import youtube_runtime
     store,clock,hub,tracking,service=setup
     config=tracking._config().model_dump();config['subscription_account_id']=C1;tracking.configure(config)
@@ -424,11 +424,12 @@ def test_rejected_google_grant_is_explicit_and_does_not_consume_repeated_duratio
     monkeypatch.setattr(youtube_runtime,'youtube_client',lambda:pytest.fail('Known rejected authorization retried provider'))
     token,secret=activate(service,hub);clock.value+=timedelta(seconds=10)
     assert post(service,token,secret,body(clock)).status_code==204
+    asked,delivered=[],[]
+    tracking.public_duration_provider=lambda videos:asked.extend(videos) or {v:{'duration_seconds':900,'channel_id':C1} for v in videos}
     for _ in range(3):
-        service.drain(deliver=lambda *_:pytest.fail('Unverified upload delivered'))
+        service.drain(deliver=lambda _id,text:delivered.append(text))
         clock.value+=timedelta(seconds=15)
-    budget=(store.get_sync_cursor('youtube_creator_feed','me:budget') or {}).get('state') or {}
-    assert budget.get('duration_units',0)==0
+    assert len(asked)==1 and len(delivered)==1
     status=service.status()
     assert status.authorization_required
     assert any('Reconnect YouTube' in warning for warning in status.warnings)

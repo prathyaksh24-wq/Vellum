@@ -74,7 +74,7 @@ def test_booking_is_reviewed_even_when_misannotated(connection):
     from agent.plugins.district_mcp import DistrictMcpAdapter
     authorize(connection)
     adapter=DistrictMcpAdapter(connection,SimpleNamespace())
-    with pytest.raises(ValueError,match='review'):
+    with pytest.raises(ValueError,match='changes data'):
         adapter.read(DistrictMcpOperation(tool_name='create_booking'))
     with pytest.raises(ValueError,match='confirm'):
         adapter.execute(DistrictMcpOperation(tool_name='create_booking'))

@@ -1,10 +1,10 @@
-"""Read-only view of the canonical Playwright session; mutations are App Actions."""
+"""Read-only view of the canonical browser session; mutations are App Actions."""
 import asyncio
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException, Query, Response, WebSocket, WebSocketDisconnect
 from agent.contracts.browser import BrowserFrame, BrowserStatus, BrowserAddressSuggestions, BrowserSettingsView, BrowserDesktopConfiguration
-from agent.mcp.playwright_tools import browser_session
+from agent.mcp.browser_runtime import browser_session
 from agent.mcp.browser_suggestions import search_completions
 
 router = APIRouter(prefix="/browser", tags=["browser"])

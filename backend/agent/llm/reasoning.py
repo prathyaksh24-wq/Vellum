@@ -68,6 +68,8 @@ def resolve_reasoning_mode(raw: str | None) -> ReasoningMode | None:
     for mode in ReasoningMode:
         if text == mode.value:
             return mode
+    if text in {"auto", "automatic", "default"}:
+        return None
     raise ValueError(
         f"unknown reasoning mode {raw!r}; expected one of: "
         + ", ".join(mode.value for mode in ReasoningMode)

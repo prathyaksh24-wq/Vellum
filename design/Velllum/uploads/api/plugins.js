@@ -64,7 +64,8 @@
       var target = new URL(flow.authorization_url);
       if (target.origin + target.pathname !== 'https://accounts.google.com/o/oauth2/v2/auth') throw new Error('The Google sign-in address is invalid. Try again.');
       if (flow.browser_opened) return;
-      if (window.VellumDesktop && window.VellumDesktop.invoke) throw new Error('The default browser could not be opened. Use Continue to Google to retry.');
+      // The desktop app opens this in the default browser and returns here by itself afterwards.
+      if (window.VellumDesktop && window.VellumDesktop.invoke) { window.open(target.href, '_blank', 'noopener,noreferrer'); return; }
       // Same-tab navigation survives asynchronous setup without popup blockers.
       // The loopback callback returns to this Vellum page after sign-in.
       window.location.assign(target.href);
@@ -216,6 +217,7 @@
     youtubePushStatus: function () { return client.request('/api/plugins/youtube/creators/push', {cache:'no-store'}); },
     youtubeHistoryStatus: function () { return client.request("/api/plugins/youtube/history/status", {cache:'no-store'}); },
     youtubeIntelligenceStatus: function () { return client.request("/api/plugins/youtube/intelligence/status"); },
+    youtubeOAuthStatus: function (flowId) { return client.request("/api/plugins/youtube/oauth/status?flow_id=" + encodeURIComponent(flowId), {cache:"no-store"}); },
     youtubeOAuthStart: function () { return client.request("/api/plugins/youtube/oauth/start", client.jsonOptions("POST")); },
     youtubeSync: function (idempotencyKey) { return client.request("/api/plugins/youtube/sync", client.jsonOptions("POST", {idempotency_key:idempotencyKey || ""})); },
     youtubeDisconnect: function () { return client.request("/api/plugins/youtube/connection", {method:"DELETE"}); },

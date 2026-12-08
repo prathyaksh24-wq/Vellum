@@ -1318,7 +1318,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
             else:
                 await dialog.accept(str(params.get("prompt_text", "")))
         else:
-            raise BrowserSessionError(f"{action} is not supported in the dedicated session. Use PLAYWRIGHT MCP for raw evaluation or CDP.")
+            raise BrowserSessionError(f"{action} is not supported in the dedicated session.")
         self.activity = action.replace("_", " ").capitalize()
         return await self.snapshot(full=True)
 

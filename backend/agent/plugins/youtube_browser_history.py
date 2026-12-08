@@ -17,7 +17,7 @@ from agent.knowledge.ingestion import IngestionCoordinator, IngestionResult
 from agent.knowledge.models import (ExternalPolicy, IngestionJobInput, ObservationActor,
     ObservationInput, Sensitivity, SourceItemInput, SyncCursorInput)
 from agent.knowledge.runtime import get_knowledge_core
-from agent.mcp.playwright_tools import browser_session
+from agent.mcp.browser_runtime import browser_session
 
 
 

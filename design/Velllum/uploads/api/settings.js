@@ -93,7 +93,7 @@
     memoryUndoSave: function (text, threadId) {
       return client.request("/api/memory/undo-save", client.jsonOptions("POST", { text: text, thread_id: threadId || "" }));
     },
-    memoryAsk: function (text) { return client.request("/api/memory/ask", client.jsonOptions("POST", { text: text })); },
+    memoryAsk: function (text, options) { return client.request("/api/memory/ask", client.jsonOptions("POST", { text: text, answer_only: !!(options && options.answerOnly) })); },
     memoryTopics: function () { return client.request("/api/memory/topics"); },
     memoryGrowth: function () { return client.request("/api/memory/growth"); },
     memoryImportPrompt: function () { return client.request("/api/memory/import/prompt"); },

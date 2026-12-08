@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1146,
-      "sha256": "5a50c3b950d2e2387c9543fa9e740dccf504374d940ccd1b8eeba206a127fba3"
+      "count": 1148,
+      "sha256": "fe4a0c88c6162ea07fc196e664673ae34354365128c02647d8eed4ca83300bfe"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -66,12 +66,12 @@
       "sha256": "43ab3456f08fa593edd8bae157ef5a4272f00d7d7f018b2b09b65a2425cc8c29"
     },
     "design/Velllum/uploads/components/music-page.jsx": {
-      "count": 112,
-      "sha256": "212e9cc1f18f0438d1626d66077129cd19a7c4861f0cf39aefb74ecda3668759"
+      "count": 111,
+      "sha256": "c9baeadd632e1d8df4abdfb20c496e712cc78448f943ee561b7b6bb5a140f5ca"
     },
     "design/Velllum/uploads/components/automation-notifications.jsx": {
       "count": 22,
-      "sha256": "a763ea6b3ef6b3b29035f6620ff9c3b4011e5160529a37f51a90c6ae50d6f6cf"
+      "sha256": "a9c2a767b7a0f9d78a0e126956ad5d4b4dd33ba3511bf513edbb8c31fbbaf41e"
     },
     "design/Velllum/uploads/components/PatternWaves.jsx": {
       "count": 0,
@@ -234,8 +234,8 @@
       "sha256": "aa421933da7fcaad79794270b6e13e47a05646a87a42f7fbd767473cc322866f"
     },
     "design/Velllum/uploads/components/agent-response.js": {
-      "count": 47,
-      "sha256": "d4264dc7f8bf236149052e87674aefe8be846f67fedbf9867bb44fafc0e609bc"
+      "count": 49,
+      "sha256": "17a60b84610c46dcd5a6bdd0466e473b7a3fff0d05f9d8382d0581df9672eb31"
     },
     "design/Velllum/uploads/components/streaming-text.js": {
       "count": 11,
@@ -270,8 +270,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/workspace-controller.jsx": {
-      "count": 27,
-      "sha256": "e81297a0ead2165bfd37c65aa8086fb54a07825eb0bd7fb45dc304eb3dee4b5a"
+      "count": 33,
+      "sha256": "61277ceef89e412e42cebbf6d3e4016d6045d7469f35ede008872df9d424df39"
     },
     "design/Velllum/uploads/components/workspace-content.jsx": {
       "count": 14,
@@ -330,8 +330,8 @@
       "sha256": "5ff4f0e85a5186933c31a58932b7e776f7eb164e2b977daaa420bf3b381cf481"
     },
     "design/Velllum/uploads/components/memory-page.jsx": {
-      "count": 58,
-      "sha256": "0aa3082b18a2bbf0247dcdcafd038971826e800ff6d4a8a3cac7695836a295eb"
+      "count": 57,
+      "sha256": "d9d4e4f4334a093126f63042fd7074fc9cf15e7d22bbdaca0170fefb18354439"
     },
     "design/Velllum/uploads/components/analytics-components.jsx": {
       "count": 16,
@@ -390,8 +390,8 @@
       "sha256": "153b72259c83f7218cecb4e23a832a94363f8cc7e163b91fd2d3040a898c8e22"
     },
     "design/Velllum/uploads/components/youtube-page.jsx": {
-      "count": 169,
-      "sha256": "647e50ae759d8b37304473ba0a762ebcfac6532ddc3e5e1f1545b7af9fb46403"
+      "count": 195,
+      "sha256": "a69437bb071b853c2b5dde387ecbc98129f3093db601eeaacfc1d6cceb2d1e98"
     }
   },
   "covered": [
@@ -698,7 +698,7 @@
       "actionId": "model.select",
       "probe": {
         "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
-        "text": "dispatchConversationAction('model.select', {model_id:id})"
+        "text": "dispatchConversationAction('model.select', {model_id:id}, {conversationId:modelTarget.thread_id || modelTarget.id})"
       }
     },
     {
@@ -2818,6 +2818,24 @@
     },
     {
       "surface": "YouTube",
+      "name": "mark upload notifications read from the bell",
+      "actionId": "automation.notifications.read",
+      "probe": {
+        "path": "design/Velllum/uploads/api/youtube-player.js",
+        "text": "action_id:'automation.notifications.read'"
+      }
+    },
+    {
+      "surface": "YouTube",
+      "name": "bring account history into the History page",
+      "actionId": "youtube.history.refresh",
+      "probe": {
+        "path": "design/Velllum/uploads/api/youtube-player.js",
+        "text": "action_id:'youtube.history.refresh'"
+      }
+    },
+    {
+      "surface": "YouTube",
       "name": "apply Vellum's player commands: open, play, pause, seek, speed, theater, close",
       "actionId": "youtube.player",
       "probe": {
@@ -2845,7 +2863,7 @@
     },
     {
       "surface": "YouTube",
-      "name": "show Shorts, Downloads or the YouTube settings from the guide",
+      "name": "show Shorts, watch history, Downloads or the YouTube settings from the guide",
       "actionId": "youtube.navigate",
       "probe": {
         "path": "design/Velllum/uploads/components/youtube-page.jsx",
@@ -3228,7 +3246,7 @@
       "reason": "Presentation only over the current reply; nothing is stored."
     },
     {
-      "scope": "YouTube player transport and view: play/pause, seek bar and scrubbing, volume and mute, settings menu (speed, quality, captions), theater and full screen buttons, keyboard shortcuts, description expand, chapter and timestamp seeks, share link copy, guide toggle, channel filter, refresh, search suggestions and filters panel, channel tabs and sort chips, playlist Play all, the back button and every list's infinite scroll, comments (loading, Top/Newest sort, replies, read more), the queue panel (collapse, play an entry, remove, clear), the Up next countdown (cancel, play now), playing a playlist from its page, hover previews and stream prefetch, SponsorBlock skipping (automatic skip, Undo, the Skip button, seek-bar segments), DeArrow titles and thumbnails, Return YouTube Dislike counts, the extras settings (per-category SponsorBlock mode, DeArrow, dislikes, default download format), the live chat panel (Top or Live chat, hide), the Shorts feed (scroll, arrow keys, play, pause, mute), and managing downloads (cancel, remove, clear finished, show in folder)",
+      "scope": "YouTube player transport and view: play/pause, seek bar and scrubbing, volume and mute, settings menu (speed, quality, captions), theater and full screen buttons, keyboard shortcuts, description expand, chapter and timestamp seeks, share link copy, guide toggle, channel filter, refresh, search suggestions and filters panel, channel tabs and sort chips, playlist Play all, the back button and every list's infinite scroll, comments (loading, Top/Newest sort, replies, read more), the queue panel (collapse, play an entry, remove, clear), the Up next countdown (cancel, play now), playing a playlist from its page, hover previews and stream prefetch, SponsorBlock skipping (automatic skip, Undo, the Skip button, seek-bar segments), DeArrow titles and thumbnails, Return YouTube Dislike counts, the extras settings (per-category SponsorBlock mode, DeArrow, dislikes, default download format), the live chat panel (Top or Live chat, hide), the Shorts feed (scroll, arrow keys, play, pause, mute), managing downloads (cancel, remove, clear finished, show in folder), and the background bar over other Vellum pages (return to YouTube, pause, stop)",
       "reason": "These act on the page's own <video> element and layout, which must respond without a network round trip; the page reports position, pause state, speed and theater mode to the youtube session every 5 seconds and on pause, and Vellum reads it with youtube.player.now_playing and drives the same controls through youtube.player. Volume, captions-on and theater are device presentation preferences in localStorage. The feed refresh and cache are backend-owned (test_youtube_feed.py); share only writes the public video link to the clipboard. Page changes go through youtube.navigate; suggestions, filters, tabs, chips and continuations are read-only catalog requests (test_youtube_browse.py) and the back button replays the page's own history. Comments, previews and prefetch are read-only catalog requests (test_youtube_watch.py). The queue and the Up next countdown are page state: what plays next is reported to the youtube session (queue ids, up_next) and read with youtube.player.now_playing, and playing from the queue or a playlist reports youtube.player open/next. SponsorBlock, DeArrow, dislikes, live chat and the Shorts feed are read-only lookups with page-local playback preferences (test_youtube_extras.py). Starting a download is youtube.download; cancelling, removing from the list and opening the folder only manage local files the user already downloaded, through the /downloads routes."
     }
   ],

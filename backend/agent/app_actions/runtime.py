@@ -167,6 +167,9 @@ PROJECT_REMOVE_ACTION_ID = "project.remove"
 CONVERSATION_ARCHIVE_ACTION_ID = "conversation.archive"
 CONVERSATION_RESTORE_ACTION_ID = "conversation.restore"
 CONVERSATION_DELETE_ACTION_ID = "conversation.delete"
+CONVERSATIONS_ARCHIVE_ACTION_ID = "conversation.bulk.archive"
+CONVERSATIONS_DELETE_ACTION_ID = "conversation.bulk.delete"
+_MAX_BULK_CONVERSATIONS = 2000
 CONVERSATION_FORK_ACTION_ID = "conversation.fork"
 CONVERSATION_WINDOW_OPEN_ACTION_ID = "conversation.window.open"
 CONVERSATION_SHARE_ACTION_ID = "conversation.share"
@@ -3442,6 +3445,16 @@ class AppActionRuntime:
                 raise ConversationLifecycleError('STALE_ACTION_TARGET', 'The project changed. Refresh and try again.')
             return self._domain_confirmation_receipt(request, context, definition, target_kind='conversation_project',
                 target_reference=project['id'], message='Remove ' + project['name'] + '? Its chats will be kept.', binding={'revision': project['revision']})
+        if request.action_id == CONVERSATIONS_DELETE_ACTION_ID:
+            chats = self._bulk_conversations(request.arguments)
+            count = len(chats)
+            receipt = self._domain_confirmation_receipt(
+                request, context, definition, target_kind="conversations", target_reference="bulk",
+                message=f"Delete {count} chat{'' if count == 1 else 's'}? This can't be undone.",
+                binding={"revisions": {str(chat["id"]): int(chat.get("revision", 0)) for chat in chats}})
+            receipt.result["chat_review"] = {"count": count, "chats": [
+                {"title": str(chat.get("title") or "New chat"), "updated_at": chat.get("updated_at")} for chat in chats[:200]]}
+            return receipt
         conversation_id = self._conversation_target(request.arguments, context)
         conversation = self._conversation_service().get(conversation_id)
         revision = int(conversation.get("revision", 0))
@@ -3472,7 +3485,7 @@ class AppActionRuntime:
                 else f"Confirm sharing {conversation.get('title') or 'this chat'} with {review['destination']}."
             )
         else:
-            message = f"Confirm deletion of {conversation.get('title') or 'this chat'}."
+            message = f"Delete “{conversation.get('title') or 'this chat'}”? This can't be undone."
         self._receipt_store.put_confirmation(
             _ConfirmationRecord(
                 token=token,
@@ -3571,6 +3584,10 @@ class AppActionRuntime:
         if request.action_id == PROJECT_REMOVE_ACTION_ID:
             self._receipt_store.remove_confirmation(token)
             bound = request.model_copy(update={'arguments': {**request.arguments, 'target_revision': (record.binding or {})['revision']}})
+            return self._dispatch_conversation(bound, context, definition, confirmed=True)
+        if request.action_id == CONVERSATIONS_DELETE_ACTION_ID:
+            self._receipt_store.remove_confirmation(token)
+            bound = request.model_copy(update={"arguments": {**request.arguments, "revisions": (record.binding or {})["revisions"]}})
             return self._dispatch_conversation(bound, context, definition, confirmed=True)
         if request.action_id in BROWSER_SETTINGS_ACTIONS:
             self._receipt_store.remove_confirmation(token)
@@ -3719,6 +3736,9 @@ class AppActionRuntime:
             self._delete_conversation,
             access=CapabilityAccess.DESTRUCTIVE,
         )
+        self._register(CONVERSATIONS_ARCHIVE_ACTION_ID, "Archive several conversations", self._archive_conversations)
+        self._register(CONVERSATIONS_DELETE_ACTION_ID, "Delete several conversations", self._delete_conversations,
+                       access=CapabilityAccess.DESTRUCTIVE)
         self._conversation_actions_registered = True
 
     def set_conversation_sharing_provider(
@@ -3917,6 +3937,37 @@ class AppActionRuntime:
             "message": "Chat deleted.",
         }
         if conversation_id == context.invocation_conversation_id:
+            result["navigation"] = {"view": "chat", "conversation_id": None}
+        return result
+
+    def _bulk_conversations(self, arguments: dict[str, Any]) -> list[dict[str, Any]]:
+        ids = arguments.get("conversation_ids")
+        if not isinstance(ids, list) or not ids or len(ids) > _MAX_BULK_CONVERSATIONS:
+            raise ConversationLifecycleError("INVALID_ACTION_ARGUMENTS", "Name the chats by their IDs.")
+        wanted = {str(value) for value in ids}
+        chats = [row for row in self._conversation_service().list_view() if str(row.get("id")) in wanted]
+        if not chats:
+            raise ConversationLifecycleError("CONVERSATION_NOT_FOUND", "None of those chats exist.")
+        return chats
+
+    def _archive_conversations(self, payload: dict[str, Any]) -> dict[str, Any]:
+        chats = self._bulk_conversations(dict(payload.get("arguments") or {}))
+        archived = self._conversation_service().archive_many([str(chat["id"]) for chat in chats])
+        count = len(archived)
+        return {"changed": bool(count), "target_kind": "conversations", "target_id": "bulk", "target_revision": 0,
+                "archived_conversations": archived, "count": count,
+                "message": f"Archived {count} chat{'' if count == 1 else 's'}."}
+
+    def _delete_conversations(self, payload: dict[str, Any]) -> dict[str, Any]:
+        arguments = dict(payload.get("arguments") or {})
+        context = AppActionContext.model_validate(payload.get("context"))
+        outcome = self._conversation_service().delete_many(dict(arguments.get("revisions") or {}))
+        count, kept = len(outcome["deleted"]), len(outcome["kept"])
+        result = {"changed": bool(count), "target_kind": "conversations", "target_id": "bulk", "target_revision": 0,
+                  "deleted_conversation_ids": outcome["deleted"], "count": count,
+                  "message": f"Deleted {count} chat{'' if count == 1 else 's'}."
+                  + (f" Kept {kept} that changed in the meantime." if kept else "")}
+        if context.invocation_conversation_id in outcome["deleted"]:
             result["navigation"] = {"view": "chat", "conversation_id": None}
         return result
 
@@ -4822,6 +4873,8 @@ class AppActionRuntime:
             (CONVERSATION_ARCHIVE_ACTION_ID, "Archive a chat", "Move a conversation to the archive.", True, True, "none", {"conversation_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
             (CONVERSATION_RESTORE_ACTION_ID, "Restore a chat", "Restore an archived conversation.", True, True, "none", {"conversation_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
             (CONVERSATION_DELETE_ACTION_ID, "Delete a chat", "Permanently delete a conversation and its canonical runtime state.", False, True, "operation_bound", {"conversation_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
+            (CONVERSATIONS_ARCHIVE_ACTION_ID, "Archive several chats", "Move several conversations to the archive at once.", False, True, "none", {"conversation_ids": {"type": "array", "minItems": 1, "maxItems": _MAX_BULK_CONVERSATIONS, "items": {"type": "string"}}}),
+            (CONVERSATIONS_DELETE_ACTION_ID, "Delete several chats", "Permanently delete several conversations at once, after the user confirms the exact chats.", False, True, "operation_bound", {"conversation_ids": {"type": "array", "minItems": 1, "maxItems": _MAX_BULK_CONVERSATIONS, "items": {"type": "string"}}}),
             (CONVERSATION_FORK_ACTION_ID, "Fork a chat", "Create a new canonical conversation through an optional message boundary.", False, False, "none", {"conversation_id": {"type": "string"}, "through_message_id": {"type": "string"}, "from_selected": {"type": "boolean"}, "title": {"type": "string", "maxLength": 160}, "target_revision": {"type": "integer"}, **reference}),
             (CONVERSATION_WINDOW_OPEN_ACTION_ID, "Open a chat in a new window", "Open the canonical conversation in a native Vellum window.", False, True, "none", {"conversation_id": {"type": "string"}, **reference}),
             (CONVERSATION_SHARE_ACTION_ID, "Share a chat", "Prepare a reviewable local JSON export after confirmation.", False, False, "operation_bound", {"conversation_id": {"type": "string"}, "provider_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
@@ -4836,7 +4889,7 @@ class AppActionRuntime:
                 scope="user" if action_id in {PROJECT_CREATE_ACTION_ID, PROJECT_UPDATE_ACTION_ID, PROJECT_REMOVE_ACTION_ID} else "conversation",
                 access_class=(
                     CapabilityAccess.DESTRUCTIVE.value
-                    if action_id in {CONVERSATION_DELETE_ACTION_ID, PROJECT_REMOVE_ACTION_ID}
+                    if action_id in {CONVERSATION_DELETE_ACTION_ID, CONVERSATIONS_DELETE_ACTION_ID, PROJECT_REMOVE_ACTION_ID}
                     else CapabilityAccess.EXTERNAL_WRITE.value
                     if action_id == CONVERSATION_SHARE_ACTION_ID
                     else CapabilityAccess.WRITE.value

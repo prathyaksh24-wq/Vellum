@@ -24,6 +24,7 @@ class YoutubeReadRequest(BaseModel):
     count_kind: Literal["videos", "channels"] = "videos"
     day_label: HistoryDayFilter = ""
     notification_view: Literal["recent", "history"] = "recent"
+    query: str = Field(default="", max_length=200)
 
     @model_validator(mode="after")
     def validate_reference(self):

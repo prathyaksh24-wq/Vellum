@@ -126,6 +126,12 @@ def _ollama_tags_url(base_url: str) -> str:
 
 def _humanize_ollama_model(name: str, details: dict[str, Any]) -> str:
     base, _, tag = name.partition(":")
+    # A repository download such as hf.co/unsloth/gemma-4-12b-it-GGUF:UD-Q5_K_XL reads "Gemma 4 12B (5-bit)".
+    bits = re.search(r"(?i)(?:^|[-_])(?:I?Q|B?F)(\d{1,2})(?:_|$)", tag)
+    if bits and "/" in base:
+        words = [word for word in re.split(r"[-_\s]+", re.sub(r"(?i)[-_]?gguf$", "", base.rsplit("/", 1)[-1])) if word.casefold() != "it"]
+        words = [word.upper() if re.fullmatch(r"(?i)e?\d+(\.\d+)?[bm]", word) else word[:1].upper() + word[1:] for word in words]
+        return f"{' '.join(words)} ({bits.group(1)}-bit)"
     spaced = re.sub(r"(?<=[A-Za-z])(?=\d)", " ", re.sub(r"[-_]+", " ", base)).strip()
     tokens: list[str] = []
     for token in spaced.split():
@@ -167,7 +173,12 @@ def _show_ollama_model(base_url: str, name: str) -> tuple[int | None, tuple[str,
 
     raw_capabilities = payload.get("capabilities")
     if isinstance(raw_capabilities, list):
-        capabilities = tuple(sorted({str(item).strip().casefold() for item in raw_capabilities if str(item).strip()}))
+        found = {str(item).strip().casefold() for item in raw_capabilities if str(item).strip()}
+        if "thinking" not in found and "enable_thinking" in str(payload.get("template") or ""):
+            # Hugging Face GGUFs (such as Unsloth's Gemma 4) think, but Ollama does not
+            # list it and refuses `think: true`. They think when the field is left out.
+            found |= {"thinking", "thinking_by_default"}
+        capabilities = tuple(sorted(found))
         compatibility = "compatible" if "tools" in capabilities else "unsupported"
     else:
         capabilities = ()
@@ -220,8 +231,8 @@ def discover_ollama_models(base_url: str) -> LocalModelInventory:
         if not isinstance(raw, dict):
             continue
         name = str(raw.get("name") or raw.get("model") or "").strip()
-        if not name or name in seen:
-            continue
+        if not name or name in seen or name.startswith("vellum-shared:"):
+            continue  # vellum-shared: memory-engine aliases of an installed model
         seen.add(name)
         details = raw.get("details") if isinstance(raw.get("details"), dict) else {}
         raw_context = raw.get("context_length") or details.get("context_length")
@@ -316,15 +327,18 @@ class ProviderRegistry:
         models = self.list_picker_models(provider)
         if not models:
             raise ValueError('No local chat model is installed in Ollama.' if provider == 'ollama' else f'Connect {provider} before choosing its models.')
+        selected = self.preferred_picker_model(models)
+        self._picker_provider = provider
+        self._active = selected
+        return selected
+
+    def preferred_picker_model(self, models: list[ModelEntry]) -> ModelEntry:
         by_id = {entry.id: entry for entry in models}
         settings = get_settings()
         # Keep the current model when the source serves it; otherwise the configured
         # cloud models, not whatever OpenRouter happened to list first.
         preferred = (self._active.id, settings.fallback_model, settings.cloud_escalation_model)
-        selected = next((by_id[canonical_model_id(i)] for i in preferred if i and canonical_model_id(i) in by_id), models[0])
-        self._picker_provider = provider
-        self._active = selected
-        return selected
+        return next((by_id[canonical_model_id(i)] for i in preferred if i and canonical_model_id(i) in by_id), models[0])
 
     def _catalog(self) -> tuple[ModelEntry, ...]:
         from agent.llm.openrouter_catalog import cached_live_models

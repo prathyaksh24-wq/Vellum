@@ -44,7 +44,7 @@ from pydantic import BaseModel, Field
 
 from agent.app_actions.api import router as app_actions_router
 from agent.mcp.browser_api import router as browser_router
-from agent.mcp.playwright_tools import shutdown_async as browser_shutdown_async
+from agent.mcp.browser_runtime import shutdown_async as browser_shutdown_async
 from agent.app_actions.attachments import ConversationAttachment, get_attachment_import_service
 from agent.app_actions.automations import AutomationActionService
 from agent.app_actions.knowledge_sources import KnowledgeSourceActionService
@@ -89,7 +89,7 @@ from agent.conversations.lifecycle import ConversationLifecycle, ConversationLif
 from agent.conversations.sharing import ConversationShareService
 from agent.agents.books import INSTALLED_BOOK_CONTEXT_END, INSTALLED_BOOK_CONTEXT_START
 from agent.agents.live_dispatcher import LiveAgentDispatcher
-from agent.graph.agent import agent
+from agent.graph.agent import agent, sent_now
 from agent.memory.quality import user_words as memory_user_words
 from agent.memory.honcho_client import HonchoMemory
 from agent.memory.runtime import get_memory_orchestrator
@@ -254,36 +254,39 @@ _automation_actions = AutomationActionService()
 _app_action_runtime.set_automation_handler(_automation_actions.execute)
 _knowledge_source_actions = KnowledgeSourceActionService()
 _app_action_runtime.set_knowledge_source_handler(_knowledge_source_actions.execute)
-_app_action_runtime.register_plugin_contribution(youtube_plugin_contribution())
-from agent.plugins.youtube_player_controls import youtube_player_contribution
-_app_action_runtime.register_plugin_contribution(youtube_player_contribution())
-_app_action_runtime.register_plugin_contribution(google_calendar_plugin_contribution())
-_app_action_runtime.register_plugin_contribution(product_hunt_contribution())
-_app_action_runtime.register_plugin_contribution(linear_contribution())
-_app_action_runtime.register_plugin_contribution(github_contribution())
-_app_action_runtime.register_plugin_contribution(slack_contribution())
-_app_action_runtime.register_plugin_contribution(airtable_contribution())
-_app_action_runtime.register_plugin_contribution(notion_contribution())
-_app_action_runtime.register_plugin_contribution(apify_contribution())
-_app_action_runtime.register_plugin_contribution(serpapi_contribution())
-_app_action_runtime.register_plugin_contribution(keyed_mcp_contribution('brave'))
-_app_action_runtime.register_plugin_contribution(keyed_mcp_contribution('context7'))
-_app_action_runtime.register_plugin_contribution(swiggy_contribution())
-_app_action_runtime.register_plugin_contribution(zomato_contribution())
-_app_action_runtime.register_plugin_contribution(district_contribution())
-_app_action_runtime.register_plugin_contribution(vercel_contribution())
-_app_action_runtime.register_plugin_contribution(asana_contribution())
-_app_action_runtime.register_plugin_contribution(hubspot_contribution())
-_app_action_runtime.register_plugin_contribution(clickup_contribution())
-_app_action_runtime.register_plugin_contribution(supabase_contribution())
-_app_action_runtime.register_plugin_contribution(exa_contribution())
-_app_action_runtime.register_plugin_contribution(tavily_contribution())
-_app_action_runtime.register_plugin_contribution(firecrawl_contribution())
-_app_action_runtime.register_plugin_contribution(google_contribution(invalidator=agent.invalidate))
-_app_action_runtime.register_plugin_contribution(spotify_plugin_contribution(invalidator=agent.invalidate))
-_app_action_runtime.register_plugin_contribution(local_music_contribution())
-from agent.plugins.image_controls import image_contribution
-_app_action_runtime.register_plugin_contribution(image_contribution())
+# One plugin-folder read for the whole batch: each registration checks its
+# owner, and on Windows every rescan of plugins/ costs tens of milliseconds.
+with get_plugin_registry().read_snapshot():
+    _app_action_runtime.register_plugin_contribution(youtube_plugin_contribution())
+    from agent.plugins.youtube_player_controls import youtube_player_contribution
+    _app_action_runtime.register_plugin_contribution(youtube_player_contribution())
+    _app_action_runtime.register_plugin_contribution(google_calendar_plugin_contribution())
+    _app_action_runtime.register_plugin_contribution(product_hunt_contribution())
+    _app_action_runtime.register_plugin_contribution(linear_contribution())
+    _app_action_runtime.register_plugin_contribution(github_contribution())
+    _app_action_runtime.register_plugin_contribution(slack_contribution())
+    _app_action_runtime.register_plugin_contribution(airtable_contribution())
+    _app_action_runtime.register_plugin_contribution(notion_contribution())
+    _app_action_runtime.register_plugin_contribution(apify_contribution())
+    _app_action_runtime.register_plugin_contribution(serpapi_contribution())
+    _app_action_runtime.register_plugin_contribution(keyed_mcp_contribution('brave'))
+    _app_action_runtime.register_plugin_contribution(keyed_mcp_contribution('context7'))
+    _app_action_runtime.register_plugin_contribution(swiggy_contribution())
+    _app_action_runtime.register_plugin_contribution(zomato_contribution())
+    _app_action_runtime.register_plugin_contribution(district_contribution())
+    _app_action_runtime.register_plugin_contribution(vercel_contribution())
+    _app_action_runtime.register_plugin_contribution(asana_contribution())
+    _app_action_runtime.register_plugin_contribution(hubspot_contribution())
+    _app_action_runtime.register_plugin_contribution(clickup_contribution())
+    _app_action_runtime.register_plugin_contribution(supabase_contribution())
+    _app_action_runtime.register_plugin_contribution(exa_contribution())
+    _app_action_runtime.register_plugin_contribution(tavily_contribution())
+    _app_action_runtime.register_plugin_contribution(firecrawl_contribution())
+    _app_action_runtime.register_plugin_contribution(google_contribution(invalidator=agent.invalidate))
+    _app_action_runtime.register_plugin_contribution(spotify_plugin_contribution(invalidator=agent.invalidate))
+    _app_action_runtime.register_plugin_contribution(local_music_contribution())
+    from agent.plugins.image_controls import image_contribution
+    _app_action_runtime.register_plugin_contribution(image_contribution())
 
 
 class _ThreadTurnCoordinator:
@@ -294,6 +297,7 @@ class _ThreadTurnCoordinator:
         self._references: dict[str, int] = {}
         self._condition = asyncio.Condition()
         self._active_turns = 0
+        self._last_turn_ended = 0.0
         self._mutation_pending = False
 
     @asynccontextmanager
@@ -314,6 +318,7 @@ class _ThreadTurnCoordinator:
             if active:
                 async with self._condition:
                     self._active_turns -= 1
+                    self._last_turn_ended = time.monotonic()
                     self._condition.notify_all()
             if acquired:
                 lock.release()
@@ -347,6 +352,36 @@ class _ThreadTurnCoordinator:
 
 
 _agent_turns = _ThreadTurnCoordinator()
+
+# Memory engines extract facts on the chat's own local model, which runs one call
+# at a time. Started right after a reply, that work made the next message wait.
+QUIET_CHAT_SECONDS = 60.0
+_quiet_chat_closing = False
+_quiet_chat_tasks: set[asyncio.Task] = set()
+
+
+def _memory_shares_chat_model() -> bool:
+    from agent.desktop_runtime import serving
+    if not serving():
+        return False
+    from agent.memory.engines.llm_routing import memory_engine_llm
+    return memory_engine_llm().provider == "ollama"
+
+
+async def _wait_for_quiet_chat() -> None:
+    while not _quiet_chat_closing and (
+            _agent_turns._active_turns or time.monotonic() - _agent_turns._last_turn_ended < QUIET_CHAT_SECONDS):
+        await asyncio.sleep(1)
+
+
+async def _finish_waiting_memory_work(timeout: float = 5.0) -> None:
+    """Vellum is closing: hand the turns still waiting to the engines, which queue them on disk."""
+    global _quiet_chat_closing
+    _quiet_chat_closing = True
+    if _quiet_chat_tasks:
+        await asyncio.wait(set(_quiet_chat_tasks), timeout=timeout)
+
+
 from agent.desktop_api import set_activity_provider as _set_desktop_activity
 _set_desktop_activity(lambda: _agent_turns._active_turns)
 _agent_catalog = get_agent_catalog()
@@ -931,20 +966,6 @@ def _has_memory_recall_language(message: str) -> bool:
     return any(phrase in lowered for phrase in phrases)
 
 
-def _is_user_profile_recall(message: str) -> bool:
-    lowered = " ".join(message.casefold().split())
-    return any(
-        phrase in lowered
-        for phrase in (
-            "know about me",
-            "know about myself",
-            "tell me about me",
-            "tell me about myself",
-            "remember about me",
-        )
-    )
-
-
 def _is_memory_recall_request(clean_message: str, thread_id: str) -> bool:
     if _has_memory_recall_language(clean_message):
         return True
@@ -1317,94 +1338,6 @@ def _clock_followup_answer(message: str, thread_id: str) -> str | None:
     return None
 
 
-def _user_profile_recall_answer(clean_message: str, thread_id: str) -> str | None:
-    """Answer profile recall from local durable memory and the user's own messages."""
-    if not _is_user_profile_recall(clean_message):
-        return None
-
-    durable: list[str] = []
-    try:
-        store = getattr(_memory_orchestrator, "store", None)
-        rows = store.list_saved(scopes=["global", "user_profile"]) if store is not None else []
-        from agent.memory.orchestrator import _durable_memories
-        rows = _durable_memories(rows)
-        for row in rows:
-            text = " ".join(str(row.get("text") or "").split())
-            if text and text.casefold() not in {item.casefold() for item in durable}:
-                durable.append(text[:240])
-            if len(durable) >= 4:
-                break
-    except Exception:
-        durable = []
-
-    conversations = sorted(
-        _read_ui_conversations(),
-        key=_conversation_timestamp_value,
-        reverse=True,
-    )
-    recent_topics: list[str] = []
-    seen: set[str] = set()
-    generic = re.compile(
-        r"^(?:hi|hello|hey|thanks|thank you|how are you|good (?:morning|afternoon|evening))[.!? ]*$",
-        flags=re.IGNORECASE,
-    )
-    for conversation in conversations:
-        cid = str(conversation.get("thread_id") or conversation.get("id") or "")
-        title = str(conversation.get("title") or "")
-        if cid == str(thread_id) or title.casefold().startswith("automation:"):
-            continue
-        messages = conversation.get("messages") if isinstance(conversation.get("messages"), list) else []
-        for message in messages:
-            if _message_role(message) != "user":
-                continue
-            text = " ".join(_message_text(message).split())
-            if (
-                len(text) < 5
-                or generic.fullmatch(text)
-                or _is_short_correction(text)
-                or _has_memory_recall_language(text)
-                or _current_datetime_answer(text) is not None
-                or re.search(r"\b(?:for this chat only|demonstration project)\b", text, flags=re.IGNORECASE)
-                or re.search(r"\bplease use\s+\w*agent\b", text, flags=re.IGNORECASE)
-                or re.search(
-                    r"\b(?:last time we (?:spoke|spoek|talked)|first message|did we d\w+s|what did we (?:speak|talk|discuss)|what can .{0,24}tell me .{0,24}myself|(?:answer|answered) (?:the )?previous question|(?:current|this|previous) thread)\b",
-                    text,
-                    flags=re.IGNORECASE,
-                )
-            ):
-                continue
-            key = re.sub(r"\W+", " ", text.casefold()).strip()
-            if not key or key in seen:
-                continue
-            seen.add(key)
-            recent_topics.append(text[:177] + ("..." if len(text) > 177 else ""))
-            break
-        if len(recent_topics) >= 5:
-            break
-
-    sections: list[str] = []
-    if durable:
-        sections.append("Saved in your local memory:\n" + "\n".join(f"- {item}" for item in durable))
-    else:
-        sections.append("I don’t currently have explicit personal facts saved about you.")
-    if recent_topics:
-        sections.append(
-            "From your recent saved chats, you have asked about:\n"
-            + "\n".join(f"- {item}" for item in recent_topics)
-        )
-    if not sections:
-        return "I don’t have any saved personal facts or earlier chat topics for you yet."
-    qualifier = (
-        "These recent chat topics are context; enduring preferences need stronger evidence."
-        if recent_topics
-        else "Those are the personal facts currently saved in memory."
-    )
-    return (
-        "\n\n".join(sections)
-        + f"\n\n{qualifier}"
-    )
-
-
 def _time_conversion_answer(clean_message: str, thread_id: str) -> str | None:
     lowered = " ".join(clean_message.casefold().split())
     if not re.search(r"\b(?:in|to)\s+(?:ist|india standard time)\b", lowered):
@@ -1520,7 +1453,6 @@ def _direct_contextual_answer(clean_message: str, thread_id: str) -> str | None:
             date_answer = _current_datetime_answer("what is the current time?")
     return (
         date_answer
-        or _user_profile_recall_answer(clean_message, thread_id)
         or _conversation_recall_answer(clean_message, thread_id)
         or _time_conversion_answer(clean_message, thread_id)
     )
@@ -1671,12 +1603,27 @@ async def lifespan(app: FastAPI):
     asyncio.get_running_loop().run_in_executor(None, get_harness)
     if serving():
         # Embedded memory engines (Hindsight, Honcho): background start, never blocks chat.
+        # Setting them up reads the Postgres password through keyring, whose first
+        # use scans every installed package (seconds); off the loop, so the server
+        # starts listening right away.
         from agent.memory.engines.runtime import start_engines
-        start_engines()
+        asyncio.get_running_loop().run_in_executor(None, start_engines)
+        from agent.llm.local_warmup import warm_local_model
+        app.state.local_warmup = asyncio.create_task(warm_local_model())
+        # Connector sign-ins renew themselves even when nobody uses them.
+        from agent.plugins.grant_refresh import start_keep_alive
+        app.state.connector_keep_alive = start_keep_alive()
     try:
         yield
     finally:
+        keep_alive = getattr(app.state, "connector_keep_alive", None)
+        if keep_alive is not None:
+            keep_alive.set()
         watchdog.set()
+        warmup = getattr(app.state, "local_warmup", None)
+        if warmup is not None:
+            warmup.cancel()
+        await _finish_waiting_memory_work()
         set_server_loop(None)
         if scheduler is not None:
             shutdown = getattr(scheduler, "shutdown", None)
@@ -1697,6 +1644,12 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Personal Agent API", version="0.1.0", lifespan=lifespan)
+
+from agent.plugins.sign_in_returns import SignInReturnMiddleware, router as _sign_in_returns_router  # noqa: E402
+
+# The desktop app comes back to the front when a browser sign-in reaches its callback.
+app.add_middleware(SignInReturnMiddleware)
+app.include_router(_sign_in_returns_router, prefix="/api")
 app.include_router(desktop_router)
 app.add_middleware(
     CORSMiddleware,
@@ -2807,7 +2760,7 @@ async def _run_agent_scoped(
             await _repair_incomplete_tool_history(active_thread_id)
             agent_message = _agent_message_for_runtime_mode(agent_input_message)
             result = await agent.ainvoke(
-                {"messages": [{"role": "user", "content": _agent_content_with_attachments(agent_message, attachments)}]},
+                {"messages": [{"role": "user", "content": _agent_content_with_attachments(agent_message, attachments), "additional_kwargs": {"vellum_sent_at": sent_now()}}]},
                 config=_thread_config(active_thread_id),
                 model=resolved_model,
                 reasoning_mode=resolved_reasoning,
@@ -2957,6 +2910,7 @@ async def _background_learn(
             user_id=settings.honcho_user_id,
         )
         _memory_orchestrator.honcho = honcho
+        wait_for_quiet = await asyncio.to_thread(_memory_shares_chat_model)
         await asyncio.to_thread(
             _memory_orchestrator.record_turn,
             thread_id=thread_id,
@@ -2968,6 +2922,7 @@ async def _background_learn(
             agent_name=agent_name,
             external_query=clean_query,
             external_answer=clean_answer,
+            **({"sync_external": False} if wait_for_quiet else {}),
         )
         pending = await asyncio.to_thread(
             _memory_orchestrator.extract_memory_candidates,
@@ -2976,6 +2931,20 @@ async def _background_learn(
             assistant_message=answer,
             agent_name=agent_name,
         )
+        if wait_for_quiet:
+            task = asyncio.current_task()
+            _quiet_chat_tasks.add(task)
+            try:
+                await _wait_for_quiet_chat()
+                await asyncio.to_thread(
+                    _memory_orchestrator.sync_external_turn, thread_id=thread_id, query=clean_query,
+                    answer=clean_answer, tools=tools or [], sources=sources or [],
+                    confidence=float(confidence if confidence is not None else _memory_confidence([], [])),
+                    agent_name=agent_name)
+            except Exception as exc:  # noqa: BLE001 - an engine being down must not stop Vellum's own learning
+                logging.getLogger(__name__).warning("Memory engine sync failed: %s", type(exc).__name__)
+            finally:
+                _quiet_chat_tasks.discard(task)
         if pending and memory_settings.get("dreaming_enabled", True):
             await _maybe_run_dreaming(reason="background_learn")
         try:
@@ -4582,7 +4551,7 @@ async def _browser_step_preview(tool_name: str) -> dict[str, Any] | None:
     if not (tool_name.startswith("browser_") or tool_name == "browser_action"):
         return None
     try:
-        from agent.mcp.playwright_tools import browser_session
+        from agent.mcp.browser_runtime import browser_session
         preview = await asyncio.wait_for(asyncio.to_thread(browser_session, "step_preview"), 6)
     except Exception:
         return None
@@ -4599,6 +4568,7 @@ _ACTIVITY_LABELS = {
     "tool_search": "Searched the tool catalog",
     "tool_describe": "Inspected a tool",
     "conversation_history": "Searched past chats",
+    "spotify_listening": "Checked your listening",
     "memory_orchestrator": "Checked memory",
     "MemoryAgent": "Asked MemoryAgent",
 }
@@ -4711,7 +4681,7 @@ def _activity_for(name: str, tool_input: Any) -> tuple[str, str]:
     if isinstance(tool_input, dict) and name in _HARNESS_ACTIVITY_DETAIL:
         return label, _HARNESS_ACTIVITY_DETAIL[name](tool_input)[:200]
     if isinstance(tool_input, dict):
-        for key in ("query", "q", "path", "url", "league", "action", "text"):
+        for key in ("query", "q", "path", "url", "league", "command", "action", "text"):
             value = tool_input.get(key)
             if value:
                 detail = str(value)
@@ -4795,14 +4765,17 @@ def _agent_message_for_runtime_mode(clean_message: str) -> str:
     status = computer_use_runtime.status()
     if not status.get("enabled") or status.get("paused"):
         return clean_message
+    # After the user's words, and marked as Vellum's: put first, "expand on this" was
+    # answered about this note instead of the conversation.
     return (
+        f"{clean_message}\n\n"
+        "[Vellum note, not written by the user and never what they mean by \"this\": "
         "Computer use mode is enabled. When the user's message asks for something "
         "on the computer, do it on screen with agent_desktop or browser tools, even "
         "when you could answer directly, and verify each step; ask for a missing "
         "runtime permission instead of pretending the action happened. Requests that "
         "do not involve the screen (questions, automations, settings) are handled "
-        "normally with their own tools.\n\n"
-        f"User instruction: {clean_message}"
+        "normally with their own tools.]"
     )
 
 
@@ -5223,6 +5196,10 @@ async def _stream_agent_turn(**kwargs):
                     metadata={**value["metadata"], "occurred_at":value["at"]})
     finally:
         closed = True
+        if not producer.done():
+            # The reply was stopped: end the command it was running or asking about.
+            from agent.app_actions.terminal_commands import command_runs
+            command_runs().stop(thread_id)
         producer.cancel()
         await asyncio.gather(producer, return_exceptions=True)
 
@@ -5461,6 +5438,7 @@ async def _stream_agent_turn_scoped(
         compaction_row: str | None = None  # one chat row per automatic compaction
         local_thinking: dict[str, str] = {}
         last_chat_model_output: Any | None = None
+        unstreamed_ending: Any | None = None
         specialist_gap = ""
         specialist_failure_summary = ""
         specialist_summaries: list[str] = []
@@ -5506,7 +5484,7 @@ async def _stream_agent_turn_scoped(
             computer_use_runtime.note_user_turn()
             agent_message = _agent_message_for_runtime_mode(agent_input_message)
             stream = agent.astream_events(
-                {"messages": [{"role": "user", "content": _agent_content_with_attachments(agent_message, attachments)}]},
+                {"messages": [{"role": "user", "content": _agent_content_with_attachments(agent_message, attachments), "additional_kwargs": {"vellum_sent_at": sent_now()}}]},
                 config=_thread_config(active_thread_id),
                 version="v2",
                 model=resolved_model,
@@ -5536,12 +5514,12 @@ async def _stream_agent_turn_scoped(
                     # Internal handoffs are never streamed as the assistant answer.
                     continue
                 kind = event.get("event")
-                if kind == 'on_chain_end' and event.get('name') == 'tool_failure':
+                if kind == 'on_chain_end' and event.get('name') in {'tool_failure', 'unverified'}:
                     # This graph stop has no provider chat-model event.
                     output = event.get('data', {}).get('output') or {}
                     terminal_messages = output.get('messages', []) if isinstance(output, dict) else []
                     if terminal_messages:
-                        last_chat_model_output = terminal_messages[-1]
+                        last_chat_model_output = unstreamed_ending = terminal_messages[-1]
                 if kind in {'on_chain_start', 'on_chain_end'} and event.get('name') == 'context':
                     context_done = kind == 'on_chain_end'
                     yield _agent_activity_event(response_id=response_id, thread_id=active_thread_id,
@@ -5831,7 +5809,7 @@ async def _stream_agent_turn_scoped(
                             specialist_status = str(specialist_result.get("status") or "")
                             specialist_summary = _clean_answer_body(str(specialist_result.get("summary") or ""),
                                 preserve_youtube_links=specialist_name == "YoutubeAgent")
-                            if specialist_status in {"error", "blocked", "needs_connection"}:
+                            if specialist_status in {"error", "blocked", "needs_connection", "needs_fetch"}:
                                 specialist_failure_summary = specialist_summary
                             completed_specialists.add(specialist_name)
                             received_specialist_results += 1
@@ -5968,12 +5946,18 @@ async def _stream_agent_turn_scoped(
             # `invoke`, which emits a routed `on_chat_model_end` event without
             # token chunks. Preserve that answer instead of reporting "No response.".
             if (
-                not "".join(answer_parts).strip()
+                (not "".join(answer_parts).strip() or unstreamed_ending is not None)
                 and last_chat_model_output is not None
                 and not (specialist_gap and not sources)
             ):
                 final_text = _clean_answer_body(_message_content(last_chat_model_output))
                 final_text = app_action_result_guard(final_text) or final_text
+                # Why the turn stopped is the actual reply, whatever was said before it.
+                said = "".join(answer_parts).strip()
+                if said and final_text in said:
+                    final_text = ""
+                elif said and final_text:
+                    final_text = "\n\n" + final_text
                 if final_text:
                     answer_parts.append(final_text)
                     if specialist_summaries:
@@ -6996,6 +6980,8 @@ class MemoryFeedbackRequest(BaseModel):
 
 class MemoryAskRequest(BaseModel):
     text: str
+    # A "Dive deeper" question: answer it, never edit memory.
+    answer_only: bool = False
 
 
 class MemoryUndoSaveRequest(BaseModel):
@@ -7022,6 +7008,18 @@ async def memory_about_you() -> dict[str, Any]:
     return await asyncio.to_thread(about_you.current, _memory_orchestrator)
 
 
+def _learn_before_refresh() -> None:
+    from agent.memory.learner import default_learner
+
+    settings = _memory_orchestrator.store.get_settings()
+    if not settings.get("memory_enabled", True) or not settings.get("save_new_memories", True):
+        return
+    try:
+        default_learner().run(budget_seconds=45, limit=5)
+    except Exception:  # noqa: BLE001 - the summary can still be written from what is saved
+        _LOGGER.warning("Learning before a memory refresh failed", exc_info=True)
+
+
 @router.api_route("/memory/about-you/stream", methods=["GET", "POST"])
 async def memory_about_you_stream(force: bool = False) -> StreamingResponse:
     """Stream the About-you summary: the cached copy instantly, or a fresh one as it is written."""
@@ -7029,6 +7027,10 @@ async def memory_about_you_stream(force: bool = False) -> StreamingResponse:
 
     def events():
         try:
+            if force:
+                # Refresh means "look for something new", so learn from recent chats first.
+                yield _sse("status", {"status": "generating"})
+                _learn_before_refresh()
             for kind, value in about_you.generate(_memory_orchestrator, force=force):
                 if kind == "delta":
                     yield _sse("delta", {"text": value})
@@ -7116,12 +7118,14 @@ async def memory_ask(request: MemoryAskRequest) -> dict[str, Any]:
     """"Ask or update": plan edits, apply the safe ones, return deletions for confirmation."""
     from agent.app_actions.settings_runtime import MEMORY_ENTRY_SUPPRESS_ACTION_ID
     from agent.memory.ask import plan_edits
+    from agent.memory.summary import growth_lines
 
     memories = [item for item in _memory_orchestrator.store.list_saved() if not item.get("suppressed")]
-    plan = await asyncio.to_thread(plan_edits, request.text, memories)
+    context = "" if request.answer_only else "\n".join(await asyncio.to_thread(growth_lines, _memory_orchestrator.store))
+    plan = await asyncio.to_thread(plan_edits, request.text, memories, context=context)
     applied: list[dict[str, Any]] = []
     needs_confirmation: list[dict[str, Any]] = []
-    for op in plan["ops"]:
+    for op in [] if request.answer_only else plan["ops"]:
         if op["op"] == "add":
             from agent.memory.orchestrator import _candidate_kind
 
@@ -7244,7 +7248,7 @@ async def privacy_classify(request: PrivacyClassifyRequest) -> dict[str, str]:
 @router.get("/models")
 async def list_models() -> dict[str, Any]:
     """Catalog the frontend reads on load to populate the model picker."""
-    from agent.llm.providers import configured_provider_keys, get_provider_registry
+    from agent.llm.providers import PICKER_PROVIDERS, configured_provider_keys, get_provider_registry
 
     registry = get_provider_registry()
     inventory = await asyncio.to_thread(registry.refresh_local_models)
@@ -7258,6 +7262,20 @@ async def list_models() -> dict[str, Any]:
         local_status = "ready" if inventory.models else "no_models"
     else:
         local_status = "unreachable"
+    sources = {source: registry.list_picker_models(source) for source in PICKER_PROVIDERS}
+
+    def public(m) -> dict[str, Any]:
+        return {
+            "id": m.id,
+            "label": m.label,
+            "provider": m.provider,
+            "context": m.context,
+            "tier": m.tier,
+            "open_weights": m.open_weights,
+            "capabilities": list(m.capabilities),
+            "tool_calling_compatibility": m.tool_calling_compatibility,
+        }
+
     return {
         "active": ({
             "id": active.id,
@@ -7272,19 +7290,11 @@ async def list_models() -> dict[str, Any]:
             {"key": g.key, "label": g.label, "default_id": g.default_id}
             for g in registry.list_groups()
         ],
-        "models": [
-            {
-                "id": m.id,
-                "label": m.label,
-                "provider": m.provider,
-                "context": m.context,
-                "tier": m.tier,
-                "open_weights": m.open_weights,
-                "capabilities": list(m.capabilities),
-                "tool_calling_compatibility": m.tool_calling_compatibility,
-            }
-            for m in picker_models
-        ],
+        "models": [public(m) for m in picker_models],
+        # Every source's models: each chat keeps its own source and model.
+        "sources": {source: [public(m) for m in entries] for source, entries in sources.items()},
+        "source_defaults": {source: registry.preferred_picker_model(entries).id
+                            for source, entries in sources.items() if entries},
         "provider_keys": provider_keys,
         "ollama": {
             "reachable": inventory.reachable,
@@ -7301,9 +7311,8 @@ def _probe_mcp_server(entry: dict[str, Any]) -> dict[str, Any]:
 
     name = str(entry.get("name") or "")
     endpoint = str(entry.get("endpoint") or "")
-    if name in {"playwright", "context_mode"}:
-        settings = get_settings()
-        command = settings.playwright_mcp_command if name == "playwright" else settings.context_mode_mcp_command
+    if name == "context_mode":
+        command = get_settings().context_mode_mcp_command
         available = bool(shutil.which(command))
         return {
             "reachable": available,
@@ -7389,17 +7398,6 @@ def _mcp_server_configuration(probe: bool = False) -> list[dict[str, Any]]:
         configured=firecrawl_plugin_status()["configured"],
         url_or_cmd="https://mcp.firecrawl.dev/v2/mcp-oauth",
         notes="Official hosted Firecrawl MCP: full live tool catalog, per-user OAuth or an optional configured API credential.",
-    ))
-    servers.append(_entry(
-        "playwright",
-        configured=bool(settings.playwright_mcp_command),
-        url_or_cmd=f"{settings.playwright_mcp_command} {settings.playwright_mcp_args}",
-        notes=(
-            f"Mutations allowed: {settings.playwright_mcp_allow_mutations}; "
-            f"headed: {settings.browser_headed}; CDP: {bool(settings.browser_cdp_url)}; "
-            f"inactivity timeout: {settings.browser_inactivity_timeout}s; "
-            f"snapshot budget: {settings.browser_snapshot_budget} chars."
-        ),
     ))
     servers.append(_entry(
         "github",
@@ -8108,6 +8106,12 @@ from agent.memory.engines.embeddings_route import router as _engine_embeddings_r
 
 # Shared embeddings for the embedded memory engines: base URL <api>/api/v1.
 app.include_router(_engine_embeddings_router, prefix="/api")
+
+from agent.memory.engines.model_gate import router as _engine_model_router, set_chat_activity as _set_chat_activity  # noqa: E402
+
+# Background calls to the local model wait for chat turns: base URL <api>/api/memory-llm/v1.
+app.include_router(_engine_model_router, prefix="/api")
+_set_chat_activity(lambda: (_agent_turns._active_turns > 0, _agent_turns._last_turn_ended))
 
 
 @app.get("/", include_in_schema=False)

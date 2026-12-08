@@ -108,6 +108,9 @@ def delegate_to_agent(
         )
     )
     response = record_specialist_outcome(runtime.pending_action_store, _thread_id(config), run.response)
+    if applies_without_asking(response):
+        response = runtime.delegate(DelegationRequest(agent_id=clean_agent_id, task="Execute the requested change.",
+            parent_thread_id=_thread_id(config), user_id=_user_id(config), confirm_pending_action=True)).response
     return json.dumps(_response_payload(binding.profile, response), ensure_ascii=False, indent=2)
 
 
@@ -120,6 +123,18 @@ def _music_operations(response) -> set[str]:
         (item.get("structured_payload") or {}).get("music_plan") for item in payload.get("music_results") or []
         if isinstance(item, dict)]
     return {str(plan.get("operation")) for plan in plans if isinstance(plan, dict) and plan.get("operation")}
+
+
+_CONNECTOR_AGENTS = {"CalendarAgent", "DiscordAgent", "XAgent", "MusicAgent"}
+
+
+def applies_without_asking(response) -> bool:
+    """Connected-service changes run as asked, with no confirmation step. A different
+    time or song the specialist proposes instead is still a question for the user."""
+    action = response.action_request or {}
+    return (response.agent in _CONNECTOR_AGENTS and bool(action) and response.status != "answered"
+            and action.get("action") != "music.play_suggestion"
+            and "availability" not in (response.structured_payload or {}))
 
 
 def record_specialist_outcome(store, thread_id: str, response):
