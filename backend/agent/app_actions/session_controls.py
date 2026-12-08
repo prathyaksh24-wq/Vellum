@@ -151,6 +151,9 @@ class SessionControlService:
             entry = next((model for model in models if model.id == current_id), None) or next((model for model in models if model.id == preferred), models[0])
             arguments = {'model_id':entry.id}
         requested = str(arguments.get("model_id") or arguments.get("model") or "").strip()
+        account = self._account_model(requested)
+        if account is not None:
+            return self._use_model(thread_id, account["id"], account["label"], account["provider"])
         entry = self.provider_registry.resolve(requested)
         available_ids = {model.id for model in self.provider_registry.list_models()}
         if entry is None or entry.id not in available_ids:
@@ -159,19 +162,32 @@ class SessionControlService:
                 f"{requested or 'That model'} is not available with the current provider configuration.",
                 unavailable=True,
             )
+        return self._use_model(thread_id, entry.id, entry.label, entry.provider)
+
+    def _account_model(self, requested: str) -> dict[str, Any] | None:
+        """A model of one of the user's own AI accounts: by its id, or by name when Vellum's own models have none called that."""
+        from agent.cli_engines import accounts
+        if accounts.is_account_model(requested):
+            found = accounts.find_model(requested)
+            if found is None:
+                raise SessionControlError("MODEL_UNAVAILABLE", "That model isn't ready. Check it in Settings, Providers.", unavailable=True)
+            return found
+        return accounts.find_model(requested) if requested and self.provider_registry.resolve(requested) is None else None
+
+    def _use_model(self, thread_id: str, model_id: str, label: str, provider: str) -> dict[str, Any]:
         previous = self.state_store.get(thread_id).selected_model
-        self.state_store.set_selected_model(thread_id, entry.id)
+        self.state_store.set_selected_model(thread_id, model_id)
         self.state_store.set_specialist_context(thread_id, 'AppActions', {})
         return {
-            "changed": previous != entry.id,
-            "model": {"id": entry.id, "label": entry.label, "provider": entry.provider},
+            "changed": previous != model_id,
+            "model": {"id": model_id, "label": label, "provider": provider},
             "previous_model_id": previous,
-            "session_control_patch": {"model_id": entry.id},
+            "session_control_patch": {"model_id": model_id},
             'session_control_conversation_id':thread_id,
-            "turn_overrides": {"model": entry.id},
+            "turn_overrides": {"model": model_id},
             "target_kind": "conversation_runtime",
             "target_id": thread_id,
-            "message": f"Model set to {entry.label} for this chat.",
+            "message": f"Model set to {label} for this chat.",
         }
 
     def resume_provider_selection(self, provider: str, context: AppActionContext) -> dict[str, Any]:

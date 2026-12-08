@@ -6,6 +6,8 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 
 ## [Unreleased]
 
+- Use your own AI subscriptions in Vellum's chat, as in T3 Code: Claude, ChatGPT through Codex, and agents that speak the Agent Client Protocol (from the ACP Registry or a command). Vellum runs each provider's own app, signed in with your account, and never reads its tokens. Their models are in the model picker (`cli/<instance>/<model>`) with their own effort levels, can use Vellum's tools, and ask before running commands under the composer's approval setting. Settings › Providers lists and sets them up, names this computer, and adds more (`/api/ai-providers`, `providers.*` App Actions). Chats they answer show the computer's name in the sidebar.
+
 - Fixed: choosing a model, or switching between Local, OpenRouter and OpenAI, in one chat changed every other chat and the home page. Each chat keeps its own model; the home page keeps its own choice; the app default changes only in Settings. `/api/models` lists every source's models (`sources`, `source_defaults`).
 - Music: a Spotify playlist that Spotify refuses to play as a whole plays its songs instead, Liked Songs is a card at the start of Playlists, and the remove button in your own playlists sits beside the song length and shows on hover.
 - Renaming a chat no longer highlights its name; the cursor starts at the end.

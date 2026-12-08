@@ -1,0 +1,158 @@
+"""One chat reply from an account's own app: which session to resume, what it hasn't seen yet, and Vellum's
+approval questions. Each chat has its own folder and its own session in each account, so the app remembers the
+conversation; messages another model answered in between are passed along in the next prompt."""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import re
+import threading
+from pathlib import Path
+from typing import Any, AsyncIterator
+
+from agent.cli_engines import accounts, acp_registry, protocols
+from agent.cli_engines.process import AppGone, RpcError
+from agent.cli_engines.protocols import Turn
+from agent.contracts.ai_providers import TurnEvent
+
+_LOG = logging.getLogger(__name__)
+HISTORY_CHARS = 24_000
+MAX_SESSIONS = 2000
+# Vellum's effort names, and what the apps call them, lowest first.
+_EFFORTS = {"light": "low", "low": "low", "medium": "medium", "high": "high", "extra high": "xhigh", "xhigh": "xhigh", "max": "max", "ultra": "max"}
+_LEVELS = ("low", "medium", "high", "xhigh", "max")
+_SIGNED_OUT = re.compile(r"failed to authenticate|oauth (?:session|token)|not (?:logged|signed) in|please run /?login|401|authentication required|invalid api key", re.I)
+_lock = threading.Lock()
+
+
+def effort_for(mode: str | None, offered: list[str]) -> str:
+    """The app's own effort for Vellum's setting: the same one, or the nearest lower it has. Empty: its default."""
+    wanted = _EFFORTS.get(str(mode or "").strip().casefold(), "")
+    if not wanted or not offered:
+        return ""
+    if wanted in offered:
+        return wanted
+    lower = [level for level in _LEVELS[: _LEVELS.index(wanted)] if level in offered]
+    return lower[-1] if lower else ""
+
+
+def thread_folder(thread_id: str) -> Path:
+    folder = acp_registry.data_dir() / "threads" / hashlib.sha256(thread_id.encode()).hexdigest()[:16]
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+def _sessions_path() -> Path:
+    return acp_registry.data_dir() / "account-sessions.json"
+
+
+def _sessions() -> dict[str, dict[str, Any]]:
+    try:
+        data = json.loads(_sessions_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def get_session(instance_id: str, thread_id: str) -> dict[str, Any]:
+    with _lock:
+        return _sessions().get(f"{instance_id}:{thread_id}") or {}
+
+
+def set_session(instance_id: str, thread_id: str, session: str, seen: int) -> None:
+    with _lock:
+        data = _sessions()
+        key = f"{instance_id}:{thread_id}"
+        data.pop(key, None)
+        data[key] = {"session": session, "seen": seen}
+        path = _sessions_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(dict(list(data.items())[-MAX_SESSIONS:])), encoding="utf-8")
+        os.replace(tmp, path)
+
+
+def transcript(history: list[tuple[str, str]]) -> str:
+    """Messages the app hasn't seen, newest kept when there are too many."""
+    lines: list[str] = []
+    size = 0
+    for role, text in reversed(history):
+        line = f"{'User' if role == 'user' else 'Assistant'}: {text.strip()}"
+        size += len(line)
+        if size > HISTORY_CHARS and lines:
+            break
+        lines.append(line[:HISTORY_CHARS])
+    if not lines:
+        return ""
+    return "<conversation_so_far>\n" + "\n\n".join(reversed(lines)) + "\n</conversation_so_far>\n\n"
+
+
+async def _ask(stop: threading.Event, title: str, details: dict[str, Any]) -> bool:
+    from agent.harness import get_harness
+    from agent.terminal.approval import get_mode, runs_without_asking
+
+    mode = await asyncio.to_thread(get_mode)  # now, not when the turn began: "Always allow" covers the rest of it
+    if mode == "full":
+        return True
+    command = str(details.get("command") or "")
+    # Several lines, or a & that starts another program, are never taken as only reading.
+    if details.get("kind") == "terminal" and not any(mark in command for mark in "\n\r&") and await asyncio.to_thread(runs_without_asking, command, mode=mode):
+        return True
+    harness = await asyncio.to_thread(get_harness)
+    return await asyncio.to_thread(lambda: harness.request_approval(title, details, stop=stop)) == "approved"
+
+
+async def stream_turn(model: str, message: str, thread_id: str, *, history: list[tuple[str, str]], persona: str = "", effort: str | None = None,
+                      images: list[tuple[str, str]] | None = None, mcp: dict[str, str] | None = None) -> AsyncIterator[TurnEvent]:
+    from agent.terminal.approval import get_mode
+
+    try:
+        instance_id, rec, slug = accounts.account_for_model(model)
+        app = accounts.app_for(instance_id, rec, str(thread_folder(thread_id)))
+    except (accounts.AccountError, OSError) as exc:
+        yield TurnEvent(kind="error", text=str(exc))
+        return
+    driver, shown = accounts.driver_for(rec), accounts.public(instance_id, rec)
+    offered = next(([e.id for e in m.efforts] for m in shown.models if m.slug == slug), [])
+    saved = get_session(instance_id, thread_id)
+    session, access, stop = str(saved.get("session") or ""), get_mode(), threading.Event()
+    if history and int(saved.get("seen") or 0) > len(history):
+        session = ""  # the chat was cut back since: begin again from what it says now
+
+    def prompt(resumed: bool) -> str:
+        return transcript(history[int(saved.get("seen") or 0):] if resumed else history) + message
+
+    try:
+        for attempt in range(2):
+            turn = Turn(app=app, model="" if slug == "default" else slug, prompt=prompt, ask=lambda t, d: _ask(stop, t, d), effort=effort_for(effort, offered),
+                        persona=persona, session=session, access=access, images=images or [], mcp=mcp if rec.get("vellum_tools", True) else None)
+            said, problem = False, ""
+            try:
+                async for kind, value in protocols.TURNS[driver.protocol](turn):
+                    if kind == "session":
+                        if value:
+                            set_session(instance_id, thread_id, value, len(history) + 2)
+                    elif kind == "error":
+                        problem = value
+                    else:
+                        said = True
+                        yield TurnEvent(kind="tool", tool=value) if kind == "tool" else TurnEvent(kind=kind, text=value)
+            except TimeoutError:
+                problem = "It stopped answering."
+            except (AppGone, RpcError, OSError) as exc:
+                _LOG.info("A %s turn ended early (%s).", instance_id, type(exc).__name__)
+                problem = str(exc) or "It stopped unexpectedly."
+            if problem and session and not said and attempt == 0 and any(w in problem.casefold() for w in ("session", "conversation", "resume")):
+                session = ""  # the app no longer has this chat: begin again with Vellum's copy of it
+                continue
+            if problem and _SIGNED_OUT.search(problem):
+                accounts.check_soon(instance_id)
+                problem = f"{shown.name} is signed out on this computer. Sign in again in Settings, Providers."
+            if problem:
+                yield TurnEvent(kind="error", text=problem)
+            return
+    finally:
+        stop.set()

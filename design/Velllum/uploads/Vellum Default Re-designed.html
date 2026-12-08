@@ -119,6 +119,7 @@
 <script src="components/bot-face.js"></script>
 <script src="api/bots.js"></script>
 <script src="api/engines.js"></script>
+<script src="api/providers.js"></script>
 <script src="api/inbox.js"></script>
 <script type="text/babel" data-presets="react" src="components/bots-shell.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/bot-panel.jsx"></script>
@@ -130,6 +131,7 @@
 <script type="text/babel" data-presets="react" src="components/bot-panel-simple.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/settings-shell.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/engines-settings.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/providers-settings.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/books-view.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/youtube-history.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/calendar-workspace.jsx"></script>
@@ -158,6 +160,7 @@
 <link rel="stylesheet" href="components/bots-org.css"/>
 <link rel="stylesheet" href="components/settings-shell.css"/>
 <link rel="stylesheet" href="components/engines-settings.css"/>
+<link rel="stylesheet" href="components/providers-settings.css"/>
 <script src="api/runtimes.js"></script>
 <style>
 /* Interface polish guided by unslop by Damir Sokolovsky (@heydamir), CC BY 4.0. */
@@ -1615,7 +1618,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .harness-approval-body{overflow:auto;min-height:0;color:var(--txt2);font-size:12px;line-height:1.45}
 .harness-approval-body p{margin:0 0 8px}
 .harness-approval-body pre{margin:0 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:10.5px/1.45 var(--font-m);white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
-.harness-approval-files,.harness-approval-note{color:var(--dim);font:10px/1.5 var(--font-m)}
+.harness-approval-files,.harness-approval-note{color:var(--dim);font:10px/1.5 var(--font-m);overflow-wrap:anywhere}
 .harness-approval-warn{color:var(--danger)}
 .confirm-command{margin:4px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font:12px/1.55 var(--font-m);color:var(--txt2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
 .confirm-chat-list{list-style:none;margin:10px 0 0;padding:4px 0;max-height:240px;overflow:auto;border-block:1px solid var(--line);scrollbar-width:thin}
@@ -3157,12 +3160,13 @@ const HarnessApprovals = () => {
   const item = approvals[0];
   const details = item.details || {};
   const decide = approved => { setBusy(item.id); window.VellumHarness.decide(item.id, approved).catch(() => {}).finally(() => setBusy('')); };
-  const computer = details.kind === 'computer_use', terminal = details.kind === 'terminal';
+  // provider: an AI account's own app (Claude, Codex, an ACP agent) asking to edit a file or use a tool.
+  const computer = details.kind === 'computer_use', terminal = details.kind === 'terminal', provider = details.kind === 'provider';
   const allowAllCommands = () => API.appActions.dispatch({action_id:'terminal.approval.set', arguments:{mode:'full'}}, {source:'ui'}).then(receipt => {
     if (receipt?.status !== 'applied') throw new Error('Command approval could not be changed.');
     window.dispatchEvent(new CustomEvent('vellum:terminal-approval', {detail:{mode:'full'}}));
   });
-  const allowAll = () => { setBusy(item.id); (terminal ? allowAllCommands() : computer ? window.VellumApi.runtimes.setComputerUseFullAccess(true) : window.VellumHarness.setFullAccess(true)).then(() => decide(true)).catch(() => setBusy('')); };
+  const allowAll = () => { setBusy(item.id); (terminal || provider ? allowAllCommands() : computer ? window.VellumApi.runtimes.setComputerUseFullAccess(true) : window.VellumHarness.setFullAccess(true)).then(() => decide(true)).catch(() => setBusy('')); };
   return <AutomationDialog key={item.id} label={item.title} className="au-confirm-dialog" onCancel={() => { if (busy !== item.id) decide(false); }}>
     <div className="au-confirm harness-approval">
       <h3>{item.title}</h3>
@@ -3173,11 +3177,11 @@ const HarnessApprovals = () => {
         {details.patch && <pre>{details.patch}</pre>}
         {computer && details.command && <pre>{['agent-desktop', details.headed ? '--headed' : '', details.command, ...(details.args || [])].filter(Boolean).join(' ')}</pre>}
         {Array.isArray(details.files) && details.files.length > 0 && <p className="harness-approval-files">{details.files.join(' · ')}</p>}
-        {!terminal && <p className="harness-approval-note">{computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>}
+        {!terminal && <p className="harness-approval-note">{provider ? 'Asked because of the approval setting under the message box.' : computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>}
       </div>
       <div className="au-confirm-actions">
         <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy === item.id} onClick={() => decide(false)}>{terminal ? "Don't run" : 'Deny'}</button>
-        <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>
+        <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal || provider ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>
         <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>{terminal ? 'Run' : 'Approve'}</button>
       </div>
     </div>
@@ -3552,6 +3556,7 @@ const ChatRow = ({chat, project, active, renaming, nested, showMeta = false, onO
       {chat.pinned && <span className="chat-pin"><IcPin size={12}/></span>}
       <span className="chat-copy">
         <span ref={titleRef} className="chat-title"><span>{chat.title}</span></span>
+        {isAccountModel(chat.model) && DEVICE && <span className="chat-device"><I d={DEVICE.kind === 'laptop' ? 'M4 5h16v11H4z M2 20h20' : 'M3 4h18v7H3z M3 13h18v7H3z M7 7.5h.01 M7 16.5h.01'} size={11}/>{DEVICE.name}</span>}
         {showMeta && (organization.topic_label || (organization.sources || []).length > 0) && (
           <span className="chat-meta">
             {organization.topic_label && <span className="chat-topic">{organization.topic_label}</span>}
@@ -4152,6 +4157,13 @@ const vellumReply = (text, exclude) => {
 };
 
 const MODEL_SOURCES = [{value:'ollama',label:'Local',icon:'provider-icons/ollama-color.svg'},{value:'openrouter',label:'OpenRouter',icon:'provider-icons/openrouter-color.svg'},{value:'openai',label:'OpenAI',icon:'provider-icons/openai.svg'}];
+// The user's own AI accounts (Settings › Providers), each its own source: value "cli:<id>", models "cli/<id>/<model>".
+let ACCOUNT_SOURCES = [];
+// This computer, as the accounts on it are labelled: {name, kind}.
+let DEVICE = null;
+const modelSourceList = () => [...MODEL_SOURCES, ...ACCOUNT_SOURCES];
+const isAccountModel = id => String(id || '').startsWith('cli/');
+const accountSource = id => { const text=String(id || ''); const value=text.startsWith('cli/')?'cli:'+text.split('/')[1]:text.startsWith('cli:')?text.split('/')[0]:''; return value?ACCOUNT_SOURCES.find(source=>source.value===value) || {value,label:value.slice(4),icon:({claude:'claude-color.svg',codex:'openai.svg'})[value.slice(4)] || ''}:null; };
 const modelVendorIcon = model => {
   const id=String(model.id || '').toLowerCase();
   const vendor=id.split('/')[0];
@@ -4171,11 +4183,13 @@ const pickerModels = data => {
   return (data.models || []).filter(model=>own?model.provider===own:model.provider!=='ollama').map(model=>({...model,label:model.label || model.id,route_provider:source}));
 };
 // Every connected source's models, so a chat can stay on one source while another chat uses a different one.
-const modelSources = data => Object.fromEntries(MODEL_SOURCES.map(({value}) => {
+const modelSources = data => Object.fromEntries([...MODEL_SOURCES, ...(data.account_sources || [])].map(({value}) => {
   const rows = data.sources?.[value] || (data.model_provider === value ? pickerModels(data) : []);
   return [value, rows.map(model => ({...model, label:model.label || model.id, route_provider:value}))];
 }));
 const ModelLogo = ({model}) => {
+  const account=accountSource(model?.id), AccountLogo=window.VellumUI.ProvidersSettings?.Logo;
+  if(account && AccountLogo)return <AccountLogo icon={account.icon} name={account.label} size={18}/>;
   const icon=modelVendorIcon(model || {});
   if(icon && /(?:google-deepmind|ollama-color|openai|openrouter-color|kimi-color|grok|zai|liquid|perceptron|ibm|reka|relace)\.svg$/.test(icon))return <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${icon})`,WebkitMaskImage:`url(${icon})`}} aria-hidden="true"/>;
   if(icon)return <img className="model-vendor-icon" src={icon} alt=""/>;
@@ -4189,16 +4203,24 @@ const ModelDrop = ({model, models = MODELS, drop, onPick, onClose, reasoningMode
   const [q,setQ]=useState('');
   const [switching,setSwitching]=useState('');
   const [providerError,setProviderError]=useState('');
+  const [signInTo,setSignInTo]=useState(null);
   const [idx,setIdx]=useState(0);
   const listId=React.useId();
-  const source=models[0]?.source_label || MODEL_SOURCES.find(item=>item.value===models[0]?.route_provider)?.label || 'Models';
+  const [more,setMore]=useState(false);
+  const source=models[0]?.source_label || modelSourceList().find(item=>item.value===models[0]?.route_provider)?.label || 'Models';
   const query=q.toLowerCase().trim();
-  const hits=models.filter(item=>(!query || (item.label || item.id).toLowerCase().includes(query) || item.id.toLowerCase().includes(query)));
-  useEffect(()=>{setQ('');},[models]);
+  const found=models.filter(item=>(!query || (item.label || item.id).toLowerCase().includes(query) || item.id.toLowerCase().includes(query)));
+  // An account's older models wait behind Show more, and its starred ones come first.
+  const split=isAccountModel(models[0]?.id) && window.VellumUI.ProvidersSettings ? window.VellumUI.ProvidersSettings.splitVisible(found,model) : {main:found,rest:[]};
+  const hits=query || more ? [...split.main,...split.rest] : split.main;
+  const currentModel=models.find(item=>item.id===model);
+  const efforts=isAccountModel(model) ? window.VellumUI.ProvidersSettings?.effortChoices(currentModel) || [] : [['light','Low'],['medium','Medium'],['high','High']];
+  useEffect(()=>{setQ('');setMore(false);setSignInTo(null);},[models]);
   useEffect(()=>{setIdx(Math.max(0,hits.findIndex(item=>item.id===model)));},[q,models,model]);
   const changeProvider=async source=>{
     if(switching || (source.value===modelProvider && models.length))return;
-    if(!source.available){setProviderError(source.value==='ollama'?'Start Ollama and install a local model to use the local provider.':'Connect '+source.label+' in Configuration to use its models.');return;}
+    setSignInTo(null);
+    if(!source.available){if(source.can_sign_in)setSignInTo(source);setProviderError(source.can_sign_in?source.label+' is signed out on this computer.':source.value.startsWith('cli:')?'Check '+source.label+' in Settings › Providers.':source.value==='ollama'?'Start Ollama and install a local model to use the local provider.':'Connect '+source.label+' in Configuration to use its models.');return;}
     setSwitching(source.value);setProviderError('');
     try{await onProviderChange(source.value);setQ('');}
     catch(error){setProviderError(error?.message || 'The provider could not be changed. Try again.');}
@@ -4221,17 +4243,18 @@ const ModelDrop = ({model, models = MODELS, drop, onPick, onClose, reasoningMode
   };
   return <Popover className={'model-drop agent-model-picker select-motion'+(drop==='down'?' down':'')} role="dialog" label="Choose model and effort" onKeyDown={onKey} onClose={()=>onClose(false)}>
     {providerSources.length > 0 && <window.VellumUI.SharedRowBackground className="agent-model-rail" role="group" label="Model providers" activeSelector='[data-provider-active="true"]' refreshKey={modelProvider}>
-      {providerSources.map(source=><button type="button" key={'source-'+source.value} data-shared-row="" data-provider-active={source.value===modelProvider} aria-label={'Use '+source.label} aria-pressed={source.value===modelProvider} aria-disabled={!!switching || !source.available} data-tip={source.label+(source.available?'':' · Not connected')} onClick={()=>changeProvider(source)}><ModelLogo model={{id:source.value+'/'}}/></button>)}
+      {providerSources.map(source=><button type="button" key={'source-'+source.value} data-shared-row="" data-provider-active={source.value===modelProvider} aria-label={'Use '+source.label+(source.value==='openai'?' API key':'')} aria-pressed={source.value===modelProvider} aria-disabled={!!switching || !source.available} data-tip={source.label+(source.value==='openai'?' · API key':isAccountModel(source.value.replace(':','/'))?' · Your account':'')+(source.available?'':source.can_sign_in?' · Signed out':' · Not connected')} onClick={()=>changeProvider(source)}><ModelLogo model={{id:source.value+'/'}}/>{source.value==='openai' && providerSources.some(other=>other.driver==='codex') && <span className="pv-key-mark" aria-hidden="true">API</span>}{source.accent && <span className="pv-accent-mark" style={{background:source.accent}}/>}</button>)}
     </window.VellumUI.SharedRowBackground>}
     <div className="agent-model-panel">
       <div className="agent-model-header"><b>{source}</b><span>{hits.length}</span><label className="agent-model-search"><IcSearch size={13}/><input autoFocus aria-label="Search models" role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={hits[idx]?listId+'-'+idx:undefined} placeholder="Search" value={q} onChange={event=>setQ(event.target.value)}/></label></div>
       <window.VellumUI.SharedRowBackground id={listId} className="agent-model-list" role="listbox" label="Available models" activeSelector='[data-highlight="true"]' refreshKey={q+':'+idx}>
-        {!switching && hits.map((item,i)=><div key={item.id} id={listId+'-'+i} role="option" tabIndex={i===idx?0:-1} aria-selected={model===item.id} aria-disabled={!!switching} data-highlight={i===idx} data-shared-row="" className="agent-model-row" onPointerMove={()=>{if(i!==idx)setIdx(i);}} onFocus={()=>setIdx(i)} onClick={()=>{if(!switching)onPick(item.id);}}><ModelLogo model={item}/><b>{item.label || item.id}</b>{isFreeModel(item) && <span className="model-free-tag">Free</span>}{model===item.id && <span className="drop-check"><IcCheck size={13}/></span>}</div>)}
-        {switching && <div className="agent-model-empty" role="status">Loading {MODEL_SOURCES.find(source=>source.value===switching)?.label || 'provider'} models…</div>}
-        {providerError && <div className="agent-model-error" role="alert">{providerError}</div>}
+        {!switching && hits.map((item,i)=><div key={item.id} id={listId+'-'+i} role="option" tabIndex={i===idx?0:-1} aria-selected={model===item.id} aria-disabled={!!switching} data-highlight={i===idx} data-shared-row="" className="agent-model-row" onPointerMove={()=>{if(i!==idx)setIdx(i);}} onFocus={()=>setIdx(i)} onClick={()=>{if(!switching)onPick(item.id);}}><ModelLogo model={item}/><b>{item.label || item.id}</b>{isFreeModel(item) && <span className="model-free-tag">Free</span>}{item.favorite && <span className="agent-model-fav" aria-label="Starred">★</span>}{model===item.id && <span className="drop-check"><IcCheck size={13}/></span>}</div>)}
+        {!switching && !query && !more && split.rest.length>0 && <button type="button" className="agent-model-more" onClick={()=>setMore(true)}>Show more</button>}
+        {switching && <div className="agent-model-empty" role="status">Loading {modelSourceList().find(source=>source.value===switching)?.label || 'provider'} models…</div>}
+        {providerError && <div className="agent-model-error" role="alert">{providerError}{signInTo && <button type="button" className="agent-model-signin" onClick={()=>{const id=signInTo.value.slice(4);setSignInTo(null);window.VellumUI.ProvidersSettings.signIn(id).then(text=>setProviderError(text+' Its models appear here when you are done.'),error=>setProviderError(error?.message || 'Sign-in could not start.'));}}>Sign in</button>}</div>}
         {!switching && !hits.length && <div className="agent-model-empty" role="status">{models.length?'No models match your search.':'Connect a provider or install a local model in Settings.'}</div>}
       </window.VellumUI.SharedRowBackground>
-      {onReasoningChange && <div className="agent-model-effort"><span>Effort</span><div role="group" aria-label="Reasoning effort">{[['light','Low'],['medium','Medium'],['high','High']].map(([value,label])=><button type="button" key={value} aria-pressed={reasoningMode===value} data-tip={reasoningMode===value?'Use model default effort':label+' reasoning effort'} onClick={()=>onReasoningChange(reasoningMode===value?'':value)}>{label}</button>)}</div></div>}
+      {onReasoningChange && efforts.length>0 && <div className={'agent-model-effort'+(isAccountModel(model)?' choices':'')}><span>Effort</span><div role="group" aria-label="Reasoning effort">{efforts.map(([value,label])=><button type="button" key={value} aria-pressed={reasoningMode===value} data-tip={reasoningMode===value?'Use model default effort':label+' reasoning effort'} onClick={()=>onReasoningChange(reasoningMode===value?'':value)}>{label}</button>)}</div></div>}
     </div>
   </Popover>;
 };
@@ -4849,7 +4872,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
           {!onOpenContext && contextSignal > 0 && window.VellumUI.ContextMeter && <window.VellumUI.ContextMeter threadId="" openSignal={contextSignal} model={model} hideButton/>}
           {searchMode
             ? <button className={'model-pill' + (scopeOpen ? ' select-open' : '')} onClick={() => setScopeOpen(o => !o)} title="Search depth"><span className="model-num">{searchScope}</span><IcChevD size={12}/></button>
-            : <button ref={modelTriggerRef} className={'model-pill' + (modelOpen ? ' select-open' : '')} aria-haspopup="dialog" aria-expanded={modelOpen} data-command="model.open" data-tip="Model and effort" onClick={() => setModelOpen(true)}><ModelLogo model={models.find(item=>item.id===model) || {id:model}}/><span className="model-num">{modelLabel(model, models)}</span><IcChevD size={12}/></button>}
+            : <button ref={modelTriggerRef} className={'model-pill' + (modelOpen ? ' select-open' : '')} aria-haspopup="dialog" aria-expanded={modelOpen} data-command="model.open" data-tip="Model and effort" onClick={() => setModelOpen(true)}><ModelLogo model={models.find(item=>item.id===model) || {id:model}}/><span className="model-num">{modelLabel(model, models)}{isAccountModel(model) && reasoningMode ? ' ' + ((window.VellumUI.ProvidersSettings?.effortChoices(models.find(item=>item.id===model)) || []).find(([value])=>value===reasoningMode)?.[1] || '') : ''}</span><IcChevD size={12}/></button>}
           <button className={'cbtn' + (dictationActive ? ' mic-on' : '')} disabled={!API.voice?.createDictation || !['idle','error'].includes(voiceState) || ['connecting','processing'].includes(dictation.state)} aria-label={dictationActive ? 'Finish dictation' : 'Start dictation'} aria-pressed={dictationActive} title={dictationActive ? 'Finish dictation' : 'Dictate locally'} onClick={toggleDictation}><IcMic/></button>
           {!dictationActive && (voiceState === 'idle' || voiceState === 'error') && (busy && !text.trim()
             ? <button className="csend stop-btn" title="Stop answering" onClick={onStop}><IcStop size={15}/></button>
@@ -7493,6 +7516,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
     {k: 'Personalization', ic: <IcPenLine size={14}/>},
     {k: 'Voice', ic: <IcMic size={14}/>},
     {k: 'Configuration', ic: <I d="M12 2l8 4.6v8.8L12 20 4 15.4V6.6z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6" size={14}/>},
+    {k: 'Providers', ic: <I d="M4 5h16v11H4z M2 20h20" size={14}/>},
     {k: 'Plugins', ic: <IcPlugins size={14}/>},
     {k: 'Automations', ic: <IcSparkle size={14}/>},
     {k: 'Archive', ic: <IcArchive size={14}/>},
@@ -7507,12 +7531,12 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
   if (botsMode) return <window.VellumUI.SettingsShell.BotsSettings initialTab={initialTab} onClose={onClose} profile={profile} theme={theme} onTheme={onTheme} onConnectApps={onConnectApps}/>;
   return (
     <React.Fragment>
-      <section className={'settings-page'+(tab==='Plugins'?' settings-plugins':tab==='Configuration'?' settings-configuration':tab==='General'?' settings-general':tab==='Analytics'?' settings-analytics':tab==='Archive'?' settings-archive':'')} ref={settingsPageRef} aria-label="Settings" data-ui-reference="settings">
+      <section className={'settings-page'+(tab==='Plugins'?' settings-plugins':tab==='Configuration'?' settings-configuration':tab==='Providers'?' settings-providers':tab==='General'?' settings-general':tab==='Analytics'?' settings-analytics':tab==='Archive'?' settings-archive':'')} ref={settingsPageRef} aria-label="Settings" data-ui-reference="settings">
         <div className="set-nav" ref={settingsNavRef}>
           <button className="settings-back" onClick={onClose}><IcChevR size={15}/>Back to Vellum<span>Esc</span></button>
           <div className="sn-title">Settings</div>
           <label className="settings-search"><IcSearch size={15}/><input type="search" aria-label="Search settings" placeholder="Search settings" value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></label>
-          <nav aria-label="Settings sections">{[['Personal',['General','Profile','Appearance','Account','Responses','Personalization','Voice','Shortcuts',...(petdexOn?['Petdex']:[])]],['Workspace',['Configuration','Automations','Archive']],['Integrations',['Plugins','Browser','Computer use']]].map(([label,keys])=>{
+          <nav aria-label="Settings sections">{[['Personal',['General','Profile','Appearance','Account','Responses','Personalization','Voice','Shortcuts',...(petdexOn?['Petdex']:[])]],['Workspace',['Configuration','Providers','Automations','Archive']],['Integrations',['Plugins','Browser','Computer use']]].map(([label,keys])=>{
             const groupKeys=[...keys,...SECTIONS.filter(section=>section.record&&section.group===label).map(section=>section.k)];
             const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase()));
             return sections.length>0 && <div className="settings-nav-group" key={label}><h2>{label}</h2>{sections.map(s=><button key={s.k} className={'set-item'+(tab===s.k?' on':'')} aria-current={tab===s.k?'page':undefined} onClick={()=>selectSettingsTab(s.k)}><span className="sb-ic">{s.ic}</span>{s.k}</button>)}</div>;
@@ -7612,6 +7636,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
               <div className="set-note">Applied to responses and automatic tool use on this device. Current instructions and privacy permissions still take priority.</div>
             </React.Fragment>
           )}
+          {tab === 'Providers' && <window.VellumUI.ProvidersSettings.Page/>}
           {tab === 'Configuration' && <window.VellumUI.SettingsOverview.Configuration providers={backendSettings?.provider_connections || []} models={models} model={model} onModel={onModel} onModelProvider={onModelProvider} keys={keys} keyStatus={keyStatus} savingKey={savingKey} onKeyChange={(provider,value)=>setKeys(current=>({...current,[provider]:value}))} onSaveKey={saveProviderKey} initialProvider={initialProvider} ModelIcon={ModelLogo} modelIcon={modelVendorIcon}/>}
           {tab === 'Plugins' && (
             <React.Fragment>
@@ -9134,6 +9159,8 @@ const App = ({setupHandoff = null} = {}) => {
     return [...models, ...Object.values(sourceModels).flat()].filter(model => !seen.has(model.id) && seen.add(model.id));
   }, [models, sourceModels]);
   MODELS = allModels;
+  ACCOUNT_SOURCES = modelMetadata.account_sources || [];
+  DEVICE = modelMetadata.device || null;
   // What the composer will use where no chat exists yet: the home page, and each bot.
   const [draftModels, setDraftModels] = useState(() => { try { return {home:localStorage.getItem('vellum-home-model') || ''}; } catch { return {}; } });
   const [pickedSources, setPickedSources] = useState({});
@@ -9150,7 +9177,7 @@ const App = ({setupHandoff = null} = {}) => {
   // The source a composer shows: the one picked there, while it still serves that model.
   const modelSource = (scope, id) => {
     const serves = value => (sourceModels[value] || []).some(model => model.id === id);
-    return [pickedSources[scope], modelMetadata.model_provider, ...MODEL_SOURCES.map(source => source.value)].find(value => value && serves(value))
+    return [pickedSources[scope], modelMetadata.model_provider, ...modelSourceList().map(source => source.value)].find(value => value && serves(value))
       || modelMetadata.model_provider || 'ollama';
   };
   const applyModelCatalog = data => {
@@ -9291,7 +9318,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       moreDestinations: ['Projects', 'Memory'],
       settingsSections: {
         Personal: ['General','Profile','Appearance','Account','Responses','Personalization','Voice','Shortcuts',...(live.petdexOn?['Petdex']:[])],
-        Workspace: ['Configuration','Automations','Archive'],
+        Workspace: ['Configuration','Providers','Automations','Archive'],
         Integrations: ['Plugins','Browser','Computer use'],
         note: 'Plugin sections (the settings.sections slot) are added to these groups.',
       },
@@ -9577,12 +9604,16 @@ const [slashSkills, setSlashSkills] = useState([]);
       return pending;
     };
     refreshModelCatalogRef.current=refreshModels;
+    let again=0;
+    const afterCheck=data=>{if(data?.accounts_checking)again=setTimeout(()=>refreshModels().then(afterCheck),4000);};
+    refreshModels().then(afterCheck); // accounts found after start-up join the picker when their check ends
     const onVisibility = () => { if (document.visibilityState === 'visible') refreshModels(); };
     window.addEventListener('focus', refreshModels);
     window.addEventListener('vellum:model-provider-changed', refreshModels);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       refreshModelCatalogRef.current=null;
+      clearTimeout(again);
       window.removeEventListener('focus', refreshModels);
       window.removeEventListener('vellum:model-provider-changed', refreshModels);
       document.removeEventListener('visibilitychange', onVisibility);
@@ -11054,7 +11085,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (!receipt) return;
     // Navigation and layout changes already give direct visual feedback.
     // Keep failures and confirmations visible, including for learned rules.
-    const routineTransition = ['ui.sidebar.set', 'ui.surface.configure', 'ui.adaptive.apply', 'conversation.open', 'conversation.new', 'agent.select', 'observability.open'].includes(receipt.action_id);
+    const routineTransition = ['ui.sidebar.set', 'ui.surface.configure', 'ui.adaptive.apply', 'conversation.open', 'conversation.new', 'agent.select', 'observability.open', 'providers.list'].includes(receipt.action_id);
     if (routineTransition && ['applied', 'undone'].includes(receipt.status) && !receipt.confirmation) return;
     const notify = options.notify !== false;
     if (!notify) return;
@@ -11118,6 +11149,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   const applyAppActionReceipt = (receipt, options = {}) => {
     // A bot made, changed or deleted by request shows up in the roster at once.
     if (receipt?.status === 'applied' && receipt.result?.bots_changed) botRoster.refresh();
+    if (receipt?.status === 'applied' && receipt.result?.providers_changed) window.dispatchEvent(new Event('vellum:model-provider-changed'));
     if (receipt?.status === 'applied' && receipt.action_id === 'local_music.playback') {
       window.VellumLocalMusicPlayback?.start()?.wake();
     }
@@ -11690,7 +11722,9 @@ const [slashSkills, setSlashSkills] = useState([]);
   const selTargetIsChat = view === 'chat' && !!activeChat;
   const composerProvider=modelSource(modelScope,selModel);
   const composerModels=sourceModels[composerProvider]?.length?sourceModels[composerProvider]:models;
-  const composerSources=MODEL_SOURCES.map(source=>({...source,available:!!sourceModels[source.value]?.length || (source.value==='ollama'?!!modelMetadata.ollama?.reachable:!!modelMetadata.provider_keys?.[source.value])}));
+  const composerSources=modelSourceList().map(source=>({...source,available:!!sourceModels[source.value]?.length || (source.value==='ollama'?!!modelMetadata.ollama?.reachable:!!modelMetadata.provider_keys?.[source.value])}))
+    // Codex brings ChatGPT's models under the same mark: without a key, the OpenAI API stays out of the picker.
+    .filter((source,_,all)=>source.value!=='openai' || source.available || composerProvider==='openai' || !all.some(other=>other.driver==='codex'));
   const currentReasoningMode = view==='agent' ? (activeAgentConvo ? activeAgentConvo.reasoning_mode || '' : draftReasoningMode) : (activeChat ? activeChat.reasoning_mode || '' : draftReasoningMode);
   const currentSel = selTargetIsChat ? (activeChat.appIds || []) : draftApps;
   const toggleSel = id => {

@@ -14,6 +14,8 @@ from agent.llm.routing.pool import CredentialPool
 from agent.llm.routing.secrets import KeyringBackend, SecretResolver
 from agent.llm.routing.store import RoutingStore
 from agent.privacy.disclosure import (
+    ACCOUNT_APP_DESTINATION,
+    ACCOUNT_APP_ENDPOINT,
     DestinationPolicy,
     DisclosureBroker,
     DisclosureGrantStore,
@@ -115,6 +117,18 @@ def build_routing_runtime(
                     zdr=False,
                     prompt_logging=True,
                     response_caching=False,
+                    training_accepted=True,
+                ),
+                # The user's own Claude, ChatGPT or other account, through that app on
+                # this computer. Its plan and settings decide what the provider keeps.
+                ACCOUNT_APP_DESTINATION: DestinationPolicy(
+                    name=ACCOUNT_APP_DESTINATION,
+                    endpoint=ACCOUNT_APP_ENDPOINT,
+                    approved_models=frozenset({"cli/"}),
+                    data_collection="allow",
+                    zdr=False,
+                    prompt_logging=True,
+                    response_caching=True,
                     training_accepted=True,
                 ),
             },

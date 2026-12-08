@@ -1,0 +1,628 @@
+"""How Vellum talks to each account's own app, as T3 Code does: Claude through Claude Code's stream-JSON
+control protocol, Codex through `codex app-server`, everything else through the Agent Client Protocol (ACP).
+
+Each protocol has a ``probe`` (signed in? which models?) and a ``turn`` (one reply, streamed). The app signs
+in and calls its provider itself; Vellum never reads or uses its tokens. What the app wants to change on this
+computer is asked through ``Turn.ask``, following the composer's approval setting (ask, auto, full)."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import shlex
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, AsyncIterator, Awaitable, Callable
+
+from agent.cli_engines.process import AppGone, LineProcess, RpcError, RpcPeer
+from agent.contracts.ai_providers import AccountAuth
+
+IDLE_SECONDS = 15 * 60
+PROBE_SECONDS = 45
+CLIENT = {"name": "vellum", "title": "Vellum", "version": "1.0.0"}
+EFFORT_LABELS = {"none": "None", "minimal": "Minimal", "low": "Low", "medium": "Medium", "high": "High",
+                 "xhigh": "Extra High", "max": "Max", "ultra": "Ultra"}
+Event = tuple[str, Any]
+Ask = Callable[[str, dict[str, Any]], Awaitable[bool]]
+
+
+@dataclass
+class App:
+    """The program to start for an account: its command, extra arguments and environment."""
+    command: list[str]
+    env: dict[str, str]
+    cwd: str
+    launch_args: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Turn:
+    app: App
+    model: str
+    prompt: Callable[[bool], str]  # given whether the app resumed its own session
+    ask: Ask
+    effort: str = ""
+    persona: str = ""
+    session: str = ""
+    access: str = "ask"
+    images: list[tuple[str, str]] = field(default_factory=list)  # (mime type, base64)
+    mcp: dict[str, str] | None = None  # {"url", "token"}: Vellum's own tools
+    allowed: set[tuple[str, str]] = field(default_factory=set)  # commands the user already said yes to
+
+    def allows(self, kind: str) -> bool:
+        return self.access == "full" or kind == "read" or (self.access == "auto" and kind == "edit")
+
+
+@dataclass
+class Probe:
+    auth: AccountAuth
+    models: list[dict[str, Any]] = field(default_factory=list)
+    message: str = ""
+    version: str = ""
+    sign_in: list[dict[str, Any]] = field(default_factory=list)  # ACP sign-in methods
+
+
+def effort_options(values: list[str]) -> list[dict[str, str]]:
+    return [{"id": v, "label": EFFORT_LABELS.get(v, v[:1].upper() + v[1:])} for v in values]
+
+
+def _clip(value: Any, limit: int = 4000) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+    return text[:limit] + ("…" if len(text) > limit else "")
+
+
+class _Paragraphs:
+    """Separate one message from the next with a blank line, as the app's own window does."""
+
+    def __init__(self) -> None:
+        self._last: Any = None
+        self._any = False
+
+    def add(self, block: Any, delta: str) -> str:
+        gap = "\n\n" if self._any and block != self._last else ""
+        self._last, self._any = block, True
+        return gap + delta
+
+
+# ---------------------------------------------------------------- Claude Code
+
+_CLAUDE_READ = {"Read", "Glob", "Grep", "LS", "WebSearch", "WebFetch", "TodoWrite", "Task", "Agent", "Skill", "ToolSearch", "NotebookRead"}
+_CLAUDE_EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
+
+
+def claude_tool_kind(name: str) -> str:
+    if name in _CLAUDE_READ or name.startswith("mcp__vellum__"):
+        return "read"
+    return "edit" if name in _CLAUDE_EDIT else "run"
+
+
+def _claude_argv(app: App, *extra: str) -> list[str]:
+    return [*app.command, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+            "--permission-prompt-tool", "stdio", *extra, *app.launch_args]
+
+
+async def claude_probe(app: App) -> Probe:
+    process = LineProcess(_claude_argv(app), cwd=app.cwd, env=app.env)
+    try:
+        await process.send({"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}})
+        while True:
+            message = await process.receive(PROBE_SECONDS)
+            if message is None:
+                raise AppGone(process.last_error() or "Claude Code closed before answering.")
+            if message.get("type") == "control_response":
+                break
+    finally:
+        await asyncio.to_thread(process.close)
+    response = message.get("response") or {}
+    if response.get("subtype") == "error":
+        raise AppGone(str(response.get("error") or "Claude Code reported an error."))
+    return claude_probe_result(response.get("response") or {})
+
+
+def claude_probe_result(body: dict[str, Any]) -> Probe:
+    account = body.get("account") or {}
+    default = next((m.get("resolvedModel") for m in body.get("models") or [] if m.get("value") == "default"), None)
+    models, seen = [], set()
+    for entry in body.get("models") or []:
+        slug = str(entry.get("resolvedModel") or entry.get("value") or "")
+        if entry.get("value") == "default" or not slug or slug in seen:
+            continue
+        seen.add(slug)
+        name = str(entry.get("displayName") or slug)
+        models.append({"slug": slug, "name": name if name.casefold().startswith("claude") else f"Claude {name}",
+                       "description": str(entry.get("description") or ""),
+                       "efforts": effort_options([str(e) for e in entry.get("supportedEffortLevels") or []]), "default_effort": "",
+                       "is_default": slug == default, "legacy": bool(entry.get("overflow"))})
+    plan = str(account.get("subscriptionType") or "")
+    label = f"{plan} Subscription" if plan else "API key" if account.get("apiKeySource") not in (None, "", "none") else ""
+    signed_in = bool(account.get("email") or label)
+    return Probe(AccountAuth(status="authenticated" if signed_in else "unauthenticated", email=str(account.get("email") or ""), label=label), models)
+
+
+async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
+    extra = ["--include-partial-messages", "--permission-mode", "acceptEdits" if turn.access in ("auto", "full") else "default",
+             "--disallowed-tools", "AskUserQuestion"]
+    if turn.model:
+        extra += ["--model", turn.model]
+    if turn.effort:
+        extra += ["--effort", turn.effort]
+    if turn.persona:
+        extra += ["--append-system-prompt", turn.persona]
+    if turn.session:
+        extra += ["--resume", turn.session]
+    with contextlib.ExitStack() as cleanup:
+        if turn.mcp:
+            # In a file, not on the command line: other programs can read a running command's arguments.
+            folder = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="vellum-mcp-", ignore_cleanup_errors=True)))
+            config = folder / "mcp.json"
+            config.write_text(json.dumps({"mcpServers": {"vellum": {"type": "http", "url": turn.mcp["url"],
+                              "headers": {"Authorization": f"Bearer {turn.mcp['token']}"}}}}), encoding="utf-8")
+            extra += ["--mcp-config", str(config)]
+        process = LineProcess(_claude_argv(turn.app, *extra), cwd=turn.app.cwd, env=turn.app.env)
+        try:
+            async for event in _claude_events(process, turn):
+                yield event
+        finally:
+            process.close()
+
+
+async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Event]:
+    await process.send({"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}})
+    content: list[dict[str, Any]] = [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}} for mime, data in turn.images]
+    content.append({"type": "text", "text": turn.prompt(bool(turn.session))})
+    await process.send({"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": content}})
+    paragraphs, block, streamed = _Paragraphs(), 0, False
+    while True:
+        message = await process.receive(IDLE_SECONDS)
+        if message is None:
+            raise AppGone(process.last_error() or "Claude Code closed before finishing.")
+        kind = message.get("type")
+        if kind == "control_request":
+            request = message.get("request") or {}
+            if request.get("subtype") == "can_use_tool":
+                answer = await _claude_permission(turn, request)
+                reply = {"subtype": "success", "request_id": message.get("request_id"), "response": answer}
+            else:
+                reply = {"subtype": "error", "request_id": message.get("request_id"), "error": "Not supported."}
+            await process.send({"type": "control_response", "response": reply})
+            continue
+        if kind == "system" and message.get("subtype") == "init" and message.get("session_id"):
+            yield ("session", str(message["session_id"]))
+        if message.get("parent_tool_use_id"):
+            continue  # a subagent's own conversation
+        if kind == "stream_event":
+            inner = message.get("event") or {}
+            delta = inner.get("delta") or {}
+            if inner.get("type") == "content_block_start":
+                block += 1
+            elif delta.get("type") == "text_delta" and delta.get("text"):
+                streamed = True
+                yield ("text", paragraphs.add(block, delta["text"]))
+            elif delta.get("type") == "thinking_delta" and delta.get("thinking"):
+                yield ("thought", delta["thinking"])
+        elif kind == "assistant" and message.get("error"):
+            continue  # signed out, out of quota: the result says it once
+        elif kind == "assistant":
+            had_text = False
+            for part in (message.get("message") or {}).get("content") or []:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "tool_use":
+                    yield ("tool", {"id": str(part.get("id")), "name": str(part.get("name") or "tool").removeprefix("mcp__vellum__"),
+                                    "status": "in_progress", "input": _clip(part.get("input") or {})})
+                elif part.get("type") == "text" and part.get("text"):
+                    had_text = True
+                    if not streamed:
+                        block += 1
+                        yield ("text", paragraphs.add(block, part["text"]))
+            if had_text:
+                streamed = False
+        elif kind == "user":
+            parts = (message.get("message") or {}).get("content")
+            for part in parts if isinstance(parts, list) else []:
+                if isinstance(part, dict) and part.get("type") == "tool_result":
+                    yield ("tool", {"id": str(part.get("tool_use_id")), "status": "failed" if part.get("is_error") else "completed",
+                                    "output": _clip(_result_text(part.get("content")))})
+        elif kind == "result":
+            if message.get("session_id"):
+                yield ("session", str(message["session_id"]))
+            if message.get("is_error") or message.get("subtype") not in (None, "success"):
+                reasons = message.get("errors") or []
+                yield ("error", str(message.get("result") or (reasons[0] if reasons else "") or "Claude Code stopped with an error."))
+            return
+
+
+def _result_text(content: Any) -> str:
+    if isinstance(content, list):
+        return "\n".join(str(p.get("text") or f"[{p.get('type')}]") for p in content if isinstance(p, dict))
+    return str(content or "")
+
+
+async def _claude_permission(turn: Turn, request: dict[str, Any]) -> dict[str, Any]:
+    name = str(request.get("tool_name") or "a tool")
+    given = request.get("input") if isinstance(request.get("input"), dict) else {}
+    allowed = turn.allows(claude_tool_kind(name))
+    if not allowed:
+        command = given.get("command")
+        if command:
+            details = {"kind": "terminal", "command": str(command), "cwd": turn.app.cwd, "shell": name}
+        else:
+            reason = str(request.get("decision_reason") or request.get("description") or f"Claude wants to use {name}.")
+            details = {"kind": "provider", "description": reason, "patch": _clip(given, 3000)}
+        allowed = await turn.ask(f"Claude wants to {'run a command' if command else 'use ' + name}", details)
+    if allowed:
+        return {"behavior": "allow", "updatedInput": given}
+    return {"behavior": "deny", "message": "The user said no. Don't try it another way; say what you couldn't do."}
+
+
+# ---------------------------------------------------------------- Codex
+
+_CODEX_PLANS = {"free": "Free", "go": "Go", "plus": "Plus", "pro": "Pro", "prolite": "Pro Lite", "team": "Team",
+                "business": "Business", "enterprise": "Enterprise", "edu": "Edu"}
+
+
+@contextlib.asynccontextmanager
+async def _codex(app: App):
+    peer = RpcPeer(LineProcess([*app.command, "app-server", *app.launch_args], cwd=app.cwd, env=app.env), version_field=False)
+    try:
+        await peer.call("initialize", {"clientInfo": CLIENT, "capabilities": None}, PROBE_SECONDS)
+        await peer.notify("initialized")
+        yield peer
+    finally:
+        await peer.close()
+
+
+def codex_auth(read: dict[str, Any]) -> AccountAuth:
+    account = read.get("account") or {}
+    kind = account.get("type")
+    if kind == "chatgpt":
+        plan = str(account.get("planType") or "")
+        label = " ".join(f"ChatGPT {_CODEX_PLANS.get(plan, plan.replace('_', ' ').title())} Subscription".split())
+        return AccountAuth(status="authenticated", email=str(account.get("email") or ""), label=label)
+    if kind:
+        return AccountAuth(status="authenticated", label="OpenAI API Key" if kind == "apiKey" else str(kind))
+    return AccountAuth(status="unauthenticated" if read.get("requiresOpenaiAuth", True) else "authenticated")
+
+
+def codex_model(entry: dict[str, Any]) -> dict[str, Any]:
+    name = str(entry.get("displayName") or entry.get("id"))
+    return {"slug": str(entry.get("model") or entry.get("id")), "name": name.replace("-", " ").replace("GPT ", "GPT-", 1),
+            "description": str(entry.get("description") or ""), "is_default": bool(entry.get("isDefault")), "legacy": False,
+            "efforts": effort_options([str(e.get("reasoningEffort")) for e in entry.get("supportedReasoningEfforts") or []]),
+            "default_effort": str(entry.get("defaultReasoningEffort") or "")}
+
+
+async def codex_probe(app: App) -> Probe:
+    async with _codex(app) as peer:
+        auth = codex_auth(await peer.call("account/read", {"refreshToken": False}, PROBE_SECONDS))
+        models: list[dict[str, Any]] = []
+        cursor = None
+        for _page in range(5):
+            listed = await peer.call("model/list", {"cursor": cursor} if cursor else {}, PROBE_SECONDS)
+            models += [codex_model(entry) for entry in listed.get("data") or [] if not entry.get("hidden")]
+            cursor = listed.get("nextCursor")
+            if not cursor:
+                break
+        return Probe(auth, models)
+
+
+# T3 Code's access modes: approval policy and sandbox.
+_CODEX_ACCESS = {"ask": ("untrusted", "read-only"), "auto": ("on-request", "workspace-write"), "full": ("never", "danger-full-access")}
+
+
+async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
+    approval, sandbox = _CODEX_ACCESS.get(turn.access, _CODEX_ACCESS["ask"])
+    async with _codex(turn.app) as peer:
+        setup: dict[str, Any] = {"cwd": turn.app.cwd, "approvalPolicy": approval, "sandbox": sandbox}
+        if turn.model:
+            setup["model"] = turn.model
+        if turn.persona:
+            setup["developerInstructions"] = turn.persona
+        if turn.mcp:
+            setup["config"] = {"mcp_servers": {"vellum": {"url": turn.mcp["url"], "default_tools_approval_mode": "approve",
+                                                         "http_headers": {"Authorization": f"Bearer {turn.mcp['token']}"}}}}
+        resumed, started = False, {}
+        if turn.session:
+            try:
+                started = await peer.call("thread/resume", {"threadId": turn.session, **setup})
+                resumed = True
+            except RpcError:
+                pass  # its saved session is gone: start again with the chat so far
+        if not resumed:
+            started = await peer.call("thread/start", setup)
+        thread = str((started.get("thread") or {}).get("id") or turn.session)
+        yield ("session", thread)
+        entries: list[dict[str, Any]] = [{"type": "text", "text": turn.prompt(resumed), "text_elements": []}]
+        entries += [{"type": "image", "url": f"data:{mime};base64,{data}"} for mime, data in turn.images]
+        begin: dict[str, Any] = {"threadId": thread, "input": entries}
+        if turn.model:
+            begin["model"] = turn.model
+        if turn.effort:
+            begin["effort"] = turn.effort
+        await peer.call("turn/start", begin)
+        paragraphs, streamed, error = _Paragraphs(), set(), ""
+        while True:
+            message = await peer.incoming(IDLE_SECONDS)
+            if message is None:
+                raise AppGone(peer.process.last_error() or "Codex closed before finishing.")
+            method, params = str(message["method"]), message.get("params") or {}
+            if "id" in message:
+                await _codex_request(peer, turn, message["id"], method, params)
+                continue
+            if params.get("threadId") not in (None, thread):
+                continue
+            if method == "item/agentMessage/delta" and params.get("delta"):
+                streamed.add(params.get("itemId"))
+                yield ("text", paragraphs.add(params.get("itemId"), str(params["delta"])))
+            elif method in ("item/reasoning/summaryTextDelta", "item/reasoning/textDelta") and params.get("delta"):
+                yield ("thought", str(params["delta"]))
+            elif method == "item/reasoning/summaryPartAdded":
+                yield ("thought", "\n\n")
+            elif method in ("item/started", "item/completed"):
+                item = params.get("item") or {}
+                done = method == "item/completed"
+                if done and item.get("type") == "agentMessage" and item.get("text") and item.get("id") not in streamed:
+                    yield ("text", paragraphs.add(item.get("id"), str(item["text"])))
+                tool = codex_tool(item, done=done)
+                if tool:
+                    yield ("tool", tool)
+            elif method == "error" and not params.get("willRetry"):
+                error = str((params.get("error") or {}).get("message") or "")
+            elif method == "turn/completed":
+                finished = params.get("turn") or {}
+                if finished.get("status") == "failed":
+                    yield ("error", str((finished.get("error") or {}).get("message") or error or "Codex stopped with an error."))
+                return
+
+
+def codex_tool(item: dict[str, Any], *, done: bool) -> dict[str, Any] | None:
+    kind = item.get("type")
+    if kind == "commandExecution":
+        name, given, output = "command", item.get("command"), item.get("aggregatedOutput")
+    elif kind == "fileChange":
+        name, given, output = "file change", [{"path": c.get("path"), "kind": c.get("kind")} for c in item.get("changes") or []], ""
+    elif kind == "mcpToolCall":
+        tool = str(item.get("tool"))
+        name, given, output = tool if item.get("server") == "vellum" else f"{item.get('server')}: {tool}", item.get("arguments"), item.get("error") or ""
+    elif kind == "webSearch":
+        name, given, output = "web search", item.get("query"), ""
+    else:
+        return None
+    status = "in_progress" if not done else "failed" if item.get("status") in ("failed", "declined") else "completed"
+    return {"id": str(item.get("id") or ""), "name": name, "status": status,
+            **({"output": _clip(output or "")} if done else {"input": _clip(given or "")})}
+
+
+_SHELLS = {"powershell": "PowerShell", "pwsh": "PowerShell", "bash": "Bash", "sh": "a shell", "zsh": "Zsh", "cmd": "Command Prompt"}
+
+
+def codex_command(command: Any) -> tuple[str, str]:
+    """What a Codex command really runs: the script inside `powershell -Command "…"`, and the shell's name."""
+    try:
+        words = [str(w) for w in command] if isinstance(command, list) else shlex.split(str(command))
+    except ValueError:
+        words = []
+    shell = _SHELLS.get(words[0].replace("\\", "/").rsplit("/", 1)[-1].casefold().removesuffix(".exe")) if words else None
+    if shell and len(words) > 2 and all(w[:1] in "-/" for w in words[1:-1]) and words[-2].casefold() in ("-command", "-c", "-lc", "/c"):
+        return words[-1], shell
+    return (" ".join(words) if isinstance(command, list) else str(command)), "Codex"
+
+
+async def _codex_request(peer: RpcPeer, turn: Turn, ident: Any, method: str, params: dict[str, Any]) -> None:
+    if method in ("item/commandExecution/requestApproval", "execCommandApproval"):
+        command, shell = codex_command(params.get("command") or "")
+        details = {"kind": "terminal", "command": command or str(params.get("reason") or ""), "cwd": str(params.get("cwd") or turn.app.cwd), "shell": shell}
+        # Codex asks again for the same command when its own sandbox stopped it: one yes is enough.
+        same = (str(params.get("itemId") or ""), command)
+        allowed = turn.allows("run") or (bool(same[0]) and same in turn.allowed) or await turn.ask("Codex wants to run a command", details)
+        if allowed:
+            turn.allowed.add(same)
+    elif method in ("item/fileChange/requestApproval", "applyPatchApproval"):
+        details = {"kind": "provider", "description": str(params.get("reason") or f"In {turn.app.cwd}.")}
+        allowed = turn.allows("edit") or await turn.ask("Codex wants to change files", details)
+    elif method == "mcpServer/elicitation/request":
+        # Vellum's own tools ask Vellum's own questions. Anything else needs the user in that app.
+        ours = params.get("serverName") == "vellum"
+        await peer.reply(ident, {"action": "accept" if ours else "decline", "content": {} if ours else None})
+        return
+    elif method == "item/permissions/requestApproval":
+        await peer.reply(ident, {"permissions": {}, "scope": "turn"})
+        return
+    else:
+        await peer.refuse(ident, "Vellum doesn't support this request.")
+        return
+    old = method in ("execCommandApproval", "applyPatchApproval")
+    await peer.reply(ident, {"decision": ("approved" if old else "accept") if allowed else ("denied" if old else "decline")})
+
+
+# ---------------------------------------------------------------- ACP
+
+AUTH_REQUIRED = -32000
+_ACP_KINDS = {"read": "read", "search": "read", "fetch": "read", "think": "read", "edit": "edit", "move": "edit"}
+_PROMPT_DONE = "$/vellum/prompt_done"
+
+
+@contextlib.asynccontextmanager
+async def _acp(app: App):
+    peer = RpcPeer(LineProcess([*app.command, *app.launch_args], cwd=app.cwd, env=app.env))
+    try:
+        # A first npx run downloads the agent, so starting gets longer than a normal answer.
+        hello = await peer.call("initialize", {"protocolVersion": 1, "clientInfo": CLIENT,
+                                               "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}}, 180)
+        yield peer, hello
+    finally:
+        await peer.close()
+
+
+def _flat(options: Any) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for option in options or []:
+        if isinstance(option, dict):
+            out.extend(_flat(option["options"]) if isinstance(option.get("options"), list) else [option])
+    return out
+
+
+def acp_models(session: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """(models, how to choose them) from a new session: its model option, or the older models list."""
+    options = [o for o in session.get("configOptions") or [] if isinstance(o, dict) and o.get("type", "select") == "select"]
+    by_kind = {str(o.get("category") or o.get("id")): o for o in options}
+    effort = by_kind.get("thought_level") or {}
+    efforts = [{"id": str(v.get("value")), "label": str(v.get("name") or v.get("value"))} for v in _flat(effort.get("options"))]
+    config = {"effort": str(effort.get("id") or "")}
+    chosen = by_kind.get("model")
+    if chosen:
+        config["model"] = str(chosen.get("id"))
+        rows = [(str(v.get("value")), str(v.get("name") or v.get("value")), str(v.get("description") or "")) for v in _flat(chosen.get("options"))]
+        current = chosen.get("currentValue")
+    else:
+        older = session.get("models") or {}
+        rows = [(str(m.get("modelId")), str(m.get("name") or m.get("modelId")), str(m.get("description") or "")) for m in older.get("availableModels") or []]
+        current = older.get("currentModelId")
+    models = [{"slug": slug, "name": name, "description": about[:200], "is_default": slug == current, "legacy": False, "efforts": efforts,
+               "default_effort": str(effort.get("currentValue") or "")} for slug, name, about in rows if slug]
+    return models, config
+
+
+def _needs_sign_in(exc: RpcError) -> bool:
+    return exc.code == AUTH_REQUIRED or any(word in str(exc).casefold() for word in ("auth", "sign in", "log in", "login", "api key"))
+
+
+def _sign_in_method(entry: dict[str, Any]) -> dict[str, Any]:
+    env = entry.get("env")
+    return {"id": str(entry.get("id")), "name": str(entry.get("name") or entry.get("id")), "type": str(entry.get("type") or "agent"),
+            "args": [str(a) for a in entry.get("args") or []],
+            "env": {str(k): str(v) for k, v in env.items()} if isinstance(env, dict) else {}}
+
+
+async def acp_probe(app: App) -> Probe:
+    async with _acp(app) as (peer, hello):
+        methods = [_sign_in_method(m) for m in hello.get("authMethods") or [] if isinstance(m, dict)]
+        version = str((hello.get("agentInfo") or {}).get("version") or "")
+        try:
+            session = await peer.call("session/new", {"cwd": app.cwd, "mcpServers": []}, PROBE_SECONDS)
+        except RpcError as exc:
+            if _needs_sign_in(exc):
+                return Probe(AccountAuth(status="unauthenticated"), message=str(exc)[:200], version=version, sign_in=methods)
+            raise
+        models, _config = acp_models(session)
+        return Probe(AccountAuth(status="authenticated"), models, version=version, sign_in=methods)
+
+
+async def acp_sign_in(app: App, method: str) -> None:
+    async with _acp(app) as (peer, _hello):
+        await peer.call("authenticate", {"methodId": method}, 600)
+
+
+async def acp_turn(turn: Turn) -> AsyncIterator[Event]:
+    async with _acp(turn.app) as (peer, hello):
+        able = hello.get("agentCapabilities") or {}
+        servers = []
+        if turn.mcp and (able.get("mcpCapabilities") or {}).get("http"):
+            servers = [{"type": "http", "name": "vellum", "url": turn.mcp["url"],
+                        "headers": [{"name": "Authorization", "value": f"Bearer {turn.mcp['token']}"}]}]
+        place = {"cwd": turn.app.cwd, "mcpServers": servers}
+        session, resumed, opened = turn.session, False, {}
+        method = "session/resume" if "resume" in (able.get("sessionCapabilities") or {}) else "session/load" if able.get("loadSession") else ""
+        if session and method:
+            try:
+                opened = await peer.call(method, {"sessionId": session, **place}, 120)
+                resumed = True
+            except (RpcError, TimeoutError):
+                pass  # its saved session is gone: start again with the chat so far
+        if not resumed:
+            opened = await peer.call("session/new", place, 120)
+            session = str(opened.get("sessionId") or "")
+        yield ("session", session)
+        models, config = acp_models(opened)
+        if turn.model and turn.model != "default":
+            if config.get("model"):
+                await peer.call("session/set_config_option", {"sessionId": session, "configId": config["model"], "value": turn.model})
+            elif any(m["slug"] == turn.model for m in models):
+                await peer.call("session/set_model", {"sessionId": session, "modelId": turn.model})
+        if turn.effort and config.get("effort"):
+            with contextlib.suppress(RpcError):  # some models have fewer levels
+                await peer.call("session/set_config_option", {"sessionId": session, "configId": config["effort"], "value": turn.effort})
+        for message in peer.drain():  # a loaded session replays its history first
+            if "id" in message:
+                await peer.refuse(message["id"], "Vellum isn't in a turn yet.")
+        text = turn.prompt(resumed)
+        if turn.persona and not resumed:
+            text = f"<instructions>\n{turn.persona}\n</instructions>\n\n{text}"
+        content: list[dict[str, Any]] = [{"type": "text", "text": text}]
+        if (able.get("promptCapabilities") or {}).get("image"):
+            content += [{"type": "image", "mimeType": mime, "data": data} for mime, data in turn.images]
+        done = await peer.start("session/prompt", {"sessionId": session, "prompt": content})
+        # Queued behind every update the agent sent before its answer, so none is lost.
+        done.add_done_callback(lambda _: peer.post({"method": _PROMPT_DONE}))
+        paragraphs, block, seen = _Paragraphs(), 0, set()
+        while True:
+            message = await peer.incoming(IDLE_SECONDS)
+            if message is None and not done.done():
+                raise AppGone(peer.process.last_error() or "It closed before finishing.")
+            if message is None or message["method"] == _PROMPT_DONE:
+                if (done.result() or {}).get("stopReason") == "refusal":
+                    yield ("error", "It declined to answer.")
+                return
+            params = message.get("params") or {}
+            if "id" in message:
+                await _acp_request(peer, turn, message["id"], str(message["method"]), params)
+                continue
+            update = params.get("update") or {}
+            if message["method"] != "session/update" or params.get("sessionId") != session:
+                continue
+            kind = update.get("sessionUpdate")
+            if kind in ("agent_message_chunk", "agent_thought_chunk"):
+                piece = str((update.get("content") or {}).get("text") or "")
+                if piece and kind == "agent_message_chunk":
+                    yield ("text", paragraphs.add(block, piece))
+                elif piece:
+                    yield ("thought", piece)
+            elif kind in ("tool_call", "tool_call_update"):
+                tool = _acp_tool(update, seen)
+                if tool:
+                    block += 1
+                    yield ("tool", tool)
+
+
+def _acp_tool(update: dict[str, Any], seen: set[str]) -> dict[str, Any] | None:
+    ident = str(update.get("toolCallId") or "")
+    status = {"completed": "completed", "failed": "failed"}.get(str(update.get("status") or ""), "in_progress")
+    first = ident not in seen
+    if not first and status == "in_progress":
+        return None
+    seen.add(ident)
+    tool: dict[str, Any] = {"id": ident, "status": status}
+    if first:
+        tool |= {"name": str(update.get("title") or update.get("kind") or "tool")[:120], "input": _clip(update.get("rawInput") or "")}
+    if status != "in_progress":
+        parts = [str((c.get("content") or {}).get("text") or "") for c in update.get("content") or []
+                 if isinstance(c, dict) and isinstance(c.get("content"), dict)]
+        tool["output"] = _clip("\n".join(p for p in parts if p) or update.get("rawOutput") or "")
+    return tool
+
+
+async def _acp_request(peer: RpcPeer, turn: Turn, ident: Any, method: str, params: dict[str, Any]) -> None:
+    if method != "session/request_permission":
+        await peer.refuse(ident, "Method not found")
+        return
+    call = params.get("toolCall") or {}
+    options = [o for o in params.get("options") or [] if isinstance(o, dict)]
+    raw = call.get("rawInput") if isinstance(call.get("rawInput"), dict) else {}
+    kind = _ACP_KINDS.get(str(call.get("kind") or ""), "run")
+    command = raw.get("command") if kind == "run" else None
+    command = " ".join(map(str, command)) if isinstance(command, list) else command
+    allowed = turn.allows(kind)
+    if not allowed and command:
+        allowed = await turn.ask("An agent wants to run a command", {"kind": "terminal", "command": str(command), "cwd": str(raw.get("cwd") or turn.app.cwd), "shell": "this agent"})
+    elif not allowed:
+        allowed = await turn.ask("An agent wants to make a change", {"kind": "provider", "description": str(call.get("title") or "Use a tool")[:160],
+                                                                  **({"patch": _clip(raw, 3000)} if raw else {})})
+    # One-time answers first: "always" is remembered by the agent, out of the user's sight.
+    wanted = ("allow_once", "allow_always") if allowed else ("reject_once", "reject_always")
+    chosen = next((o for w in wanted for o in options if o.get("kind") == w), None)
+    await peer.reply(ident, {"outcome": {"outcome": "selected", "optionId": chosen["optionId"]} if chosen else {"outcome": "cancelled"}})
+
+
+PROBES = {"claude": claude_probe, "codex": codex_probe, "acp": acp_probe}
+TURNS = {"claude": claude_turn, "codex": codex_turn, "acp": acp_turn}
