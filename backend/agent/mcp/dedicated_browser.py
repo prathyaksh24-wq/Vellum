@@ -129,10 +129,33 @@ class DedicatedBrowser(BrowserSettingsMixin):
         return BrowserAddressSuggestions(items=matches[:8])
 
     @staticmethod
+    def _recent_pages() -> list[BrowserAddressSuggestion]:
+        """The pages last visited, newest first, for the new tab page."""
+        identity = DedicatedBrowser.read_preferences().active_profile_id
+        try:
+            data = json.loads(_resolve_against_repo(profile_relative_root(identity) / "activity.json").read_text(encoding="utf-8"))
+            entries = data.get("activity", [])
+        except (OSError, ValueError, AttributeError):
+            return []
+        pages: dict[str, BrowserAddressSuggestion] = {}
+        for entry in reversed(entries if isinstance(entries, list) else []):
+            url = str(entry.get("url") or "") if isinstance(entry, dict) and entry.get("event") == "page_visited" else ""
+            if not url or len(url) > 4096 or url in pages:
+                continue
+            pages[url] = BrowserAddressSuggestion(url=url, title=str(entry.get("title") or url)[:512], visited_at=str(entry.get("at") or ""))
+            if len(pages) == 8:
+                break
+        return list(pages.values())
+
+    @staticmethod
     def address_suggestions(query: str = "") -> BrowserAddressSuggestions:
+        if not query.strip() and (recent := DedicatedBrowser._recent_pages()):
+            return BrowserAddressSuggestions(items=recent)
         return DedicatedBrowser._filter_addresses(DedicatedBrowser._read_address_history() or [], query)
 
     def session_address_suggestions(self, query: str = "") -> BrowserAddressSuggestions:
+        if not query.strip() and (recent := self._recent_pages()):
+            return BrowserAddressSuggestions(items=recent)
         if self.context is None:
             history = self._read_address_history()
             if history is not None:

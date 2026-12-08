@@ -11521,10 +11521,33 @@ const [slashSkills, setSlashSkills] = useState([]);
     const receipt=await API.browser.control({operation,...args},{invocation_conversation_id:activeChatId || ''});
     applyAppActionReceipt(receipt,{notify:false});await refreshBrowser();return receipt.status==='applied';
   };
-  const openBrowser = async ({mode='split',newTab=false,initialUrl='',throwOnError=false}={}) => {
+  const openBrowser = async ({mode='split',newTab=false,initialUrl='',incognito=false,throwOnError=false}={}) => {
+    const desktopBrowser=window.VellumDesktop?.browser,live=browserStateRef.current;
+    const views=(workspaceActionRuntimeRef.current.snapshot().surfaces['right-panel'].properties.items||[]);
+    // Choosing something replaces the empty panel's list in the same step.
+    const without=views.some(item=>item.kind==='launcher')?{items:views.filter(item=>item.kind!=='launcher')}:{};
+    const focusNew=()=>{if(!initialUrl)requestAnimationFrame(()=>requestAnimationFrame(()=>browserPanelRef.current?.focusAddress(true)));};
     try {
+      if(incognito&&!desktopBrowser?.navigate)throw new Error('Incognito tabs are available in the desktop app.');
+      // A running desktop browser makes the tab itself, then the panel shows it: no blank step between.
+      if((newTab||initialUrl)&&live.running&&live.render_transport==='native'&&desktopBrowser?.navigate){
+        browserRequestEpoch.current+=1;browserSuppressed.current=false;
+        // The page a session starts with, if the person never saw it, is their new tab.
+        const spare=!incognito&&live.tabs.find(tab=>tab.native_target_id&&tab.url==='about:blank'&&!tab.pending_url&&!tab.loading&&!tab.incognito&&!browserTabsSeen.current.has(tab.id));
+        if(spare){
+          await desktopBrowser.navigate({action:'select_tab',target_id:spare.native_target_id});
+          if(initialUrl)await desktopBrowser.navigate({action:'navigate',target_id:spare.native_target_id,url:initialUrl});
+        }else await desktopBrowser.navigate({action:'new_tab',incognito,url:initialUrl});
+        if(desktopWorkspace && ['apps','music'].includes(view))nav('chat');
+        if(!workspaceBrowserVisible||mode!==workspaceMode){
+          const receipt=await dispatchSurfacePresentation('right-panel',{visible:true,properties:{...without,content:'browser',layout:mode,active_item:''}},{notify:false,persistence:'session'});
+          if(receipt?.status!=='applied')throw new Error(receipt?.message||'Workspace tabs could not be shown.');
+        }
+        focusNew();
+        return await refreshBrowser();
+      }
       const requestEpoch=++browserRequestEpoch.current;
-      const present=async()=>{const receipt=await dispatchSurfacePresentation('right-panel',{visible:true,properties:{content:'browser',layout:mode,active_item:''}},{notify:false,persistence:'session'});if(receipt?.status!=='applied')throw new Error(receipt?.message||'Workspace tabs could not be shown.');};
+      const present=async()=>{const receipt=await dispatchSurfacePresentation('right-panel',{visible:true,properties:{...without,content:'browser',layout:mode,active_item:''}},{notify:false,persistence:'session'});if(receipt?.status!=='applied')throw new Error(receipt?.message||'Workspace tabs could not be shown.');};
       // Show the panel at once. With an address it shows that address loading, so it
       // never flashes the current (often blank home) tab first.
       if(initialUrl)setBrowserOpening(initialUrl);
@@ -11550,6 +11573,11 @@ const [slashSkills, setSlashSkills] = useState([]);
         if(applied)applied=!reuse?await commandWorkspaceBrowser('new_tab',initialUrl?{url:initialUrl}:{}):initialUrl?await commandWorkspaceBrowser('navigate',{url:initialUrl}):true;
         if(!applied)throw new Error(reuse?'The browser could not open that address.':'A new browser tab could not be created.');
       }
+      if(incognito){
+        browserTabsSeen.current.clear();
+        await desktopBrowser.navigate({action:'new_tab',incognito:true,url:initialUrl});
+      }
+      if(newTab)focusNew();
       if(requestEpoch===browserRequestEpoch.current)return await refreshBrowser();
     }catch(error){if(throwOnError)throw error;pushToast(error.message);return null;}
     finally{if(initialUrl)setBrowserOpening(current=>current===initialUrl?'':current);}
@@ -11863,18 +11891,14 @@ const [slashSkills, setSlashSkills] = useState([]);
     }
     await setWorkspace({content:'workspace',active_item:item.id,layout:mode});
   });
-  const openWorkspace=(kind,mode='split',referenceId,replaceId)=>runWorkspace(async()=>{
-    if(kind==='browser'){
-      await openBrowser({mode,newTab:true,initialUrl:referenceId?API.browser.addressUrl(referenceId,browserState.preferences):'',throwOnError:true});
-      if(replaceId){const current=getWorkspacePresentation().properties;await setWorkspace({items:(current.items||[]).filter(item=>item.id!==replaceId),content:'browser',active_item:''});}
-      return;
-    }
+  // Browser tabs never wait behind other workspace views.
+  const openWorkspace=(kind,mode='split',referenceId,replaceId)=>['browser','incognito'].includes(kind)?openWorkspaceBrowser(mode,referenceId,kind==='incognito'):runWorkspace(async()=>{
     if(!['launcher','chat','files','terminal','directory','integration'].includes(kind))return;
     if(kind==='directory'&&!directoryAvailable)throw new Error('Workspace files require the desktop app.');
     if(kind==='integration'&&!apps.some(app=>app.id===referenceId&&app.enabled&&app.installed))throw new Error('This plugin is no longer available.');
     if(kind==='terminal'&&!workspaceTerminalAvailable)throw new Error('Local terminal support is unavailable. Restart the updated backend.');
     if(kind==='chat'&&referenceId&&!isSideChat(chats.find(chat=>chat.id===referenceId)))return;
-    const properties=getWorkspacePresentation().properties,items=(properties.items||[]).filter(item=>item.id!==replaceId);
+    const properties=getWorkspacePresentation().properties,items=(properties.items||[]).filter(item=>item.id!==replaceId&&(kind==='launcher'||item.kind!=='launcher'));
     const reference=referenceId || (kind==='files'?(activeChatId||'library'):['launcher','directory'].includes(kind)?'workspace':'');
     let item=items.find(item=>item.kind===kind && (['launcher','files','directory','integration','chat'].includes(kind)&&reference&&item.reference_id===reference));
     if(!item){
@@ -11903,6 +11927,11 @@ const [slashSkills, setSlashSkills] = useState([]);
       }
     }else await setWorkspace({items,content:'workspace',active_item:item.id,layout:mode});
   });
+  async function openWorkspaceBrowser(mode,referenceId,incognito){
+    setWorkspaceError('');
+    try{return await openBrowser({mode,newTab:true,initialUrl:referenceId?API.browser.addressUrl(referenceId,browserState.preferences):'',...(incognito?{incognito}:{}),throwOnError:true});}
+    catch(error){setWorkspaceError(error.message||'This workspace view could not open.');return null;}
+  }
   const discardSideChat = async chat => {
     if (!isSideChat(chat) || closingSideChats.current.has(chat.id)) return;
     const {id} = chat;
@@ -11996,16 +12025,17 @@ const [slashSkills, setSlashSkills] = useState([]);
     if(row.messageId)document.getElementById('m-'+row.messageId)?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth',block:'start'});
   };
   const closeWorkspaceSummary=()=>{setActivityMsg(null);configureChatDetails({visible:false},{notify:false,persistence:'session'});requestAnimationFrame(()=>document.querySelector('.workspace-summary-toggle')?.focus({preventScroll:true}));};
-  const pendingBrowserTabs=usePendingBrowserTabs();
+  // Starting the browser shows its first tab at once.
+  const pendingBrowserTabs=Math.max(usePendingBrowserTabs(),workspaceBrowserVisible&&!browserState.tabs?.length?1:0);
   // A background job can leave a blank page the person never opened. Once a tab has been shown it stays listed until closed.
   if(workspaceBrowserVisible&&browserState.active_tab_id&&!pendingBrowserTabs)browserTabsSeen.current.add(browserState.active_tab_id);
-  const workspaceTabs=[...(browserState.tabs||[]).filter(tab=>tab.loading||tab.url!=='about:blank'||browserTabsSeen.current.has(tab.id)||(workspaceBrowserSelected&&tab.active&&!pendingBrowserTabs)).map(tab=>({id:'browser:'+tab.id,kind:'browser',reference_id:tab.id,preview_target_id:tab.native_target_id||(tab.active?browserState.native_target_id:''),title:tab.title||'New tab',url:tab.url})),...Array.from({length:pendingBrowserTabs},(_,index)=>({id:'browser:pending-'+index,kind:'browser',title:'New tab',url:'',pending:true})),...workspaceItems.map(item=>item.kind==='chat'?{...item,title:chats.find(chat=>chat.id===item.reference_id)?.title||item.title}:item)].filter(item=>!closingWorkspaceTabs.includes(item.id));
+  const workspaceTabs=[...(browserState.tabs||[]).filter(tab=>tab.loading||tab.url!=='about:blank'||browserTabsSeen.current.has(tab.id)||(workspaceBrowserSelected&&tab.active&&!pendingBrowserTabs)).map(tab=>({id:'browser:'+tab.id,kind:'browser',reference_id:tab.id,preview_target_id:tab.native_target_id||(tab.active?browserState.native_target_id:''),title:tab.title||'New tab',url:tab.url,favicon:tab.url==='about:blank'?'':tab.favicon,incognito:tab.incognito})),...Array.from({length:pendingBrowserTabs},(_,index)=>({id:'browser:pending-'+index,kind:'browser',title:'New tab',url:'',pending:true})),...workspaceItems.filter(item=>item.kind!=='launcher').map(item=>item.kind==='chat'?{...item,title:chats.find(chat=>chat.id===item.reference_id)?.title||item.title}:item)].filter(item=>!closingWorkspaceTabs.includes(item.id));
   // Show what is actually retained. The saved panel can say "workspace" with no
   // matching item (e.g. only a browser tab survived), which the backend rejects
   // with "Choose an available workspace view before showing it."
   const retainedWorkspaceView=()=>workspaceProperties.content==='browser'?{}
-    :workspaceActiveItem?{content:'workspace'}
-    :workspaceItems.length?{content:'workspace',active_item:workspaceItems[0].id}
+    :workspaceActiveItem&&workspaceActiveItem.kind!=='launcher'?{content:'workspace'}
+    :workspaceItems.some(item=>item.kind!=='launcher')?{content:'workspace',active_item:workspaceItems.find(item=>item.kind!=='launcher').id}
     :{content:'browser',active_item:''};
   // Tabs only count as "left open" after the user has shown the workspace: background
   // jobs (YouTube history refresh, agent browsing) start the browser on their own.
@@ -12013,7 +12043,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   const workspaceViews={
     seen:workspaceSeenRef.current,
     tabs:workspaceTabs,activeId:pendingBrowserTabs?'browser:pending-'+(pendingBrowserTabs-1):closingWorkspaceTabs.includes(workspaceBrowserSelected?'browser:'+browserState.active_tab_id:workspaceProperties.active_item)?workspaceCloseSelection.current:(workspaceBrowserSelected?'browser:'+browserState.active_tab_id:workspaceProperties.active_item),
-    visible:workspacePanelVisible,mode:workspaceMode,error:workspaceError,browserAvailable:browserFeature,terminalAvailable:workspaceTerminalAvailable,
+    visible:workspacePanelVisible,mode:workspaceMode,error:workspaceError,browserAvailable:browserFeature,terminalAvailable:workspaceTerminalAvailable,directoryAvailable,
     open:openWorkspace,select:showWorkspaceItem,close:closeWorkspaceItem,hide:workspaceController.hide,showMain:workspaceController.hide,
     reveal:()=>runWorkspace(()=>setWorkspace(retainedWorkspaceView(),true)),
     layout:mode=>runWorkspace(()=>setWorkspace({...retainedWorkspaceView(),layout:mode},true))
@@ -12079,7 +12109,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     'model.open':()=>window.dispatchEvent(new CustomEvent('vellum-composer',{detail:'model'})),
     'files.add':()=>window.dispatchEvent(new CustomEvent('vellum-composer',{detail:'addfiles'})),
     'code.copy':copyLastCodeBlock,'dev.toggle':()=>{setDevMode(value=>!value);pushToast(devMode?'Dev mode off':'Dev mode on');},
-    'browser.new':state=>youtubeTabs(state)?.open()||(workspaceBrowserVisible&&browserPanelRef.current?browserPanelRef.current.newTab():workspaceController.show(workspacePanelVisible?workspaceMode:'split',true)),
+    'browser.new':state=>youtubeTabs(state)?.open()||openBrowser({mode:workspacePanelVisible?workspaceMode:'split',newTab:true}),
     'browser.close':state=>{
       if(youtubeTabs(state)?.close())return;
       const selected=document.querySelector('.workspace-pane-tabs [role=tab][aria-selected=true],.workspace-unified-tabs [role=tab][aria-selected=true]');
@@ -12101,7 +12131,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     'find.next':state=>state.browser?browserPanelRef.current?.findNext(true):rootFind(surfaceFindQuery.current,true,true),
     'find.previous':state=>state.browser?browserPanelRef.current?.findNext(false):rootFind(surfaceFindQuery.current,true,false),
     'workspace.summary':()=>{if(workspaceConversation){setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}},
-    'workspace.tabs':()=>openWorkspace('launcher',workspaceMode),
+    'workspace.tabs':()=>{if(workspacePanelVisible&&workspaceTabs.length)window.dispatchEvent(new Event('vellum:new-tab-menu'));else openWorkspace('launcher','split');},
     'workspace.sideChat':()=>openWorkspace('chat','split'),
     'workspace.layout':()=>workspaceViews.layout(workspaceMode==='full'?'split':'full'),
     'zoom.in':()=>window.VellumDesktop.chrome.zoom('in'),'zoom.out':()=>window.VellumDesktop.chrome.zoom('out'),'zoom.reset':()=>window.VellumDesktop.chrome.zoom('reset'),

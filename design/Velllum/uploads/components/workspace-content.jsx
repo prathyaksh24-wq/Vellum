@@ -82,45 +82,34 @@
       <div className="workspace-directory-columns"><nav aria-label="Workspace folder contents" aria-busy={pending}>{!path&&chatFiles.length>0&&<><h3 className="workspace-directory-heading">This chat</h3>{chatFiles.map(entry=><button type="button" key={'chat:'+entry.id} onClick={()=>{revision.current++;setPending(false);setFile(entry);}}><Icon name={entry.kind==='image'?'FileImage':'FileDocument'} size={17}/><span>{entry.name}</span></button>)}<h3 className="workspace-directory-heading">Folder</h3></>}{page?.entries.map(entry=><button type="button" key={entry.path} onClick={()=>read(entry)}><Icon name={entry.directory?'FolderOpen':'FileDocument'} size={17}/><span>{entry.name}</span></button>)}{pending&&<p role="status">Loading…</p>}{!pending&&!error&&!page?.entries.length&&<p>This folder is empty.</p>}{page?.truncated&&<p>Showing the first 500 entries.</p>}</nav>{file?<WorkspaceFiles key={file.id} records={[file]} selectedFile={file}/>:<div className="workspace-empty"><p>Select a file to preview it.</p></div>}</div>
     </section>;
   }
-  // Search suggestions as you type, the same ones the browser's own address bar offers.
-  function useAddressSuggestions(query,browser){
-    const [remote,setRemote]=useState({query:'',items:[],queries:[]}),api=window.VellumApi?.browser,preferences=browser?.preferences||api?.defaultPreferences;
+  // An empty panel: what can open here. A letter opens it too.
+  function WorkspaceLauncher({item,active,browserAvailable,terminalAvailable,directoryAvailable,onOpenTool}){
+    const [modes,setModes]=useState(false);
+    const tools=window.VellumUI.workspaceTools({browserAvailable,terminalAvailable,directoryAvailable,open:(kind,reference)=>onOpenTool(kind,reference,item.id)});
+    const latest=useRef(tools);latest.current=tools;
     useEffect(()=>{
-      if(!query.trim()||!api?.suggestions)return;
-      let live=true;
-      const timer=setTimeout(()=>api.suggestions(query).then(result=>{if(live)setRemote({query,items:result.items||[],queries:result.queries||[]});}).catch(()=>{}),80);
-      return()=>{live=false;clearTimeout(timer);};
-    },[query]);
-    if(!query.trim()||!api?.addressSuggestions)return [];
-    // Keep the last answer's rows while the next one is on its way, so the list does not blink.
-    const related=remote.query&&query.startsWith(remote.query);
-    return api.addressSuggestions(query,[],preferences?.shortcuts,remote.items,preferences,related?remote.queries:[]).slice(0,7);
-  }
-  function WorkspaceLauncher({browser,item,browserAvailable,terminalAvailable,directoryAvailable,suggestions,onOpenTool,onOpenResource}){
-    const [address,setAddress]=useState(''),[query,setQuery]=useState(''),[picked,setPicked]=useState(-1),[opening,setOpening]=useState(false);
-    const open=(kind,reference)=>onOpenTool(kind,reference,item.id);
-    const rows=useAddressSuggestions(query,browser);
-    const openAddress=value=>{if(!value||opening)return;setQuery('');setPicked(-1);setAddress(value);setOpening(true);Promise.resolve(open('browser',value)).finally(()=>setOpening(false));};
-    const addressKey=event=>{
-      if(event.nativeEvent.isComposing||!rows.length)return;
-      if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setPicked(event.key==='ArrowDown'?(picked+1)%rows.length:(picked<=0?rows.length:picked)-1);}
-      else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setQuery('');setPicked(-1);}
-    };
-    const tools=window.VellumUI.workspaceTools({browserAvailable,terminalAvailable,directoryAvailable,open});
-    const toolButton=tool=><button type="button" key={tool.id} onClick={tool.open}><Icon name={tool.kind==='chat'?'SideChat':tool.kind==='directory'?'Files':tool.icon} size={18}/><span>{tool.title}</span></button>;
-    return <section className="workspace-new-tab-page" aria-label="New tab">
-      {browserAvailable&&<form className="workspace-new-address" aria-busy={opening||undefined} onSubmit={event=>{event.preventDefault();openAddress(rows[picked]?.url||address.trim());}}><Icon name="Search" size={18}/><input role="combobox" aria-expanded={rows.length>0} aria-controls="launcher-suggestions" aria-activedescendant={picked>=0?'launcher-suggestion-'+picked:undefined} autoComplete="off" spellCheck={false} aria-label="Search or enter a URL" placeholder="Search or enter a URL" value={address} onKeyDown={addressKey} onBlur={()=>{setQuery('');setPicked(-1);}} onChange={event=>{setAddress(event.target.value);setQuery(event.target.value);setPicked(-1);}}/><button type="submit" className="tbtn" aria-label="Open address" disabled={!address.trim()||opening}><Icon name="ArrowRight" size={18}/></button>
-        {rows.length>0&&<div className="workspace-address-suggestions" id="launcher-suggestions" role="listbox" aria-label="Address suggestions">{rows.map((row,index)=><button type="button" role="option" id={'launcher-suggestion-'+index} aria-selected={index===picked} key={row.kind+':'+row.url} onPointerDown={event=>event.preventDefault()} onClick={()=>openAddress(row.url)}><Icon name={['search','query','engine'].includes(row.kind)?'Search':'Globe'} size={15}/><span>{row.title}</span>{!['search','query','engine'].includes(row.kind)&&<small>{row.url.replace(/^https?:\/\//,'')}</small>}</button>)}</div>}
-      </form>}
-      <div className="workspace-tool-section"><h2>Tools</h2><div className="workspace-tool-grid">{tools.map(toolButton)}</div></div>
-      {!!suggestions?.length&&<div className="workspace-tool-section"><h2>Suggested</h2><div className="workspace-suggestions">{suggestions.map(row=><button type="button" key={row.id} disabled={row.kind==='url'&&!browserAvailable} onClick={()=>onOpenResource(row,item.id)}><Icon name={row.icon} size={23}/><span>{row.label}</span>{row.meta&&<small>{row.meta}</small>}</button>)}</div></div>}
+      if(!active)return;
+      const key=event=>{
+        if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||event.target?.closest?.('input,textarea,select,[contenteditable="true"],[role=menu],[role=dialog],.browser-panel'))return;
+        const tool=latest.current.find(entry=>entry.key===event.key.toUpperCase());
+        if(tool){event.preventDefault();tool.open();}
+      };
+      document.addEventListener('keydown',key);
+      return()=>document.removeEventListener('keydown',key);
+    },[active]);
+    return <section className="workspace-surfaces" aria-label="Open a surface"><h2>Open a surface</h2>
+      <div className="workspace-surface-list">{tools.map(tool=><React.Fragment key={tool.id}>
+        <div className="workspace-surface-row"><button type="button" onClick={tool.open}><Icon name={tool.icon} size={16}/><span>{tool.title}</span></button>
+          {tool.modes?.length>0&&<button type="button" className="workspace-surface-more" aria-label={'Choose how to open '+tool.title} aria-expanded={modes} onClick={()=>setModes(!modes)}><Icon name="ChevronDown" size={13}/></button>}<kbd>{tool.key}</kbd></div>
+        {modes&&tool.modes?.map(mode=><div className="workspace-surface-row workspace-surface-mode" key={mode.id}><button type="button" onClick={mode.open}><Icon name={mode.icon} size={15}/><span>{mode.title}</span></button></div>)}
+      </React.Fragment>)}</div>
     </section>;
   }
   function WorkspaceContent({items,activeId,visible,chats,library,renderChat,renderIntegration,activeChat,browser,browserAvailable,terminalAvailable,directoryAvailable,plugins=[],catalogState,suggestions,onOpenTool,onOpenResource,onEnvironment,fileFocus}){
     return <>{items.map(item=>{
       const active=item.id===activeId,chat=chats.find(chat=>chat.id===item.reference_id);
       return <div className="workspace-content-view" data-workspace-item={item.id} key={item.id} hidden={!active} inert={!active?'':undefined}>
-        {item.kind==='launcher'?<WorkspaceLauncher browser={browser} item={item} browserAvailable={browserAvailable} terminalAvailable={terminalAvailable} directoryAvailable={directoryAvailable} suggestions={suggestions} onOpenTool={onOpenTool} onOpenResource={onOpenResource}/>:item.kind==='directory'?(directoryAvailable?<WorkspaceDirectory onEnvironment={onEnvironment} chat={activeChat}/>:<div className="workspace-empty"><p>Workspace files are available in the desktop app.</p></div>):item.kind==='integration'?(plugins.some(plugin=>plugin.id===item.reference_id&&plugin.enabled&&plugin.installed)?renderIntegration(item):<div className="workspace-empty" role="status"><p>{catalogState?.loading?'Loading connected tools…':catalogState?.error||'This integration is no longer available.'}</p></div>):item.kind==='terminal'?<WorkspaceTerminal visible={visible&&active}/>:item.kind==='files'?directoryAvailable&&fileFocus?.chatId!==item.reference_id&&!collectWorkspaceFiles(chat,item.reference_id==='library'?library:[]).length?<WorkspaceDirectory onEnvironment={onEnvironment} chat={activeChat}/>:<WorkspaceFiles chat={chat} library={item.reference_id==='library'?library:[]} selectedFile={fileFocus?.chatId===item.reference_id?fileFocus.file:null}/>:<section className="workspace-side-chat" aria-label="Side chat">
+        {item.kind==='launcher'?<WorkspaceLauncher item={item} active={visible&&active} browserAvailable={browserAvailable} terminalAvailable={terminalAvailable} directoryAvailable={directoryAvailable} onOpenTool={onOpenTool}/>:item.kind==='directory'?(directoryAvailable?<WorkspaceDirectory onEnvironment={onEnvironment} chat={activeChat}/>:<div className="workspace-empty"><p>Workspace files are available in the desktop app.</p></div>):item.kind==='integration'?(plugins.some(plugin=>plugin.id===item.reference_id&&plugin.enabled&&plugin.installed)?renderIntegration(item):<div className="workspace-empty" role="status"><p>{catalogState?.loading?'Loading connected tools…':catalogState?.error||'This integration is no longer available.'}</p></div>):item.kind==='terminal'?<WorkspaceTerminal visible={visible&&active}/>:item.kind==='files'?directoryAvailable&&fileFocus?.chatId!==item.reference_id&&!collectWorkspaceFiles(chat,item.reference_id==='library'?library:[]).length?<WorkspaceDirectory onEnvironment={onEnvironment} chat={activeChat}/>:<WorkspaceFiles chat={chat} library={item.reference_id==='library'?library:[]} selectedFile={fileFocus?.chatId===item.reference_id?fileFocus.file:null}/>:<section className="workspace-side-chat" aria-label="Side chat">
           {chat&&(chat.temporary_side_chat||chat.parent_conversation_id)
             ?renderChat(chat,item.id)
             :renderChat({id:'draft:'+item.id,title:'Side chat',messages:[],temporary_side_chat:true,store_to_memory:false},item.id)}

@@ -99,30 +99,30 @@ installed local chat model. Open **Browser** in the sidebar, or ask Vellum to
 open a website. The right panel shows the separate browser while chat remains
 available beside it. **More** exposes the remaining sidebar destinations.
 
-- Opening a blank session and creating a tab shows Vellum's local homepage.
-  Reopening a closed browser starts on one homepage tab; sign-ins and history
-  remain saved. Showing a session that is still running preserves its current
-  page. Exact names such as
-  `google`, `youtube`, `reddit`, `wikipedia`, `spotify`, `x` and `twitter` open
-  their websites directly; other search phrases use the selected engine. Full website
-  addresses open directly too. This removes the search detour when opening those
-  sites, but Google and destination sites can still require a human check.
-- Use the address field to enter a website or search with the selected engine. Local development
-  addresses such as `localhost:5173` use HTTP. Back, Forward, Reload and tab
-  controls work alongside the address field.
-- The picker beside the homepage title offers Google, Brave, DuckDuckGo,
-  Startpage and SearXNG. Each has its own approved wallpaper and control palette;
-  choosing a search engine does not change the dedicated Brave runtime. The
-  native homepage uses local DOM controls and stops frame streaming while visible.
-- SearXNG requires the URL of an instance you run or trust. Use **SearXNG instance**
-  in the picker to change it. Search URLs are constructed locally; this feature
-  uses ordinary search websites, not paid search APIs.
-- **Add shortcut** saves a named website; a shortcut's remove control appears on
-  hover or keyboard focus. The existing browser owner stores preferences in
-  `data/browser-session/preferences.json`; reads and writes use the typed
-  `browser.session.control` App Action with operation `preferences`. These local
-  preferences survive closing the session and are excluded from Git.
-- **Home** returns to the local homepage. **Expand browser** fills the workspace
+- An empty workspace panel lists what can open in it (**Open a surface**):
+  Browser, Terminal, Files and Side chat, each with a letter key (B, T, F, S).
+  Browser's arrow offers **Default** or **Incognito**. The **+** beside the tabs
+  opens the same list as a menu, with the letters working while it is open.
+- A new tab is a plain page that lists the pages you visited last (**Recently
+  used**: title, address and how long ago), read from browser activity, which
+  **Clear browsing data** empties. It has no search box, wallpaper or engine
+  picker: the address field above searches with the engine chosen in
+  Browser settings (Google, Brave, DuckDuckGo, Startpage or SearXNG). Exact names
+  such as `google`, `youtube`, `reddit`, `wikipedia`, `spotify`, `x` and `twitter`
+  open their websites directly, as do full addresses; local development
+  addresses such as `localhost:5173` use HTTP.
+- In the desktop app a new tab is created by the window itself, so it appears at
+  once with the address field focused; a search or link opens straight into its
+  tab and shows its address while it loads.
+- **Incognito** tabs use a separate in-memory session. They are never reported to
+  the backend, so their pages stay out of history, recently used, reopen-closed-tab
+  and BrowserAgent, and typing in them asks for no search suggestions. Downloads
+  ask where to save. Their cookies, cache and sign-ins are cleared when the last
+  incognito tab closes. The toolbar shows **Incognito** while one is selected.
+- The toolbar holds Back, Forward, Reload, the address field, **Save screenshot**
+  and the browser menu (Find, Zoom, Print, Copy address, Downloads, settings and
+  **Close session**).
+- **Expand browser** fills the workspace
   and **Restore split view** restores chat without remounting the browser. The
   browser menu contains session information and **Close session**. Escape stays
   inside browser input; it does not hide the panel. Page/video fullscreen remains
@@ -368,9 +368,9 @@ increments `presentation_revision`, allowing a chat request to reveal an
 existing session as well as a new one. Background history reads do not increment
 that revision or request presentation.
 
-Clicking Browser shows the themed local homepage immediately and explicitly
-starts the owned Brave session. There is no Closed/Open browser intermediate screen.
-New-tab requests focus the address field and show the local homepage while
+Clicking Browser shows the new tab page immediately and explicitly
+starts the browser session. There is no Closed/Open browser intermediate screen.
+New-tab requests focus the address field and show the new tab page while
 creation is queued; pending presentation never supplies synthetic server tab
 IDs. Manual navigation loads in a cancellable background task, and status
 reads cached tab titles rather than waiting for each tab's renderer. Pending
@@ -378,8 +378,6 @@ startup cannot reopen a panel that the user just closed.
 
 Focusing an empty new tab does not display suggestions or request history.
 Suggestions appear after typing and disappear when the field is cleared.
-Selecting a search engine focuses the homepage search field with the caret at
-the end of the existing draft.
 
 See [Browser settings and profiles](browser-settings.md) for named sessions,
 activity, download management and permission behavior.
@@ -387,7 +385,7 @@ activity, download management and permission behavior.
 Search-engine preferences are also available through BrowserAgent in chat:
 “Which search engine am I using?” reads the canonical browser preference;
 “Change the search engine to DuckDuckGo” updates it through the shared capability
-registry and the same preference writer as the engine menu. The supported
+registry and the same preference writer as Browser settings. The supported
 choices are Google, Brave, DuckDuckGo, Startpage and SearXNG. These requests do
 not launch Brave, take control, navigate an existing tab or call the page planner.
 SearXNG still requires a configured instance URL before searching. Engine

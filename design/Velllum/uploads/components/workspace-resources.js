@@ -57,9 +57,13 @@
     return sections;
   }
   function workspaceTools({browserAvailable,terminalAvailable,directoryAvailable,open}){
-    const tools=[directoryAvailable?{id:'directory',title:'Files',icon:'FolderOpen',kind:'directory',open:()=>open('directory','workspace')}:{id:'files',title:'Files',icon:'FolderOpen',kind:'files',open:()=>open('files')},{id:'chat',title:'Side chat',icon:'Chat',kind:'chat',open:()=>open('chat')}];
-    if(terminalAvailable)tools.push({id:'terminal',title:'Terminal',icon:'Terminal',kind:'terminal',open:()=>open('terminal')});
-    if(browserAvailable)tools.push({id:'browser',title:'Browser',icon:'Globe',kind:'browser',open:()=>open('browser')});
+    const tools=[];
+    if(browserAvailable)tools.push({id:'browser',title:'Browser',icon:'Globe',kind:'browser',key:'B',open:()=>open('browser'),
+      // A private session only exists in the desktop app.
+      modes:window.VellumDesktop?.browser?.navigate?[{id:'default',title:'Default',icon:'Globe',open:()=>open('browser')},{id:'incognito',title:'Incognito',icon:'Incognito',open:()=>open('incognito')}]:[]});
+    if(terminalAvailable)tools.push({id:'terminal',title:'Terminal',icon:'Terminal',kind:'terminal',key:'T',open:()=>open('terminal')});
+    tools.push(directoryAvailable?{id:'directory',title:'Files',icon:'Files',kind:'directory',key:'F',open:()=>open('directory','workspace')}:{id:'files',title:'Files',icon:'Files',kind:'files',key:'F',open:()=>open('files')});
+    tools.push({id:'chat',title:'Side chat',icon:'SideChat',kind:'chat',key:'S',open:()=>open('chat')});
     return tools;
   }
   // Authored Vellum geometry based on the supplied visual reference. Public
@@ -67,6 +71,9 @@
   function WorkspaceIcon({name,size=16,...props}){
     const h=window.React.createElement,parts={
       Summary:[['circle',{cx:3.9,cy:4.65,r:2.0}],['circle',{cx:3.9,cy:11.35,r:2.0}],['path',{d:'M8.7 4.65H14M8.7 11.35H14'}]],
+      Camera:[['path',{d:'M2 5.5a1 1 0 0 1 1-1h1.8l1.1-1.6h4.2l1.1 1.6H13a1 1 0 0 1 1 1v6.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z'}],['circle',{cx:8,cy:8.6,r:2.3}]],
+      MoreVertical:[['path',{d:'M8 3.5v.01M8 8v.01M8 12.5v.01',strokeWidth:1.9}]],
+      Incognito:[['path',{d:'M1.8 7.6h12.4M4 7.6l1-4.3 1.8.6h2.4l1.8-.6 1 4.3M6.7 11.3c.8-.5 1.8-.5 2.6 0'}],['circle',{cx:4.7,cy:11.4,r:2}],['circle',{cx:11.3,cy:11.4,r:2}]],
       Minus:[['path',{d:'M3 8h10'}]],
       Tabs:[['rect',{x:2,y:2,width:12,height:12,rx:2}]],
       Files:[['path',{d:'M2 5V3a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V11M1.5 7h4l1.5 1.5h5v5h-11z'}]],

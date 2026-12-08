@@ -33,6 +33,8 @@ def test_owned_chromium_history_is_read_only_filtered_and_bounded(tmp_path, monk
     connection.commit(); connection.close()
     before = history.read_bytes()
     def owned_path(path):
+        if path.name == 'activity.json':
+            return tmp_path / 'activity.json'
         assert str(path).replace('\\', '/') == 'data/browser-session/profile/Default/History'
         return history
     monkeypatch.setattr(dedicated_browser, '_resolve_against_repo', owned_path)
@@ -87,4 +89,9 @@ def test_running_session_retains_history_and_closed_tab_navigation_when_chromium
     assert len(browser._address_history) == 500
     browser.context = None
     monkeypatch.setattr(DedicatedBrowser, '_read_address_history', staticmethod(lambda: []))
-    assert browser.session_address_suggestions().items == []
+    assert browser.session_address_suggestions('example').items == []
+    # The new tab page lists the pages visited last, newest first, after a restart too.
+    recent = browser.session_address_suggestions().items
+    assert [item.url for item in recent] == [f'https://example.org/{n}' for n in range(509, 501, -1)]
+    assert all(item.visited_at for item in recent)
+    assert DedicatedBrowser.address_suggestions().items == recent

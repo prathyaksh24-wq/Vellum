@@ -10,6 +10,9 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 - Browser tabs open, switch and close in the desktop window itself instead of waiting for the backend. New tabs stay in the strip when you leave them, Ctrl+T keeps the full view, and opening a page from the homepage no longer flashes. When Google refuses sign-in inside the app, Vellum offers to sign in through an installed Brave, Chrome or Edge and copies that Google session across.
 - Removed Take over from the browser: you and Vellum can use it at the same time, each on your own tab. Vellum's automation connects only while it is working, and the browser identifies itself plainly instead of hiding that it is Electron.
 - Fixed: closing a browser tab while it was loading could crash the desktop app.
+- Browser new tab redesigned after T3 Code: a plain "Recently used" list replaces the search-engine wallpaper, centre search and engine picker (the engine is still chosen in Browser settings). The toolbar is one slim row with a screenshot button and the menu. "+" opens a menu (Browser with Default or Incognito, Terminal, Files, Side chat) and an empty panel lists the same as "Open a surface", with letter keys.
+- Added Incognito browser tabs: a separate in-memory session that never reaches history, Vellum's agent or the backend, cleared when the last one closes.
+- Fixed: searching or opening a link showed two tabs before the page, "+" sometimes did nothing, and Ctrl+T showed the search-engine homepage before the new tab. New tabs are now created by the desktop window directly and show the address they are loading.
 - Browser settings are one page (Browser control, General, Downloads, Permissions) with Manage pages for history, downloads, profiles and sites, and a Clear browsing data dialog.
 - Vellum can start local development servers from chat (`dev_server`), open them in its browser and show a screenshot in the reply.
 

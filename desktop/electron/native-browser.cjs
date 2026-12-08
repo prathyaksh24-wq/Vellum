@@ -27,6 +27,11 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
   const closedPages = [];
   const popups = new Set();
   const activeSession = () => session.fromPath(profilePath(root, profile.id));
+  // Incognito tabs share one in-memory session. The backend never hears of them, so they
+  // reach neither history nor the agent, and everything goes when the last one closes.
+  const incognitoSession = () => session.fromPartition('vellum-incognito');
+  const tabSession = incognito => incognito ? incognitoSession() : activeSession();
+  const isIncognito = id => tabs.get(id)?.incognito === true;
   const owned = contents => [...tabs.values()].find(tab => tab.view.webContents === contents);
   const guest = contents => owned(contents) || [...popups].some(window => !window.isDestroyed() && window.webContents === contents);
   async function applyCursor(tab) {
@@ -61,7 +66,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
   function tabState() {
     return [...tabs].filter(([,item])=>item.view.webContents&&!item.view.webContents.isDestroyed()).map(([id,item])=>{
       const page=item.view.webContents;
-      return {target_id:id,background:item.background,behind:item.behind===true,url:shownURL(item),page_url:page.getURL()||'about:blank',title:pageTitle(page),
+      return {target_id:id,background:item.background,behind:item.behind===true,url:shownURL(item),pending_url:item.ready?'':item.pending||'',incognito:item.incognito,favicon:item.favicon||'',page_url:page.getURL()||'about:blank',title:pageTitle(page),
         loading:page.isLoadingMainFrame(),error:item.error||'',can_go_back:!!page.navigationHistory?.canGoBack(),can_go_forward:!!page.navigationHistory?.canGoForward()};
     });
   }
@@ -88,12 +93,11 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     clearTimeout(tab.readyTimer);
     const page=tab.view.webContents;
     if(tab.ready||!page||page.isDestroyed()||(page.getURL()||'about:blank')==='about:blank')return;
-    tab.ready=true;present();publishNow();
+    tab.ready=true;tab.pending='';present();publishNow();
   }
-  async function openTab(details) {
+  async function openTab(details,incognito=false) {
     const behind=details.disposition==='background-tab';
-    const {target_id}=await create(false,behind);
-    if(!behind&&!agentAction)selection=target_id;
+    const {target_id}=await create(false,behind,{incognito,url:details.url==='about:blank'?'':webURL(details.url),chosen:!behind&&!agentAction});
     const page=tabs.get(target_id)?.view.webContents;
     if(!page)return;
     const body=details.postBody;
@@ -102,12 +106,12 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       ...(body?.data?.length?{postData:body.data,extraHeaders:'Content-Type: '+body.contentType+(body.boundary?'; boundary='+body.boundary:'')}:{}),
     }).catch(()=>{});
   }
-  function openPopup(options,url) {
+  function openPopup(options,url,incognito=false) {
     const size=(value,fallback,low,high)=>Math.round(Math.max(low,Math.min(high,Number.isFinite(value)&&value>0?value:fallback)));
     const parent=mount&&!mount.window.isDestroyed()?mount.window:undefined;
     const window=new electron.BrowserWindow({width:size(options.width,520,320,1280),height:size(options.height,680,320,960),
       parent,center:true,show:true,autoHideMenuBar:true,webContents:options.webContents,
-      webPreferences:{session:activeSession(),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
+      webPreferences:{session:tabSession(incognito),sandbox:true,contextIsolation:true,nodeIntegration:false,webSecurity:true}});
     const contents=window.webContents;
     popups.add(window);
     window.once('closed',()=>popups.delete(window));
@@ -117,7 +121,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     contents.on('page-title-updated',event=>{event.preventDefault();title();});
     contents.on('did-navigate',()=>{
       title();
-      if(!SignIn.signInBlocked(contents.getURL())||!mount||mount.window.isDestroyed())return;
+      if(incognito||!SignIn.signInBlocked(contents.getURL())||!mount||mount.window.isDestroyed())return;
       mount.window.webContents.send('vellum:browser-event',{type:'signin_needed'});
       setImmediate(()=>{if(!window.isDestroyed())window.close();});
     });title();
@@ -129,7 +133,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       if(info.isEditable||info.selectionText)Menu.buildFromTemplate([...(info.isEditable?[{role:'cut'},{role:'copy'},{role:'paste'}]:[{role:'copy'}]),{role:'selectAll'}]).popup({window});
     });
     contents.setWindowOpenHandler(details=>{
-      try{webURL(details.url);openTab({...details,disposition:'foreground-tab'}).catch(()=>{});}catch{}
+      try{webURL(details.url);openTab({...details,disposition:'foreground-tab'},incognito).catch(()=>{});}catch{}
       return {action:'deny'};
     });
     if(!options.webContents)window.loadURL(url).catch(()=>{});
@@ -189,10 +193,10 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     tab.previewRequest=pending;
     try{return await pending;}finally{if(tab.previewRequest===pending)tab.previewRequest=null;}
   }
-  async function create(background = false, behind = false) {
+  async function create(background = false, behind = false, {incognito = false, url = '', chosen = false} = {}) {
     if (!profile) throw new Error('Open the browser profile first.');
     const view = new WebContentsView({webPreferences:{
-      session: activeSession(), sandbox:true, contextIsolation:true, nodeIntegration:false,
+      session: tabSession(incognito), sandbox:true, contextIsolation:true, nodeIntegration:false,
       webSecurity:true, preload:path.join(__dirname, 'browser-preload.cjs'),
       // Site script policy is enforced with CSP below; keep the isolated cursor preload available.
       javascript:true,
@@ -205,10 +209,16 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     // Navigation and planning may begin before the workspace has mounted the pane.
     view.setBounds({x:0,y:0,width:1280,height:800});
     const target = contents.getOrCreateDevToolsTargetId();
-    const tab = {view, background, behind, parent:null, fullscreen:false, ready:false};
+    const tab = {view, background, behind, incognito, pending:url, parent:null, fullscreen:false, ready:false};
     tabs.set(target, tab);
     contents.on('did-finish-load',()=>{captureTabPreview(tab).catch(()=>{});});
     if (!background && !behind) active = target;
+    if (chosen) selection = target;
+    contents.on('page-favicon-updated', (_event, icons) => loadFavicon(tab, icons));
+    contents.on('did-navigate', (_event, next) => {
+      let origin='';try{origin=new URL(next).origin;}catch{}
+      if (tab.iconOrigin!==origin) { tab.iconOrigin=origin; tab.favicon=''; }
+    });
     const navigate = (event, url) => { try { webURL(url); } catch { event.preventDefault(); } };
     contents.on('will-navigate', navigate);
     contents.on('will-redirect', (event, url, _inPlace, main) => { if (main) navigate(event, url); });
@@ -227,6 +237,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       clearTimeout(tab.readyTimer);
       if (tab.parent && !tab.parent.isDestroyed()) tab.parent.contentView.removeChildView(tab.view);
       tabs.delete(target); present(); publishNow();
+      if (incognito && ![...tabs.values()].some(item=>item.incognito)) forgetIncognito().catch(()=>{});
     });
     contents.on('enter-html-full-screen', () => {
       tab.fullscreen = true;
@@ -266,9 +277,9 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       // A sized pop-up (Google, GitHub and Apple sign-in) must stay connected to the page
       // that opened it, or the sign-in can never report back.
       if (details.disposition === 'new-window' && !agentAction) {
-        return popups.size >= 6 ? {action:'deny'} : {action:'allow', createWindow:options => openPopup(options, details.url)};
+        return popups.size >= 6 ? {action:'deny'} : {action:'allow', createWindow:options => openPopup(options, details.url, incognito)};
       }
-      openTab(details).catch(() => {});
+      openTab(details, incognito).catch(() => {});
       return {action:'deny'};
     });
     contents.on('will-prevent-unload', event => {
@@ -289,6 +300,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     contents.on('did-start-navigation', details => { if (details.isMainFrame && !details.isSameDocument) { tab.error=''; publish(); } });
     contents.on('did-fail-load', (_event, code, description, _url, isMainFrame) => {
       if (!isMainFrame || code === -3) return;
+      tab.pending='';
       tab.error = code === -105 || code === -137 ? 'This site could not be found. Check the address.'
         : code === -106 ? 'You are offline. Check your connection and reload.'
         : code === -102 ? 'This site refused to connect.' : 'This page could not load (' + (description || code) + ').';
@@ -304,8 +316,24 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     present(); publishNow();
     return {target_id:target};
   }
-  function configureSession() {
-    const browserSession = activeSession();
+  // Small site icons for the tab strip, read through the tab's own session.
+  async function loadFavicon(tab, icons) {
+    const page=tab.view.webContents,url=(icons||[]).find(icon=>/^https?:/.test(icon));
+    const origin=tab.iconOrigin;
+    if(!url||tab.background||page.isDestroyed())return;
+    try {
+      const response=await page.session.fetch(url),type=response.headers.get('content-type')||'';
+      const bytes=Buffer.from(await response.arrayBuffer());
+      if(!response.ok||!/^image\/[\w.+-]+/.test(type)||!bytes.length||bytes.length>65536||tab.iconOrigin!==origin)return;
+      tab.favicon='data:'+type.split(';')[0]+';base64,'+bytes.toString('base64');publish();
+    } catch {}
+  }
+  async function forgetIncognito() {
+    const browserSession=incognitoSession();
+    for (const window of [...popups]) if (!window.isDestroyed() && window.webContents.session===browserSession) window.destroy();
+    await Promise.allSettled([browserSession.clearStorageData(),browserSession.clearCache(),browserSession.clearAuthCache?.()]);
+  }
+  function configureSession(browserSession = activeSession(), incognito = false) {
     browserSession.setPermissionCheckHandler((contents, permission) => {
       if (!guest(contents)) return false;
       if (['fullscreen','clipboard-sanitized-write'].includes(permission)) return true;
@@ -347,6 +375,8 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     });
     }
     browserSession.removeAllListeners('will-download');
+    // Incognito downloads ask where to save and leave no record.
+    if (incognito) return;
     browserSession.on('will-download', (event, item, contents) => {
       const tab = owned(contents);
       if (!tab) { event.preventDefault(); return; }
@@ -397,8 +427,11 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
   async function controlTabs(data) {
     let result={};
     if(data.action==='new_tab') {
-      const {target_id}=await create();
-      active=selection=target_id;
+      if(!profile)throw new Error('Open the browser first.');
+      const incognito=data.incognito===true,url=data.url?webURL(String(data.url)):'';
+      if(incognito)configureSession(incognitoSession(),true);
+      const {target_id}=await create(false,false,{incognito,url,chosen:true});
+      if(url)tabs.get(target_id)?.view.webContents.loadURL(url).catch(()=>{});
       result={target_id};
     } else {
       const tab=tabs.get(data.target_id);
@@ -407,7 +440,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       else {
         if(visibleTabs().length<2)throw new Error('The last tab closes the browser.');
         const url=tab.view.webContents.getURL();
-        if(/^https?:/.test(url))closedPages.push(url);
+        if(!tab.incognito&&/^https?:/.test(url))closedPages.push(url);
         if(active===data.target_id)active=selection=neighbour(data.target_id);
         present();
         tab.view.webContents.close();
@@ -444,6 +477,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     if(data.action==='navigate') {
       const url=webURL(String(data.url||''));
       tab.error='';
+      if(!tab.ready&&url!=='about:blank')tab.pending=url;
       page.loadURL(url).catch(()=>{}); // did-fail-load reports the reason
     } else if(data.action==='back') { if(page.navigationHistory.canGoBack())page.navigationHistory.goBack(); }
     else if(data.action==='forward') { if(page.navigationHistory.canGoForward())page.navigationHistory.goForward(); }
@@ -457,6 +491,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     const page=tabs.get(data.target_id)?.view.webContents;
     if(!page||page.isDestroyed())throw new Error('This embedded tab is closed.');
     if(data.action==='screenshot')return saveScreenshot(page);
+    if(['find','zoom','print'].includes(data.action))return commands.page_tool({target_id:data.target_id,kind:data.action,text:data.text,find_next:data.find_next,forward:data.forward,factor:data.zoom_factor});
     movePage(tabs.get(data.target_id),data);
     if(control==='agent'&&!agentAction)humanInput=true;
     publish();
@@ -471,7 +506,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
       profilePath(root,next.id);
       if (profile?.id !== next.id) await close();
       profile = next; configureSession();
-      if (!tabs.size && !data.background) await create();
+      if (![...tabs.values()].some(tab=>!tab.incognito) && !data.background) await create();
       return {cdp_endpoint:cdpEndpoint, control, ...await commands.status()};
     },
     async create(data) { return create(data.background === true); },
@@ -479,7 +514,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     async activate(data) {
       if (data.target_id && !tabs.has(data.target_id)) throw new Error('This embedded tab is closed.');
       const before=active;
-      if(!selection)active=data.target_id;
+      if(!selection&&!isIncognito(active))active=data.target_id;
       control=data.control;
       if (data.preferences) preferences=data.preferences;
       await Promise.all([...tabs.values()].map(tab=>applyCursor(tab).catch(()=>{})));
@@ -489,7 +524,7 @@ async function createNativeBrowser(electron, {root, cdpEndpoint, ownerWindow}) {
     },
     async status() {
       const tab=tabs.get(active), bounds=tab?.view.getBounds();
-      const result={active_target_id:active,selected_target_id:selection,closed_urls:closedPages.splice(0),zoom_factor:tab?.view.webContents?.getZoomFactor?.()||1,tabs:tabState(),
+      const result={active_target_id:isIncognito(active)?'':active,selected_target_id:isIncognito(selection)?'':selection,closed_urls:closedPages.splice(0),zoom_factor:tab?.view.webContents?.getZoomFactor?.()||1,tabs:tabState().filter(tab=>!tab.incognito),
         human_input:humanInput, viewport:bounds && bounds.width>=240 && bounds.height>=160 ? {width:bounds.width,height:bounds.height} : null,
         downloads:[...downloads.values()].filter(item=>item.profile_id===profile?.id).map(({id,name,target_id,received_bytes,total_bytes,paused})=>({id,name,target_id,received_bytes,total_bytes,paused}))};
       humanInput=false; selection=''; return result;

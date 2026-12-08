@@ -143,6 +143,7 @@ class BrowserTab(BaseModel):
 class BrowserAddressSuggestion(BaseModel):
     title: str = Field(max_length=512)
     url: str = Field(max_length=4096)
+    visited_at: str = ""
 
 
 class BrowserAddressSuggestions(BaseModel):

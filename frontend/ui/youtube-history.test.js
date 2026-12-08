@@ -118,8 +118,8 @@ test.each([false,true])('sidebar opens explicitly and a dismissal cancels a pend
   let resolveStatus;
   const refresh = vi.fn().mockImplementationOnce(()=>new Promise(resolve=>{resolveStatus=resolve;})).mockResolvedValue({running:true});
   const control = vi.fn(async()=>({status:'applied'})), present = vi.fn(async()=>({status:'applied'})), epoch = {current:0};
-  const open = Function('API','browserSuppressed','browserRequestEpoch','dispatchSurfacePresentation','refreshBrowser','activeChatId','pushToast','applyAppActionReceipt','commandWorkspaceBrowser','desktopWorkspace','view','nav',
-    "return async ({mode='split',newTab=false,initialUrl='',throwOnError=false}={})=>{" + body + '}')({browser:{control}}, {current:false},epoch,present,refresh,'chat',vi.fn(),vi.fn(),vi.fn(),false,'chat',vi.fn());
+  const open = Function('API','browserSuppressed','browserRequestEpoch','dispatchSurfacePresentation','refreshBrowser','activeChatId','pushToast','applyAppActionReceipt','commandWorkspaceBrowser','desktopWorkspace','view','nav','browserStateRef','workspaceActionRuntimeRef','browserPanelRef',
+    "return async ({incognito=false,mode='split',newTab=false,initialUrl='',throwOnError=false}={})=>{" + body + '}')({browser:{control}}, {current:false},epoch,present,refresh,'chat',vi.fn(),vi.fn(),vi.fn(),false,'chat',vi.fn(),{current:{running:false,tabs:[]}},{current:{snapshot:()=>({surfaces:{'right-panel':{properties:{items:[]}}}})}},{current:null});
   const pending = open();
   // The pane is shown while the browser owner finishes setup.
   expect(present).toHaveBeenCalledExactlyOnceWith('right-panel',{visible:true,properties:{content:'browser',layout:'split',active_item:''}},{notify:false,persistence:'session'});
