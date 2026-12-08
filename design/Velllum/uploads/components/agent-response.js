@@ -227,6 +227,38 @@
         preview.url && h('button',{type:'button',className:'agent-browser-card-open',onClick:()=>openPage(preview.url)},'Open')));
   }
 
+  // --- Terminal commands ---------------------------------------------------------
+  // Each command the agent runs: output streams in while it runs, then it folds to one line.
+  function TerminalCard({item,live}) {
+    const meta=item.metadata || {}, running=live && !terminal(item.status);
+    const [choice,setChoice]=window.React.useState(null);
+    const screen=window.React.useRef(null),following=window.React.useRef(true);
+    const region='terminal-'+window.React.useId().replace(/:/g,'');
+    const output=typeof meta.output==='string'?meta.output:meta.output==null?'':JSON.stringify(meta.output,null,2);
+    const waiting=running && meta.phase==='approval', open=choice ?? (running && !waiting);
+    window.React.useEffect(()=>{if(open && following.current && screen.current)screen.current.scrollTop=screen.current.scrollHeight;},[open,output]);
+    const failed=item.status==='failed' || meta.timed_out || typeof meta.exit_code==='number' && meta.exit_code!==0;
+    const status=waiting?'Needs your approval':running?'Running':meta.phase==='denied'?'Not allowed':meta.phase==='expired'?'Not approved':!terminal(item.status) || ['stopped'].includes(meta.phase) || ['interrupted','cancelled'].includes(item.status)?'Stopped':
+      meta.timed_out?'Time limit reached':item.status==='failed'?'Failed':(meta.exit_code?'Exit code '+meta.exit_code:'Done')+(meta.duration_seconds>=1?' · '+duration(meta.duration_seconds):'');
+    return h('div',{className:'agent-terminal','data-running':running || undefined,'data-failed':failed || undefined},
+      h('button',{type:'button',className:'agent-terminal-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setChoice(!open)},
+        h('span',{className:'agent-terminal-prompt','aria-hidden':true},meta.shell==='bash'?'$':'>'),
+        h('code',null,String(meta.command || '').split('\n')[0]),
+        h('span',{className:'agent-terminal-status',role:'status'},status),
+        h('span',{className:'agent-terminal-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:12}))),
+      open && h('div',{id:region,className:'agent-terminal-body'},
+        h('div',{className:'agent-terminal-cwd'},meta.cwd || ''),
+        String(meta.command || '').includes('\n') && h('pre',{className:'agent-terminal-command'},meta.command),
+        h('pre',{ref:screen,className:'agent-terminal-output',tabIndex:0,'aria-label':'Command output',
+          onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
+          output || (running?'':'No output'),running && h('span',{className:'agent-terminal-cursor','aria-hidden':true}))));
+  }
+  function TerminalCards({msg}) {
+    const items=window.VellumUI.workItems(msg).filter(item=>item.type==='terminal_command');
+    if(!items.length)return null;
+    return h('div',{className:'agent-terminals'},items.map(item=>h(TerminalCard,{key:item.id,item,live:!!msg.streaming})));
+  }
+
   // The live phase line (Gathering context, Thinking, Reviewing results...) holds
   // each phase long enough to read; phases that came and went meanwhile are skipped.
   const PHASE_DWELL_MS=1400;
@@ -497,6 +529,8 @@
       notes.forEach((run,index)=>{if(kept[index])body.push(textBlock(reveal.text.slice(index?runs[index-1].offset:0,run.offset),'text-'+run.offset,reveal.animated && index===latest));});
       body.push(textBlock(ending,'text-end',reveal.animated));
     }
+    const workAt=body.findIndex(node=>node && node.key==='work');
+    body.splice(workAt+1,0,h(TerminalCards,{key:'terminals',msg}));
     body.push(h(BrowserPreviewCard,{key:'browser-card',previews,onOpen:setViewer}));
     if(viewer!==null)body.push(h(PreviewViewer,{key:'viewer',previews,index:Math.min(viewer,previews.length-1),onIndex:setViewer,onClose:()=>setViewer(null)}));
     return h('div',{className:'agent-response',ref:responseRef,'data-status':status},

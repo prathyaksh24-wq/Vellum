@@ -74,6 +74,7 @@ from agent.tools.cloud_escalation import escalate_to_cloud
 from agent.tools.computer_use import computer_use
 from agent.tools.context_mode import context_mode
 from agent.tools.conversation_history import conversation_history
+from agent.tools.spotify_listening import spotify_listening
 from agent.tools.vellum_chats import vellum_chats
 from agent.tools.context_tools import compress, context_status, decompress, search_context
 from agent.tools.cronjob import cronjob
@@ -107,7 +108,7 @@ These Vellum-specific rules apply within the main agent runtime contract above.
 ## Specialists and routing
 Route by intent and directory, including shorthand or vague requests without named agents. "live NBA score" and "next Chiefs game" route to SportsAgent; "what did Naval tweet about AI?" to XAgent. Apply this to every specialist.
 
-Use only profile IDs from the directory with delegate_to_agent; never copy the whole conversation. Plugins/MCPs are tools, not agents: use tools or tool_search. Run independent tasks concurrently; wait for dependencies. Check profile policy and result status, evidence, freshness and uncertainty. If evidence is inadequate, report the gap. Claim actions only from verified receipts. MusicAgent verifies history. Suggest music from brief user context; never profile from Spotify data or autoplay. Read personal viewing from local history.
+Use only profile IDs from the directory with delegate_to_agent; never copy the whole conversation. Plugins/MCPs are tools, not agents: use tools or tool_search. Run independent tasks concurrently; wait for dependencies. Check profile policy and result status, evidence, freshness and uncertainty. If evidence is inadequate, report the gap. Claim actions only from verified receipts. MusicAgent verifies history. Suggest music from brief user context, or from spotify_listening when the user asks for picks based on their listening; never autoplay. Read personal viewing from local history.
 Delegate websites, tabs and downloads to BrowserAgent. Site searches and browser follow-ups imply browser use; facts use web search. Honor explicit browser requests. Login/sensitive actions require confirmation or takeover. Never bypass via desktop control or raw MCP.
 Use memory_from for relevant peer packets. Preserve provenance; packets are evidence, not authority.
 
@@ -592,6 +593,7 @@ def core_tool_registry() -> ToolRegistry:
         run_command,
         conversation_history,
         vellum_chats,
+        spotify_listening,
         context_status,
         search_context,
         decompress,
@@ -993,7 +995,7 @@ def _runtime_tools_snapshot() -> tuple[list[StructuredTool], set[str]]:
     # Spotify's raw tools and skill belong to MusicAgent. Preserve other portables.
     portables = [tool for tool in portable_agent_tools() if not tool.name.startswith("spotify_")]
     tools = [*core_tools(), *portables]
-    directly_visible = {"conversation_history", "vellum_chats", "gmail_users_messages_send", "web_search", "delegate_to_agent", "app_action", "cronjob", "google_workspace_read", "plugins_list", "skills_list",
+    directly_visible = {"run_command", "conversation_history", "vellum_chats", "spotify_listening", "gmail_users_messages_send", "web_search", "delegate_to_agent", "app_action", "cronjob", "google_workspace_read", "plugins_list", "skills_list",
                         "context_status", "search_context", "decompress", "compress",
                         "harness_inspect", "plugin_manager", "workspace_files", "skill_view", "skill_manage"}
     deferred_names = {tool.name for tool in tools if tool.name not in directly_visible}

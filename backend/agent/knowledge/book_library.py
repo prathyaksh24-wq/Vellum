@@ -11,7 +11,7 @@ from zipfile import BadZipFile
 from PIL import Image, UnidentifiedImageError
 
 from agent.knowledge.book_documents import BookDocumentError, read_epub_presentation, section_display_title, epub_content_fingerprint
-from agent.knowledge.book_reader import reader_manifest, reader_section, reader_text
+from agent.knowledge.book_reader import reader_manifest, reader_paragraphs, reader_section, reader_text
 from agent.knowledge.book_cover import cover_style
 from agent.knowledge.models import (
     BookDocumentRequest,
@@ -269,6 +269,9 @@ class BookLibrary:
 
     def reader_text(self, import_id: str):
         return reader_text(self._reader_path(import_id), import_id)
+
+    def reader_paragraphs(self, import_id: str) -> list[tuple[str, list[str]]]:
+        return reader_paragraphs(self._reader_path(import_id))
 
     def save_reader_progress(self, import_id: str, progress: float):
         self._reader_path(import_id)

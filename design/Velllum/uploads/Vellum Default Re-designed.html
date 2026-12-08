@@ -1391,7 +1391,6 @@ body{font-size:14px;font-family:var(--font-ui)}
 @media(max-width:540px){.dictation-strip{gap:6px}.dictation-control{width:32px;height:32px}.dictation-caption{font-size:10px}.dictation-meter{gap:2px}.dictation-meter i:nth-child(-n+44){display:none}}
 .toast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);z-index:300;display:flex;align-items:center;gap:12px;background:var(--modal);border:1px solid var(--line2);color:var(--txt2);font-size:12.5px;padding:9px 12px 9px 16px;border-radius:11px;box-shadow:0 16px 50px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.06);backdrop-filter:blur(22px) saturate(160%);-webkit-backdrop-filter:blur(22px) saturate(160%);animation:toastIn .25s cubic-bezier(.2,.7,.2,1)}
 
-.toast.linear-review-toast{background:color-mix(in srgb,var(--bg) 94%,var(--txt2) 6%);display:grid;grid-template-columns:1fr auto auto;width:min(540px,calc(100% - 32px));padding:20px;gap:16px;backdrop-filter:none;-webkit-backdrop-filter:none;align-items:end;max-height:calc(100vh - 80px)}
 .linear-action-preview{grid-column:1/-1;min-width:0}
 .linear-action-preview header{display:flex;align-items:center;gap:10px;margin-bottom:18px}
 .linear-action-preview h3{font-family:var(--font-d);font-size:16px;line-height:1.45;color:var(--txt2);margin:0}
@@ -1406,13 +1405,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .linear-review-description p{white-space:pre-wrap;line-height:1.65;margin:0;color:var(--txt2);overflow-wrap:anywhere}
 .linear-review-description .answer-markdown{font-size:12.5px;line-height:1.65}
 .linear-review-description .linear-review-empty{color:var(--plugin-muted)}
-.linear-review-toast>.toast-action:first-of-type{grid-column:2;background:transparent;color:var(--txt2)}
-.linear-review-toast>.toast-action{padding:8px 12px;min-height:36px}
-.linear-review-toast>.toast-action:last-of-type{background:var(--txt2);color:var(--bg)}
-.linear-review-toast>.toast-action:last-of-type:hover{background:color-mix(in srgb,var(--txt2) 88%,var(--ember) 12%)}
-.linear-review-toast>.toast-action:disabled{opacity:.45;cursor:default}
-.linear-review-toast>.toast-action:focus-visible{outline:2px solid var(--ember);outline-offset:3px}
-@media(max-width:420px){.toast.linear-review-toast{padding:16px;bottom:16px}.linear-action-preview dl>div{grid-template-columns:76px minmax(0,1fr);gap:8px}}
+@media(max-width:420px){.linear-action-preview dl>div{grid-template-columns:76px minmax(0,1fr);gap:8px}}
 .toast-action{border:0;background:color-mix(in srgb,var(--ember) 15%,transparent);color:var(--ember);font:inherit;font-weight:600;padding:5px 9px;border-radius:7px;cursor:pointer}.toast-action:hover{background:color-mix(in srgb,var(--ember) 24%,transparent)}
 .toast.notification-ping{left:auto;right:16px;top:auto;bottom:16px;transform:none;width:min(380px,calc(100% - 32px));padding:14px 16px;align-items:flex-start;animation:notificationPingIn .22s cubic-bezier(.16,1,.3,1)}
 .toast.notification-ping>span:first-child{flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.5}
@@ -1618,15 +1611,17 @@ body{font-size:14px;font-family:var(--font-ui)}
 /* reusable application backgrounds */
 .app-background{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .app-background-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.harness-approval{position:fixed;right:20px;bottom:20px;z-index:200;width:min(420px,calc(100vw - 32px));max-height:min(70vh,560px);display:flex;flex-direction:column;padding:16px 16px 14px;border:1px solid var(--line2);border-radius:14px;background:color-mix(in srgb,var(--glass) 94%,transparent);backdrop-filter:blur(18px);color:var(--txt);box-shadow:0 18px 50px rgba(0,0,0,.35)}
-.harness-approval-kicker{color:var(--dim);font:10px var(--font-m)}
-.harness-approval h2{margin:4px 0 8px;font-size:14px;font-weight:600;color:var(--txt)}
 .harness-approval-body{overflow:auto;min-height:0;color:var(--txt2);font-size:12px;line-height:1.45}
 .harness-approval-body p{margin:0 0 8px}
 .harness-approval-body pre{margin:0 0 8px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font:10.5px/1.45 var(--font-m);white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto}
 .harness-approval-files,.harness-approval-note{color:var(--dim);font:10px/1.5 var(--font-m)}
 .harness-approval-warn{color:var(--danger)}
-.harness-approval-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
+.confirm-command{margin:4px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;font:12px/1.55 var(--font-m);color:var(--txt2);white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto}
+.confirm-chat-list{list-style:none;margin:10px 0 0;padding:4px 0;max-height:240px;overflow:auto;border-block:1px solid var(--line);scrollbar-width:thin}
+.confirm-chat-list li{display:flex;justify-content:space-between;gap:16px;padding:6px 2px;font-size:13px;color:var(--txt)}
+.confirm-chat-list span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.confirm-chat-list time{flex:none;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.confirm-action-dialog .linear-action-preview{margin-top:6px}
 .galaxy-container{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none;opacity:1;mix-blend-mode:normal}
 .galaxy-container canvas{display:block;width:100%;height:100%;pointer-events:none}
 .shader-canvas-container{position:absolute;inset:0;width:100%;height:100%;overflow:hidden;pointer-events:none;background:#080a10}
@@ -3158,25 +3153,60 @@ const HarnessApprovals = () => {
   const item = approvals[0];
   const details = item.details || {};
   const decide = approved => { setBusy(item.id); window.VellumHarness.decide(item.id, approved).catch(() => {}).finally(() => setBusy('')); };
-  const computer = details.kind === 'computer_use';
-  const allowAll = () => { setBusy(item.id); (computer ? window.VellumApi.runtimes.setComputerUseFullAccess(true) : window.VellumHarness.setFullAccess(true)).then(() => decide(true)).catch(() => setBusy('')); };
-  return <div className="harness-approval" role="alertdialog" aria-labelledby={'harness-approval-'+item.id} aria-describedby={'harness-approval-body-'+item.id}>
-    <div className="harness-approval-kicker">{computer ? 'Vellum wants to use your computer' : 'Vellum wants to change itself'}</div>
-    <h2 id={'harness-approval-'+item.id}>{item.title}</h2>
-    <div id={'harness-approval-body-'+item.id} className="harness-approval-body">
-      {details.description && <p>{details.description}</p>}
-      {details.runsHostCode && <p className="harness-approval-warn">This plugin includes code that runs in Vellum's backend with full access.</p>}
-      {details.patch && <pre>{details.patch}</pre>}
-      {computer && details.command && <pre>{['agent-desktop', details.headed ? '--headed' : '', details.command, ...(details.args || [])].filter(Boolean).join(' ')}</pre>}
-      {Array.isArray(details.files) && details.files.length > 0 && <p className="harness-approval-files">{details.files.join(' · ')}</p>}
-      <p className="harness-approval-note">{computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>
+  const computer = details.kind === 'computer_use', terminal = details.kind === 'terminal';
+  const allowAllCommands = () => API.appActions.dispatch({action_id:'terminal.approval.set', arguments:{mode:'full'}}, {source:'ui'}).then(receipt => {
+    if (receipt?.status !== 'applied') throw new Error('Command approval could not be changed.');
+    window.dispatchEvent(new CustomEvent('vellum:terminal-approval', {detail:{mode:'full'}}));
+  });
+  const allowAll = () => { setBusy(item.id); (terminal ? allowAllCommands() : computer ? window.VellumApi.runtimes.setComputerUseFullAccess(true) : window.VellumHarness.setFullAccess(true)).then(() => decide(true)).catch(() => setBusy('')); };
+  return <AutomationDialog key={item.id} label={item.title} className="au-confirm-dialog" onCancel={() => { if (busy !== item.id) decide(false); }}>
+    <div className="au-confirm harness-approval">
+      <h3>{item.title}</h3>
+      <div className="harness-approval-body">
+        {!terminal && details.description && <p>{details.description}</p>}
+        {terminal && <React.Fragment><pre className="confirm-command">{details.command}</pre><p className="harness-approval-note">{details.description && details.description.startsWith('Install') ? details.description : `Runs in ${details.cwd} with ${details.shell}.`}</p></React.Fragment>}
+        {details.runsHostCode && <p className="harness-approval-warn">This plugin includes code that runs in Vellum's backend with full access.</p>}
+        {details.patch && <pre>{details.patch}</pre>}
+        {computer && details.command && <pre>{['agent-desktop', details.headed ? '--headed' : '', details.command, ...(details.args || [])].filter(Boolean).join(' ')}</pre>}
+        {Array.isArray(details.files) && details.files.length > 0 && <p className="harness-approval-files">{details.files.join(' · ')}</p>}
+        {!terminal && <p className="harness-approval-note">{computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>}
+      </div>
+      <div className="au-confirm-actions">
+        <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy === item.id} onClick={() => decide(false)}>{terminal ? "Don't run" : 'Deny'}</button>
+        <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>
+        <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>{terminal ? 'Run' : 'Approve'}</button>
+      </div>
     </div>
-    <div className="harness-approval-actions">
-      <button type="button" className="btn" disabled={busy === item.id} onClick={() => decide(false)}>Deny</button>
-      <button type="button" className="btn" disabled={busy === item.id} title={computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>
-      <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>Approve</button>
+  </AutomationDialog>;
+};
+// A change Vellum is asking about, in a box in the middle of the window.
+const ConfirmActionDialog = ({item, onConfirm, onCancel}) => {
+  const [busy, setBusy] = useState(false);
+  const receipt = item.confirmationReceipt, message = String(item.message || 'Confirm this change?').trim();
+  const command = receipt.action_id === 'terminal.command.run';
+  const cut = message.search(/(?<=[?.!])\s+|\n\n/);
+  const title = cut > 0 && cut <= 160 ? message.slice(0, cut) : message.length <= 160 ? message : 'Confirm this change?';
+  const body = title === message ? '' : cut > 0 && cut <= 160 ? message.slice(cut).trim() : message;
+  const review = receipt.result?.chat_review;
+  const label = item.confirmationLabel || 'Confirm';
+  const danger = /^(delete|remove|disconnect|reset|clear)/i.test(label);
+  const run = action => { if (busy) return; setBusy(true); Promise.resolve(action(receipt)).finally(() => setBusy(false)); };
+  return <AutomationDialog label={title} className="au-confirm-dialog confirm-action-dialog" onCancel={() => run(onCancel)}>
+    <div className="au-confirm">
+      <h3>{title}</h3>
+      {item.googleReview && window.VellumUI.GoogleActionReview ? <window.VellumUI.GoogleActionReview review={item.googleReview}/>
+        : item.linearReview && window.VellumUI.LinearActionReview ? <window.VellumUI.LinearActionReview review={item.linearReview}/>
+        : body && (command ? <pre className="confirm-command">{body}</pre> : <p>{body}</p>)}
+      {review && review.chats?.length > 0 && <ul className="confirm-chat-list" tabIndex={0} aria-label="Chats to delete">
+        {review.chats.map((chat, index) => <li key={index}><span>{chat.title}</span>{chat.updated_at && <time>{new Date(chat.updated_at).toLocaleDateString(undefined, {month:'short', day:'numeric', year:'numeric'})}</time>}</li>)}
+        {review.count > review.chats.length && <li>and {review.count - review.chats.length} more</li>}
+      </ul>}
+      <div className="au-confirm-actions">
+        <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy} onClick={() => run(onCancel)}>Cancel</button>
+        <button type="button" className={'btn ' + (danger ? 'au-danger-btn' : 'primary')} disabled={busy} onClick={() => run(onConfirm)}>{label}</button>
+      </div>
     </div>
-  </div>;
+  </AutomationDialog>;
 };
 // Settings › Computer use: the real session and the user-only full-access switch.
 const ComputerUseSettings = () => {
@@ -4224,7 +4254,9 @@ const CommandApprovalPicker = () => {
   useEffect(() => {
     let alive = true;
     API.terminal?.approval?.().then(data => { if (alive && data?.mode) setMode(data.mode); }).catch(() => {});
-    return () => { alive = false; };
+    const changed = event => setMode(event.detail.mode);
+    window.addEventListener('vellum:terminal-approval', changed);
+    return () => { alive = false; window.removeEventListener('vellum:terminal-approval', changed); };
   }, []);
   useEffect(() => {
     if (!open) return;
@@ -8050,8 +8082,11 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
   const [error, setError] = useState('');
   const [schedulerAvailable, setSchedulerAvailable] = useState(false);
   const [defaultModelLabel, setDefaultModelLabel] = useState("");
-  const [busy, setBusy] = useState('');
-  const pendingAction = useRef(false);
+  // What is in progress, by task: one task's run never holds up another's.
+  const [busy, setBusy] = useState({});
+  const pendingAction = useRef(new Set());
+  const begin = key => { pendingAction.current.add(key); setBusy(current=>({...current,[key]:true})); };
+  const finish = key => { pendingAction.current.delete(key); setBusy(({[key]:_, ...rest})=>rest); };
   const [editing, setEditing] = useState(null);
   const [menu, setMenu] = useState(null);
   const [confirm, setConfirm] = useState(null);
@@ -8103,6 +8138,13 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
       document.removeEventListener('visibilitychange',refreshVisible);
     };
   },[]);
+  // While a task runs, its status and result show up within seconds.
+  const anyRunning = automations.some(automationRunning);
+  useEffect(()=>{
+    if(!anyRunning)return;
+    const timer = setInterval(()=>{if(!document.hidden)refresh();},4000);
+    return ()=>clearInterval(timer);
+  },[anyRunning]);
   const ideaPoll = useRef({timer:null, tries:0, alive:true});
   // Ideas the user already opened a setup chat for stay hidden for a week, so a picked
   // idea does not come straight back while its chat is still being finished.
@@ -8162,11 +8204,11 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
     finally{setStarting('');}
   };
   const runAction = async (key, operation) => {
-    if(pendingAction.current)return;
-    pendingAction.current=true;setBusy(key);setError('');
+    if(pendingAction.current.has(key))return;
+    begin(key);setError('');
     try{return await operation();}
     catch(failure){setError(failure?.message || 'This action could not finish. Try again.');}
-    finally{pendingAction.current=false;setBusy('');}
+    finally{finish(key);}
   };
   const requireApplied = receipt=>{
     if(receipt?.status !== 'applied')throw new Error(receipt?.message || 'This action could not finish. Try again.');
@@ -8202,8 +8244,8 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
     await refresh();
   });
   const saveAutomation = async payload => {
-    if(pendingAction.current)throw new Error('Another task action is still running.');
-    pendingAction.current=true;setBusy('save');
+    if(pendingAction.current.has('save'))throw new Error('This task is still saving.');
+    begin('save');
     try{
       const receipt = requireApplied(editing.mode === 'edit'
         ? await onAction('automation.update', {automation_id:editing.record.id, ...payload})
@@ -8213,7 +8255,7 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
       if(saved && editing.mode === 'new')await onOpenTask(saved);
       await refresh();
     } finally {
-      pendingAction.current=false;setBusy('');
+      finish('save');
     }
   };
   const menuRecord = menu && automations.find(item=>item.id===menu.id);
@@ -8292,14 +8334,14 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
             <div className="au-detail-actions">
               <button type="button" className="au-icon-btn" data-tip="Edit" aria-label={'Edit ' + pageTask.name} onClick={()=>editTask(pageTask)}><AutomationIcon name="Edit"/></button>
               <button type="button" className="au-icon-btn" data-tip={pageTask.builtin ? 'Reset task' : 'Delete'} aria-label={(pageTask.builtin ? 'Reset ' : 'Delete ') + pageTask.name} onClick={()=>{setError('');setConfirm(pageTask);}}><AutomationIcon name="Trash"/></button>
-              <button type="button" className="au-run-now" disabled={!!busy || automationRunning(pageTask)} onClick={()=>runNow(pageTask)}><AutomationIcon name="Play" size={14}/>{automationRunning(pageTask) ? 'Running…' : 'Run now'}</button>
+              <button type="button" className="au-run-now" disabled={!!busy[pageTask.id] || automationRunning(pageTask)} onClick={()=>runNow(pageTask)}><AutomationIcon name="Play" size={14}/>{automationRunning(pageTask) ? 'Running…' : 'Run now'}</button>
             </div>
           </header>
           <div className="au-detail-grid">
             <div className="au-detail-facts">
               {pageTask.description && <section><h3>Description</h3><p>{pageTask.description}</p></section>}
               <section><h3>Status</h3><div className="au-status-line">
-                {!pageTask.schedule_ended && <button type="button" role="switch" aria-checked={pageTask.state==='active'} aria-label={pageTask.state==='active' ? 'Pause task' : 'Resume task'} disabled={!!busy}
+                {!pageTask.schedule_ended && <button type="button" role="switch" aria-checked={pageTask.state==='active'} aria-label={pageTask.state==='active' ? 'Pause task' : 'Resume task'} disabled={!!busy[pageTask.id]}
                   className={'au-switch' + (pageTask.state==='active' ? ' on' : '')} onClick={()=>toggleState(pageTask)}><i/></button>}
                 <span className="au-status-chip">{pageTask.schedule_ended ? 'Completed' : pageTask.state==='paused' ? 'Paused' : automationRunning(pageTask) ? 'Running now' : 'Active'}</span>
                 {pageTask.state==='active' && pageTask.next_run_at && <span className="au-dim">Next run: {automationShortDate(pageTask.next_run_at)}</span>}
@@ -8388,16 +8430,16 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
     {menuRecord && <Popover portal sidebarOverlay anchor={menu.trigger} role="group" className="ctx-menu au-task-actions-menu" style={clampMenuPosition(menu,174,210)} label={'Actions for ' + menuRecord.name}
       onClose={()=>closeMenu()} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();closeMenu(true);}}}>
       <div ref={menuBody}>
-      {!menuRecord.schedule_ended && <button type="button" className="ctx-item" disabled={!!busy} onClick={()=>toggleState(menuRecord)}><AutomationIcon name={menuRecord.state==='active'?'Pause':'Play'}/>{menuRecord.state==='active'?'Pause':'Resume'}</button>}
-      <button type="button" className="ctx-item" disabled={!!busy || automationRunning(menuRecord)} onClick={()=>runNow(menuRecord)}><AutomationIcon name="ArrowRotateCw"/>Run now</button>
+      {!menuRecord.schedule_ended && <button type="button" className="ctx-item" disabled={!!busy[menuRecord.id]} onClick={()=>toggleState(menuRecord)}><AutomationIcon name={menuRecord.state==='active'?'Pause':'Play'}/>{menuRecord.state==='active'?'Pause':'Resume'}</button>}
+      <button type="button" className="ctx-item" disabled={!!busy[menuRecord.id] || automationRunning(menuRecord)} onClick={()=>runNow(menuRecord)}><AutomationIcon name="ArrowRotateCw"/>Run now</button>
       <button type="button" className="ctx-item" onClick={()=>editTask(menuRecord)}><AutomationIcon name="Edit"/>Edit</button>
-      <button type="button" className="ctx-item" disabled={!!busy} onClick={()=>inspectHistory(menuRecord)}><AutomationIcon name="Clock"/>Previous runs</button>
+      <button type="button" className="ctx-item" onClick={()=>inspectHistory(menuRecord)}><AutomationIcon name="Clock"/>Previous runs</button>
       <div className="ctx-div"/><button type="button" className="ctx-item danger" onClick={()=>{onEnsureContext?.();closeMenu(true);setError('');setConfirm(menuRecord);}}><AutomationIcon name="Trash"/>{menuRecord.builtin?'Reset task':'Delete'}</button>
       </div>
     </Popover>}
     {editing && <AutomationForm key={editing.mode+':'+(editing.record?.id || 'new')}
       record={editing.record} projects={projects} chats={chats} models={models} defaultModelLabel={defaultModelLabel} onSave={saveAutomation} onCancel={()=>setEditing(null)}/>}
-    {confirm && <AutomationConfirmModal record={confirm} builtin={!!confirm.builtin} busy={!!busy} error={error} onCancel={()=>{setConfirm(null);setError('');}} onConfirm={()=>removeAutomation(confirm)}/>}
+    {confirm && <AutomationConfirmModal record={confirm} builtin={!!confirm.builtin} busy={!!busy[confirm.id]} error={error} onCancel={()=>{setConfirm(null);setError('');}} onConfirm={()=>removeAutomation(confirm)}/>}
   </>;
 };
 
@@ -9270,6 +9312,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   const [customInstrOpen, setCustomInstrOpen] = useState(false);
   const customInstr = deviceSettings.values.personalization.custom;
   const [toast, setToast] = useState(null);
+  const [confirmations, setConfirmations] = useState([]);
   const [notificationState, setNotificationState] = useState({unread:0,open:false});
   const toastTimer = useRef(null);
   const libraryRefreshTimer = useRef(null);
@@ -10921,9 +10964,14 @@ const [slashSkills, setSlashSkills] = useState([]);
 
   const pushToast = value => {
     const next = typeof value === 'string' ? {message:value} : value;
+    if (next?.confirmationReceipt) {
+      // Anything that needs a yes or no asks in a dialog, not in a corner of the window.
+      setConfirmations(current => [...current.filter(item => item.confirmationReceipt.confirmation.token !== next.confirmationReceipt.confirmation.token), next]);
+      return;
+    }
     setToast(next);
     clearTimeout(toastTimer.current);
-    if (!next?.confirmationReceipt) toastTimer.current = setTimeout(() => setToast(null), next && next.duration || 2200);
+    toastTimer.current = setTimeout(() => setToast(null), next && next.duration || 2200);
   };
   const applyAutomationReceipt = receipt => {
     if (!receipt || receipt.status !== 'applied' || !String(receipt.action_id || '').startsWith('automation.')) return receipt;
@@ -11233,6 +11281,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       return null;
     }
   };
+  const closeConfirmation = receipt => setConfirmations(current => current.filter(item => item.confirmationReceipt.confirmation.token !== receipt.confirmation.token));
   const cancelAppAction = async receipt => {
     try {
       const cancelled = await conversationActionRuntimeRef.current.cancel(receipt, {conversationId:activeChatId});
@@ -12237,7 +12286,9 @@ const [slashSkills, setSlashSkills] = useState([]);
           onAction={dispatchKnowledgeAction}
           onConnected={status => { setYtConn(status); refreshYouTubeIntelligence(); setYtConnectOpen(false); pushToast('YouTube connected'); }}/>
         }
-        {window.VellumNotify && <window.VellumNotify.NotificationToasts/>}<div hidden={settingsOpen}><AutomationNotificationCenter suspended={settingsOpen} onAction={dispatchAutomationAction} onOpenChat={openScheduledRunChat} onPing={pushToast} onStateChange={setNotificationState} browserVisible={browserPanelVisible && view !== 'music'} sidebarPinned={sidebarPinned && view!=='apps'}/></div>{toast && <div className={'toast'+(toast.notificationPing?' notification-ping'+(browserPanelVisible && view !== 'music'?' browser-notification-ping':''):'')+(toast.googleReview?' google-review-toast':toast.linearReview?' linear-review-toast':'')} role="status">{toast.googleReview&&window.VellumUI.GoogleActionReview?<window.VellumUI.GoogleActionReview review={toast.googleReview}/>:toast.linearReview&&window.VellumUI.LinearActionReview?<window.VellumUI.LinearActionReview review={toast.linearReview}/>:<span>{toast.message}</span>}{toast.notificationPing && <span aria-hidden="true"><IcBell size={18}/></span>}{toast.undoReceipt && <button type="button" className="toast-action" onClick={() => undoAppAction(toast.undoReceipt)}>Undo</button>}{toast.adaptiveRuleReceipt && <button type="button" className="toast-action" onClick={() => dispatchAdaptiveRuleAction('ui.adaptive.rule.suppress', {rule_id:toast.adaptiveRuleReceipt.result.adaptive_rule.id})}>Don't learn this</button>}{toast.confirmationReceipt && <React.Fragment><button type="button" className="toast-action" onClick={() => cancelAppAction(toast.confirmationReceipt)}>Cancel</button><button type="button" className="toast-action" onClick={() => confirmAppAction(toast.confirmationReceipt)}>{toast.confirmationLabel || 'Confirm'}</button></React.Fragment>}</div>}
+        {window.VellumNotify && <window.VellumNotify.NotificationToasts/>}<div hidden={settingsOpen}><AutomationNotificationCenter suspended={settingsOpen} onAction={dispatchAutomationAction} onOpenChat={openScheduledRunChat} onPing={pushToast} onStateChange={setNotificationState} browserVisible={browserPanelVisible && view !== 'music'} sidebarPinned={sidebarPinned && view!=='apps'}/></div>{toast && <div className={'toast'+(toast.notificationPing?' notification-ping'+(browserPanelVisible && view !== 'music'?' browser-notification-ping':''):'')} role="status"><span>{toast.message}</span>{toast.notificationPing && <span aria-hidden="true"><IcBell size={18}/></span>}{toast.undoReceipt && <button type="button" className="toast-action" onClick={() => undoAppAction(toast.undoReceipt)}>Undo</button>}{toast.adaptiveRuleReceipt && <button type="button" className="toast-action" onClick={() => dispatchAdaptiveRuleAction('ui.adaptive.rule.suppress', {rule_id:toast.adaptiveRuleReceipt.result.adaptive_rule.id})}>Don't learn this</button>}</div>}
+        {confirmations.length > 0 && <ConfirmActionDialog key={confirmations[0].confirmationReceipt.confirmation.token} item={confirmations[0]}
+          onConfirm={receipt => confirmAppAction(receipt).finally(() => closeConfirmation(receipt))} onCancel={receipt => cancelAppAction(receipt).finally(() => closeConfirmation(receipt))}/>}
       </div>
       </window.VellumUI.Droplets>
     </div>

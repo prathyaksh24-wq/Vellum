@@ -15,6 +15,8 @@
     if(source.domain && source.domain!=='web')return source.domain;
     try{return new URL(source.url).hostname.replace(/^www\./,'');}catch{return source.title || 'source';}
   };
+  const commandInput=item=>item.metadata?.input?.arguments || item.metadata?.input || {};
+  const isCommand=item=>item.name==='run_command' || item.name==='tool_call' && item.metadata?.input?.name==='run_command';
   function workItems(msg) {
     const entries=new Map();
     for(const item of [...(msg.trace?.steps || []),...(msg.activity || [])]) {
@@ -28,7 +30,9 @@
       // Argument token events are preparation, not additional tool executions.
       if(item.type==='function_call' && !item.name)continue;
       if(item.type==='function_call' && [...entries.values()].some(other=>other!==item && other.name===item.name && /^tool_call/.test(other.type || '')))continue;
-      const input=item.metadata?.input || item.input;
+      // A terminal command has its own row with live output; its tool call is the same run.
+      if(item.type!=='terminal_command' && isCommand(item) && [...entries.values()].some(other=>other.type==='terminal_command' && other.metadata?.command===String(commandInput(item)?.command || '').trim()))continue;
+      const input=item.metadata?.input || item.input || (item.type==='terminal_command'?item.id:undefined);
       const key=item.source ? 'source:'+ (item.source.url || item.source.id || item.id) : null;
       const duplicate=rows.find(row=>key ? row.workKey===key : item.name && row.name===item.name && JSON.stringify(row.metadata?.input || row.input || '')===JSON.stringify(input || '') && stamp(item)>=stamp(row) && Math.abs(stamp(item)-stamp(row))<1000);
       if(duplicate)Object.assign(duplicate,item,{id:duplicate.id,at:duplicate.at,workKey:key});
@@ -39,6 +43,11 @@
   function workLabel(item) {
     const failed=['failed','error','blocked'].includes(item.status), done=ended(item.status);
     const type=item.type || '', name=item.name || '';
+    if(type==='terminal_command') {
+      const phase=item.metadata?.phase, command=String(item.metadata?.command || '').split('\n')[0].slice(0,80);
+      const verb=phase==='approval' && !done?'Waiting for your approval':phase==='denied' || phase==='expired'?'Did not run':phase==='stopped' || item.status==='interrupted'?'Stopped':done?'Ran':'Running';
+      return verb+(command?' · '+command:'');
+    }
     if(failed) {
       const evidence=[name,item.detail,item.metadata?.output].map(v=>typeof v==='string'?v:JSON.stringify(v || '')).join(' ');
       return (/serpapi/i.test(evidence)?'SerpAPI search':human(name) || 'Tool')+(item.status==='blocked'?' blocked':' failed');

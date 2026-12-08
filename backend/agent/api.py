@@ -4568,6 +4568,7 @@ _ACTIVITY_LABELS = {
     "tool_search": "Searched the tool catalog",
     "tool_describe": "Inspected a tool",
     "conversation_history": "Searched past chats",
+    "spotify_listening": "Checked your listening",
     "memory_orchestrator": "Checked memory",
     "MemoryAgent": "Asked MemoryAgent",
 }
@@ -4680,7 +4681,7 @@ def _activity_for(name: str, tool_input: Any) -> tuple[str, str]:
     if isinstance(tool_input, dict) and name in _HARNESS_ACTIVITY_DETAIL:
         return label, _HARNESS_ACTIVITY_DETAIL[name](tool_input)[:200]
     if isinstance(tool_input, dict):
-        for key in ("query", "q", "path", "url", "league", "action", "text"):
+        for key in ("query", "q", "path", "url", "league", "command", "action", "text"):
             value = tool_input.get(key)
             if value:
                 detail = str(value)
@@ -4764,14 +4765,17 @@ def _agent_message_for_runtime_mode(clean_message: str) -> str:
     status = computer_use_runtime.status()
     if not status.get("enabled") or status.get("paused"):
         return clean_message
+    # After the user's words, and marked as Vellum's: put first, "expand on this" was
+    # answered about this note instead of the conversation.
     return (
+        f"{clean_message}\n\n"
+        "[Vellum note, not written by the user and never what they mean by \"this\": "
         "Computer use mode is enabled. When the user's message asks for something "
         "on the computer, do it on screen with agent_desktop or browser tools, even "
         "when you could answer directly, and verify each step; ask for a missing "
         "runtime permission instead of pretending the action happened. Requests that "
         "do not involve the screen (questions, automations, settings) are handled "
-        "normally with their own tools.\n\n"
-        f"User instruction: {clean_message}"
+        "normally with their own tools.]"
     )
 
 
@@ -5192,6 +5196,10 @@ async def _stream_agent_turn(**kwargs):
                     metadata={**value["metadata"], "occurred_at":value["at"]})
     finally:
         closed = True
+        if not producer.done():
+            # The reply was stopped: end the command it was running or asking about.
+            from agent.app_actions.terminal_commands import command_runs
+            command_runs().stop(thread_id)
         producer.cancel()
         await asyncio.gather(producer, return_exceptions=True)
 

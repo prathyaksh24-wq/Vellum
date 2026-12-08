@@ -250,3 +250,53 @@ def test_concurrent_pause_actions_keep_the_store_valid(tmp_path):
     assert all(receipt.status == "applied" for receipt in receipts)
     assert store.get(automation_id)["state"] == "paused"
     assert isinstance(json.loads(store.path.read_text(encoding="utf-8")), dict)
+
+
+def test_run_now_starts_several_automations_side_by_side(tmp_path):
+    import asyncio
+    import threading
+    import time
+
+    from agent.automations import server_loop
+
+    gate = threading.Event()
+
+    async def runner(record, store):
+        run = store.record_run(record["id"], f"run-{record['id']}")
+        while not gate.is_set():
+            await asyncio.sleep(0.02)
+        return store.finish_run(record["id"], run["id"], status="complete", output="done")
+
+    runtime, store, _notifications = _runtime(tmp_path, runner=runner)
+    first, second = (_create(runtime).result["automation"]["id"] for _ in range(2))
+    loop = asyncio.new_event_loop()
+    thread = threading.Thread(target=loop.run_forever, daemon=True)
+    thread.start()
+    while not loop.is_running():
+        time.sleep(0.01)
+    server_loop.set_server_loop(loop)
+
+    def run_now(automation_id):
+        request = AppActionRequest(action_id=AUTOMATION_RUN_ACTION_ID, arguments={"automation_id": automation_id})
+        review = runtime.dispatch(request, _context())
+        return runtime.confirm(review.confirmation.token, request, _context())
+
+    def status(automation_id):
+        return [run["status"] for run in store.runs(automation_id)]
+
+    try:
+        assert run_now(first).status == "applied"
+        assert run_now(second).status == "applied", "the second does not wait for the first"
+        assert status(first) == ["running"] and status(second) == ["running"]
+        assert run_now(first).error_code == "AUTOMATION_BUSY", "one task still runs once at a time"
+        gate.set()
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and [*status(first), *status(second)] != ["complete", "complete"]:
+            time.sleep(0.02)
+        assert [*status(first), *status(second)] == ["complete", "complete"]
+    finally:
+        gate.set()
+        server_loop.set_server_loop(None)
+        loop.call_soon_threadsafe(loop.stop)
+        thread.join(5)
+        loop.close()

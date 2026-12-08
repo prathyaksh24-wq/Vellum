@@ -8,6 +8,19 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-08
+  area: chat
+  summary: Terminal commands run inside the reply with their output streaming in a card. Vellum can archive or delete many old chats in one request. Anything that needs a yes or no now asks in a dialog in the middle of the window. Vellum can pick music from the user's own listening when asked.
+  where: Any chat.
+  removed: The small confirmation bar at the bottom of the window.
+- date: 2026-12-08
+  area: automations
+  summary: Several automations can run at the same time with Run now. Quote tasks give exact words from a different book each time with a plain explanation, and music tasks use the user's Spotify listening and local library.
+  where: Scheduled page.
+- date: 2026-12-08
+  area: plugins
+  summary: Create plugin opens a new chat with Plugin Creator ready.
+  where: Add button on the Plugins page and in Settings, Plugins.
 - date: 2026-12-07
   area: browser
   summary: The separate Playwright MCP server is gone. Every browsing task now uses Vellum's own built-in browser. After adding the Discord bot to a new server, Vellum comes back to the front by itself.

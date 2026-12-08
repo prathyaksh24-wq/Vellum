@@ -86,6 +86,19 @@ def reader_text(path: Path, book_id: str) -> BookReaderText:
     return BookReaderText(book_id=book_id, content="\n\n".join(pieces))
 
 
+def reader_paragraphs(path: Path) -> list[tuple[str, list[str]]]:
+    """Each section's title and its paragraphs in reading order, as plain text."""
+    sections = []
+    with ZipFile(path) as archive:
+        _, _, order = _source(archive)
+        for index, item in enumerate(order):
+            root = _xml(_read(archive, item.resource_path, MAX_SECTION_BYTES))
+            blocks = [" ".join("".join(element.itertext()).split()) for element in root.iter()
+                      if _local_name(element.tag) in {"p", "li"}]
+            sections.append((_title(root, index), [text for text in blocks if text]))
+    return sections
+
+
 def _section_id(path: str, position: int) -> str:
     return "section_" + sha256(f"{position}\x1f{path}".encode()).hexdigest()[:32]
 

@@ -155,3 +155,94 @@ def test_full_access_runs_the_command_in_the_tool_without_a_card(tmp_path, monke
         result = json.loads(run_command.invoke({"command": "echo direct", "cwd": str(tmp_path), "shell": SHELL}))
         assert result["status"] == "completed" and "direct" in result["stdout"]
         assert session.emitted == []
+
+
+def _live_chat(monkeypatch, decision, events):
+    """A chat on screen whose user answers the approval dialog with ``decision``."""
+    from agent.tools import terminal_command
+
+    monkeypatch.setattr(terminal_command, "_user_can_answer", lambda: True)
+    monkeypatch.setattr(terminal_command, "_ask", lambda *_args: decision)
+    from agent.observability.activity import observe_activity
+
+    return observe_activity(events.append)
+
+
+def test_ask_mode_in_a_live_chat_runs_in_the_same_turn_and_streams(tmp_path, monkeypatch) -> None:
+    from agent.terminal import approval
+    from agent.tools.app_actions import app_action_session
+    from agent.tools.terminal_command import run_command
+
+    monkeypatch.setattr(approval, "_path", lambda: tmp_path / "terminal-approval.json")
+    events: list[dict] = []
+    script = tmp_path / "slow.py"
+    script.write_text("import time\nprint('first')\ntime.sleep(1.2)\nprint('second')\n")
+    command = f'"{sys.executable}" slow.py'
+    shell = {"shell": "powershell"} if SHELL == "cmd" else {"shell": "bash"}
+    if SHELL == "cmd":
+        command = "& " + command
+    with app_action_session(AppActionContext(source="nlp"), "thread-live", runtime=AppActionRuntime()) as session, \
+            _live_chat(monkeypatch, "approved", events):
+        result = json.loads(run_command.invoke({"command": command, "cwd": str(tmp_path), **shell}))
+        assert session.emitted == []  # no separate confirmation card
+    assert result["status"] == "completed" and result["exit_code"] == 0, result
+    assert result["stdout"].split() == ["first", "second"]
+    phases = [event["metadata"]["phase"] for event in events]
+    assert phases[:2] == ["approval", "running"] and phases[-1] == "finished"
+    outputs = [event["metadata"].get("output") or "" for event in events]
+    assert any("first" in text and "second" not in text for text in outputs), "the first line shows before the command ends"
+    assert len({event["id"] for event in events}) == 1
+
+
+def test_denied_command_does_not_run(tmp_path, monkeypatch) -> None:
+    from agent.terminal import approval
+    from agent.tools.app_actions import app_action_session
+    from agent.tools.terminal_command import run_command
+
+    monkeypatch.setattr(approval, "_path", lambda: tmp_path / "terminal-approval.json")
+    with app_action_session(AppActionContext(source="nlp"), "thread-deny", runtime=AppActionRuntime()), \
+            _live_chat(monkeypatch, "denied", []):
+        result = json.loads(run_command.invoke({"command": "echo x> made.txt", "cwd": str(tmp_path), "shell": SHELL}))
+    assert result["status"] == "denied"
+    assert not (tmp_path / "made.txt").exists()
+
+
+def test_stopping_the_reply_ends_the_command_and_its_approval(tmp_path) -> None:
+    import threading
+    import time
+
+    from agent.app_actions.terminal_commands import command_runs, run_command
+    from agent.harness.runtime import Harness
+
+    arguments = normalize_arguments({"command": f'& "{sys.executable}" -c "import time; time.sleep(30)"' if SHELL == "cmd"
+                                     else f'"{sys.executable}" -c "import time; time.sleep(30)"', "cwd": str(tmp_path),
+                                     "shell": "powershell" if SHELL == "cmd" else "bash"})
+    started = time.monotonic()
+    with command_runs().track("thread-stop") as stop:
+        threading.Timer(0.6, lambda: command_runs().stop("thread-stop")).start()
+        result = run_command(arguments, stop=stop)
+    assert result["stopped"] and result["exit_code"] is None
+    assert time.monotonic() - started < 15
+
+    harness = object.__new__(Harness)
+    harness._approvals, harness._subscribers, harness._listeners = {}, [], {}
+    stop = threading.Event()
+    threading.Timer(0.3, stop.set).start()
+    assert harness.request_approval("Run?", {}, timeout=20, stop=stop) == "expired"
+
+
+def test_time_limit_keeps_the_output_so_far(tmp_path) -> None:
+    from agent.app_actions.terminal_commands import run_command
+
+    (tmp_path / "hang.py").write_text("import time\nprint('started')\ntime.sleep(60)\n")
+    command = f'"{sys.executable}" hang.py'
+    result = run_command(normalize_arguments({
+        "command": "& " + command if SHELL == "cmd" else command, "cwd": str(tmp_path),
+        "shell": "powershell" if SHELL == "cmd" else "bash", "timeout_seconds": 4}))
+    assert result["timed_out"] and "started" in result["stdout"]
+
+
+def test_terminal_text_is_cleaned_of_colours_and_redrawn_lines() -> None:
+    from agent.app_actions.terminal_commands import _display
+
+    assert _display("\x1b[32mok\x1b[0m\r\n 10%\r 50%\r100%\r\ndone\r\n") == "ok\n100%\ndone\n"

@@ -36,6 +36,11 @@ def _on_loop_thread(loop: asyncio.AbstractEventLoop) -> bool:
         return False
 
 
+def on_server_loop() -> bool:
+    loop = server_loop()
+    return loop is not None and _on_loop_thread(loop)
+
+
 def submit(factory: Callable[[], Awaitable[Any]]) -> Future | asyncio.Task | None:
     """Start the coroutine on the server loop without waiting; None when no server loop runs."""
     loop = server_loop()
