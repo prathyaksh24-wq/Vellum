@@ -191,9 +191,10 @@ def _bad_request(exc: ValueError) -> HTTPException:
 def automation_notifications(response: Response, limit: int = Query(default=200, ge=1, le=200),
                              view: Literal['all','recent','history'] = 'all',
                              offset: int = Query(default=0, ge=0, le=10000),
-                             query: str = Query(default='', max_length=200)):
+                             query: str = Query(default='', max_length=200),
+                             uploads: bool = True):
     response.headers["Cache-Control"] = "no-store"
-    return AutomationNotificationSnapshot(**get_store().notification_snapshot(limit=limit, view=view, offset=offset, query=query))
+    return AutomationNotificationSnapshot(**get_store().notification_snapshot(limit=limit, view=view, offset=offset, query=query, uploads=uploads))
 
 
 def _notification_revision(store):

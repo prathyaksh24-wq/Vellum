@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 from functools import lru_cache
 import hashlib
+import hmac
 import json
 import secrets
 from threading import RLock
@@ -64,17 +65,16 @@ def same_authorization(before, after):
         after.get('oauth_refresh_generation', 0) > before.get('oauth_refresh_generation', 0))
 
 
-@lru_cache(maxsize=4)  # The digest is slow by design and checked on every Linear call.
-def _token_mark(token, grant_id):
-    # Salted with the saved grant, because the mark has to match after a restart.
-    return hashlib.pbkdf2_hmac("sha256", token.encode(), grant_id.encode(), 600_000).hex()
+def _token_mark(token):
+    # Keyed with the token itself: a fingerprint to compare, never a password to check.
+    return hmac.new(token.encode(), b"vellum-linear-grant", hashlib.sha256).hexdigest()
 
 
 def authorization_root(data):
     """What a review is bound to: the grant while its token came from sign-in or
     Vellum's own renewal, otherwise the exact token. A routine renewal keeps a
     pending review valid; a swapped key still voids it."""
-    if data.get("grant_id") and data.get("grant_token_mark") and data["grant_token_mark"] == _token_mark(data["token"], data["grant_id"]):
+    if data.get("grant_id") and data.get("grant_token_mark") == _token_mark(data["token"]):
         return data["grant_id"]
     return data["token"]
 
@@ -169,7 +169,7 @@ class LinearService(KeyringRecordStore):
                     if current.get("grant_id") != data.get("grant_id"):
                         return current
                     renewed = {**current, "oauth_tokens": tokens, "token": "Bearer " + tokens["access_token"],
-                        "grant_token_mark": _token_mark("Bearer " + tokens["access_token"], current.get("grant_id") or ""),
+                        "grant_token_mark": _token_mark("Bearer " + tokens["access_token"]),
                         "oauth_expires_at": self.clock() + float(tokens.get("expires_in") or 3600),
                         "oauth_refresh_generation": current.get("oauth_refresh_generation", 0) + 1,
                         "refreshed_at": self.clock()}
@@ -227,9 +227,8 @@ class LinearService(KeyringRecordStore):
             raise LinearError("Enable Linear before connecting.")
         if not all(identity.get(key) for key in ("actor_id","workspace_id","account_name","workspace_name")):
             raise LinearError("Linear did not verify this account and workspace.")
-        grant_id = secrets.token_urlsafe(32)
         self._save({"token":"Bearer "+tokens["access_token"], **identity,
-                    "grant_id": grant_id, "grant_token_mark": _token_mark("Bearer "+tokens["access_token"], grant_id), "oauth_refresh_generation": 0,
+                    "grant_id": secrets.token_urlsafe(32), "grant_token_mark": _token_mark("Bearer "+tokens["access_token"]), "oauth_refresh_generation": 0,
                     "status":"ready", "checked_epoch":self.clock(),
                     "verified_at":datetime.fromtimestamp(self.clock(),timezone.utc).isoformat(),
                     "auth_type":"oauth","oauth_tokens":tokens,"oauth_client_info":client_info,

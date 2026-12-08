@@ -11,6 +11,8 @@ class AutomationNotification(BaseModel):
     conversation_id: str = ""
     created_at: str
     read_at: str | None = None
+    # A new video from a followed channel: listed in the YouTube page's bell instead of Notifications.
+    upload: bool = False
 
 
 class NotificationChangeEvent(BaseModel):

@@ -245,8 +245,10 @@ async def disconnect_youtube() -> dict[str, Any]:
 
 
 @router.get("/player")
-async def get_youtube_playback(response: Response, video: str = Query(min_length=1, max_length=2048)) -> dict[str, Any]:
-    """Resolves a video id or URL to an ad-free HLS stream served through the local relay."""
+async def get_youtube_playback(response: Response, video: str = Query(min_length=1, max_length=2048),
+                               attempt: int = Query(default=0, ge=0, le=9)) -> dict[str, Any]:
+    """Resolves a video id or URL to an ad-free HLS stream served through the local relay.
+    `attempt` is how many times playing it has failed: each one tries another way."""
     from agent.plugins.youtube_player import PlaybackError, parse_video_id, youtube_player
 
     video_id = parse_video_id(video)
@@ -255,10 +257,26 @@ async def get_youtube_playback(response: Response, video: str = Query(min_length
     response.headers["Cache-Control"] = "no-store"
     player = youtube_player()
     try:
-        info = await player.resolve(video_id)
+        info = await player.resolve(video_id, attempt)
     except PlaybackError as exc:
         raise HTTPException(status_code=404 if exc.unavailable else 502, detail=str(exc)) from exc
     return player.playback(info)
+
+
+@router.get("/direct/{video_id}/{token}/{name}.m3u8")
+async def get_youtube_direct_playlist(video_id: str, token: str, name: str) -> Response:
+    """Playlists for a video whose own HLS is broken, built from its plain MP4 streams."""
+    from agent.plugins.youtube_player import PlaybackError, youtube_player
+
+    player = youtube_player()
+    try:
+        text = player.direct_master(video_id, token) if name == "master" else (
+            await player.direct_playlist(video_id, token, int(name)) if name.isdigit() else None)
+    except (httpx.HTTPError, PlaybackError) as exc:
+        raise HTTPException(status_code=502, detail="YouTube media unreachable.") from exc
+    if text is None:
+        raise HTTPException(status_code=404, detail="Unknown media.")
+    return Response(content=text, media_type="application/vnd.apple.mpegurl", headers={"Cache-Control": "no-store"})
 
 
 @router.get("/media/{signature}/{payload}")

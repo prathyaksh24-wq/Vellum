@@ -63,7 +63,7 @@
       {status==='installing'&&<UpdateInstallDialog progress={update.progress}/>}
     </>;
   }
-  function NavigationRail({hiddenItems=[],view,contextualView=view,profile,onHome,onNav,onProfile,onSettings,onSearch,onNotifications,unread=0,notificationsOpen=false,onToggleSidebar,sidebarVisible,onPreviewSidebar,onLeaveSidebar,onDismissPreview}){
+  function NavigationRail({hiddenItems=[],view,contextualView=view,profile,onHome,onNav,onProfile,onSettings,onSearch,onNotifications,youtubeUnread,unread=0,notificationsOpen=false,onToggleSidebar,sidebarVisible,onPreviewSidebar,onLeaveSidebar,onDismissPreview}){
     const [more,setMore]=useState(false),[position,setPosition]=useState({}),ref=useRef(null),trigger=useRef(null),popup=useRef(null);
     useShellOverlay(more);
     useEffect(()=>{
@@ -76,7 +76,7 @@
     return <nav className="app-destination-rail" aria-label="App destinations" onPointerLeave={onLeaveSidebar}>
       <div className="app-rail-destinations">
         <button type="button" className="app-rail-button web-sidebar-toggle" data-command="sidebar.toggle" title={sidebarVisible?'Hide sidebar':'Show sidebar'} aria-label={sidebarVisible?'Hide sidebar':'Show sidebar'} aria-expanded={sidebarVisible} onClick={onToggleSidebar}><Icon name="SidebarLeft"/></button>
-        {items.map(([id,label,icon])=><button key={id} type="button" className="app-rail-button" data-rail-preview-trigger={id} title={label} data-command={{chat:'app.home',library:'library.open'}[id]} data-tip={label} aria-label={label} aria-current={contextualView===id||id==='chat'&&['project','projects','agent'].includes(view)?'page':undefined} onPointerEnter={()=>onPreviewSidebar?.(id)} onFocus={()=>onPreviewSidebar?.(id)} onPointerLeave={id==='scheduled'?onLeaveSidebar:undefined} onBlur={id==='scheduled'?onLeaveSidebar:undefined} onClick={()=>{onDismissPreview?.();id==='chat'?onHome():onNav(id);}}>{id==='chat'?<window.VellumUI.VellumFace animated={false} interactive={false}/>:<Icon name={icon} size={20}/>}</button>)}
+        {items.map(([id,label,icon])=><button key={id} type="button" className="app-rail-button" data-rail-preview-trigger={id} title={label} data-command={{chat:'app.home',library:'library.open'}[id]} data-tip={label} aria-label={label} aria-current={contextualView===id||id==='chat'&&['project','projects','agent'].includes(view)?'page':undefined} onPointerEnter={()=>onPreviewSidebar?.(id)} onFocus={()=>onPreviewSidebar?.(id)} onPointerLeave={id==='scheduled'?onLeaveSidebar:undefined} onBlur={id==='scheduled'?onLeaveSidebar:undefined} onClick={()=>{onDismissPreview?.();id==='chat'?onHome():onNav(id);}}>{id==='chat'?<window.VellumUI.VellumFace animated={false} interactive={false}/>:<Icon name={icon} size={20}/>}{id==='youtube'&&youtubeUnread&&<span className="app-rail-unread" title="New videos"/>}</button>)}
         {/* Plugin entries (sidebar.panellist), for example Analytics when placed in the sidebar. */}
         {window.VellumHarness&&<window.VellumHarness.VellumSlot name="sidebar.panellist" props={{app:{view:contextualView,nav:id=>{onDismissPreview?.();onNav(id);}},compact:true,buttonClass:'app-rail-button',iconSize:20}}/>}
         {!hidden.has('more')&&<div className="app-rail-more" ref={ref} onKeyDown={event=>{

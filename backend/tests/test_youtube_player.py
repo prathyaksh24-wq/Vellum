@@ -148,3 +148,54 @@ def test_parse_video_id_accepts_common_links():
         assert parse_video_id(link) == VIDEO
     assert parse_video_id("https://example.com/watch?v=" + VIDEO) is None
     assert parse_video_id("nope") is None
+
+
+def direct_response():
+    body = player_response()
+    body["streamingData"]["adaptiveFormats"] = [
+        {"mimeType": 'video/mp4; codecs="avc1.4D401F"', "url": SEGMENT + "/v", "width": 1280, "height": 720, "fps": 25, "bitrate": 900,
+         "initRange": {"start": "0", "end": "99"}, "indexRange": {"start": "100", "end": "155"}},
+        {"mimeType": 'audio/mp4; codecs="mp4a.40.2"', "url": SEGMENT + "/de", "bitrate": 130, "audioTrack": {"id": "de.10", "displayName": "German"},
+         "initRange": {"start": "0", "end": "99"}, "indexRange": {"start": "100", "end": "155"}},
+        {"mimeType": 'audio/mp4; codecs="mp4a.40.2"', "url": SEGMENT + "/en", "bitrate": 130, "audioTrack": {"id": "en.4", "displayName": "English original"},
+         "initRange": {"start": "0", "end": "99"}, "indexRange": {"start": "100", "end": "155"}},
+        {"mimeType": 'video/webm; codecs="vp9"', "url": SEGMENT + "/w", "initRange": {"start": "0", "end": "1"}, "indexRange": {"start": "2", "end": "3"}}]
+    return body
+
+
+def test_a_retry_replaces_broken_hls_with_the_plain_streams():
+    # The mock's audio playlist answers 404, as YouTube's does for some videos.
+    player, _ = make([direct_response(), direct_response()])
+
+    async def run():
+        first = player.playback(await player.resolve(VIDEO))
+        retry = player.playback(await player.resolve(VIDEO, 1))
+        again = player.playback(await player.resolve(VIDEO))
+        token = retry["hls"].split("/")[-2]
+        return first, retry, again, player.direct_master(VIDEO, token), player.direct_master(VIDEO, "other")
+
+    first, retry, again, master, unknown = asyncio.run(run())
+    assert "/media/" in first["hls"] and "/direct/" in retry["hls"] and again["hls"] == retry["hls"]
+    assert "formats" not in retry and unknown is None
+    assert 'NAME="English original",LANGUAGE="en",DEFAULT=YES' in master and 'NAME="German",LANGUAGE="de",DEFAULT=NO' in master
+    assert master.count("#EXT-X-STREAM-INF") == 1 and "RESOLUTION=1280x720" in master
+
+
+def test_a_retry_keeps_hls_that_works():
+    player, upstream = make([direct_response(), direct_response()])
+    original = upstream.__call__
+
+    def answer(request):
+        return httpx.Response(200, text="#EXTM3U\n") if "itag/234" in str(request.url) else original(request)
+
+    player.transport = httpx.MockTransport(answer)
+    assert "/media/" in player.playback(asyncio.run(player.resolve(VIDEO, 1)))["hls"]
+
+
+def test_segment_index_becomes_byte_ranges():
+    import struct
+
+    from agent.plugins.youtube_player import parse_sidx
+
+    sidx = struct.pack(">I4sIIIIIHH", 56, b"sidx", 0, 1, 1000, 0, 0, 0, 2) + struct.pack(">III", 500, 4000, 0) + struct.pack(">III", 300, 2500, 0)
+    assert parse_sidx(sidx, 156) == [(156, 500, 4.0), (656, 300, 2.5)]

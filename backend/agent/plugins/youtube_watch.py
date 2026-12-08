@@ -199,7 +199,7 @@ class WatchService:
         return parse_comments(await innertube.call(self.client(), "next", {"continuation": token}))
 
 
-PLAYER_ACTIONS = ("open", "play", "pause", "seek", "speed", "theater", "close", "next", "queue", "autoplay", "miniplayer")
+PLAYER_ACTIONS = ("open", "play", "pause", "seek", "speed", "theater", "close", "next", "queue", "autoplay", "miniplayer", "reload")
 
 
 @dataclass

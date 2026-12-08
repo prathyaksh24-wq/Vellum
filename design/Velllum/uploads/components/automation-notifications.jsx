@@ -111,7 +111,7 @@
               unsubscribe = window.VellumApi.automations.notificationEvents(() => refresh());
             }
           }
-          const next = await window.VellumApi.automations.notifications({view:'recent',limit:50});
+          const next = await window.VellumApi.automations.notifications({view:'recent',limit:200});
           if (!alive) return;
           setAvailable(true); setError(''); setSnapshot(next);
           historyRefreshRef.current?.();
@@ -201,7 +201,7 @@
         if (!alive || reading) return;
         reading=true;
         try {
-          const next=await window.VellumApi.automations.notifications({view:'history',limit:50,offset,query});
+          const next=await window.VellumApi.automations.notifications({view:'history',limit:50,offset,query,uploads:false});
           if (alive) {setHistory(next);setError('');}
         } catch (_) {if (alive) setError('History is temporarily unavailable. Try reopening notifications.');}
         finally {reading=false;if (alive) setLoading(false);}
@@ -230,9 +230,18 @@
       } catch (_) {setError('Could not mark notifications read.');}
       finally {setBusy(false);}
     }
-    const recentItems = snapshot.items.filter(isRecentUnread);
-    const unread = snapshot.recent_unread_count ?? recentItems.length;
-    useEffect(() => {onStateChange?.({unread,open});},[unread,open,onStateChange]);
+    // New videos ping here but are listed in the YouTube page's bell; the rail's YouTube icon shows a dot for them.
+    const uploads = snapshot.items.filter(item => item.upload && isRecentUnread(item));
+    const recentItems = snapshot.items.filter(item => !item.upload && isRecentUnread(item));
+    const unread = snapshot.recent_unread_count == null ? recentItems.length : Math.max(recentItems.length, snapshot.recent_unread_count - uploads.length);
+    const [bellSeen,setBellSeen] = useState(() => Number(localStorage.getItem('vellum-yt-bell-seen')) || 0);
+    useEffect(() => {
+      const seen = event => setBellSeen(event.detail);
+      window.addEventListener('vellum:youtube-bell-seen',seen);
+      return () => window.removeEventListener('vellum:youtube-bell-seen',seen);
+    },[]);
+    const youtube = uploads.some(item => Date.parse(item.created_at) > bellSeen);
+    useEffect(() => {onStateChange?.({unread,open,youtube});},[unread,open,youtube,onStateChange]);
     const items = view === 'history' ? history.items : recentItems;
     const groups = new Map(); items.forEach(item=>{const day=dayLabel(item.created_at);if (!groups.has(day)) groups.set(day,[]);groups.get(day).push(item);});
     if (!available && !open) return null;
@@ -244,7 +253,7 @@
           <button type="button" aria-pressed={view==='recent'} onClick={()=>setView('recent')}>Recent {unread > 0 && <span>{unread}</span>}</button>
           <button type="button" aria-pressed={view==='history'} onClick={()=>{setView('history');setOffset(0);}}>History</button>
         </div>
-        {view==='recent' ? <div className="notification-toolbar"><span>Unread · last 24 hours</span><button type="button" disabled={busy || !unread} onClick={() => markRead([],true)}>Mark recent read</button></div> :
+        {view==='recent' ? <div className="notification-toolbar"><span>Unread · last 24 hours</span><button type="button" disabled={busy || !unread} onClick={() => uploads.length ? markRead(recentItems.map(item=>item.id)) : markRead([],true)}>Mark recent read</button></div> :
           <label className="notification-search">Search history<input type="search" maxLength={200} placeholder="Creator or title" value={query} onChange={event=>{setQuery(event.target.value);setOffset(0);}}/></label>}
         {error && <p role="alert">{error}</p>}
         <div className="notification-items" key={view} aria-busy={loading}>{loading || !available && !error ? <p>{view==='history' ? 'Reading history…' : 'Checking notifications…'}</p> : !items.length && !error && <div className="notification-empty"><strong>{view==='recent' ? 'You’re caught up.' : query ? 'No matching notifications.' : 'No saved notifications yet.'}</strong><p>{view==='recent' ? 'Older and read notifications stay in History.' : 'Try another creator or video title.'}</p></div>}
@@ -255,7 +264,7 @@
         </div>
         <footer className="notification-footer">{view==='history' && <div className="notification-pagination"><button type="button" disabled={loading || offset===0} onClick={()=>setOffset(Math.max(0,offset-50))}>Newer</button><span>{history.matched_count ? `${offset+1}–${Math.min(offset+50,history.matched_count)} of ${history.matched_count}` : '0 results'}</span><button type="button" disabled={loading || !history.has_more} onClick={()=>setOffset(offset+50)}>Older</button></div>}
           {view==='recent' ? 'Older items stay saved in History. ' : 'History includes recent and read items. '}Latest {snapshot.retention_per_automation || 200} notifications per task retained.
-          {view==='recent' && snapshot.recent_unread_count > recentItems.length && <button type="button" onClick={()=>{setView('history');setOffset(0);}}>View all {snapshot.recent_unread_count} recent items in History</button>}
+          {view==='recent' && unread > recentItems.length && <button type="button" onClick={()=>{setView('history');setOffset(0);}}>View all {unread} recent items in History</button>}
         </footer>
       </section>}
     </div>,document.body);
