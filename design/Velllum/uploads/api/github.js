@@ -26,6 +26,7 @@
     },
     projects: function () { return read('/projects'); },
     folders: function (path) { return read('/folders', {path: path}); },
+    foundProjects: function () { return read('/found-projects'); },
     found: function () { return read('/worktrees/found'); },
     details: function (conversationId) { return read('/details', {conversation_id: conversationId}); },
     changed: function (path) { return read('/changed', {path: path}); },

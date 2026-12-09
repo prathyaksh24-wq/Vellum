@@ -21,7 +21,7 @@
     return state.menu===menu?state:{menu,rows:null,error:''};
   }
   function CommandMenu({runtime,chats=[],projects=[],scope='all',actions=[],onClose,onCommand,onChat,onProject,onNewIn,onAddProject,onTriage,onLinkPull}){
-    const [query,setQuery]=useState(''),[active,setActive]=useState(''),[menu,setMenu]=useState(scope==='projects'?'projects':scope==='new'?'folders':''),input=useRef(null),panel=useRef(null),previous=useRef(document.activeElement);
+    const [query,setQuery]=useState(''),[active,setActive]=useState(''),[menu,setMenu]=useState(scope==='projects'?'projects':scope==='new'?'folders':scope==='add'?'sources':''),input=useRef(null),panel=useRef(null),previous=useRef(document.activeElement);
     const remote=useRemote(menu,actions);
     const folders=((window.VellumUI.githubParts?.useProjects||noProjects)().data?.projects||[]).filter(entry=>!entry.error);
     const entries=runtime?.entries({overlay:false,browser:true})||[];

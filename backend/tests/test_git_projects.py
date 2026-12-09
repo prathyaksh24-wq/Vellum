@@ -233,3 +233,32 @@ def test_what_reaches_github_waits_for_the_user(made, tmp_path, monkeypatch, act
     assert len(done) == 1
     assert runtime.dispatch(request.model_copy(update={"request_id": "r2"}), AppActionContext(source="nlp")).status != "applied"
     assert len(done) == 1
+
+
+def test_a_clone_is_named_without_its_owner():
+    from agent.plugins.git_projects import project_name
+    assert project_name("C:/x/prathyaksh24-wq--Vellum") == "Vellum"
+    assert project_name("/x/demo-repo") == "demo-repo"
+
+
+def test_find_my_projects_reads_only_session_folders(made, tmp_path, monkeypatch):
+    import json
+    user = tmp_path / "user"
+    monkeypatch.setattr("pathlib.Path.home", lambda: user)
+    monkeypatch.setenv("TEMP", str(tmp_path / "elsewhere"))
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "elsewhere"))
+    other = tmp_path / "other"
+    run(tmp_path, "init", "-b", "main", str(other))
+    (other / "sub").mkdir()
+    claude = user / ".claude" / "projects" / "p"
+    claude.mkdir(parents=True)
+    (claude / "s.jsonl").write_text(json.dumps({"type": "user", "cwd": str(other / "sub"), "message": "secret words"}) + "\n")
+    codex = user / ".codex" / "sessions" / "2026"
+    codex.mkdir(parents=True)
+    (codex / "r.jsonl").write_text(json.dumps({"type": "session_meta", "payload": {"cwd": str(made.home)}}) + "\n")
+    found = made.projects.found()
+    assert found.searched == ["Claude Code", "Codex"]
+    rows = {os.path.normcase(os.path.realpath(row.path)): row for row in found.projects}
+    assert rows[os.path.normcase(os.path.realpath(other))].sources == ["Claude Code"]
+    home = rows[os.path.normcase(os.path.realpath(made.home))]
+    assert home.added and home.name == "r" and home.sources == ["Codex"]

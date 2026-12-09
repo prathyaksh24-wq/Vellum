@@ -76,6 +76,13 @@ def workspace_projects():
     return _workspace(projects().all)
 
 
+@router.get("/workspace/found-projects", response_model=workspace.FoundProjects)
+def workspace_found_projects():
+    """Find my projects (first-run setup): folders from the user's Claude Code and Codex session history."""
+    from agent.plugins.git_projects import projects
+    return _workspace(projects().found)
+
+
 @router.get("/workspace/folders", response_model=workspace.FolderList)
 def workspace_folders(path: str = ""):
     from agent.plugins.git_projects import projects

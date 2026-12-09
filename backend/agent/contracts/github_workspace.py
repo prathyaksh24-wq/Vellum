@@ -408,3 +408,17 @@ class RepositoryPublish(FolderTarget):
 class ProjectLink(Strict):
     project_id: str = Field(min_length=1, max_length=80)
     path: str = Field(default="", max_length=600, description="Empty takes the folder away.")
+
+
+class FoundProject(BaseModel):
+    """A git repository the user worked in with Claude Code or Codex, found from their session history."""
+    path: str
+    name: str
+    repo: str = ""
+    added: bool = False
+    sources: list[str] = Field(default_factory=list)
+
+
+class FoundProjects(BaseModel):
+    projects: list[FoundProject] = Field(default_factory=list)
+    searched: list[str] = Field(default_factory=list)

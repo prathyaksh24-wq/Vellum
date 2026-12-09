@@ -67,6 +67,39 @@ def _editor(command: str) -> str:
     return next((str(folder / wanted) for folder in list(Path(found).parents)[:5] if (folder / wanted).is_file()), "")
 
 
+
+def _session_folder(file: Path) -> str:
+    """The working folder a Claude Code or Codex session ran in: the first "cwd" in its first lines."""
+    import json
+    try:
+        with file.open(encoding="utf-8", errors="ignore") as handle:
+            for _, line in zip(range(40), handle):
+                if '"cwd"' not in line:
+                    continue
+                row = json.loads(line)
+                cwd = row.get("cwd") or (row.get("payload") or {}).get("cwd")
+                if isinstance(cwd, str) and cwd:
+                    return cwd
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def _main_checkout(path: Path) -> str:
+    """The repository a folder belongs to; for a worktree, its main checkout."""
+    common = git(str(path), "rev-parse", "--path-format=absolute", "--git-common-dir", check=False).strip()
+    if not common:
+        return ""
+    top = Path(common)
+    return str(top.parent if top.name == ".git" else top)
+
+
+def project_name(path: str) -> str:
+    """A project's name: its folder's, without the owner Vellum puts in front of a clone ("owner--repo")."""
+    name = Path(path).name
+    owner, sep, repo = name.partition("--")
+    return repo if sep and owner and repo else name
+
 class Projects:
     def __init__(self, trees: Worktrees | None = None, github: GitHubWorkspace | None = None, ask=None):
         self._trees, self._github, self._ask = trees, github, ask
@@ -90,14 +123,47 @@ class Projects:
         return c.ProjectList(projects=rows, machine=device_name(), new_root=str(new_root()))
 
     def _project(self, path: str) -> c.ProjectInfo:
-        info = c.ProjectInfo(path=path, name=Path(path).name, project_ids=self.trees.projects_at(path))
+        info = c.ProjectInfo(path=path, name=project_name(path), project_ids=self.trees.projects_at(path))
         if not Path(path).is_dir():
             info.error = "This folder is no longer here."
         else:
             info.repo = self.trees.repo_of(path)
+            if info.repo:
+                info.name = info.repo.rsplit("/", 1)[-1]
             # What a new chat there starts on: shown under its composer, as T3 Code does.
             info.branch = git(path, "branch", "--show-current", check=False).strip()
         return info
+
+    def found(self) -> c.FoundProjects:
+        """Repositories the user worked in with Claude Code or Codex. Only each session's working folder is read."""
+        seen: dict[str, set[str]] = {}
+        searched: list[str] = []
+        for source, folder, pattern in (("Claude Code", Path.home() / ".claude" / "projects", "*/*.jsonl"), ("Codex", Path.home() / ".codex" / "sessions", "**/*.jsonl")):
+            if not folder.is_dir():
+                continue
+            searched.append(source)
+            files = sorted(folder.glob(pattern), key=lambda f: f.stat().st_mtime, reverse=True)[:400]
+            for file in files:
+                cwd = _session_folder(file)
+                if cwd:
+                    seen.setdefault(cwd, set()).add(source)
+        temp = Path(os.environ.get("TEMP") or os.environ.get("TMPDIR") or "/tmp").resolve()
+        roots: dict[str, set[str]] = {}
+        for cwd, sources in seen.items():
+            path = Path(cwd)
+            if not path.is_dir() or path.resolve().is_relative_to(temp):
+                continue
+            top = _main_checkout(path)
+            if top:
+                roots.setdefault(top, set()).update(sources)
+        known = self.trees.repositories()
+        rows = []
+        for path, sources in roots.items():
+            repo = self.trees.repo_of(path)
+            rows.append(c.FoundProject(path=path, name=repo.rsplit("/", 1)[-1] if repo else project_name(path), repo=repo,
+                                       added=any(same(path, k) for k in known), sources=sorted(sources)))
+        rows.sort(key=lambda row: (row.added, row.name.casefold()))
+        return c.FoundProjects(projects=rows[:60], searched=searched)
 
     def repos(self) -> list[str]:
         """The GitHub repositories of the user's projects."""
@@ -194,7 +260,7 @@ class Projects:
             card.error = str(exc)
             return card
         folder = row["path"]
-        card.folder, card.home, card.name, card.worktree = folder, home, Path(home).name, not row["main"]
+        card.folder, card.home, card.name, card.worktree = folder, home, project_name(home), not row["main"]
         card.scripts = [c.ProjectScript(**script) for script in self.trees.scripts(home)]
         info = self.trees.info(row)
         card.branch, card.ahead, card.behind, card.upstream, card.changes = info.branch, info.ahead, info.behind, info.upstream, info.changes

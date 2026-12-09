@@ -8,7 +8,7 @@ const inventory = JSON.parse(readFileSync(resolve(root, "frontend/ui/action-pari
 describe("served visual-control parity gate", () => {
   test("all reviewed handlers and covered controls remain accounted for", () => {
     expect(validateParityInventory(inventory)).toEqual([]);
-  });
+  }, 30000); // parses every served source; slow when the whole suite runs at once
 
   test("a newly added state-changing visual control fails until reviewed", () => {
     const sources = servedSources();

@@ -37,6 +37,8 @@
 <script type="text/babel" data-presets="react" src="components/accounts.jsx"></script>
 <link rel="stylesheet" href="components/onboarding.css"/>
 <script type="text/babel" data-presets="react" src="components/onboarding.jsx"></script>
+<link rel="stylesheet" href="components/welcome.css"/>
+<script type="text/babel" data-presets="react" src="components/welcome.jsx"></script>
 <script src="api/chat.js?v=20261204-syntaxfix"></script>
 <script src="api/voice.js"></script>
 <script src="api/app-actions.js"></script>
@@ -4493,6 +4495,7 @@ const ChatHeadMenu = ({chat, projects, pos, onAction, onMove, onNewProject, onCl
         )}
       </div>
       <div className="ctx-div"/>
+      {window.VellumUI.SnoozeItems && <div onMouseEnter={() => setSub(false)}><window.VellumUI.SnoozeItems chatId={chat.id} side="left" onDone={onClose}/></div>}
       <div className="ctx-item" onMouseEnter={() => setSub(false)} onClick={() => onAction('pin')}><span className="sb-ic"><IcPin size={14}/></span>{chat.pinned ? 'Unpin chat' : 'Pin chat'}</div>
       <div className="ctx-item" onMouseEnter={() => setSub(false)} onClick={() => onAction('archive')}><span className="sb-ic"><IcArchive size={14}/></span>Archive</div>
       <div className="ctx-item danger" onMouseEnter={() => setSub(false)} onClick={() => onAction('delete')}><span className="sb-ic"><IcTrash size={14}/></span>Delete</div>
@@ -6078,7 +6081,7 @@ const ActivityPanel = ({msg, onClose}) => (
   </div>
 );
 
-const ChatView = ({newThread=null, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, sideChat=false, hidePreviewRail=false, githubBar=null}) => {
+const ChatView = ({newThread=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, sideChat=false, hidePreviewRail=false, githubBar=null}) => {
   const [text, setText] = useState('');
   const endRef = useRef(null);
   const msgs = chat ? chat.messages : [];
@@ -6092,8 +6095,9 @@ const ChatView = ({newThread=null, chat, project, model, setModel, models = MODE
   }
 
   if (msgs.length === 0 && !sideChat) {
+    const Empty = window.VellumUI.EmptyStart || (({children}) => children);
     return (
-      <div className="thread-wrap">
+      <Empty empty={firstRun && !newThread}><div className="thread-wrap">
         <div className={'landing' + (newThread ? ' landing-project' : '')}>
           {newThread ? <window.VellumUI.NewThreadHero folder={newThread.folder} onLeave={newThread.onLeave}/> : <>
           <div className="landing-identity">
@@ -6106,7 +6110,7 @@ const ChatView = ({newThread=null, chat, project, model, setModel, models = MODE
         </div>
         {activity && <ActivityPanel msg={msgs.find(message => message.id === activity.id) || activity} onClose={onCloseActivity}/>}
         {filesOpen && !activity && <FilesPanel files={[]} onViewImage={onViewImage} onClose={onCloseFiles}/>}
-      </div>
+      </div></Empty>
     );
   }
   const chatFiles = msgs.flatMap(m => m.attachments || []);
@@ -6907,6 +6911,7 @@ const ChatMenu = ({chat, projectName, pos, onAction, onClose}) => (
       </div>
     )}
     <div className="ctx-div"/>
+    {window.VellumUI.SnoozeItems && <window.VellumUI.SnoozeItems chatId={chat.id} onDone={onClose}/>}
     <div className="ctx-item" onClick={() => onAction('pin')}><span className="sb-ic"><IcPin size={14}/></span>{chat.pinned ? 'Unpin chat' : 'Pin chat'}</div>
     <div className="ctx-item" onClick={() => onAction('archive')}><span className="sb-ic"><IcArchive size={14}/></span>Archive</div>
     <div className="ctx-item danger" onClick={() => onAction('delete')}><span className="sb-ic"><IcTrash size={14}/></span>Delete</div>
@@ -7533,7 +7538,6 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
     {k: 'Profile', ic: <IcUser size={14}/>},
     {k: 'Account', ic: <IcUser size={14}/>},
     {k: 'Appearance', ic: <IcSun size={14}/>},
-    {k: 'Responses', ic: <IcNote size={14}/>},
     {k: 'Personalization', ic: <IcPenLine size={14}/>},
     {k: 'Voice', ic: <IcMic size={14}/>},
     {k: 'Configuration', ic: <I d="M12 2l8 4.6v8.8L12 20 4 15.4V6.6z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6" size={14}/>},
@@ -7558,7 +7562,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           <button className="settings-back" onClick={onClose}><IcChevR size={15}/>Back to Vellum<span>Esc</span></button>
           <div className="sn-title">Settings</div>
           <label className="settings-search"><IcSearch size={15}/><input type="search" aria-label="Search settings" placeholder="Search settings" value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></label>
-          <nav aria-label="Settings sections">{[['Personal',['General','Profile','Appearance','Account','Responses','Personalization','Voice','Shortcuts',...(petdexOn?['Petdex']:[])]],['Workspace',['Configuration','Providers','Automations','Threads','Archive']],['Integrations',['Plugins','Browser','Computer use']]].map(([label,keys])=>{
+          <nav aria-label="Settings sections">{[['Personal',['General','Profile','Appearance','Account','Personalization','Voice','Shortcuts',...(petdexOn?['Petdex']:[])]],['Workspace',['Configuration','Providers','Automations','Threads','Archive']],['Integrations',['Plugins','Browser','Computer use']]].map(([label,keys])=>{
             const groupKeys=[...keys,...SECTIONS.filter(section=>section.record&&section.group===label).map(section=>section.k)];
             const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase()));
             return sections.length>0 && <div className="settings-nav-group" key={label}><h2>{label}</h2>{sections.map(s=><button key={s.k} className={'set-item'+(tab===s.k?' on':'')} aria-current={tab===s.k?'page':undefined} onClick={()=>selectSettingsTab(s.k)}><span className="sb-ic">{s.ic}</span>{s.k}</button>)}</div>;
@@ -7572,8 +7576,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           {tab === 'Account' && <window.VellumUI.Accounts.Settings details={<window.VellumUI.Profile.AccountDetails key={profile.accountId} profile={profile} onSave={onProfileSave}/>}/>}
 
           {tab === 'Voice' && <window.VellumUI.Dictation.Settings onAction={onDictationAction} onConfirm={onDictationConfirm} onCancel={onDictationCancel}/>}
-          {tab === 'Threads' && window.VellumUI.ThreadSettings && <window.VellumUI.ThreadSettings/>}
-          {tab === 'Responses' && <window.VellumUI.StreamingSettings preferences={streamingPreferences} onDeviceSettings={onDeviceSettings}/>}
+          {tab === 'Threads' && window.VellumUI.ThreadSettings && <window.VellumUI.ThreadSettings model={model} models={models} onModel={onModel}/>}
           {tab === 'General' && <window.VellumUI.SettingsOverview.General followUpMode={followUpMode} theme={theme} onTheme={onTheme} dockPosition={dockPosition} onDockPosition={onDockPosition} dockLocked={dockLocked} onDockLocked={onDockLocked} previewRail={previewRail} onDeviceSettings={onDeviceSettings} onNavigate={setTab} model={models.find(item=>item.id===model)} ModelIcon={ModelLogo}/>}
           {tab === 'Appearance' && (
             <React.Fragment>
@@ -9363,7 +9366,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       modes: ['Vellum (Create, learn, and explore)', 'Bots (your bots, each with its own computer)'],
       moreDestinations: ['Projects', 'Memory'],
       settingsSections: {
-        Personal: ['General','Profile','Appearance','Account','Responses','Personalization','Voice','Shortcuts',...(live.petdexOn?['Petdex']:[])],
+        Personal: ['General','Profile','Appearance','Account','Personalization','Voice','Shortcuts',...(live.petdexOn?['Petdex']:[])],
         Workspace: ['Configuration','Providers','Automations','Threads','Archive'],
         Integrations: ['Plugins','Browser','Computer use'],
         note: 'Plugin sections (the settings.sections slot) are added to these groups.',
@@ -9468,6 +9471,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   const commandRuntimeRef=useRef(null),commandStateRef=useRef(null);
   const [commandScope,setCommandScope]=useState(''),[surfaceFindOpen,setSurfaceFindOpen]=useState(false);
   const surfaceFindQuery=useRef('');
+  useEffect(()=>{const add=()=>setCommandScope('add');window.addEventListener('vellum:add-project',add);return()=>window.removeEventListener('vellum:add-project',add);},[]);
   useEffect(()=>{const open=()=>setCommandScope(current=>current?'':'all');window.addEventListener('vellum:open-commands',open);return()=>window.removeEventListener('vellum:open-commands',open);},[]);
   useEffect(()=>{const ready=()=>setCommandsReady(true);window.addEventListener('vellum:commands-ready',ready);return()=>window.removeEventListener('vellum:commands-ready',ready);},[]);
 
@@ -9703,17 +9707,28 @@ const [slashSkills, setSlashSkills] = useState([]);
     const project = projects.find(entry => entry.id === projectId), folders = (window.VellumUI.githubParts?.projectFolders?.() || []).filter(entry => !entry.error);
     return folders.find(entry => (entry.project_ids || []).includes(projectId)) || (project && folders.find(entry => sameName(entry.name, project.name))) || null;
   };
+  const [githubProjectsTick, setGithubProjectsTick] = useState(0);
+  useEffect(() => {const tick = () => setGithubProjectsTick(n => n + 1); window.addEventListener('vellum:github-projects', tick); return () => window.removeEventListener('vellum:github-projects', tick);}, []);
+  // Projects added before names dropped the owner ("owner--repo") take the repository's name, once.
+  useEffect(() => {
+    const folders = window.VellumUI.githubParts?.projectFolders?.() || [];
+    for (const project of projects) {
+      const folder = folders.find(entry => (entry.project_ids || []).includes(project.id));
+      if (!folder || !/--/.test(project.name) || sameName(project.name, folder.name) || !sameName(project.name, String(folder.path || '').split(/[\\/]/).filter(Boolean).at(-1))) continue;
+      Promise.resolve(dispatchConversationAction('project.update', {project_id:project.id, target_revision:project.revision, patch:{name:folder.name}}, {notify:false})).catch(() => {});
+    }
+  }, [projects, githubProjectsTick]);
   const projectForFolder = folder => folder ? (projects.find(entry => (folder.project_ids || []).includes(entry.id)) || projects.find(entry => sameName(entry.name, folder.name)))?.id || null : null;
   // A new chat in a project folder (null: without a project), filed under its sidebar project when there is one.
   const newThreadIn = folder => {
-    setDraftFolder(folder ? {path:folder.path, name:folder.name, project_ids:folder.project_ids || []} : null); setDraftCheckout('current');
+    setDraftFolder(folder ? {path:folder.path, name:folder.name, project_ids:folder.project_ids || []} : null); setDraftCheckout(window.VellumUI.threadPrefs?.().checkout || 'current');
     const projectId = projectForFolder(folder);
     return projectId ? startProjectDraft(projectId) : newChat();
   };
   // The pencil beside a sidebar project: a new chat there, in the project's folder when it has one.
   const newProjectChat = projectId => {
     const folder = folderForProject(projectId);
-    setDraftFolder(folder ? {path:folder.path, name:folder.name, project_ids:folder.project_ids || []} : null); setDraftCheckout('current');
+    setDraftFolder(folder ? {path:folder.path, name:folder.name, project_ids:folder.project_ids || []} : null); setDraftCheckout(window.VellumUI.threadPrefs?.().checkout || 'current');
     return startProjectDraft(projectId);
   };
   const startProjectDraft = projectId => {
@@ -10975,8 +10990,9 @@ const [slashSkills, setSlashSkills] = useState([]);
       void mode;
       return chatId;
     }
-    const turnReasoningMode = existingChat ? existingChat.reasoning_mode || '' : opts.reasoningMode ?? draftReasoningMode;
-    const turnModel = resolveModel(existingChat ? existingChat.model : draftModels.home);
+    // New threads take the default effort from Settings › Threads, and its fallback model when the default is out of usage.
+    const turnReasoningMode = existingChat ? existingChat.reasoning_mode || '' : opts.reasoningMode ?? (draftReasoningMode || window.VellumUI.threadPrefs?.().effort || '');
+    const turnModel = resolveModel(existingChat ? existingChat.model : (window.VellumUI.modelForNewThread || (model => model))(draftModels.home));
     const userMsg = {id: uid(), role: 'user', text, attachments: attach, sent_at:new Date().toISOString()};
     const playbackRequest = FEATURE_FLAGS.realChat ? window.VellumSpotifyPlayback?.beginRequest?.(text) : undefined;
     const reply = vellumReply(text);
@@ -11059,7 +11075,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     openPlugins: () => appNavRef.current?.('apps'),
     // A folder the user adds is a project in the sidebar too, so its chats work in it.
     makeProject: async path => {
-      const name = path.split(/[\\/]/).filter(Boolean).at(-1).slice(0, 80);
+      const name = path.split(/[\\/]/).filter(Boolean).at(-1).replace(/^[^-]+(?:-[^-]+)*?--(?=.)/, '').slice(0, 80);
       let id = projects.find(project => project.name.toLowerCase() === name.toLowerCase())?.id;
       if (!id) id = (await dispatchConversationAction('project.create', {name, memory:'default'}, {notify:false}))?.result?.project?.id;
       if (id) await API.appActions.dispatch({request_id:'github_' + crypto.randomUUID(), action_id:'github.project.link', arguments:{project_id:id, path}}, {source:'ui'});
@@ -11169,6 +11185,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       folder && {id:'thread-in', command:'chat.new', text:'New thread in ' + folder.name, label:<>New thread in <b>{folder.name}</b></>, icon:'PencilSquare', keys:'Ctrl+N', run:() => newThreadIn(folder)},
       {id:'thread-in-menu', text:'New thread in project', label:'New thread in…', icon:'PencilSquare', menu:'folders'},
       {id:'thread-none', command:folder ? 'chat.newNoProject' : 'chat.new', label:'New thread without a project', icon:'NoProject', keys:folder ? 'Ctrl+Alt+N' : 'Ctrl+N', run:() => newThreadIn(null)},
+      {id:'welcome', text:'Show the welcome screen first run onboarding agents', label:'Show the welcome screen', icon:'Sparkle', run:() => {try {sessionStorage.setItem('vellum-show-welcome', '1');} catch {} location.reload();}},
       {id:'project-add', text:'Add project new folder clone', label:'Add project', detail:'New folder, local folder, Git URL or GitHub repository', icon:'FolderPlus', menu:'sources'},
       {id:'triage', text:'Triage an issue', label:'Triage an issue', detail:'Pick an open issue; a new thread looks into it', icon:'GitHub', menu:'issues'},
       chat && {id:'thread-find', command:'find.open', label:'Find in current thread', icon:'Search', keys:'Ctrl+F', run:run('find.open')},
@@ -12482,7 +12499,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenChat={id => runShellMotion('push-back', () => { setShellMode('vellum'); openChat(id); })}
               onOpenAutomation={id => { const task = (automations || []).find(item => item.id === id); if (task) openTriggerInVellum(task); }}
               onClose={() => setBotsInboxOpen(false)}/>}
-            {view === 'chat' && <ChatView newThread={!activeChat && draftFolder ? {folder:draftFolder, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>setDraftFolder(null)} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
+            {view === 'chat' && <ChatView firstRun={!activeChat && !chats.some(item => !item.archived)} newThread={!activeChat && draftFolder ? {folder:draftFolder, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>setDraftFolder(null)} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
               onFork={messageId => dispatchConversationAction('conversation.fork', {conversation_id:activeChatId, through_message_id:messageId})}
@@ -12698,14 +12715,15 @@ function SetupGate({context}) {
   const [handoff, setHandoff] = React.useState(null);
   React.useEffect(() => {
     window.VellumApi.setup.onboarding()
-      .then(result => setGate({loading: false, needs: !!result.needs_onboarding}))
+      // Ctrl+K "Show the welcome screen" opens it again once, for anyone who wants to see it.
+      .then(result => setGate({loading: false, needs: !!result.needs_onboarding || sessionStorage.getItem('vellum-show-welcome') === '1'}))
       .catch(() => setGate({loading: false, needs: false}));
   }, []);
   if (gate.loading) return <main className="account-welcome"><p role="status">Opening Vellum…</p></main>;
   if (gate.needs) {
     const account = context.state.accounts.find(a => a.id === context.state.active_account_id) || null;
-    return <window.VellumUI.Onboarding api={window.VellumApi.setup} account={account}
-      onDone={result => {setHandoff(result || {}); setGate({loading: false, needs: false});}}/>;
+    return <window.VellumUI.Welcome api={window.VellumApi.setup} account={account}
+      onDone={result => {try {sessionStorage.removeItem('vellum-show-welcome');} catch {} setHandoff(result || {}); setGate({loading: false, needs: false});}}/>;
   }
   return <App setupHandoff={handoff}/>;
 }

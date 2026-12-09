@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1170,
-      "sha256": "ec5d5825d3da6d968c4349e93c8086af327e8dde736fa0aa7761ad4f440adc79"
+      "count": 1173,
+      "sha256": "ff8952bc32a110bb3daac2ad9099e8177e13feec3c0f636b03a84cd5445941bf"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -238,8 +238,8 @@
       "sha256": "2129ee16ab98707fca5c377acfcce735b6249d84554d89318e393b2389bd3a12"
     },
     "design/Velllum/uploads/components/streaming-text.js": {
-      "count": 11,
-      "sha256": "c126eb21dd72ba4378b29c3c145d96a2455cb4b5b57894e5264d1341e704d565"
+      "count": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/thinking-orbs.jsx": {
       "count": 0,
@@ -402,8 +402,12 @@
       "sha256": "3e5a2c04239cab283e3422023aaa22a11f560a4704ed61ea207e3a9660f01b7c"
     },
     "design/Velllum/uploads/components/github-details.jsx": {
-      "count": 70,
-      "sha256": "ec70e8d9a23b9b68a02e118dba9dbc1d8d3f137411da8b81956460b7aaff4b59"
+      "count": 95,
+      "sha256": "9f2f7176ad42a48956d620612b71138de54a38c9778415d448fe3b8677e98650"
+    },
+    "design/Velllum/uploads/components/welcome.jsx": {
+      "count": 18,
+      "sha256": "33e62ee6bac10b3dc4e8e6d5c11d5546ce0079746e9fc539d2e2b2ca97b80a15"
     }
   },
   "covered": [

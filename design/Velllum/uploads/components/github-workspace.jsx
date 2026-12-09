@@ -31,6 +31,7 @@
     note:<path d="M2.8 3.5h10.4v7.6H8.4L5.4 13.4v-2.3H2.8z"/>,
     commit:<><circle cx="8" cy="8" r="2.6"/><path d="M2 8h3.4M10.6 8H14"/></>,
     folder:<path d="M2 12.5v-9h4l1.5 1.8H14v7.2z"/>,
+    clock:<><circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.4 1.6"/></>,
     laptop:<path d="M3.5 3.5h9v6.8h-9zM1.8 12.6h12.4"/>,
     globe:<><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c-4 4-4 8 0 12M8 2c4 4 4 8 0 12"/></>,
     eye:<><path d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.9"/></>,
@@ -348,7 +349,8 @@
   const Option=({icon,label,hint,on,onClick,disabled,end,title})=><div className="gh-option-row"><button type="button" className="gh-option" aria-pressed={on} disabled={disabled} title={title} onClick={onClick}>{icon&&<Icon name={icon} size={15}/>}<span>{label}{hint&&<small>{hint}</small>}</span>{on&&<Icon name="check" size={14}/>}</button>{end}</div>;
 
   // ---- Threads settings (T3 Code's): kept on this device ----
-  const THREAD_DEFAULTS={settleOnMerge:true,settleAfterDays:0,keepPulls:true,baseDirectory:'',hostFolders:false,resumeAfterLimits:false,titleWriter:'model',titleInstructions:'',streaming:'live'};
+  const THREAD_DEFAULTS={settleOnMerge:true,settleAfterDays:0,keepPulls:true,baseDirectory:'',hostFolders:false,resumeAfterLimits:false,titleWriter:'model',titleInstructions:'',streaming:'live',checkout:'current',effort:'',fallbackModel:'',snoozeAtLimits:false,
+    snoozeOptions:[{kind:'in',n:1,unit:'hour'},{kind:'in',n:3,unit:'hour'},{kind:'today',at:'18:00'},{kind:'tomorrow',at:'09:00'},{kind:'day',day:1,at:'09:00'}]};
   const threadWatchers=new Set();
   const threadPrefs=()=>{try{return {...THREAD_DEFAULTS,...JSON.parse(localStorage.getItem('vellum-thread-settings')||'{}')};}catch{return {...THREAD_DEFAULTS};}};
   let threadSnapshot=JSON.stringify(threadPrefs());
@@ -370,7 +372,7 @@
   let projectData=null;const projectWatchers=new Set();
   async function loadProjects(){
     const next=await api().projects();
-    if(JSON.stringify(next)!==JSON.stringify(projectData)){projectData=next;projectWatchers.forEach(tell=>tell());}
+    if(JSON.stringify(next)!==JSON.stringify(projectData)){projectData=next;projectWatchers.forEach(tell=>tell());window.dispatchEvent(new Event('vellum:github-projects'));}
     return next;
   }
   function useProjects(){
