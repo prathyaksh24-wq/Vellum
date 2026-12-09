@@ -1,5 +1,6 @@
 """The Diff tab's turns and commits: what each reply changed, even with no project or after a commit and push."""
 import asyncio
+import contextlib
 
 from agent.cli_engines import protocols, turn_changes
 from agent.plugins.github_workspace import GitHubWorkspaceError
@@ -114,7 +115,8 @@ def test_a_claude_reply_records_its_edit(tmp_path):
     turn = protocols.Turn(app=protocols.App(command=[], env={}, cwd=str(tmp_path)), model="", prompt=lambda _: "hi", ask=None)
 
     async def collect():
-        return [e async for e in protocols._claude_events(Process(), turn) if e[0] == "changes"]
+        held = protocols._Held(Process(), (), contextlib.ExitStack(), turn)  # the app as Vellum keeps it between replies
+        return [e async for e in protocols._claude_events(held, turn) if e[0] == "changes"]
 
     events = asyncio.run(collect())
     assert events == [("changes", {"before": [str(target)]}), ("changes", {"after": [str(target)]})]
