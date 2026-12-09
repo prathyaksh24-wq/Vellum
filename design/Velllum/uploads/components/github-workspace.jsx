@@ -68,9 +68,11 @@
   const took=seconds=>seconds>=3600?Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m':seconds>=60?Math.floor(seconds/60)+'m '+seconds%60+'s':seconds?seconds+'s':'';
   const Size=({additions,deletions})=>additions||deletions?<span className="gh-size"><b>+{additions.toLocaleString()}</b><i>−{deletions.toLocaleString()}</i></span>:null;
   // GitHub text: the HTML it allows is not shown.
-  const HIDDEN=/<!--[\s\S]*?-->|<img\b[^>]*>|<\/?(?:details|summary|sub|sup|br|p|div|picture|source|h\d|table|tbody|thead|tr|td|th|a|kbd|b|i|em|strong|ul|ol|li|hr)\b[^>]*>/gi;
-  // Again until nothing changes, so removing one tag never leaves another behind; React shows what is left as text.
-  const plain=text=>{let value=String(text||''),last;do{last=value;value=value.replace(HIDDEN,'');}while(value!==last);return value.replace(/<!--/g,'').replace(/\n{3,}/g,'\n\n').trim();};
+  const HIDDEN=/<img\b[^>]*>|<\/?(?:details|summary|sub|sup|br|p|div|picture|source|h\d|table|tbody|thead|tr|td|th|a|kbd|b|i|em|strong|ul|ol|li|hr)\b[^>]*>/gi;
+  // Read once from the start, so what is skipped can never join into a new comment; an unclosed one hides the rest.
+  const uncommented=text=>{let out='',at=0;for(let open=text.indexOf('<!--');open>=0;open=text.indexOf('<!--',at)){out+=text.slice(at,open);const close=text.indexOf('-->',open+4);at=close<0?text.length:close+3;}return out+text.slice(at);};
+  // Tags again until nothing changes, so removing one never leaves another behind; React shows what is left as text.
+  const plain=text=>{let value=String(text||''),last;do{last=value;value=uncommented(value).replace(HIDDEN,'');}while(value!==last);return value.replace(/\n{3,}/g,'\n\n').trim();};
   const Markdown=({text})=>{const value=plain(text);return value?<div className="gh-markdown"><window.VellumUI.AnswerMarkdown text={value}/></div>:null;};
   const problem=error=>String(error?.detail?.message||(typeof error?.detail==='string'?error.detail:'')||error?.message||'GitHub did not answer.');
   function checkCounts(pull){
