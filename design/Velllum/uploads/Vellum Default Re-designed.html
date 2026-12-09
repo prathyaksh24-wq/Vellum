@@ -3956,7 +3956,7 @@ const runShellMotion = (kind, apply, from) => {
 };
 
 const noSettled = () => new Set();
-const Sidebar = ({onNewThread, shellMode='vellum', onShellMode, chats, conversationLibrary, projects, automations=[], onOpenTask, activeChatId, view, renamingId, projRenamingId, secOpen, expandedProj, onToggleSec, onToggleProj, onNewChat, onSearch, onSmartView, onNav, onOpenChat, onChatMenu, onChatAction, onRename, onNewProject, onProjectMenu, onProjectRename, onOpenProject, onProjectNewChat, onMoveChat, onProjectAction, projectMenuId, hoverEnabled=true}) => {
+const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, chats, conversationLibrary, projects, automations=[], onOpenTask, activeChatId, view, renamingId, projRenamingId, secOpen, expandedProj, onToggleSec, onToggleProj, onNewChat, onSearch, onSmartView, onNav, onOpenChat, onChatMenu, onChatAction, onRename, onNewProject, onProjectMenu, onProjectRename, onOpenProject, onProjectNewChat, onMoveChat, onProjectAction, projectMenuId, hoverEnabled=true}) => {
   const [activityOnly,setActivityOnly]=useState(false),[recentLimit,setRecentLimit]=useState(16);
   const [projectSort,setProjectSort]=useState('recent'),[recentSort,setRecentSort]=useState('recent'),[recentFilter,setRecentFilter]=useState('unassigned');
   const sort=(a,b)=>recentSort==='name'?a.title.localeCompare(b.title):(Date.parse(b.updated_at||b.created_at)||0)-(Date.parse(a.updated_at||a.created_at)||0);
@@ -4004,7 +4004,7 @@ const Sidebar = ({onNewThread, shellMode='vellum', onShellMode, chats, conversat
   const row=(chat,zone)=><ChatRow key={chat.id} chat={chat} project={projects.find(project=>project.id===chat.projectId)} active={view==='chat'&&chat.id===activeChatId} renaming={renamingId===chat.id} onOpen={()=>onOpenChat(chat.id)} onMenu={event=>onChatMenu(chat.id,event)} onRename={title=>onRename(chat.id,title)} onStartRename={onChatAction?()=>onChatAction(chat.id,'rename'):undefined} onDragPointer={zone?event=>drag.start(event,{kind:'chat',id:chat.id,fromZone:zone}):undefined} onPin={onChatAction?()=>onChatAction(chat.id,'pin'):undefined} onArchive={onChatAction?()=>onChatAction(chat.id,'archive'):undefined}/>;
   return <window.VellumUI.SidebarHoverProvider enabled={hoverEnabled&&!drag.dragging}><aside className="sidebar shell-conversations" data-ui-reference="sidebar" aria-label="Conversations">
     <div className="sb-head"><window.VellumUI.ModeSwitcher mode={shellMode} onMode={onShellMode}/><div className="shell-heading-actions"><button type="button" className="tbtn" aria-label="View chat activity" aria-pressed={activityOnly} title="Chat activity" onClick={()=>setActivityOnly(!activityOnly)}><IcBell size={17}/>{attention.length>0&&<span className="shell-attention-dot"/>}</button><button type="button" className="tbtn" data-command="commands.open" aria-label="Search chats" title="Search chats" onClick={onSearch}><IcSearch size={17}/></button></div></div>
-    <div className="sb-primary">{onNewThread && window.VellumUI.NewThreadButton ? <window.VellumUI.NewThreadButton className="sb-row" onNew={onNewThread}><span className="sb-ic"><IcPencilSq/></span>New chat</window.VellumUI.NewThreadButton> : <><button type="button" className="sb-row" data-command="chat.new" title="New chat" onClick={onNewChat}><span className="sb-ic"><IcPencilSq/></span>New chat</button></>}</div>
+    <div className="sb-primary">{onNewThread && window.VellumUI.NewThreadButton ? <window.VellumUI.NewThreadButton className="sb-row" onNew={onNewThread} onPick={onPickThread}><span className="sb-ic"><IcPencilSq/></span>New chat</window.VellumUI.NewThreadButton> : <><button type="button" className="sb-row" data-command="chat.new" title="New chat" onClick={onNewChat}><span className="sb-ic"><IcPencilSq/></span>New chat</button></>}</div>
     <div className="sb-scroll">
       {activityOnly?<section className="sidebar-recent"><h2>Activity <span>{attention.length}</span></h2>{attention.map(chat=>row(chat))}{!attention.length&&<p className="sb-empty">No chats need attention.</p>}</section>:<>
         {!pinnedChats.length&&draggingChat&&<div className="sb-drop-hint-anchor"><div className="sb-drop-hint" data-drop-zone="pinned"><IcPin size={13}/>Drop here to pin</div></div>}
@@ -4272,7 +4272,7 @@ const ModelDrop = ({model, models = MODELS, drop, onPick, onClose, reasoningMode
   </Popover>;
 };
 
-const COMPOSER_PLACEHOLDER = 'Ask anything. @ files, / commands and skills';
+const COMPOSER_PLACEHOLDER = 'Ask anything. @ files, $ skills, / commands';
 const LANDING_PLACEHOLDERS = ['Ask anything?', 'Search your library?', 'Draft something new?', 'Think out loud?', 'Plan the week?'];
 
 /* models â€” backend-canonical fallback list. Live /api/models replaces this on boot. */
@@ -6055,7 +6055,13 @@ const cleanVisibleAnswer = (value,msg) => {
   return text;
 };
 
+const noThreadPrefs = () => ({});
+const noLimitResume = () => {};
+// While a reply streams, Settings › Threads › Response streaming may hold back the paragraph still being written.
+const finishedParagraphs = text => { const value = String(text || ''), end = value.lastIndexOf('\n\n'); return end < 0 ? '' : value.slice(0, end); };
 const AssistantTurn = ({msg, onRegen, onAnswerNow, onOpenActivity, onFork, onShare}) => {
+  const streaming = (window.VellumUI.useThreadPrefs || noThreadPrefs)().streaming;
+  if (msg.streaming && streaming === 'paragraphs') msg = {...msg, text:finishedParagraphs(msg.text)};
   if (msg.phase === 'queued') return <div className="turn"><div className="ref-line"><IcChat size={14}/>Queued — this message will run after the current response.</div></div>;
   const visibleMsg={...msg,text:cleanVisibleAnswer(msg.text,msg)};
   return <div className="turn"><window.VellumUI.StreamingResponse
@@ -6107,7 +6113,6 @@ const ChatView = ({newThread=null, chat, project, model, setModel, models = MODE
   return (
     <div className="thread-wrap">
       <div className="thread-col">
-      {project && <div className="crumb"><IcFolder size={13}/>{project.name}</div>}
 
       {/* The rail steps aside while a workspace tab (browser, files…) shares the screen. */}
       {!hidePreviewRail && <ConversationPreviewRail messages={msgs}/>}
@@ -9463,6 +9468,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   const commandRuntimeRef=useRef(null),commandStateRef=useRef(null);
   const [commandScope,setCommandScope]=useState(''),[surfaceFindOpen,setSurfaceFindOpen]=useState(false);
   const surfaceFindQuery=useRef('');
+  useEffect(()=>{const open=()=>setCommandScope(current=>current?'':'all');window.addEventListener('vellum:open-commands',open);return()=>window.removeEventListener('vellum:open-commands',open);},[]);
   useEffect(()=>{const ready=()=>setCommandsReady(true);window.addEventListener('vellum:commands-ready',ready);return()=>window.removeEventListener('vellum:commands-ready',ready);},[]);
 
   const refreshSpotify = async () => {
@@ -9691,9 +9697,27 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (FEATURE_FLAGS.realConversations) return dispatchConversationAction('conversation.new', {}, {applyNavigation:false});
     return null;
   };
-  // A new chat in a project folder (null: without a project).
-  const newThreadIn = folder => {setDraftFolder(folder ? {path:folder.path,name:folder.name} : null);setDraftCheckout('current');return newChat();};
+  // A sidebar project and its folder go together: linked by the folder, or by the same name.
+  const sameName = (a, b) => String(a || '').trim().toLocaleLowerCase() === String(b || '').trim().toLocaleLowerCase();
+  const folderForProject = projectId => {
+    const project = projects.find(entry => entry.id === projectId), folders = (window.VellumUI.githubParts?.projectFolders?.() || []).filter(entry => !entry.error);
+    return folders.find(entry => (entry.project_ids || []).includes(projectId)) || (project && folders.find(entry => sameName(entry.name, project.name))) || null;
+  };
+  const projectForFolder = folder => folder ? (projects.find(entry => (folder.project_ids || []).includes(entry.id)) || projects.find(entry => sameName(entry.name, folder.name)))?.id || null : null;
+  // A new chat in a project folder (null: without a project), filed under its sidebar project when there is one.
+  const newThreadIn = folder => {
+    setDraftFolder(folder ? {path:folder.path, name:folder.name, project_ids:folder.project_ids || []} : null); setDraftCheckout('current');
+    const projectId = projectForFolder(folder);
+    return projectId ? startProjectDraft(projectId) : newChat();
+  };
+  // The pencil beside a sidebar project: a new chat there, in the project's folder when it has one.
   const newProjectChat = projectId => {
+    const folder = folderForProject(projectId);
+    setDraftFolder(folder ? {path:folder.path, name:folder.name, project_ids:folder.project_ids || []} : null); setDraftCheckout('current');
+    return startProjectDraft(projectId);
+  };
+  const startProjectDraft = projectId => {
+    setPluginDraft(null);
     navigationEpochRef.current+=1;
     applyNewChatNavigation(projectId);
     setSecOpen(value=>({...value,projects:true}));
@@ -10674,7 +10698,8 @@ const [slashSkills, setSlashSkills] = useState([]);
   const autoTitleChats = useRef(new Set());
   const autoTitleChat = async (chatId, message, reply) => {
     try {
-      const result = await API.conversations.suggestTitle(String(message || '').slice(0, 4000), String(reply || '').slice(0, 4000));
+      const prefs = window.VellumUI.threadPrefs?.() || {};
+      const result = await API.conversations.suggestTitle(String(message || '').slice(0, 4000), String(reply || '').slice(0, 4000), {writer:prefs.titleWriter || 'model', instructions:prefs.titleInstructions || ''});
       const title = String(result?.title || '').trim();
       // A rename by the user while this was running wins.
       if (!title || !autoTitleChats.current.delete(chatId)) return;
@@ -11126,6 +11151,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     const timer = setTimeout(async () => { for (const id of recentCardIds.split('|')) { try { await window.VellumUI.loadChatCard?.(id); } catch {} } }, 3000);
     return () => clearTimeout(timer);
   }, [recentCardIds]);
+  // Settings › Threads › Resume after usage limits: run the stopped reply again once the limit resets.
+  (window.VellumUI.useLimitResume || noLimitResume)(chats, (chatId, messageId) => regenerate(messageId, chatId));
   // The project of the chat in front: Ctrl+N starts the next chat there, as in T3 Code.
   const currentFolder = () => { const card = activeChatCardId && window.VellumUI.chatCard?.(activeChatCardId); return card?.folder ? {path:card.home, name:card.name} : (!activeChat ? draftFolder : null); };
   // The first message of a chat in a project: attach the folder (or make its worktree) before the turn runs there.
@@ -11143,14 +11170,43 @@ const [slashSkills, setSlashSkills] = useState([]);
       {id:'thread-in-menu', text:'New thread in project', label:'New thread in…', icon:'PencilSquare', menu:'folders'},
       {id:'thread-none', command:folder ? 'chat.newNoProject' : 'chat.new', label:'New thread without a project', icon:'NoProject', keys:folder ? 'Ctrl+Alt+N' : 'Ctrl+N', run:() => newThreadIn(null)},
       {id:'project-add', text:'Add project new folder clone', label:'Add project', detail:'New folder, local folder, Git URL or GitHub repository', icon:'FolderPlus', menu:'sources'},
+      {id:'triage', text:'Triage an issue', label:'Triage an issue', detail:'Pick an open issue; a new thread looks into it', icon:'GitHub', menu:'issues'},
       chat && {id:'thread-find', command:'find.open', label:'Find in current thread', icon:'Search', keys:'Ctrl+F', run:run('find.open')},
       chat && {id:'thread-copy', label:'Copy thread', detail:chat.title, icon:'Copy', run:() => copyThread(chat)},
       chat && {id:'thread-details', command:'workspace.summary', label:'Thread details', icon:'Summary', keys:'Ctrl+Shift+S', run:run('workspace.summary')},
       chat && card?.folder && {id:'thread-diff', label:'Show diff', detail:card.branch || '', icon:'Diff', run:() => openGitHubPanel({kind:'changes', path:card.folder, branch:card.branch, base:card.compared, uncommitted:!card.compared})},
       chat && card?.pull && {id:'thread-pull', label:'Show pull request', detail:'#' + card.pull.number + ' ' + (card.pull.title || ''), icon:'PullRequest', run:() => openGitHubPanel({kind:'pull', repo:card.pull.repo, number:card.pull.number})},
+      chat && card?.repo && {id:'link-pull', text:'Link pull request to thread', label:'Link pull request to thread', detail:card.pull ? 'Now #' + card.pull.number : card.repo, icon:'PullRequest', menu:'link-pull', repo:card.repo},
+      chat && {id:'linked', text:'Show linked items', label:'Show linked items', icon:'Link', rows:linkedItems(chat, card)},
       {id:'pulls', command:'pulls.open', label:'Pull requests', icon:'PullRequest', run:run('pulls.open')},
       {id:'issues', command:'issues.open', label:'Issues', icon:'GitHub', run:run('issues.open')},
     ].filter(Boolean);
+  };
+  // What this thread is tied to: its project, branch or worktree, and pull request.
+  const linkedItems = (chat, card) => [
+    card?.folder && {id:'linked-project', label:card.name, detail:(card.worktree ? 'Worktree · ' : 'Project · ') + card.folder, icon:'Folder', group:'Linked items', run:() => requestAnimationFrame(() => commandRuntimeRef.current?.execute('workspace.summary', {overlay:false, browser:workspaceBrowserVisible}))},
+    card?.branch && {id:'linked-branch', label:card.branch, detail:card.changes ? 'Uncommitted changes' : card.compared ? 'Changes vs ' + card.compared : 'Branch', icon:'Diff', group:'Linked items', run:() => openGitHubPanel({kind:'changes', path:card.folder, branch:card.branch, base:card.compared, uncommitted:!card.compared})},
+    card?.pull && {id:'linked-pull', label:'#' + card.pull.number + ' ' + (card.pull.title || ''), detail:card.pull.repo + ' · ' + (card.pull.state || 'open'), icon:'PullRequest', group:'Linked items', run:() => openGitHubPanel({kind:'pull', repo:card.pull.repo, number:card.pull.number})},
+  ].filter(Boolean);
+  // Triage an issue (T3 Code): a new thread, in the issue's project when it is one of yours, reads it and reports back.
+  const triageIssue = async issue => {
+    const id = uid(), folder = (window.VellumUI.githubParts?.projectFolders?.() || []).find(entry => !entry.error && sameName(entry.repo, issue.repo)) || null;
+    try {
+      if (folder) await window.VellumUI.startThreadIn(folder, 'current', id);
+      const {prompt} = await window.VellumApi.github.prompt({kind:'triage_issue', repo:issue.repo, number:issue.number, conversation_id:id});
+      setDraftFolder(null);
+      sendMessage(prompt, [], {forceNew:true, newChatId:id, projectId:projectForFolder(folder)});
+    } catch (error) { pushToast(error.message || 'That issue could not be triaged.'); }
+  };
+  // Link pull request to thread: this chat follows the pull request from now on.
+  const linkPullToThread = async pull => {
+    const id = activeChatCardId; if (!id) return;
+    try {
+      const receipt = await window.VellumApi.appActions.dispatch({request_id:'github_' + crypto.randomUUID(), action_id:'github.chat.link', arguments:{conversation_id:id, repo:pull.repo, number:pull.number}}, {source:'ui'});
+      if (receipt.status !== 'applied') throw new Error(receipt.message || 'The pull request could not be linked.');
+      window.VellumUI.loadChatCard?.(id)?.catch?.(() => {});
+      pushToast('This thread now follows #' + pull.number + '.');
+    } catch (error) { pushToast(error.message || 'The pull request could not be linked.'); }
   };
   const sendInFolder = async (text, attach) => {
     const id = uid(), folder = draftFolder;
@@ -12349,7 +12405,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         <div inert={settingsOpen?'':undefined} aria-hidden={settingsOpen?true:undefined} data-rail-preview={railPreview||''} className={'body app-shell' + (view==='music'?' music-active':'') + (browserPanelVisible && view !== 'music' ? ' browser-active' : '')} style={{'--workspace-sidebar-width':sidebarWidth+'px'}}>
           <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={()=>openSearch()} onNotifications={openNotifications} unread={notificationState.unread} youtubeUnread={notificationState.youtube && view!=='youtube'} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
-          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={()=>openSearch()} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>railNav('apps')} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects} activeChatId={activeChatId} view={view}
+          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={()=>openSearch()} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>railNav('apps')} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
                 secOpen={secOpen} expandedProj={expandedProj} onToggleSec={toggleSec} onToggleProj={toggleProj}
                 onTogglePin={() => {sidebarHoverSuppressed.current=sidebarPinned;setSidebarPeeking(false);dispatchSidebarVisibility(!sidebarPinned, {learn:true});}} pinned={sidebarPinned} onNewChat={newChat} onSearch={() => openSearch()}
@@ -12426,7 +12482,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenChat={id => runShellMotion('push-back', () => { setShellMode('vellum'); openChat(id); })}
               onOpenAutomation={id => { const task = (automations || []).find(item => item.id === id); if (task) openTriggerInVellum(task); }}
               onClose={() => setBotsInboxOpen(false)}/>}
-            {view === 'chat' && <ChatView newThread={!activeChat && draftFolder ? {folder:draftFolder, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>setDraftFolder(null)} : null} githubBar={activeChat && <window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
+            {view === 'chat' && <ChatView newThread={!activeChat && draftFolder ? {folder:draftFolder, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>setDraftFolder(null)} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
               onFork={messageId => dispatchConversationAction('conversation.fork', {conversation_id:activeChatId, through_message_id:messageId})}
@@ -12572,7 +12628,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         {viewer && <div className="lightbox" onClick={() => setViewer(null)}><img src={viewer} alt="attachment"/></div>}
 
         {addProjectStep&&window.VellumUI.githubParts&&<window.VellumUI.githubParts.AddProject host={githubHost} start={addProjectStep} onClose={()=>setAddProjectStep('')}/>}
-        {commandScope&&<window.VellumUI.CommandMenu runtime={commandsRuntime} chats={chats} projects={projects} scope={commandScope} actions={paletteActions()} onNewIn={folder=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});newThreadIn(folder);}} onAddProject={setAddProjectStep} onClose={()=>setCommandScope('')} onChat={id=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});openChat(id);}} onProject={id=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});openProject(id);}} onCommand={id=>requestAnimationFrame(()=>commandRuntimeRef.current?.execute(id,{overlay:false,browser:workspaceBrowserVisible}))}/>}
+        {commandScope&&<window.VellumUI.CommandMenu runtime={commandsRuntime} chats={chats} projects={projects} scope={commandScope} actions={paletteActions()} onTriage={issue=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});triageIssue(issue);}} onLinkPull={linkPullToThread} onNewIn={folder=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});newThreadIn(folder);}} onAddProject={setAddProjectStep} onClose={()=>setCommandScope('')} onChat={id=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});openChat(id);}} onProject={id=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});openProject(id);}} onCommand={id=>requestAnimationFrame(()=>commandRuntimeRef.current?.execute(id,{overlay:false,browser:workspaceBrowserVisible}))}/>}
         {surfaceFindOpen&&<window.VellumUI.SurfaceFind onFind={rootFind} onClose={()=>setSurfaceFindOpen(false)}/>}
         {shortcutsOpen && <ShortcutsModal numberPrimary={deviceSettings.values.number_shortcuts||'tabs'} onNumberPrimary={number_shortcuts=>dispatchDeviceSettings({number_shortcuts})} dictationShortcuts={dictationShortcuts} onClose={() => setShortcutsOpen(false)}/>}
         {customInstrOpen && <CustomInstructionsModal value={customInstr} onSave={async v => { const receipt = await dispatchDeviceSettings({personalization:{custom:v}}); if (receipt?.status === 'applied') setCustomInstrOpen(false); }} onClose={() => setCustomInstrOpen(false)}/>}

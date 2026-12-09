@@ -40,11 +40,12 @@ export function activeToken(state){
   if(!selection.empty || !selection.$from.parent.inlineContent)return null;
   const before=selection.$from.parent.textBetween(0,selection.$from.parentOffset,'\n','\uFFFC');
   if((before.match(/```/g)||[]).length%2 || (before.split('\n').at(-1).match(/`/g)||[]).length%2)return null;
-  const match=/(?:^|[\s([{])([/@])([^\s/@\uFFFC]{0,128})$/u.exec(before);
-  if(!match)return null;
+  // / commands, $ skills (as in T3 Code), @ references. "$5" stays plain text.
+  const match=/(?:^|[\s([{])([/@$])([^\s/@$\uFFFC]{0,128})$/u.exec(before);
+  if(!match || (match[1]==='$' && match[2] && !/^[\p{L}_]/u.test(match[2])))return null;
   const from=selection.from-match[2].length-1;
   const after=selection.$from.parent.textBetween(selection.$from.parentOffset,selection.$from.parent.content.size,'\n','\uFFFC');
-  const suffix=/^[^\s/@\uFFFC]*/u.exec(after)[0];
+  const suffix=/^[^\s/@$\uFFFC]*/u.exec(after)[0];
   const token={trigger:match[1],query:match[2],from,to:selection.from+suffix.length,caret:selection.from};
   token.key=[token.trigger,token.query,token.from,token.to,token.caret].join(':');
   return token;
@@ -83,8 +84,11 @@ export function commandCandidates(token,commands){
   const query=scoped?token.query.slice(colon+1):token.query;
   return categorized(rankCandidates(scoped?rows.filter(row=>row.sectionId===scope):rows,query,1000),{scoped,preview:!query});
 }
+// $ lists installed skills only.
+export function skillCandidates(token,commands){return commandCandidates({...token,query:'skills:'+token.query},commands.filter(item=>item.kind==='skill'));}
 export async function suggestionCandidates(token,commands,providers,signal){
   if(token.trigger==='/')return commandCandidates(token,commands);
+  if(token.trigger==='$')return skillCandidates(token,commands);
   if(!token.query){
     // Bots are listed by name at the top; the other providers stay as Browse context categories.
     const bots=providers.find(provider=>provider.id==='agents');
@@ -234,9 +238,11 @@ export function composerComponent(React,ReactDOM){
         dispatchTransaction(transaction){const state=view.state.apply(transaction);view.updateState(state);if(transaction.docChanged && !transaction.getMeta('external-draft'))latest.current.onChange(editorText(state.doc));sync();},
         handleKeyDown(_view,event){
           if(view.composing || composing.current || event.isComposing || event.keyCode===229)return false;
+          // Ctrl+K in the chat composer opens the command palette, as in T3 Code; other text fields keep it.
+          if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='k'){event.preventDefault();window.dispatchEvent(new Event('vellum:open-commands'));return true;}
           const current=latest.current,active=suggestionKey.getState(view.state).token;
           const ready=active && current.menu.key===active.key && !current.menu.loading;
-          const items=ready?current.menu.items:active?.trigger==='/'?commandCandidates(active,current.commands):[];
+          const items=ready?current.menu.items:active?.trigger==='/'?commandCandidates(active,current.commands):active?.trigger==='$'?skillCandidates(active,current.commands):[];
           const index=ready?current.menu.index:0;
           if(active && event.key==='Escape'){
             event.preventDefault();event.stopPropagation();
@@ -321,22 +327,25 @@ export function composerComponent(React,ReactDOM){
       return h('svg',{width:18,height:18,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,strokeLinejoin:'round',strokeLinecap:'round','aria-hidden':true},h('path',{d:icons[item.type==='scope'?item.scope:item.sectionId] || icons.files}));
     };
     const rows=[];let previousSection='';
-    if(menu.loading || menu.error || !menu.items.length)rows.push(h('div',{key:'status',className:'composer-suggestion-status',role:'status'},menu.loading?'Searching…':menu.error || 'No matching '+(token?.trigger==='/'?'commands.':'references.')));
+    if(menu.loading || menu.error || !menu.items.length)rows.push(h('div',{key:'status',className:'composer-suggestion-status',role:'status'},menu.loading?'Searching…':menu.error || 'No matching '+(token?.trigger==='/'?'commands.':token?.trigger==='$'?'skills.':'references.')));
+    // Commands and skills read as T3 Code's: "/name  what it does", one line each.
+    const listed=token?.trigger==='/'||token?.trigger==='$';
+    const nameOf=item=>!listed||item.type==='scope'?item.label:token.trigger==='$'?'$'+item.label:item.type==='command'?'/'+(item.k||item.id):item.sectionId==='skills'?'/skill:'+item.label:item.label;
     for(const [index,item] of menu.items.entries()){
-      if(item.section && item.section!==previousSection){previousSection=item.section;rows.push(h('div',{key:'heading:'+item.section,id:id+'-section-'+item.sectionId,role:'presentation',className:'composer-suggestion-heading'},item.section));}
+      if(item.section && item.section!==previousSection && !(token?.trigger==='$')){previousSection=item.section;rows.push(h('div',{key:'heading:'+item.section,id:id+'-section-'+item.sectionId,role:'presentation',className:'composer-suggestion-heading'},item.section));}
       rows.push(h('div',{
         key:item.id,id:id+'-'+index,role:'option','aria-selected':index===menu.index,'aria-describedby':item.section?id+'-section-'+item.sectionId:undefined,'data-shared-row':'',className:'composer-suggestion',
         onPointerMove:event=>{
           const point={x:event.clientX,y:event.clientY};if(lastPointer.current?.x===point.x && lastPointer.current?.y===point.y)return;
           lastPointer.current=point;navigation.current='pointer';if(index!==menu.index)setMenu(current=>({...current,index}));
         },onPointerDown:event=>event.preventDefault(),onClick:()=>select(item),
-      },h('span',{className:'composer-suggestion-icon','aria-hidden':true},iconFor(item)),h('span',{className:'composer-suggestion-copy'},h('strong',null,item.label),h('small',null,item.description||'')),h('span',{className:'composer-suggestion-kind'},item.type==='scope'?'Browse':item.reference?.kind==='agent'?'Bot':item.owner||'')));
+      },h('span',{className:'composer-suggestion-icon','aria-hidden':true},iconFor(item)),h('span',{className:'composer-suggestion-copy'},h('strong',null,nameOf(item)),h('small',null,item.description||'')),(item.type==='scope'||item.reference?.kind==='agent'||item.owner)&&h('span',{className:'composer-suggestion-kind'},item.type==='scope'?'Browse':item.reference?.kind==='agent'?'Bot':item.owner)));
     }
     if(menu.notice)rows.push(h('div',{key:'notice',className:'composer-suggestion-status',role:'status'},menu.notice));
     const SharedRows=window.VellumUI?.SharedRowBackground;
     const content=SharedRows?h(SharedRows,{className:'composer-suggestion-rows',refreshKey:menu.key+':'+menu.index,hoverEnabled:navigation.current!=='keyboard',revealActive:false},rows):rows;
     const overlay=open && ReactDOM.createPortal(h('div',{
-      ref:popup,id,role:'listbox','aria-label':token.trigger==='/'?'Commands, skills and agents':'References','data-composer-popup':'',className:'composer-suggestions',
+      ref:popup,id,role:'listbox','aria-label':token.trigger==='/'?'Commands, skills and agents':token.trigger==='$'?'Skills':'References','data-composer-popup':'','data-trigger':listed?'list':'references',className:'composer-suggestions',
       onWheel:()=>{navigation.current='scroll';},onTouchMove:()=>{navigation.current='scroll';},
       'data-placement':geometry.side,style:{left:geometry.left,top:geometry.top,width:geometry.width,maxHeight:geometry.maxHeight,transform:geometry.transform},
     },content),document.body);

@@ -7,16 +7,37 @@
   const SOURCES=[['name','New project','Start a new Git repository from a name','FolderPlus'],['folder','Local folder','Browse a folder on disk','FolderOpen'],['url','Git URL','Clone from a remote URL','Link'],['repo','GitHub repository','Clone GitHub owner/repo','GitHub']];
   const Glyph=props=>React.createElement(window.VellumUI.WorkspaceIcon||window.VellumUI.AppIcon,props);
   const noProjects=()=>({data:null});
-  function CommandMenu({runtime,chats=[],projects=[],scope='all',actions=[],onClose,onCommand,onChat,onProject,onNewIn,onAddProject}){
-    const [query,setQuery]=useState(''),[active,setActive]=useState(''),[menu,setMenu]=useState(scope==='projects'?'projects':''),input=useRef(null),panel=useRef(null),previous=useRef(document.activeElement);
+  // Lists read from GitHub when their row is opened: open issues to triage, pull requests to link.
+  function useRemote(menu,actions){
+    const [state,setState]=useState({menu:'',rows:null,error:''});
+    useEffect(()=>{
+      if(menu!=='issues'&&menu!=='link-pull'){setState({menu:'',rows:null,error:''});return;}
+      let live=true;const link=actions.find(action=>action.menu==='link-pull');
+      setState({menu,rows:null,error:''});
+      window.VellumApi.github.items(menu==='issues'?{kind:'issue',state:'open',scope:'all'}:{kind:'pull',state:'open',scope:'all',repo:link?.repo||''})
+        .then(data=>{if(live)setState({menu,rows:data.items||[],error:''});},failure=>{if(live)setState({menu,rows:[],error:failure?.message||'GitHub could not be reached.'});});
+      return()=>{live=false;};
+    },[menu]);
+    return state.menu===menu?state:{menu,rows:null,error:''};
+  }
+  function CommandMenu({runtime,chats=[],projects=[],scope='all',actions=[],onClose,onCommand,onChat,onProject,onNewIn,onAddProject,onTriage,onLinkPull}){
+    const [query,setQuery]=useState(''),[active,setActive]=useState(''),[menu,setMenu]=useState(scope==='projects'?'projects':scope==='new'?'folders':''),input=useRef(null),panel=useRef(null),previous=useRef(document.activeElement);
+    const remote=useRemote(menu,actions);
     const folders=((window.VellumUI.githubParts?.useProjects||noProjects)().data?.projects||[]).filter(entry=>!entry.error);
     const entries=runtime?.entries({overlay:false,browser:true})||[];
     const taken=new Set(actions.map(action=>action.command).filter(Boolean));
     const rows=useMemo(()=>{
       const q=query.trim().toLocaleLowerCase(),matches=(...text)=>!q||text.join(' ').toLocaleLowerCase().includes(q);
       const keyOf=keys=>keys&&window.VellumCommands?.displayKey?window.VellumCommands.displayKey(keys):keys;
-      if(menu==='folders')return [...folders.filter(entry=>matches(entry.name,entry.path)).map(entry=>({id:'in:'+entry.path,label:entry.name,detail:entry.repo||entry.path,icon:'Folder',group:'New thread in',run:()=>onNewIn(entry)})),
-        ...(matches('add project')?[{id:'add',label:'Add project',icon:'FolderPlus',group:'New thread in',menu:'sources'}]:[])];
+      // T3 Code's "New thread in": No project first, then each project, Ctrl+1–9 for the first nine.
+      if(menu==='folders')return [...(matches('no project')?[{id:'in:none',label:'No project',icon:'NoProject',keys:'Ctrl+Alt+N',group:'Projects',run:()=>onNewIn(null)}]:[]),
+        ...folders.map((entry,index)=>({entry,index})).filter(({entry})=>matches(entry.name,entry.path,entry.repo)).map(({entry,index})=>({id:'in:'+entry.path,label:entry.name,detail:'Local · '+entry.path,icon:'Folder',keys:index<9?'Ctrl+'+(index+1):'',group:'Projects',run:()=>onNewIn(entry)})),
+        ...(matches('add project')?[{id:'add',label:'Add project',icon:'FolderPlus',group:'Projects',menu:'sources'}]:[])];
+      if(menu==='issues'||menu==='link-pull'){
+        if(!remote.rows)return [];
+        return remote.rows.filter(item=>matches('#'+item.number,item.title,item.repo)).slice(0,60).map(item=>({id:'item:'+item.repo+'#'+item.number,label:<><span className="command-number">#{item.number}</span> {item.title}</>,detail:item.repo+(item.author?' · '+item.author:''),icon:menu==='issues'?'GitHub':'PullRequest',group:menu==='issues'?'Open issues':'Open pull requests',run:()=>menu==='issues'?onTriage?.(item):onLinkPull?.(item)}));
+      }
+      if(menu.startsWith('rows:'))return (actions.find(action=>action.id===menu.slice(5))?.rows||[]).filter(row=>matches(row.text||row.label,row.detail||''));
       if(menu==='sources')return SOURCES.filter(([,label,detail])=>matches(label,detail)).map(([id,label,detail,icon])=>({id:'source:'+id,label,detail,icon,group:'Sources',run:()=>onAddProject(id)}));
       if(menu==='projects')return projects.filter(project=>matches(project.name)).map(project=>({id:'project:'+project.id,label:project.name,icon:'Folder',group:'Projects',run:()=>onProject(project.id)}));
       const actionRows=actions.filter(action=>matches(action.text||action.label,action.detail||'')).map(action=>({...action,keys:keyOf(action.keys),group:'Actions'}));
@@ -25,7 +46,7 @@
       const chatRows=chats.filter(chat=>!chat.archived&&matches(chat.title)).slice(0,q?12:5).map(chat=>({id:'chat:'+chat.id,label:chat.title,icon:'Chat',group:'Threads',detail:projects.find(project=>project.id===chat.projectId)?.name||'',run:()=>onChat(chat.id)}));
       const commandRows=entries.filter(entry=>!taken.has(entry.id)&&matches(entry.label,entry.id)).slice(0,q?18:8).map(entry=>({id:entry.id,label:entry.label,icon:'ArrowRight',keys:entry.keys?.[0]&&keyOf(entry.keys[0]),group:'Commands',run:()=>onCommand(entry.id)}));
       return [...actionRows,...folderRows,...projectRows,...chatRows,...commandRows];
-    },[query,menu,scope,chats,projects,actions,folders.map(entry=>entry.path).join('|'),entries.map(entry=>entry.id).join('|')]);
+    },[query,menu,scope,chats,projects,actions,remote,folders.map(entry=>entry.path).join('|'),entries.map(entry=>entry.id).join('|')]);
     const selected=rows.find(row=>row.id===active)||rows[0];
     useEffect(()=>{input.current?.focus();return()=>{if(previous.current?.isConnected)previous.current.focus({preventScroll:true});};},[]);
     useLayoutEffect(()=>{window.dispatchEvent(new Event('vellum:shell-overlay'));return()=>requestAnimationFrame(()=>window.dispatchEvent(new Event('vellum:shell-overlay')));},[]);
@@ -34,13 +55,16 @@
     const go=next=>{setMenu(next);setQuery('');setActive('');input.current?.focus();};
     const open=next=>{trail.current.push(menu);go(next);};
     const back=()=>go(trail.current.pop()||'');
-    const choose=row=>{if(!row)return;if(row.menu)return open(row.menu);onClose();row.run?.();};
-    const title=menu==='folders'?'New thread in…':menu==='sources'?'Add project':menu==='projects'?'Choose a project':'';
+    const choose=row=>{if(!row)return;if(row.menu)return open(row.menu);if(row.rows)return open('rows:'+row.id);onClose();row.run?.();};
+    const title=menu==='folders'?'New thread in…':menu==='sources'?'Add project':menu==='projects'?'Choose a project':menu==='issues'?'Triage an issue':menu==='link-pull'?'Link pull request to thread':menu.startsWith('rows:')?(actions.find(action=>action.id===menu.slice(5))?.text||'Linked items'):'';
+    const empty=remote.rows===null&&(menu==='issues'||menu==='link-pull')?'Loading from GitHub…':remote.error||(menu==='folders'&&!query?'No projects yet.':menu==='issues'&&!query?'No open issues in your projects.':menu==='link-pull'&&!query?'No open pull requests.':menu.startsWith('rows:')&&!query?'Nothing is linked to this thread yet.':'Nothing matches.');
     return ReactDOM.createPortal(<div className="command-backdrop" data-shell-overlay="true" onPointerDown={event=>{if(event.target===event.currentTarget)onClose();}}>
       <section className="command-menu" role="dialog" aria-modal="true" aria-label={title||'Search commands, projects and threads'} onKeyDown={event=>{
         if((event.ctrlKey||event.metaKey)&&event.code==='KeyK'){event.preventDefault();event.stopPropagation();input.current?.select();}
         if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}
         if(event.key==='Backspace'&&!query&&menu&&scope!=='projects'){event.preventDefault();back();}
+        if(menu==='folders'&&(event.ctrlKey||event.metaKey)&&!event.altKey&&/^Digit[1-9]$/.test(event.code)){const row=rows.filter(entry=>entry.keys?.startsWith('Ctrl+')&&!entry.keys.includes('Alt'))[Number(event.code.slice(5))-1];if(row){event.preventDefault();event.stopPropagation();choose(row);}}
+        if(menu==='folders'&&(event.ctrlKey||event.metaKey)&&event.altKey&&event.code==='KeyN'){event.preventDefault();event.stopPropagation();choose(rows.find(entry=>entry.id==='in:none'));}
         if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)&&!event.ctrlKey&&!event.metaKey){event.preventDefault();const index=rows.indexOf(selected);setActive(rows[event.key==='Home'?0:event.key==='End'?rows.length-1:(index+(event.key==='ArrowDown'?1:rows.length-1))%rows.length]?.id||'');}
         if(event.key==='ArrowRight'&&selected?.menu&&input.current?.selectionStart===query.length){event.preventDefault();choose(selected);}
         if(event.key==='Enter'){event.preventDefault();choose(selected);}
@@ -50,8 +74,8 @@
           <input ref={input} role="combobox" aria-expanded="true" aria-controls="vellum-command-results" aria-activedescendant={selected?'command-result-'+selected.id:undefined} aria-label={title||'Search commands, projects and threads'} placeholder={menu?'Search…':'Search commands, projects, and threads...'} value={query} onChange={event=>{setQuery(event.target.value);setActive('');}}/></label>
         <Shared className="command-results" role="listbox" id="vellum-command-results" activeSelector='[aria-selected="true"]' refreshKey={selected?.id}>
           <div ref={panel}>{rows.map((row,index)=><React.Fragment key={row.id}>{rows[index-1]?.group!==row.group&&<h3>{row.group}</h3>}<button type="button" role="option" id={'command-result-'+row.id} aria-selected={row===selected} data-shared-row="" tabIndex={-1} className={row.detail?'command-two-line':undefined} onPointerMove={()=>setActive(row.id)} onClick={()=>choose(row)}>
-            <Glyph name={row.icon||'ArrowRight'} size={16}/><span className="command-text"><span>{row.label}</span>{row.detail&&<small>{row.detail}</small>}</span>{row.keys&&<kbd>{row.keys}</kbd>}{row.menu&&<Icon name="ChevronRight" size={14}/>}</button></React.Fragment>)}
-            {!rows.length&&<p className="command-empty">{menu==='folders'&&!query?'No projects yet.':'Nothing matches.'}</p>}</div>
+            <Glyph name={row.icon||'ArrowRight'} size={16}/><span className="command-text"><span>{row.label}</span>{row.detail&&<small>{row.detail}</small>}</span>{row.keys&&<kbd>{row.keys}</kbd>}{(row.menu||row.rows)&&<Icon name="ChevronRight" size={14}/>}</button></React.Fragment>)}
+            {!rows.length&&<p className="command-empty" role="status">{empty}</p>}</div>
         </Shared>
         <footer><span><kbd aria-label="Up">↑</kbd><kbd aria-label="Down">↓</kbd>Navigate</span><span><kbd>Enter</kbd>Select</span>{menu&&scope!=='projects'&&<span><kbd>Backspace</kbd>Back</span>}<span><kbd>Esc</kbd>Close</span></footer>
       </section>

@@ -3326,6 +3326,8 @@ async def list_conversations() -> dict[str, Any]:
 class ConversationTitleRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20000)
     reply: str = Field(default="", max_length=20000)
+    writer: Literal["model", "local", "words"] = "model"
+    instructions: str = Field(default="", max_length=300)
 
 
 class ConversationTitleResponse(BaseModel):
@@ -3338,7 +3340,7 @@ async def conversation_title_suggestion(request: ConversationTitleRequest) -> Co
     """A short title for a chat, judged from its first request and reply."""
     from agent.conversations.titles import suggest_title
 
-    result = await asyncio.to_thread(suggest_title, request.message, request.reply)
+    result = await asyncio.to_thread(suggest_title, request.message, request.reply, writer=request.writer, instructions=request.instructions)
     return ConversationTitleResponse(**result)
 
 

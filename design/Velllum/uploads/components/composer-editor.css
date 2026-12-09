@@ -34,3 +34,13 @@
 .composer-suggestion-icon img{object-fit:contain;border-radius:3px}
 .composer-suggestion-kind{max-width:25%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @supports(corner-shape:superellipse(1.5)){.composer-suggestions,.composer-suggestion,.composer-suggestion-rows>.hlb{corner-shape:superellipse(1.5)}}
+
+/* / commands and $ skills, after T3 Code's composer menu: a flat list of "name  what it does". */
+.composer-suggestions[data-trigger=list]{--composer-menu-radius:14px;--composer-menu-inset:6px;box-shadow:0 18px 48px rgba(0,0,0,.42)}
+.composer-suggestions[data-trigger=list] .composer-suggestion{min-height:34px;padding:6px 10px;gap:12px}
+.composer-suggestions[data-trigger=list] .composer-suggestion-icon{display:none}
+.composer-suggestions[data-trigger=list] .composer-suggestion-copy{display:flex;align-items:baseline;gap:10px;overflow:hidden}
+.composer-suggestions[data-trigger=list] .composer-suggestion-copy strong{flex:0 0 auto;max-width:48%;font-weight:600;color:var(--txt)}
+.composer-suggestions[data-trigger=list] .composer-suggestion-copy small{flex:1 1 auto;min-width:0;font-size:12.5px}
+.composer-suggestions[data-trigger=list] .composer-suggestion-kind{padding:1px 8px;border:1px solid var(--line2);border-radius:999px;font-size:11px;color:var(--dim)}
+.composer-suggestions[data-trigger=list] .composer-suggestion-heading{padding:8px 10px 3px;font-size:11px;font-weight:500}

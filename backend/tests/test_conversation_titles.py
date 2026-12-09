@@ -48,3 +48,18 @@ def test_clean_and_fallback_shapes() -> None:
     assert clean_title('{"name": "x"}') == ""
     assert fallback_title("") == "New chat"
     assert fallback_title("hey vellum, plan my weekend in Goa") == "Plan My Weekend in Goa"
+
+
+def test_title_writer_and_instructions() -> None:
+    def never(system, prompt):
+        raise AssertionError("must not be called")
+
+    assert suggest_title("Plan the Lisbon trip", "Sure.", ask=never, writer="words") == {"title": "Plan the Lisbon Trip", "source": "fallback"}
+    seen = []
+
+    def ask(system, prompt):
+        seen.append(system)
+        return "Lisbon Trip"
+
+    assert suggest_title("Plan the Lisbon trip", "Sure.", ask=ask, instructions="Lead with the place.")["title"] == "Lisbon Trip"
+    assert "Lead with the place." in seen[0]

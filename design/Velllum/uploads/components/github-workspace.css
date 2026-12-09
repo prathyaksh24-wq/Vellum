@@ -363,6 +363,8 @@ button.gh-bar-ci{cursor:pointer}
 button.gh-newbar-item{cursor:pointer}button.gh-newbar-item:hover,button.gh-newbar-item[aria-expanded="true"]{background:var(--active);color:var(--txt)}
 .gh-newbar-item>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gh-newbar-branch{max-width:50%}
+.gh-newbar-item>svg:last-child{opacity:.55;flex:0 0 auto}
+.gh-newbar-problem{min-width:0;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--red,#e5484d);font-size:12.5px}
 .landing.landing-project{gap:0}
 .landing.landing-project .gh-hero{margin-bottom:28px}
 /* Header: "Project / Chat", as T3 Code shows it. */
@@ -385,3 +387,9 @@ button.gh-newbar-item{cursor:pointer}button.gh-newbar-item:hover,button.gh-newba
 .sb-settled-count{color:var(--dim)}
 .sb-settled-head[aria-expanded="true"] .gh-icon{transform:rotate(180deg)}
 .sb-settled-list{max-height:32vh;overflow-y:auto}
+/* Resume after usage limits: the note above a waiting chat's composer. */
+.gh-resume-note{display:flex;align-items:center;gap:8px;max-width:var(--composer-max,760px);margin:0 auto 8px;padding:7px 10px;border:1px solid var(--line2);border-radius:12px;background:var(--menu-solid,var(--modal));color:var(--txt2);font-size:13px}
+.gh-resume-note>span{flex:1;min-width:0}
+.gh-resume-note .gh-ghost{padding:3px 8px;border-radius:7px;font-size:12.5px}
+.thread-instructions>div{flex:1;min-width:0}
+.thread-instructions textarea{display:block;width:100%;margin-top:8px;padding:8px 10px;box-sizing:border-box;resize:vertical;border:1px solid var(--line2);border-radius:9px;background:var(--input,transparent);color:var(--txt);font:inherit;font-size:13px}

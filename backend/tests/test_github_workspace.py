@@ -310,3 +310,12 @@ def test_update_plan_shows_in_the_chat():
     assert seen[0]["type"] == "task_plan" and seen[0]["id"] == "task-plan" and seen[0]["metadata"]["intro"] == "Fixing it."
     assert seen[0]["metadata"]["steps"] == [{"content": "One", "status": "completed"}, {"content": "Two", "status": "in_progress"}]
     assert plan_steps([{"step": "x", "status": "inProgress"}]) == [{"content": "x", "status": "in_progress"}]
+
+
+def test_triage_prompt_reads_the_issue_and_changes_nothing():
+    from agent.plugins.github_autofix import prompt
+    issue = c.GitHubDetail(kind="issue", repo="o/r", number=12, title="Crash on <b>start</b>", url="u", state="open")
+    text = prompt("triage_issue", "o/r", 12, issue=issue)
+    assert text.startswith("Triage o/r#12 (Crash on")
+    assert "gh issue view 12 --repo o/r --comments" in text
+    assert "Don't change any files" in text and "<b>" not in text

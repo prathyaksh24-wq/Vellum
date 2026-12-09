@@ -348,7 +348,7 @@
   const Option=({icon,label,hint,on,onClick,disabled,end,title})=><div className="gh-option-row"><button type="button" className="gh-option" aria-pressed={on} disabled={disabled} title={title} onClick={onClick}>{icon&&<Icon name={icon} size={15}/>}<span>{label}{hint&&<small>{hint}</small>}</span>{on&&<Icon name="check" size={14}/>}</button>{end}</div>;
 
   // ---- Threads settings (T3 Code's): kept on this device ----
-  const THREAD_DEFAULTS={settleOnMerge:true,settleAfterDays:0,keepPulls:true,baseDirectory:'',hostFolders:false};
+  const THREAD_DEFAULTS={settleOnMerge:true,settleAfterDays:0,keepPulls:true,baseDirectory:'',hostFolders:false,resumeAfterLimits:false,titleWriter:'model',titleInstructions:'',streaming:'live'};
   const threadWatchers=new Set();
   const threadPrefs=()=>{try{return {...THREAD_DEFAULTS,...JSON.parse(localStorage.getItem('vellum-thread-settings')||'{}')};}catch{return {...THREAD_DEFAULTS};}};
   let threadSnapshot=JSON.stringify(threadPrefs());
@@ -742,6 +742,6 @@
   }
   // panel: beside the chat; otherwise the full page.
   const openGitHub=target=>{window.VellumUI.githubTarget=target;window.dispatchEvent(new CustomEvent('vellum:github-open',{detail:target}));};
-  window.VellumUI=Object.assign(window.VellumUI||{},{GitHubPage,GitHubSurface,GitHubChatBar,useChatPullMap,useThreadPrefs,setThreadPrefs,settledChat,ChatPullBadge,ChatPullCard,useChatPull,useChatPulls,useGitHubAutoFix,openGitHub,githubNewId:uid,GitHubIcon:Icon,
-    githubParts:{Icon,Popover,Option,Size,AddProject,useActions,useOverlay,useProjects,stateOf,problem,plural,ago,refreshPulls}});
+  window.VellumUI=Object.assign(window.VellumUI||{},{GitHubPage,GitHubSurface,GitHubChatBar,useChatPullMap,threadPrefs,useThreadPrefs,setThreadPrefs,settledChat,ChatPullBadge,ChatPullCard,useChatPull,useChatPulls,useGitHubAutoFix,openGitHub,githubNewId:uid,GitHubIcon:Icon,
+    githubParts:{projectFolders:()=>projectData?.projects||[],Icon,Popover,Option,Size,AddProject,useActions,useOverlay,useProjects,stateOf,problem,plural,ago,refreshPulls}});
 })();

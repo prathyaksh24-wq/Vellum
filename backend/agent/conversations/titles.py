@@ -34,15 +34,28 @@ _FILLER = re.compile(
 _SMALL_WORDS = {"a", "an", "and", "as", "at", "for", "from", "in", "of", "on", "or", "the", "to", "with", "vs"}
 
 
-def suggest_title(message: str, reply: str = "", *, ask: Callable[[str, str], str] | None = None) -> dict[str, str]:
-    """A title for a chat from its first exchange: ``{"title", "source"}``."""
+def suggest_title(message: str, reply: str = "", *, ask: Callable[[str, str], str] | None = None,
+                  writer: str = "model", instructions: str = "") -> dict[str, str]:
+    """A title for a chat from its first exchange: ``{"title", "source"}``.
+
+    writer (Settings > Threads > Text generation model): "model" uses the memory engines' model,
+    "local" only a model on this computer, "words" no model at all. instructions are the user's
+    own title instructions, added to the prompt."""
     fallback = fallback_title(message)
+    if writer == "words":
+        return {"title": fallback, "source": "fallback"}
     clean_message, clean_reply = _scrub(message), _scrub(reply)
     if clean_message is None or clean_reply is None:
         return {"title": fallback, "source": "fallback"}
     prompt = f"Request:\n{clean_message[:1500]}\n\nReply:\n{clean_reply[:1500]}"
+    system = SYSTEM_PROMPT
+    extra = " ".join(str(instructions or "").split())[:300]
+    if extra:
+        system += f"\nThe user's own instructions for titles (follow them unless they break the rules above): {extra}"
     try:
-        raw = (ask or _ask_model)(SYSTEM_PROMPT, prompt)
+        if writer == "local" and ask is None and not _local_model():
+            return {"title": fallback, "source": "fallback"}
+        raw = (ask or _ask_model)(system, prompt)
     except Exception as exc:  # noqa: BLE001 — naming must never fail a chat
         logger.info("[TITLES] model unavailable, using fallback: %s", exc)
         return {"title": fallback, "source": "fallback"}
@@ -95,6 +108,14 @@ def _scrub(text: str) -> str | None:
     if any(item.label in RED_LABELS for item in replacements):
         return None
     return clean
+
+
+def _local_model() -> bool:
+    """Whether the memory engines' model runs on this computer."""
+    from agent.memory.engines.llm_routing import memory_engine_llm
+
+    llm = memory_engine_llm()
+    return bool(llm.ready and llm.provider == "ollama")
 
 
 def _ask_model(system: str, prompt: str) -> str:

@@ -311,7 +311,7 @@ class PromptText(BaseModel):
     prompt: str
 
 
-PromptKind = Literal["fix_checks", "resolve_conflicts", "address_comments", "review", "review_and_fix", "fix_issue", "create_pr"]
+PromptKind = Literal["fix_checks", "resolve_conflicts", "address_comments", "review", "review_and_fix", "fix_issue", "triage_issue", "create_pr"]
 
 
 # ---- App Action arguments ----
