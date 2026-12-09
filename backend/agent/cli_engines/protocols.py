@@ -144,12 +144,18 @@ def claude_probe_result(body: dict[str, Any]) -> Probe:
     return Probe(AccountAuth(status="authenticated" if signed_in else "unauthenticated", email=str(account.get("email") or ""), label=label), models)
 
 
-# Claude Code stays open between the replies of a chat, as T3 Code keeps its provider sessions: work it left
-# running in the background (a long test run, a dev server, a subagent) keeps going after the reply ends, and
-# when that work finishes Claude Code answers again by itself (a "wake"). The next reply in the chat is sent to
-# the same process. It closes after a quiet spell, when the reply's settings change, or when a reply is stopped.
-HOLD_IDLE_SECONDS = 120  # nothing left running in the background
-HOLD_BACKGROUND_SECONDS = 3 * 3600  # still waiting on background work
+# An account's app stays open between the replies of a chat, as T3 Code keeps its provider sessions (Claude Code,
+# Codex and ACP agents). The next reply goes to the same process, so it starts faster and keeps its own state. Work the
+# app left running in the background (a long test run, a dev server, an image still being made) keeps going after
+# the reply ends, and when it finishes the app may answer again by itself (a "wake"). Each protocol says what its
+# background work is; the rest is shared. The app closes after a quiet spell, when the reply's settings change, or
+# when a reply is stopped.
+# T3 Code's timers: an idle app that can resume its session closes after 2 minutes, one that can't after 30;
+# background work keeps it open for up to 4 hours.
+HOLD_IDLE_SECONDS = 120
+HOLD_UNRESUMABLE_SECONDS = 30 * 60
+HOLD_BACKGROUND_SECONDS = 4 * 3600
+INTERRUPT_SECONDS = 8  # Stop asks the app to end its turn; one that hasn't within this long is closed
 WAKE_START_SECONDS = 45  # a word from the app that doesn't begin a reply within this long isn't one
 # "…moved to the background (ID: bg0zrp7i3)", "Command running in background with ID: b12": Claude Code's own words.
 _BACKGROUND_ID = re.compile(r"\bbackground\b[^\n]{0,80}?\bID:?\s*\(?([A-Za-z0-9_-]{3,})", re.I)
@@ -157,51 +163,215 @@ _BACKGROUND_ID = re.compile(r"\bbackground\b[^\n]{0,80}?\bID:?\s*\(?([A-Za-z0-9_
 
 @dataclass
 class _Held:
-    process: LineProcess
+    link: Any  # Claude Code: its LineProcess. Codex: the RpcPeer over its app-server.
     signature: tuple
     cleanup: contextlib.ExitStack
     turn: Turn
-    tasks: dict[str, str] = field(default_factory=dict)  # background task id -> what it is
+    tasks: dict[str, str] = field(default_factory=dict)  # background work id -> what it is
     busy: bool = False
     taken: asyncio.Event = field(default_factory=asyncio.Event)
+    protocol: str = "claude"
+    thread: str = ""  # Codex: the app's own thread for this chat
+    extra: dict[str, Any] = field(default_factory=dict)  # ACP: what the agent can do, and how it picks models
+    resumable: bool = True  # can pick its session up again after closing (sets how long it stays open idle)
+
+    @property
+    def process(self) -> LineProcess:
+        return self.link.process if isinstance(self.link, RpcPeer) else self.link
+
+    @property
+    def alive(self) -> bool:
+        return self.process.alive and not (isinstance(self.link, RpcPeer) and self.link.closed)
+
+    async def receive(self, timeout: float) -> dict[str, Any] | None:
+        return await (self.link.incoming(timeout) if isinstance(self.link, RpcPeer) else self.link.receive(timeout))
+
+    def unget(self, message: dict[str, Any]) -> None:
+        self.link.unget(message)
+
+    def wakes(self, message: dict[str, Any]) -> bool:
+        """Whether a word from the idle app begins something the chat should hear."""
+        if self.protocol == "acp":
+            return False  # ACP agents only answer prompts: nothing they say between replies begins one
+        if self.protocol != "codex":
+            return True  # Claude Code only speaks between replies to answer again
+        params = message.get("params") or {}
+        if "id" in message or message.get("method") == "turn/started":
+            return params.get("threadId") in (None, self.thread)
+        item = params.get("item") or {}
+        return message.get("method") == "item/completed" and str(item.get("id")) in self.tasks
 
     def close(self) -> None:
         self.taken.set()
-        self.process.close()
+        if isinstance(self.link, RpcPeer):
+            self.link.close_now()
+        else:
+            self.link.close()
         self.cleanup.close()
 
 
 _HELD: dict[str, _Held] = {}
+_LOST: dict[str, list[str]] = {}  # background work that ended because its app closed, until the chat is told
 
 
-def _claude_signature(turn: Turn) -> tuple:
-    return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.model, turn.effort, turn.persona, turn.access,
-            (turn.mcp or {}).get("token", ""))
-
-
-def claude_release(key: str) -> None:
-    """Close the app held for ``key``: its background work ends with it."""
+def release(key: str) -> None:
+    """Close the app held for ``key``: its background work ends with it (T3 Code's background_work.lost)."""
     held = _HELD.pop(key, None)
     if held is not None:
+        if held.tasks and held.alive:
+            _LOST[key] = list(held.tasks.values())
         held.close()
         from agent.cli_engines import vellum_tools
         vellum_tools.release(key)
 
 
-def claude_release_all() -> None:
+def release_all() -> None:
     for key in list(_HELD):
-        claude_release(key)
+        release(key)
 
 
-def claude_background(key: str) -> list[str]:
+def take_lost(key: str) -> list[str]:
+    """Background work that ended unfinished because the app held for ``key`` closed; told once."""
+    return _LOST.pop(key, [])
+
+
+def background(key: str) -> list[str]:
     """What the app held for ``key`` is still doing in the background."""
     held = _HELD.get(key)
-    return list(held.tasks.values()) if held is not None and held.process.alive else []
+    return list(held.tasks.values()) if held is not None and held.alive else []
 
 
-def claude_held(key: str) -> bool:
+def held_open(key: str) -> bool:
     held = _HELD.get(key)
-    return held is not None and held.process.alive
+    return held is not None and held.alive
+
+
+async def _take(turn: Turn, protocol: str, signature: tuple) -> _Held | None:
+    """The app already open for this chat, when this reply can go to it; else None (any other is closed)."""
+    held = _HELD.get(turn.hold) if turn.hold else None
+    waited = 0.0
+    while held is not None and held.busy and held.alive and waited < IDLE_SECONDS:
+        await asyncio.sleep(0.25)  # the app is still answering by itself: this reply goes next, not over it
+        waited += 0.25
+        held = _HELD.get(turn.hold)
+    if held is not None and (held.busy or not held.alive or held.protocol != protocol or not turn.session
+                             or (held.thread and held.thread != turn.session) or held.signature != signature):
+        release(turn.hold)
+        held = None
+    if held is not None:
+        held.taken.set()  # a wait for a wake lets go: this reply takes the app
+        held.taken = asyncio.Event()
+    return held
+
+
+def _keep(turn: Turn, held: _Held) -> None:
+    held.turn, held.busy = turn, True
+    if turn.hold:
+        _HELD[turn.hold] = held
+
+
+async def _finish(turn: Turn, held: _Held, finished: bool) -> None:
+    """After a reply. Stopped, the app is asked to end its turn and stays open with its background work, as T3
+    Code interrupts a turn; an app that doesn't end it in time, or broke, is closed."""
+    kept = _HELD.get(turn.hold) is held if turn.hold else False
+    if not finished and kept and held.alive:
+        try:
+            finished = await asyncio.wait_for(_interrupt(held), INTERRUPT_SECONDS)
+        except BaseException:  # noqa: BLE001 - it could not be stopped cleanly: close it
+            finished = False
+    held.busy = False
+    if not finished or not kept:
+        if kept:
+            release(turn.hold)
+        else:
+            held.close()
+
+
+async def _interrupt(held: _Held) -> bool:
+    """Ask the app to end the turn it is in, and read until it has. True once it did."""
+    if held.protocol == "claude":
+        await held.process.send({"type": "control_request", "request_id": "interrupt", "request": {"subtype": "interrupt"}})
+        ended = lambda m: m.get("type") == "result"  # noqa: E731
+    elif held.protocol == "codex":
+        if held.extra.get("turn_id"):
+            await held.link.start("turn/interrupt", {"threadId": held.thread, "turnId": held.extra["turn_id"]})
+        ended = lambda m: m.get("method") == "turn/completed" and (m.get("params") or {}).get("threadId") in (None, held.thread)  # noqa: E731
+    else:
+        await held.link.notify("session/cancel", {"sessionId": held.thread})
+        ended = lambda m: m.get("method") == _PROMPT_DONE  # noqa: E731
+    while True:
+        message = await held.receive(INTERRUPT_SECONDS)
+        if message is None:
+            return False
+        if "id" in message and "method" in message and isinstance(held.link, RpcPeer):
+            await held.link.refuse(message["id"], "The turn was stopped.")  # a question asked as it stopped
+            continue
+        if ended(message):
+            return True
+
+
+async def wait_wake(key: str) -> bool:
+    """Wait until the app held for ``key`` begins something by itself. False once it closed, stayed quiet too long
+    (then it is closed), or the next reply in the chat took it."""
+    held = _HELD.get(key)
+    if held is None or held.busy or not held.alive:
+        return False
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + (HOLD_BACKGROUND_SECONDS if held.tasks else HOLD_IDLE_SECONDS if held.resumable else HOLD_UNRESUMABLE_SECONDS)
+    while True:
+        left = deadline - loop.time()
+        if left <= 0:
+            if _HELD.get(key) is held and not held.busy:
+                release(key)
+            return False
+        receive = asyncio.ensure_future(held.receive(left))
+        taken = asyncio.ensure_future(held.taken.wait())
+        try:
+            await asyncio.wait({receive, taken}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for waiter in (receive, taken):
+                if not waiter.done():
+                    waiter.cancel()
+            await asyncio.gather(receive, taken, return_exceptions=True)
+        if receive.cancelled():
+            return False
+        try:
+            message = receive.result()
+        except TimeoutError:
+            continue
+        if message is None or _HELD.get(key) is not held:
+            if _HELD.get(key) is held:
+                release(key)
+            return False
+        if not held.wakes(message):
+            continue  # Codex's idle chatter (rate limits, token counts): nothing for the chat
+        held.unget(message)
+        if held.busy or taken.done() and not taken.cancelled():
+            return False  # a reply took it at the same moment: the message is its to read
+        held.busy = True
+        return True
+
+
+async def wake(key: str, ask: Ask) -> AsyncIterator[Event]:
+    """What the held app began by itself, after wait_wake said it did."""
+    held = _HELD.get(key)
+    if held is None:
+        return
+    import dataclasses
+    turn = held.turn = dataclasses.replace(held.turn, ask=ask, images=[], hold=key)
+    finished = False
+    try:
+        events = _codex_events(held, turn, wake=True) if held.protocol == "codex" else _claude_events(held, turn, wake=True)
+        async for event in events:
+            yield event
+        finished = True
+    finally:
+        await _finish(turn, held, finished)
+
+
+def _claude_signature(turn: Turn) -> tuple:
+    return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.model, turn.effort, turn.persona, turn.access,
+            (turn.mcp or {}).get("token", ""))
 
 
 def _claude_spawn(turn: Turn) -> tuple[LineProcess, contextlib.ExitStack]:
@@ -231,25 +401,14 @@ def _claude_spawn(turn: Turn) -> tuple[LineProcess, contextlib.ExitStack]:
 
 
 async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
-    held = _HELD.get(turn.hold) if turn.hold else None
-    waited = 0.0
-    while held is not None and held.busy and held.process.alive and waited < IDLE_SECONDS:
-        await asyncio.sleep(0.25)  # the app is still answering by itself: this reply goes next, not over it
-        waited += 0.25
-        held = _HELD.get(turn.hold)
-    if held is not None and (held.busy or not held.process.alive or not turn.session or held.signature != _claude_signature(turn)):
-        claude_release(turn.hold)
-        held = None
+    signature = _claude_signature(turn)
+    held = await _take(turn, "claude", signature)
     fresh = held is None
     if held is None:
         process, cleanup = _claude_spawn(turn)
-        held = _Held(process, _claude_signature(turn), cleanup, turn)
-        if turn.hold:
-            _HELD[turn.hold] = held
-    else:
-        held.taken.set()  # a wait for a wake lets go: this reply takes the app
-        held.taken = asyncio.Event()
-    held.turn, held.busy, finished = turn, True, False
+        held = _Held(process, signature, cleanup, turn)
+    _keep(turn, held)
+    finished = False
     try:
         if fresh:
             await held.process.send({"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}})
@@ -260,64 +419,7 @@ async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
             yield event
         finished = True
     finally:
-        held.busy = False
-        if not finished or not turn.hold:  # stopped or broken: nothing is left running
-            if turn.hold and _HELD.get(turn.hold) is held:
-                claude_release(turn.hold)
-            else:
-                held.close()
-
-
-async def claude_wait_wake(key: str) -> bool:
-    """Wait until the app held for ``key`` speaks again by itself. False once it closed, stayed quiet too long
-    (then it is closed), or the next reply in the chat took it."""
-    held = _HELD.get(key)
-    if held is None or held.busy or not held.process.alive:
-        return False
-    receive = asyncio.ensure_future(held.process.receive(HOLD_BACKGROUND_SECONDS if held.tasks else HOLD_IDLE_SECONDS))
-    taken = asyncio.ensure_future(held.taken.wait())
-    try:
-        await asyncio.wait({receive, taken}, return_when=asyncio.FIRST_COMPLETED)
-    finally:
-        for waiter in (receive, taken):
-            if not waiter.done():
-                waiter.cancel()
-        await asyncio.gather(receive, taken, return_exceptions=True)
-    if receive.cancelled():
-        return False
-    try:
-        message = receive.result()
-    except TimeoutError:
-        if _HELD.get(key) is held and not held.busy:
-            claude_release(key)
-        return False
-    if message is None or _HELD.get(key) is not held:
-        if _HELD.get(key) is held:
-            claude_release(key)
-        return False
-    held.process.unget(message)
-    if held.busy or taken.done() and not taken.cancelled():
-        return False  # a reply took it at the same moment: the message is its to read
-    held.busy = True
-    return True
-
-
-async def claude_wake(key: str, ask: Ask) -> AsyncIterator[Event]:
-    """The reply the held app began by itself, after claude_wait_wake said it did."""
-    held = _HELD.get(key)
-    if held is None:
-        return
-    import dataclasses
-    turn = held.turn = dataclasses.replace(held.turn, ask=ask, images=[])
-    finished = False
-    try:
-        async for event in _claude_events(held, turn, wake=True):
-            yield event
-        finished = True
-    finally:
-        held.busy = False
-        if not finished and _HELD.get(key) is held:
-            claude_release(key)
+        await _finish(turn, held, finished)
 
 
 async def _claude_events(held: _Held, turn: Turn, *, wake: bool = False) -> AsyncIterator[Event]:
@@ -505,74 +607,124 @@ async def codex_probe(app: App) -> Probe:
 _CODEX_ACCESS = {"ask": ("untrusted", "read-only"), "auto": ("on-request", "workspace-write"), "full": ("never", "danger-full-access")}
 
 
+def _codex_signature(turn: Turn) -> tuple:
+    # The model and effort go with each reply (turn/start); the rest is fixed when Codex's thread begins.
+    return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.persona, turn.access, (turn.mcp or {}).get("token", ""))
+
+
 async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
     approval, sandbox = _CODEX_ACCESS.get(turn.access, _CODEX_ACCESS["ask"])
-    async with _codex(turn.app) as peer:
-        setup: dict[str, Any] = {"cwd": turn.app.cwd, "approvalPolicy": approval, "sandbox": sandbox}
-        if turn.model:
-            setup["model"] = turn.model
-        if turn.persona:
-            setup["developerInstructions"] = turn.persona
-        if turn.mcp:
-            setup["config"] = {"mcp_servers": {"vellum": {"url": turn.mcp["url"], "default_tools_approval_mode": "approve",
-                                                         "http_headers": {"Authorization": f"Bearer {turn.mcp['token']}"}}}}
-        resumed, started = False, {}
-        if turn.session:
-            try:
-                started = await peer.call("thread/resume", {"threadId": turn.session, **setup})
-                resumed = True
-            except RpcError:
-                pass  # its saved session is gone: start again with the chat so far
-        if not resumed:
-            started = await peer.call("thread/start", setup)
-        thread = str((started.get("thread") or {}).get("id") or turn.session)
-        yield ("session", thread)
+    signature = _codex_signature(turn)
+    held = await _take(turn, "codex", signature)
+    fresh = held is None
+    if held is None:
+        peer = RpcPeer(LineProcess([*turn.app.command, "app-server", *turn.app.launch_args], cwd=turn.app.cwd, env=turn.app.env), version_field=False)
+        held = _Held(peer, signature, contextlib.ExitStack(), turn, protocol="codex")
+    _keep(turn, held)
+    peer, finished, resumed = held.link, False, True
+    try:
+        if fresh:
+            await peer.call("initialize", {"clientInfo": CLIENT, "capabilities": None}, PROBE_SECONDS)
+            await peer.notify("initialized")
+            setup: dict[str, Any] = {"cwd": turn.app.cwd, "approvalPolicy": approval, "sandbox": sandbox}
+            if turn.model:
+                setup["model"] = turn.model
+            if turn.persona:
+                setup["developerInstructions"] = turn.persona
+            if turn.mcp:
+                setup["config"] = {"mcp_servers": {"vellum": {"url": turn.mcp["url"], "default_tools_approval_mode": "approve",
+                                                             "http_headers": {"Authorization": f"Bearer {turn.mcp['token']}"}}}}
+            resumed, started = False, {}
+            if turn.session:
+                try:
+                    started = await peer.call("thread/resume", {"threadId": turn.session, **setup})
+                    resumed = True
+                except RpcError:
+                    pass  # its saved session is gone: start again with the chat so far
+            if not resumed:
+                started = await peer.call("thread/start", setup)
+            held.thread = str((started.get("thread") or {}).get("id") or turn.session)
+        yield ("session", held.thread)
         entries: list[dict[str, Any]] = [{"type": "text", "text": turn.prompt(resumed), "text_elements": []}]
         entries += [{"type": "image", "url": f"data:{mime};base64,{data}"} for mime, data in turn.images]
-        begin: dict[str, Any] = {"threadId": thread, "input": entries}
+        begin: dict[str, Any] = {"threadId": held.thread, "input": entries}
         if turn.model:
             begin["model"] = turn.model
         if turn.effort:
             begin["effort"] = turn.effort
-        await peer.call("turn/start", begin)
-        paragraphs, streamed, error = _Paragraphs(), set(), ""
-        while True:
-            message = await peer.incoming(IDLE_SECONDS)
-            if message is None:
-                raise AppGone(peer.process.last_error() or "Codex closed before finishing.")
-            method, params = str(message["method"]), message.get("params") or {}
-            if "id" in message:
-                await _codex_request(peer, turn, message["id"], method, params)
-                continue
-            if params.get("threadId") not in (None, thread):
-                continue
-            if method == "item/agentMessage/delta" and params.get("delta"):
-                streamed.add(params.get("itemId"))
-                yield ("text", paragraphs.add(params.get("itemId"), str(params["delta"])))
-            elif method in ("item/reasoning/summaryTextDelta", "item/reasoning/textDelta") and params.get("delta"):
-                yield ("thought", str(params["delta"]))
-            elif method == "item/reasoning/summaryPartAdded":
-                yield ("thought", "\n\n")
-            elif method in ("item/started", "item/completed"):
-                item = params.get("item") or {}
-                done = method == "item/completed"
-                if done and item.get("type") == "agentMessage" and item.get("text") and item.get("id") not in streamed:
-                    yield ("text", paragraphs.add(item.get("id"), str(item["text"])))
-                changed = codex_changes(item, done=done)
-                if changed:
-                    yield ("changes", changed)
-                tool = codex_tool(item, done=done)
-                if tool:
-                    yield ("tool", tool)
-            elif method == "turn/plan/updated" and plan_steps(params.get("plan")):
-                yield ("plan", {"intro": str(params.get("explanation") or ""), "steps": plan_steps(params.get("plan"))})
-            elif method == "error" and not params.get("willRetry"):
-                error = str((params.get("error") or {}).get("message") or "")
-            elif method == "turn/completed":
-                finished = params.get("turn") or {}
-                if finished.get("status") == "failed":
-                    yield ("error", str((finished.get("error") or {}).get("message") or error or "Codex stopped with an error."))
-                return
+        started_turn = await peer.call("turn/start", begin)
+        held.extra["turn_id"] = str((started_turn.get("turn") or {}).get("id") or "")
+        async for event in _codex_events(held, turn):
+            yield event
+        finished = True
+    finally:
+        await _finish(turn, held, finished)
+
+
+async def _codex_events(held: _Held, turn: Turn, *, wake: bool = False) -> AsyncIterator[Event]:
+    """One Codex turn's events. Images it is still making when the turn ends are background work; a wake is
+    Codex beginning a turn by itself, or one of those images being ready."""
+    peer, thread = held.link, held.thread
+    paragraphs, streamed, error, making = _Paragraphs(), set(), "", {}
+    in_turn = not wake
+    while True:
+        try:
+            message = await peer.incoming(IDLE_SECONDS if in_turn else WAKE_START_SECONDS)
+        except TimeoutError:
+            if in_turn:
+                raise
+            return  # nothing more came of it
+        if message is None:
+            raise AppGone(peer.process.last_error() or "Codex closed before finishing.")
+        method, params = str(message["method"]), message.get("params") or {}
+        if "id" in message:
+            await _codex_request(peer, turn, message["id"], method, params)
+            continue
+        if params.get("threadId") not in (None, thread):
+            continue
+        if method == "turn/started":
+            in_turn = True
+            held.extra["turn_id"] = str((params.get("turn") or {}).get("id") or held.extra.get("turn_id") or "")
+        elif method == "item/agentMessage/delta" and params.get("delta"):
+            streamed.add(params.get("itemId"))
+            yield ("text", paragraphs.add(params.get("itemId"), str(params["delta"])))
+        elif method in ("item/reasoning/summaryTextDelta", "item/reasoning/textDelta") and params.get("delta"):
+            yield ("thought", str(params["delta"]))
+        elif method == "item/reasoning/summaryPartAdded":
+            yield ("thought", "\n\n")
+        elif method in ("item/started", "item/completed"):
+            item = params.get("item") or {}
+            done = method == "item/completed"
+            if item.get("type") == "imageGeneration" and item.get("id"):
+                ident = str(item["id"])
+                if not done:
+                    making[ident] = str(item.get("revisedPrompt") or "an image")[:120]
+                else:
+                    making.pop(ident, None)
+                    was = held.tasks.pop(ident, "")
+                    if was:
+                        yield ("notice", f"Finished making {was}" if was != "an image" else "The image is ready")
+            if done and item.get("type") == "agentMessage" and item.get("text") and item.get("id") not in streamed:
+                yield ("text", paragraphs.add(item.get("id"), str(item["text"])))
+            changed = codex_changes(item, done=done)
+            if changed:
+                yield ("changes", changed)
+            tool = codex_tool(item, done=done)
+            if tool:
+                yield ("tool", tool)
+            if wake and not in_turn and not held.tasks:
+                return  # what it was finishing in the background is done, and no new turn began
+        elif method == "turn/plan/updated" and plan_steps(params.get("plan")):
+            yield ("plan", {"intro": str(params.get("explanation") or ""), "steps": plan_steps(params.get("plan"))})
+        elif method == "error" and not params.get("willRetry"):
+            error = str((params.get("error") or {}).get("message") or "")
+        elif method == "turn/completed":
+            finished = params.get("turn") or {}
+            for ident, what in making.items():
+                held.tasks.setdefault(ident, what)  # still being made after the reply: background work
+            if finished.get("status") == "failed":
+                yield ("error", str((finished.get("error") or {}).get("message") or error or "Codex stopped with an error."))
+            return
 
 
 def codex_changes(item: dict[str, Any], *, done: bool) -> dict[str, Any] | None:
@@ -726,27 +878,46 @@ async def acp_sign_in(app: App, method: str) -> None:
         await peer.call("authenticate", {"methodId": method}, 600)
 
 
+def _acp_signature(turn: Turn) -> tuple:
+    # The model and effort are set on the session before each reply; the rest is fixed when the session opens.
+    return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.persona, turn.access, (turn.mcp or {}).get("token", ""))
+
+
 async def acp_turn(turn: Turn) -> AsyncIterator[Event]:
-    async with _acp(turn.app) as (peer, hello):
-        able = hello.get("agentCapabilities") or {}
-        servers = []
-        if turn.mcp and (able.get("mcpCapabilities") or {}).get("http"):
-            servers = [{"type": "http", "name": "vellum", "url": turn.mcp["url"],
-                        "headers": [{"name": "Authorization", "value": f"Bearer {turn.mcp['token']}"}]}]
-        place = {"cwd": turn.app.cwd, "mcpServers": servers}
-        session, resumed, opened = turn.session, False, {}
-        method = "session/resume" if "resume" in (able.get("sessionCapabilities") or {}) else "session/load" if able.get("loadSession") else ""
-        if session and method:
-            try:
-                opened = await peer.call(method, {"sessionId": session, **place}, 120)
-                resumed = True
-            except (RpcError, TimeoutError):
-                pass  # its saved session is gone: start again with the chat so far
-        if not resumed:
-            opened = await peer.call("session/new", place, 120)
-            session = str(opened.get("sessionId") or "")
+    signature = _acp_signature(turn)
+    held = await _take(turn, "acp", signature)
+    fresh = held is None
+    if held is None:
+        held = _Held(RpcPeer(LineProcess([*turn.app.command, *turn.app.launch_args], cwd=turn.app.cwd, env=turn.app.env)),
+                     signature, contextlib.ExitStack(), turn, protocol="acp")
+    _keep(turn, held)
+    peer, finished, resumed = held.link, False, True
+    try:
+        if fresh:
+            # A first npx run downloads the agent, so starting gets longer than a normal answer.
+            hello = await peer.call("initialize", {"protocolVersion": 1, "clientInfo": CLIENT,
+                                                   "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}}, 180)
+            able = hello.get("agentCapabilities") or {}
+            servers = []
+            if turn.mcp and (able.get("mcpCapabilities") or {}).get("http"):
+                servers = [{"type": "http", "name": "vellum", "url": turn.mcp["url"],
+                            "headers": [{"name": "Authorization", "value": f"Bearer {turn.mcp['token']}"}]}]
+            place = {"cwd": turn.app.cwd, "mcpServers": servers}
+            session, resumed, opened = turn.session, False, {}
+            method = "session/resume" if "resume" in (able.get("sessionCapabilities") or {}) else "session/load" if able.get("loadSession") else ""
+            if session and method:
+                try:
+                    opened = await peer.call(method, {"sessionId": session, **place}, 120)
+                    resumed = True
+                except (RpcError, TimeoutError):
+                    pass  # its saved session is gone: start again with the chat so far
+            if not resumed:
+                opened = await peer.call("session/new", place, 120)
+                session = str(opened.get("sessionId") or "")
+            models, config = acp_models(opened)
+            held.thread, held.extra, held.resumable = session, {"able": able, "models": models, "config": config}, bool(method)
+        session, able, models, config = held.thread, held.extra["able"], held.extra["models"], held.extra["config"]
         yield ("session", session)
-        models, config = acp_models(opened)
         if turn.model and turn.model != "default":
             if config.get("model"):
                 await peer.call("session/set_config_option", {"sessionId": session, "configId": config["model"], "value": turn.model})
@@ -767,39 +938,47 @@ async def acp_turn(turn: Turn) -> AsyncIterator[Event]:
         done = await peer.start("session/prompt", {"sessionId": session, "prompt": content})
         # Queued behind every update the agent sent before its answer, so none is lost.
         done.add_done_callback(lambda _: peer.post({"method": _PROMPT_DONE}))
-        paragraphs, block, seen = _Paragraphs(), 0, set()
-        while True:
-            message = await peer.incoming(IDLE_SECONDS)
-            if message is None and not done.done():
-                raise AppGone(peer.process.last_error() or "It closed before finishing.")
-            if message is None or message["method"] == _PROMPT_DONE:
-                if (done.result() or {}).get("stopReason") == "refusal":
-                    yield ("error", "It declined to answer.")
-                return
-            params = message.get("params") or {}
-            if "id" in message:
-                await _acp_request(peer, turn, message["id"], str(message["method"]), params)
-                continue
-            update = params.get("update") or {}
-            if message["method"] != "session/update" or params.get("sessionId") != session:
-                continue
-            kind = update.get("sessionUpdate")
-            if kind in ("agent_message_chunk", "agent_thought_chunk"):
-                piece = str((update.get("content") or {}).get("text") or "")
-                if piece and kind == "agent_message_chunk":
-                    yield ("text", paragraphs.add(block, piece))
-                elif piece:
-                    yield ("thought", piece)
-            elif kind == "plan" and plan_steps(update.get("entries")):
-                yield ("plan", {"intro": "", "steps": plan_steps(update.get("entries"))})
-            elif kind in ("tool_call", "tool_call_update"):
-                changed = acp_changes(update)
-                if changed:
-                    yield ("changes", changed)
-                tool = _acp_tool(update, seen)
-                if tool:
-                    block += 1
-                    yield ("tool", tool)
+        async for event in _acp_events(peer, turn, session, done):
+            yield event
+        finished = True
+    finally:
+        await _finish(turn, held, finished)
+
+
+async def _acp_events(peer: RpcPeer, turn: Turn, session: str, done: asyncio.Future) -> AsyncIterator[Event]:
+    paragraphs, block, seen = _Paragraphs(), 0, set()
+    while True:
+        message = await peer.incoming(IDLE_SECONDS)
+        if message is None and not done.done():
+            raise AppGone(peer.process.last_error() or "It closed before finishing.")
+        if message is None or message["method"] == _PROMPT_DONE:
+            if (done.result() or {}).get("stopReason") == "refusal":
+                yield ("error", "It declined to answer.")
+            return
+        params = message.get("params") or {}
+        if "id" in message:
+            await _acp_request(peer, turn, message["id"], str(message["method"]), params)
+            continue
+        update = params.get("update") or {}
+        if message["method"] != "session/update" or params.get("sessionId") != session:
+            continue
+        kind = update.get("sessionUpdate")
+        if kind in ("agent_message_chunk", "agent_thought_chunk"):
+            piece = str((update.get("content") or {}).get("text") or "")
+            if piece and kind == "agent_message_chunk":
+                yield ("text", paragraphs.add(block, piece))
+            elif piece:
+                yield ("thought", piece)
+        elif kind == "plan" and plan_steps(update.get("entries")):
+            yield ("plan", {"intro": "", "steps": plan_steps(update.get("entries"))})
+        elif kind in ("tool_call", "tool_call_update"):
+            changed = acp_changes(update)
+            if changed:
+                yield ("changes", changed)
+            tool = _acp_tool(update, seen)
+            if tool:
+                block += 1
+                yield ("tool", tool)
 
 
 def acp_changes(update: dict[str, Any]) -> dict[str, Any] | None:
