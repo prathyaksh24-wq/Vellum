@@ -87,6 +87,12 @@ test('About you leads with what changed this week',async()=>{
   expect(host.querySelector('.mp-changes').textContent).toBe('New this weekDone Wanted to add Creator mode.');
 });
 
+test('About you leads with what changed this week',async()=>{
+  await render(page());
+  await act(async()=>stream.resolve({...summary,changes:[{kind:'done',text:'Wanted to add Creator mode.'}]}));
+  expect(host.querySelector('.mp-changes').textContent).toBe('New this weekDone Wanted to add Creator mode.');
+});
+
 test('the summary menu refreshes with force and offers delete-and-turn-off behind a confirmation',async()=>{
   await render(page());
   await act(async()=>stream.resolve(summary));
