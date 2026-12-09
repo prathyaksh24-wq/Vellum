@@ -60,3 +60,8 @@
 .wl-error{margin:0;color:#f87171;font-size:13.5px}
 .wl-legal{margin:34px 0 0;color:var(--txt2);font-size:12.5px}
 @media(max-width:720px){.wl-sec{grid-template-columns:1fr}.wl-grid{grid-template-columns:1fr}.wl-phone{flex-direction:column;padding-left:0}}
+
+.wl-setup{margin:4px 0 12px;padding:16px;border:1px solid var(--line2,rgba(255,255,255,.1));border-radius:12px;background:rgba(255,255,255,.02)}
+.wl-setup.done{display:flex;align-items:center;gap:12px}
+.wl-setup.done>:first-child{flex:1}
+.wl-setup-foot{display:flex;justify-content:flex-end;margin-top:12px}

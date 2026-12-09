@@ -108,9 +108,15 @@ def workspace_branch_menu(path: str):
 
 
 @router.get("/workspace/repositories", response_model=workspace.GitHubRepositories)
-def workspace_repositories():
+def workspace_repositories(q: str = ""):
     from agent.plugins.github_workspace import github_workspace
-    return _workspace(lambda: workspace.GitHubRepositories(repositories=github_workspace().repositories()))
+    return _workspace(lambda: workspace.GitHubRepositories(repositories=github_workspace().repositories(q)))
+
+
+@router.get("/workspace/repo-branches", response_model=workspace.GitHubBranches)
+def workspace_repo_branches(repo: str):
+    from agent.plugins.github_workspace import github_workspace
+    return _workspace(lambda: github_workspace().branches_of(repo))
 
 
 @router.get("/workspace/pulls/{owner}/{name}/{number}", response_model=workspace.GitHubDetail)

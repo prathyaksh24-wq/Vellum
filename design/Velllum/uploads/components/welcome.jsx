@@ -40,7 +40,36 @@
     </div>;
   }
 
-  function Agents({view, reload, onVellum, onError}) {
+  // Vellum's own model, chosen in place (the same pickers as the guided setup).
+  function VellumSetup({api, model, setModel, onError}) {
+    const parts = window.VellumUI.onboardingParts || {};
+    const [scan, setScan] = useState(null), [choice, setChoice] = useState(null), [keys, setKeys] = useState({}), [plans, setPlans] = useState({});
+    const [ollama, setOllama] = useState(null), [busy, setBusy] = useState(false);
+    useEffect(() => { if (!scan) api.hardware().then(setScan).catch(() => setScan({error: true})); }, []);
+    useEffect(() => {
+      if (!model?.pull || (model.pull.state !== 'pulling' && model.pull.context_state !== 'sizing')) return;
+      const timer = setInterval(() => api.ollama().then(status => setModel(current => ({...current, pull:status.pull}))).catch(() => {}), 1500);
+      return () => clearInterval(timer);
+    }, [model?.pull?.state, model?.pull?.context_state]);
+    const needsKey = choice?.kind === 'cloud' && !keys[choice.id] && !plans[choice.id] && !choice.configured;
+    const use = async () => {
+      setBusy(true); onError('');
+      try {
+        if (choice.kind === 'cloud') { if (keys[choice.id]) await api.saveKey(choice.id, keys[choice.id]); setModel({choice}); }
+        else { const status = await api.ollama(); setOllama(status); if (!status.running) return; setModel({choice, pull:await api.pull(choice.id)}); }
+      } catch (err) { onError(errorText(err)); } finally { setBusy(false); }
+    };
+    if (model?.choice) return <div className="wl-setup done">{parts.PullProgress && model.pull ? <parts.PullProgress pull={model.pull}/> : <p className="wl-note">Vellum will use {model.choice.label}.</p>}
+      <button type="button" className="wl-btn small" onClick={() => setModel(null)}>Change</button></div>;
+    if (!parts.Model) return null;
+    return <div className="wl-setup">
+      <parts.Model api={api} scan={scan} setScan={setScan} choice={choice} setChoice={setChoice} keys={keys} setKeys={setKeys} plans={plans} setPlans={setPlans}/>
+      {ollama && !ollama.running && parts.OllamaNeeded && <parts.OllamaNeeded status={ollama} onRetry={use} checking={busy}/>}
+      <div className="wl-setup-foot"><button type="button" className="wl-btn primary" disabled={!choice || needsKey || busy} onClick={use}>{busy ? 'Setting up…' : !choice ? 'Choose a model' : choice.kind === 'local' ? 'Download ' + choice.label : 'Use ' + choice.label}</button></div>
+    </div>;
+  }
+
+  function Agents({view, reload, onVellum, vellumOpen, vellumDone, children, onError}) {
     const [more, setMore] = useState(false), [registry, setRegistry] = useState(null), [all, setAll] = useState(false), [adding, setAdding] = useState('');
     useEffect(() => { if (more && !registry) window.VellumApi.providers.registry().then(setRegistry).catch(err => setRegistry({agents:[], error:errorText(err)})); }, [more, registry]);
     const usage = view.instances.every(p => p.usage_access);
@@ -57,8 +86,9 @@
       <div className="wl-agent">
         <img className="wl-vellum" src="assets/brand/vellum-icon-orange.png" alt=""/>
         <div className="wl-agent-t"><b>Vellum</b><small>Its own model, on this computer or in the cloud. Optional if an agent above is ready.</small></div>
-        <button type="button" className="wl-btn" onClick={onVellum}>Set up</button>
+        {vellumDone ? <span className="wl-ok"><Ic n="check" s={13}/>Ready<em> · {vellumDone}</em></span> : <button type="button" className="wl-btn" aria-expanded={vellumOpen} onClick={onVellum}>{vellumOpen ? 'Close' : 'Set up'}</button>}
       </div>
+      {vellumOpen && children}
       <button type="button" className="wl-more" aria-expanded={more} onClick={() => setMore(!more)}><Ic n="plus" s={17}/><span>Add more agents</span><Ic n={more ? 'up' : 'down'} s={15}/></button>
       {more && <>
         {!registry ? <p className="wl-note">Looking up agents…</p> : registry.error && !choices.length ? <p className="wl-note">{registry.error}</p> :
@@ -122,22 +152,21 @@
   }
 
   function Welcome({api, account, onDone}) {
-    const [view, setView] = useState(null), [error, setError] = useState(''), [full, setFull] = useState(false), [busy, setBusy] = useState(false);
+    const [view, setView] = useState(null), [error, setError] = useState(''), [open, setOpen] = useState(false), [model, setModel] = useState(null), [busy, setBusy] = useState(false);
     const reload = useCallback(() => window.VellumApi.providers.view().then(setView).catch(err => setError(errorText(err))), []);
     useEffect(() => { reload(); }, [reload]);
     const checking = !!view?.instances.some(p => p.status === 'checking');
     useEffect(() => { const timer = setInterval(reload, checking ? 1500 : 15000); return () => clearInterval(timer); }, [checking, reload]);
-    if (full) return <window.VellumUI.Onboarding api={api} account={account} onDone={onDone}/>;
-    const count = view ? view.instances.filter(ready).length : 0;
+    const count = (view ? view.instances.filter(ready).length : 0) + (model?.choice ? 1 : 0), choice = model?.choice;
     const start = async () => {
       setBusy(true); setError('');
-      try { await api.complete({model_kind:'', model_label:'', apply_provider:'', pending_local_model:'', connectors:[], privacy:'protect_for_me', learn:true, welcome:true}); onDone?.({connectors:[]}); }
+      try { await api.complete({model_kind:choice?.kind || '', model_label:choice?.label || '', apply_provider:choice?.kind === 'cloud' ? choice.id : '', pending_local_model:choice?.kind === 'local' ? choice.id : '', connectors:[], privacy:'protect_for_me', learn:true, welcome:true}); try { sessionStorage.setItem('vellum-show-start', '1'); } catch {} onDone?.({connectors:[]}); }
       catch (err) { setError(errorText(err)); setBusy(false); }
     };
     return <div className="wl">
       <main className="wl-page">
         <h1>{!view ? 'Looking for your agents…' : count ? <>You’re set. <span>{count} {count === 1 ? 'agent' : 'agents'} ready.</span></> : <>Welcome to Vellum. <span>Set up an agent to start.</span></>}</h1>
-        <section className="wl-sec" aria-label="Agents"><h2>Agents</h2><div className="wl-body">{view ? <Agents view={view} reload={reload} onVellum={() => setFull(true)} onError={setError}/> : <p className="wl-note">Checking this computer…</p>}</div></section>
+        <section className="wl-sec" aria-label="Agents"><h2>Agents</h2><div className="wl-body">{view ? <Agents view={view} reload={reload} onVellum={() => setOpen(!open)} vellumOpen={open || !!choice} vellumDone={choice?.label} onError={setError}><VellumSetup api={api} model={model} setModel={setModel} onError={setError}/></Agents> : <p className="wl-note">Checking this computer…</p>}</div></section>
         <section className="wl-sec" aria-label="Projects"><h2>Projects</h2><div className="wl-body"><Projects onError={setError}/></div></section>
         <section className="wl-sec" aria-label="Phone"><h2>Phone</h2><div className="wl-body"><Phone/></div></section>
         <footer className="wl-foot">{error && <p className="wl-error" role="alert">{error}</p>}<span className="wl-sp"/><button type="button" className="wl-btn primary big" disabled={busy} onClick={start}>{busy ? 'Starting…' : 'Start'}</button></footer>

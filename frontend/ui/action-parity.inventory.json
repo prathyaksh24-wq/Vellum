@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1173,
-      "sha256": "ff8952bc32a110bb3daac2ad9099e8177e13feec3c0f636b03a84cd5445941bf"
+      "count": 1188,
+      "sha256": "0cb2fcea11b4fb97e7f0098df59824e6075451008d45fab4808a150e4fc2226b"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -399,15 +399,15 @@
     },
     "design/Velllum/uploads/components/github-workspace.jsx": {
       "count": 88,
-      "sha256": "3e5a2c04239cab283e3422023aaa22a11f560a4704ed61ea207e3a9660f01b7c"
+      "sha256": "2805da74c8a05fda00397dd9ed7a1f34a3819151f4829711ffcaea5e64669edc"
     },
     "design/Velllum/uploads/components/github-details.jsx": {
       "count": 95,
-      "sha256": "9f2f7176ad42a48956d620612b71138de54a38c9778415d448fe3b8677e98650"
+      "sha256": "1a7cbe17b91f2f2c6cc8b29066cb254625c59dd87633ed8ece2f2bc78b780057"
     },
     "design/Velllum/uploads/components/welcome.jsx": {
-      "count": 18,
-      "sha256": "33e62ee6bac10b3dc4e8e6d5c11d5546ce0079746e9fc539d2e2b2ca97b80a15"
+      "count": 21,
+      "sha256": "96631efa686fdbf1cd1e02210ab43e904d6b60903116d0c2f686e54b2c8c57e4"
     }
   },
   "covered": [

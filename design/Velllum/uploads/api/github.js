@@ -12,7 +12,8 @@
   var item = function (repo, number) { return repo.split('/').map(encodeURIComponent).join('/') + '/' + number; };
   window.VellumApi.github = {
     items: function (filters) { return read('/items', filters); },
-    repositories: function () { return read('/repositories'); },
+    repositories: function (q) { return read('/repositories', q ? {q: q} : undefined); },
+    repoBranches: function (repo) { return read('/repo-branches', {repo: repo}); },
     pull: function (repo, number) { return read('/pulls/' + item(repo, number)); },
     files: function (repo, number) { return read('/pulls/' + item(repo, number) + '/files'); },
     issue: function (repo, number) { return read('/issues/' + item(repo, number)); },

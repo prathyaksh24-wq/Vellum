@@ -249,9 +249,34 @@ class GitHubWorkspace:
         return c.GitHubItemList(items=[c.GitHubItem(**item(row, kind), group=_group(row, viewer)) for row in _nodes(found) if row.get("number")],
                                 total=found.get("issueCount") or 0, next_cursor=(page.get("endCursor") or "") if page.get("hasNextPage") else "")
 
-    def repositories(self) -> list[str]:
-        rows = self._read("/user/repos", sort="pushed", per_page=60, affiliation="owner,collaborator,organization_member")
-        return [row["full_name"] for row in rows if isinstance(row, dict) and row.get("full_name")]
+    def repositories(self, query: str = "") -> list[str]:
+        """The user's repositories, most recently pushed first (kept for five minutes); with a query, GitHub's search too."""
+        kept = getattr(self, "_repos", None)
+        if not kept or self._clock() - kept[0] > 300:
+            rows = self._read("/user/repos", sort="pushed", per_page=100, affiliation="owner,collaborator,organization_member")
+            kept = self._repos = (self._clock(), [row["full_name"] for row in rows if isinstance(row, dict) and row.get("full_name")])
+        mine = list(kept[1])
+        text = query.strip()
+        if not text:
+            return mine
+        hits = [name for name in mine if text.casefold() in name.casefold()]
+        if len(hits) < 8 and len(text) >= 2 and re.fullmatch(r"[\w./-]+", text):
+            owner, _, name = text.partition("/")
+            q = f"{name} user:{owner} in:name" if name and owner else f"{text} in:name"
+            try:
+                rows = (self._read("/search/repositories", q=q, per_page=15, sort="stars") or {}).get("items") or []
+                hits += [row["full_name"] for row in rows if isinstance(row, dict) and row.get("full_name") and row["full_name"] not in hits]
+            except GitHubWorkspaceError:
+                pass
+        return hits[:40]
+
+    def branches_of(self, repo: str) -> c.GitHubBranches:
+        valid_repo(repo)
+        default = str((self._read(f"/repos/{repo}") or {}).get("default_branch") or "")
+        rows = self._read(f"/repos/{repo}/branches", per_page=100)
+        names = [row["name"] for row in rows if isinstance(row, dict) and row.get("name")]
+        rest = sorted((name for name in names if name != default), key=str.casefold)
+        return c.GitHubBranches(repo=repo, default=default, branches=([default] if default else []) + rest)
 
     def forget(self, repo: str, number: int) -> None:
         with self._lock:

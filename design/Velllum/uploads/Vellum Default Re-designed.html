@@ -931,6 +931,25 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .backdrop{position:fixed;inset:0;z-index:40}
 .backdrop.dim{background:rgba(0,0,0,.45)}
 [data-theme="light"] .backdrop.dim{background:rgba(60,50,35,.3)}
+.scope-menu{position:fixed;z-index:1200;width:320px;background:var(--modal);border:1px solid var(--line2);border-radius:12px;padding:8px;box-shadow:0 14px 50px rgba(0,0,0,.4);font-size:14px}
+.scope-search{display:flex;align-items:center;gap:8px;padding:6px 8px 9px;margin:0 4px 6px;border-bottom:1.5px solid var(--accent,#3b7cf6);color:var(--mute,#999)}
+.scope-search input{flex:1;background:none;border:0;outline:0;color:inherit;font:inherit;color:var(--text,#eee)}
+.scope-list{max-height:340px;overflow:auto}
+.scope-row{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8px;cursor:pointer}
+.scope-row.on{background:var(--hover,rgba(255,255,255,.07))}
+.scope-ic{position:relative;display:inline-flex;color:var(--mute,#aaa)}
+.scope-check{position:absolute;right:-5px;bottom:-4px;width:12px;height:12px;border-radius:50%;background:#2bb3a3;color:#fff;display:grid;place-items:center}
+.scope-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scope-tools{display:none;gap:2px}
+.scope-row.on .scope-tools,.scope-tool.pinned{display:inline-flex}
+.scope-row:not(.on) .scope-tools:has(.pinned){display:inline-flex}
+.scope-row:not(.on) .scope-tool:not(.pinned){display:none}
+.scope-tool{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--mute,#aaa);cursor:pointer}
+.scope-tool:hover{background:var(--hover,rgba(255,255,255,.08));color:var(--text,#eee)}
+.scope-tool.pinned{color:var(--text,#eee)}
+.scope-empty{padding:8px 10px;color:var(--mute,#999);margin:0}
+.sb-scope-chip{display:inline-flex;align-items:center;gap:4px;max-width:110px;padding:1px 7px;border:1px solid var(--line2);border-radius:999px;background:none;color:inherit;font-size:11.5px;cursor:pointer}
+.sb-scope-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ctx-menu{position:fixed;z-index:1000;background:var(--modal);border:1px solid var(--line2);border-radius:11px;padding:5px;min-width:190px;box-shadow:0 14px 50px rgba(0,0,0,.4);font-size:13px}
 .ctx-item{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:7px;color:var(--txt);cursor:pointer}
 .ctx-item:hover{background:var(--hover)}
@@ -3958,7 +3977,45 @@ const runShellMotion = (kind, apply, from) => {
 };
 
 const noSettled = () => new Set();
-const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, chats, conversationLibrary, projects, automations=[], onOpenTask, activeChatId, view, renamingId, projRenamingId, secOpen, expandedProj, onToggleSec, onToggleProj, onNewChat, onSearch, onSmartView, onNav, onOpenChat, onChatMenu, onChatAction, onRename, onNewProject, onProjectMenu, onProjectRename, onOpenProject, onProjectNewChat, onMoveChat, onProjectAction, projectMenuId, hoverEnabled=true}) => {
+// T3 Code's project menu (the Projects "+"): search, Add project, All projects, No project and each project.
+// Choosing one scopes the sidebar to it; hovering a row shows pin and settings.
+const ProjectScopeMenu = ({anchor, projects, scope, scopePins, onScope, onAdd, onPin, onSettings, onClose}) => {
+  const [query,setQuery]=useState(''),[at,setAt]=useState(0),box=useRef(null),input=useRef(null);
+  useEffect(()=>{input.current?.focus();const away=event=>{if(box.current&&!box.current.contains(event.target)&&!anchor?.contains(event.target))onClose();};document.addEventListener('pointerdown',away,true);return()=>document.removeEventListener('pointerdown',away,true);},[]);
+  const rect=anchor?.getBoundingClientRect()||{left:20,bottom:120};
+  const text=query.trim().toLowerCase();
+  const items=[{id:'none',name:'No project',pinned:scopePins.includes('none')},...projects.map(project=>({id:project.id,name:project.name,pinned:!!project.pinned}))]
+    .filter(item=>!text||item.name.toLowerCase().includes(text)).sort((a,b)=>Number(b.pinned)-Number(a.pinned));
+  const rows=[...(text?[]:[{id:'add',name:'Add project',run:onAdd},{id:'all',name:'All projects',run:()=>onScope('all')}]),...items.map(item=>({...item,run:()=>onScope(item.id),scoped:true}))];
+  const pick=row=>{if(!row)return;onClose();row.run();};
+  return ReactDOM.createPortal(<div ref={box} className="scope-menu" role="dialog" aria-label="Projects" style={{left:Math.max(8,Math.min(rect.left,window.innerWidth-330)),top:rect.bottom+6}} onKeyDown={event=>{
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}
+      if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();setAt(value=>(value+(event.key==='ArrowDown'?1:rows.length-1))%Math.max(1,rows.length));}
+      if(event.key==='Enter'){event.preventDefault();pick(rows[at]);}
+    }}>
+    <label className="scope-search"><IcSearch size={14}/><input ref={input} value={query} placeholder="Search projects..." aria-label="Search projects" onChange={event=>{setQuery(event.target.value);setAt(0);}}/></label>
+    <div className="scope-list" role="listbox">
+      {rows.map((row,index)=><div key={row.id} role="option" aria-selected={index===at} className={'scope-row'+(index===at?' on':'')} onPointerEnter={()=>setAt(index)} onClick={()=>pick(row)}>
+        <span className="scope-ic">{row.id==='add'?<IcFolderPlus size={15}/>:row.id==='none'?<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeDasharray="2 2"><rect x="2" y="3" width="12" height="10" rx="1.5"/></svg>:<IcFolder size={15}/>}{(row.id===scope||(row.id==='all'&&scope==='all'))&&<span className="scope-check"><IcCheck size={9}/></span>}</span>
+        <span className="scope-name">{row.name}</span>
+        {row.scoped&&<span className="scope-tools">
+          <button type="button" className={'scope-tool'+(row.pinned?' pinned':'')} title={(row.pinned?'Unpin ':'Pin ')+row.name} aria-label={(row.pinned?'Unpin ':'Pin ')+row.name} onClick={event=>{event.stopPropagation();onPin(row.id);}}><IcPin size={13}/></button>
+          <button type="button" className="scope-tool" title={'Project settings for '+row.name} aria-label={'Project settings for '+row.name} onClick={event=>{event.stopPropagation();onClose();onSettings(row.id);}}><IcSettings size={13}/></button>
+        </span>}
+      </div>)}
+      {!rows.length&&<p className="scope-empty">No matching projects.</p>}
+    </div>
+  </div>,document.body);
+};
+
+const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, chats, conversationLibrary, projects, automations=[], onOpenTask, activeChatId, view, renamingId, projRenamingId, secOpen, expandedProj, onToggleSec, onToggleProj, onNewChat, onSearch, onSmartView, onNav, onOpenChat, onChatMenu, onChatAction, onRename, onNewProject, onProjectMenu, onProjectRename, onOpenProject, onProjectNewChat, onMoveChat, onProjectAction, projectMenuId, hoverEnabled=true, onAddProject, onProjectSettings}) => {
+  // The sidebar's project scope (T3 Code): all, 'none' (chats without a project) or one project, kept on this device.
+  const [scope,setScopeState]=useState(()=>{try{return localStorage.getItem('vellum-sidebar-scope')||'all';}catch{return 'all';}});
+  const [scopePins,setScopePins]=useState(()=>{try{return JSON.parse(localStorage.getItem('vellum-scope-pins')||'[]');}catch{return [];}});
+  const [scopeMenu,setScopeMenu]=useState(null);
+  const setScope=value=>{setScopeState(value);try{localStorage.setItem('vellum-sidebar-scope',value);}catch{}if(value!=='all'&&value!=='none'&&!expandedProj[value])onToggleProj(value);};
+  const scoped=scope==='all'||scope==='none'||projects.some(project=>project.id===scope)?scope:'all';
+  const pinScope=id=>{if(id==='none'){const next=scopePins.includes('none')?scopePins.filter(item=>item!=='none'):[...scopePins,'none'];setScopePins(next);try{localStorage.setItem('vellum-scope-pins',JSON.stringify(next));}catch{}}else onProjectAction(id,'pin');};
   const [activityOnly,setActivityOnly]=useState(false),[recentLimit,setRecentLimit]=useState(16);
   const [projectSort,setProjectSort]=useState('recent'),[recentSort,setRecentSort]=useState('recent'),[recentFilter,setRecentFilter]=useState('unassigned');
   const sort=(a,b)=>recentSort==='name'?a.title.localeCompare(b.title):(Date.parse(b.updated_at||b.created_at)||0)-(Date.parse(a.updated_at||a.created_at)||0);
@@ -3969,13 +4026,13 @@ const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, ch
   // Where a dropped chat should show until its App Action lands.
   const [placing,setPlacing]=useState({});
   const sorted=chats.map(chat=>placing[chat.id]?{...chat,...placing[chat.id]}:chat).filter(chat=>!chat.archived&&!isSideChat(chat)&&!isAutomationChatId(chat.id)).sort(sort),status=window.VellumUI.chatStatus;
-  const projectRows=ordered('projects',projects.slice().sort((a,b)=>projectSort==='name'?a.name.localeCompare(b.name):(Date.parse(b.updated_at)||0)-(Date.parse(a.updated_at)||0))).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
+  const projectRows=ordered('projects',projects.filter(project=>scoped==='all'||project.id===scoped).slice().sort((a,b)=>projectSort==='name'?a.name.localeCompare(b.name):(Date.parse(b.updated_at)||0)-(Date.parse(a.updated_at)||0))).sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned));
   const Menu=window.VellumUI.SidebarSectionMenu;
   const attention=sorted.filter(chat=>status(chat));
   const pinnedChats=ordered('pinned',sorted.filter(chat=>chat.pinned));
   const projectChats=id=>ordered('project:'+id,sorted.filter(chat=>chat.projectId===id&&!chat.pinned));
   const settledIds=(window.VellumUI.useSettled||noSettled)(chats,activeChatId);
-  const rows=activityOnly?attention:ordered('recents',sorted.filter(chat=>!settledIds.has(chat.id)&&(recentFilter==='all'||(recentFilter==='attention'?!!status(chat):!chat.projectId&&!chat.pinned))));
+  const rows=activityOnly?attention:ordered('recents',sorted.filter(chat=>!settledIds.has(chat.id)&&(scoped==='none'?!chat.projectId&&!chat.pinned:recentFilter==='all'||(recentFilter==='attention'?!!status(chat):!chat.projectId&&!chat.pinned))));
   const chatZones=['recents',...projects.map(project=>'project:'+project.id)];
   const manualChats=chatZones.some(zone=>orders[zone]?.length),manualProjects=!!orders.projects?.length;
   const clearOrders=zones=>saveOrders(current=>Object.fromEntries(Object.entries(current).filter(([zone])=>!zones.includes(zone))));
@@ -4011,11 +4068,12 @@ const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, ch
       {activityOnly?<section className="sidebar-recent"><h2>Activity <span>{attention.length}</span></h2>{attention.map(chat=>row(chat))}{!attention.length&&<p className="sb-empty">No chats need attention.</p>}</section>:<>
         {!pinnedChats.length&&draggingChat&&<div className="sb-drop-hint-anchor"><div className="sb-drop-hint" data-drop-zone="pinned"><IcPin size={13}/>Drop here to pin</div></div>}
         {pinnedChats.length>0&&<SidebarSection id="pinned" dropZone="pinned" label="Pinned" count={pinnedChats.length} open={secOpen.pinned!==false} onToggle={()=>onToggleSec('pinned')}>{pinnedChats.map(chat=>row(chat,'pinned'))}</SidebarSection>}
-        <SidebarSection id="projects" dropZone="projects" label="Projects" count={projects.length} open={secOpen.projects!==false} onToggle={()=>onToggleSec('projects')} actions={<><Menu label="Project organization" groups={[{label:'Sort projects',value:manualProjects?'manual':projectSort,onChange:sortProjects,options:[['recent','Recently updated'],['name','Name'],['manual','Manual order']]}]}/><button type="button" className="tbtn" aria-label="New project" title="New project" onClick={onNewProject}><IcPlus size={15}/></button></>}>
+        <SidebarSection id="projects" dropZone="projects" label="Projects" count={projectRows.length} open={secOpen.projects!==false} onToggle={()=>onToggleSec('projects')} actions={<><Menu label="Project organization" groups={[{label:'Sort projects',value:manualProjects?'manual':projectSort,onChange:sortProjects,options:[['recent','Recently updated'],['name','Name'],['manual','Manual order']]}]}/>{scoped!=='all'&&<button type="button" className="sb-scope-chip" title="Show all projects" onClick={()=>setScope('all')}><span>{scoped==='none'?'No project':projects.find(project=>project.id===scoped)?.name}</span>×</button>}<button type="button" className="tbtn" aria-label="Projects menu" title="Projects" aria-haspopup="dialog" aria-expanded={!!scopeMenu} onClick={event=>setScopeMenu(scopeMenu?null:event.currentTarget)}><IcPlus size={15}/></button></>}>
           {projectRows.map(project=><div key={project.id} className="sb-project-group" data-drag-project={project.id}><ProjectRow proj={project} menuOpen={projectMenuId===project.id} chats={chats} onPin={()=>onProjectAction(project.id,'pin')} onEdit={()=>onProjectAction(project.id,'rename')} onNewChat={()=>onProjectNewChat(project.id)} onDragPointer={event=>drag.start(event,{kind:'project',id:project.id,fromZone:'projects'})} renaming={projRenamingId===project.id} open={!!expandedProj[project.id]} onToggle={()=>onToggleProj(project.id)} onOpen={()=>onOpenProject(project.id)} onMenu={event=>onProjectMenu(project.id,event)} onRename={title=>onProjectRename(project.id,title)}/>{expandedProj[project.id]&&<div className="space-chat-list" data-drop-zone={'project:'+project.id}>{projectChats(project.id).map(chat=>row(chat,'project:'+project.id))}</div>}</div>)}
           {!projects.length&&<p className="sb-empty">Create a project to group related chats.</p>}
         </SidebarSection>
-        <SidebarSection id="recents" dropZone="recents" label="Recents" open={secOpen.recents!==false} onToggle={()=>onToggleSec('recents')} actions={<><Menu label="Recent chat organization" groups={[{label:'Show chats',value:recentFilter,onChange:setRecentFilter,options:[['unassigned','Outside projects'],['all','All chats'],['attention','Needs attention']]},{label:'Sort chats',value:manualChats?'manual':recentSort,onChange:sortChats,options:[['recent','Recently updated'],['name','Name'],['manual','Manual order']]}]}/><button type="button" className="tbtn" aria-label="New chat from Recents" title="New chat" data-command="chat.new" onClick={onNewChat}><IcPencilSq size={15}/></button></>}>{rows.slice(0,recentLimit).map(recentRow)}{rows.length>recentLimit&&<button type="button" className="sb-row shell-show-more" onClick={()=>setRecentLimit(count=>count+20)}>Show more</button>}{!rows.length&&<p className="sb-empty">Your conversations will appear here.</p>}</SidebarSection>
+        {scopeMenu&&<ProjectScopeMenu anchor={scopeMenu} projects={projects} scope={scoped} scopePins={scopePins} onScope={setScope} onPin={pinScope} onAdd={()=>(onAddProject||onNewProject)()} onSettings={id=>id==='none'?onProjectSettings?.():onOpenProject(id)} onClose={()=>setScopeMenu(null)}/>}
+        {(scoped==='all'||scoped==='none')&&<SidebarSection id="recents" dropZone="recents" label="Recents" open={secOpen.recents!==false} onToggle={()=>onToggleSec('recents')} actions={<><Menu label="Recent chat organization" groups={[{label:'Show chats',value:recentFilter,onChange:setRecentFilter,options:[['unassigned','Outside projects'],['all','All chats'],['attention','Needs attention']]},{label:'Sort chats',value:manualChats?'manual':recentSort,onChange:sortChats,options:[['recent','Recently updated'],['name','Name'],['manual','Manual order']]}]}/><button type="button" className="tbtn" aria-label="New chat from Recents" title="New chat" data-command="chat.new" onClick={onNewChat}><IcPencilSq size={15}/></button></>}>{rows.slice(0,recentLimit).map(recentRow)}{rows.length>recentLimit&&<button type="button" className="sb-row shell-show-more" onClick={()=>setRecentLimit(count=>count+20)}>Show more</button>}{!rows.length&&<p className="sb-empty">Your conversations will appear here.</p>}</SidebarSection>}
       </>}
     </div>
     {!activityOnly && window.VellumUI.SettledChats && <window.VellumUI.SettledChats chats={sorted} activeId={activeChatId} renderRow={chat=>row(chat,'recents')}/>}
@@ -6097,7 +6155,7 @@ const ChatView = ({newThread=null, firstRun=false, chat, project, model, setMode
   if (msgs.length === 0 && !sideChat) {
     const Empty = window.VellumUI.EmptyStart || (({children}) => children);
     return (
-      <Empty empty={firstRun && !newThread}><div className="thread-wrap">
+      <Empty empty={firstRun && !newThread} allow={!newThread && !chat}><div className="thread-wrap">
         <div className={'landing' + (newThread ? ' landing-project' : '')}>
           {newThread ? <window.VellumUI.NewThreadHero folder={newThread.folder} onLeave={newThread.onLeave}/> : <>
           <div className="landing-identity">
@@ -11185,6 +11243,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       folder && {id:'thread-in', command:'chat.new', text:'New thread in ' + folder.name, label:<>New thread in <b>{folder.name}</b></>, icon:'PencilSquare', keys:'Ctrl+N', run:() => newThreadIn(folder)},
       {id:'thread-in-menu', text:'New thread in project', label:'New thread in…', icon:'PencilSquare', menu:'folders'},
       {id:'thread-none', command:folder ? 'chat.newNoProject' : 'chat.new', label:'New thread without a project', icon:'NoProject', keys:folder ? 'Ctrl+Alt+N' : 'Ctrl+N', run:() => newThreadIn(null)},
+      {id:'first-screen', text:'Show the first screen what should we work on empty start', label:'Show the first screen', icon:'Home', run:() => {try {sessionStorage.setItem('vellum-show-start', '1');} catch {} location.reload();}},
       {id:'welcome', text:'Show the welcome screen first run onboarding agents', label:'Show the welcome screen', icon:'Sparkle', run:() => {try {sessionStorage.setItem('vellum-show-welcome', '1');} catch {} location.reload();}},
       {id:'project-add', text:'Add project new folder clone', label:'Add project', detail:'New folder, local folder, Git URL or GitHub repository', icon:'FolderPlus', menu:'sources'},
       {id:'triage', text:'Triage an issue', label:'Triage an issue', detail:'Pick an open issue; a new thread looks into it', icon:'GitHub', menu:'issues'},
@@ -12431,6 +12490,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 onChatMenu={(id, e) => setMenu({type: 'chat', id, x: e.clientX, y: e.clientY})} onChatAction={chatMenuAction}
                 onRename={renameChat} onProfile={openProfileMenu}
                 onNewProject={newProject}
+                onAddProject={() => setCommandScope('add')} onProjectSettings={() => { setSettingsTab('Threads'); dispatchSurfacePresentation('settings', {visible:true}, {notify:false}); }}
                 onProjectMenu={(id, e) => setMenu({type: 'project', id, x: e.clientX, y: e.clientY})}
                 projectMenuId={menu?.type==='project'?menu.id:null} onProjectRename={renameProject} onOpenProject={openProject} onProjectNewChat={newProjectChat} onMoveChat={moveChat} onProjectAction={projectMenuAction}
                 />}
@@ -12446,7 +12506,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             titlePrefix={view==='chat' && activeScheduledTask ? <nav className="au-chat-crumb" aria-label="Scheduled task">
               <button type="button" onClick={()=>{setScheduledFocus({id:null,nonce:Date.now()});nav('scheduled');}}>Scheduled tasks</button><span aria-hidden="true">/</span>
               {'scheduled-task-' + activeScheduledTask.id !== activeChatId && <><button type="button" onClick={()=>{setScheduledFocus({id:activeScheduledTask.id,nonce:Date.now()});nav('scheduled');}}>{activeScheduledTask.name}</button><span aria-hidden="true">/</span></>}
-            </nav> : view==='chat' && shellMode!=='bots' && window.VellumUI.ThreadCrumb ? <window.VellumUI.ThreadCrumb chatId={activeChatCardId} draft={!activeChat ? draftFolder : null} onOpen={()=>{if(activeChat){setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}}/> : null}
+            </nav> : view==='chat' && shellMode!=='bots' && window.VellumUI.ThreadCrumb ? <window.VellumUI.ThreadCrumb chatId={activeChatCardId} draft={!activeChat ? (draftFolder || (draftProjectId ? {name:projects.find(item=>item.id===draftProjectId)?.name} : null)) : null} onOpen={()=>{if(activeChat){setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}}/> : null}
             onRename={workspaceConversation && !(view==='chat' && activeScheduledTask) ? title=>renameChat(workspaceConversation.id,title) : undefined}
             conversation={workspaceConversation} sidebarVisible={contextualSidebarVisible} project={view==='chat'?activeChatProject:null} onNewChat={newChat} onOpenProject={openProject} detailsOpen={workspaceDetailsVisible}
             onDetails={()=>{setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}}
@@ -12644,7 +12704,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         )}
         {viewer && <div className="lightbox" onClick={() => setViewer(null)}><img src={viewer} alt="attachment"/></div>}
 
-        {addProjectStep&&window.VellumUI.githubParts&&<window.VellumUI.githubParts.AddProject host={githubHost} start={addProjectStep} onClose={()=>setAddProjectStep('')}/>}
+        {addProjectStep&&window.VellumUI.githubParts&&<window.VellumUI.githubParts.AddProject host={githubHost} start={addProjectStep} onBack={()=>setCommandScope('add')} onClose={()=>setAddProjectStep('')}/>}
         {commandScope&&<window.VellumUI.CommandMenu runtime={commandsRuntime} chats={chats} projects={projects} scope={commandScope} actions={paletteActions()} onTriage={issue=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});triageIssue(issue);}} onLinkPull={linkPullToThread} onNewIn={folder=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});newThreadIn(folder);}} onAddProject={setAddProjectStep} onClose={()=>setCommandScope('')} onChat={id=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});openChat(id);}} onProject={id=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});openProject(id);}} onCommand={id=>requestAnimationFrame(()=>commandRuntimeRef.current?.execute(id,{overlay:false,browser:workspaceBrowserVisible}))}/>}
         {surfaceFindOpen&&<window.VellumUI.SurfaceFind onFind={rootFind} onClose={()=>setSurfaceFindOpen(false)}/>}
         {shortcutsOpen && <ShortcutsModal numberPrimary={deviceSettings.values.number_shortcuts||'tabs'} onNumberPrimary={number_shortcuts=>dispatchDeviceSettings({number_shortcuts})} dictationShortcuts={dictationShortcuts} onClose={() => setShortcutsOpen(false)}/>}

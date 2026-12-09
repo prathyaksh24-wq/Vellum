@@ -469,4 +469,6 @@
 
   window.VellumUI = window.VellumUI || {};
   window.VellumUI.Onboarding = Onboarding;
+  // The welcome page sets up Vellum's own model in place with these.
+  window.VellumUI.onboardingParts = {Model, OllamaNeeded, PullProgress};
 })();

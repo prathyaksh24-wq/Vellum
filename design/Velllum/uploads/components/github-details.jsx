@@ -164,12 +164,13 @@
     </section>;
   }
     // ---- before there is anything: no projects and no chats (T3 Code's first screen) ----
-  function EmptyStart({empty,children}){
-    const {data}=useProjects(),[skipped,setSkipped]=useState(()=>sessionStorage.getItem('vellum-start-without')==='1');
-    if(!empty||skipped||!data||data.projects.length)return children;
-    const skip=()=>{try{sessionStorage.setItem('vellum-start-without','1');}catch{}setSkipped(true);};
+  function EmptyStart({empty,allow=true,children}){
+    // Shown on a first run with nothing yet, and once after the welcome page's Start (or Ctrl+K "Show the first screen").
+    const {data}=useProjects(),[skipped,setSkipped]=useState(()=>sessionStorage.getItem('vellum-start-without')==='1'),[forced,setForced]=useState(()=>sessionStorage.getItem('vellum-show-start')==='1');
+    if(!(forced&&allow)&&(!empty||skipped||!data||data.projects.length))return children;
+    const skip=()=>{try{sessionStorage.setItem('vellum-start-without','1');sessionStorage.removeItem('vellum-show-start');}catch{}setSkipped(true);setForced(false);};
     return <div className="gh-empty-start"><h1>What should we work on?</h1><p>Add a project, or start without one.</p>
-      <div className="gh-empty-start-actions"><button type="button" className="gh-empty-primary" onClick={()=>window.dispatchEvent(new Event('vellum:add-project'))}><Icon name="plus" size={15}/>Add project</button>
+      <div className="gh-empty-start-actions"><button type="button" className="gh-empty-primary" onClick={()=>{try{sessionStorage.removeItem('vellum-show-start');}catch{}setForced(false);window.dispatchEvent(new Event('vellum:add-project'));}}><Icon name="plus" size={15}/>Add project</button>
         <button type="button" className="gh-empty-secondary" onClick={skip}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.6" strokeDasharray="2.2 1.8"/></svg>Start without a project</button></div></div>;
   }
     // ---- a new chat in a project (T3 Code's new thread) ----

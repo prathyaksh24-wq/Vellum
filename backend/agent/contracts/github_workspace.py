@@ -127,6 +127,13 @@ class GitHubRepositories(BaseModel):
     repositories: list[str] = []
 
 
+class GitHubBranches(BaseModel):
+    """A GitHub repository's branches, its default first, for choosing what a clone checks out."""
+    repo: str
+    default: str = ""
+    branches: list[str] = []
+
+
 class ChatLink(BaseModel):
     """The worktree and pull request one chat works on."""
     conversation_id: str
@@ -358,6 +365,7 @@ class RepositoryAdd(Strict):
     name: str = Field(default="", max_length=80, description="Make a new, empty project with this name.")
     parent: str = Field(default="", max_length=600, description="Folder the new project or copy goes in.")
     init: bool = Field(default=False, description="Set up git in path when it isn't a repository yet.")
+    branch: str = Field(default="", max_length=200, description="Branch a copy checks out; its default branch when empty.")
 
 
 class RepositoryForget(Strict):

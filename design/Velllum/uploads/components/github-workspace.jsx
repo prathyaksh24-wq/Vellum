@@ -383,12 +383,19 @@
     return{data,error,load};
   }
   const WAYS=[['name','plus','New project','Start a new Git repository from a name'],['folder','folder','Local folder','Browse a folder on disk'],['url','globe','Git URL','Clone from a remote URL'],['repo','mark','GitHub repository','Clone GitHub owner/repo']];
-  const STEPS={menu:'Add a project',name:'Project name',folder:'Folder on this computer',url:'https://github.com/owner/repo.git',repo:'owner/repo',destination:'Folder to put it in'};
+  const STEPS={menu:'Add a project',name:'Project name',folder:'Folder on this computer',url:'https://github.com/owner/repo.git',repo:'Search repositories, or owner/repo',branch:'Branch to check out',destination:'Folder to put it in'};
+  // The user's GitHub repositories, kept between openings (and across restarts) so the list shows at once.
+  let repoCache=(()=>{try{return JSON.parse(localStorage.getItem('vellum-gh-repos')||'null');}catch{return null;}})(),repoLoading=null;
+  function loadRepos(){
+    repoLoading||=api().repositories().then(value=>{repoCache=value.repositories;try{localStorage.setItem('vellum-gh-repos',JSON.stringify(repoCache));}catch{}return repoCache;}).finally(()=>{setTimeout(()=>{repoLoading=null;},60000);});
+    return repoLoading;
+  }
+  setTimeout(()=>{if(window.VellumApi?.github)loadRepos().catch(()=>{});},5000);
   // T3 Code's "Add project": four ways in, then one line to fill in.
-  function AddProject({host,onClose,start='menu'}){
+  function AddProject({host,onClose,onBack,start='menu'}){
     const {data}=useProjects(),{run}=useActions();
     const [step,setStep]=useState(start),[text,setText]=useState(''),[at,setAt]=useState(0),[source,setSource]=useState({}),[busy,setBusy]=useState(''),[error,setError]=useState('');
-    const [repos,setRepos]=useState(null),[listing,setListing]=useState(null),[found,setFound]=useState([]);
+    const [repos,setRepos]=useState(repoCache),[listing,setListing]=useState(null),[found,setFound]=useState([]),[hits,setHits]=useState(null),[branches,setBranches]=useState(null);
     const prefs=threadPrefs(),input=useRef(null),panel=useRef(null),root=prefs.baseDirectory.trim()||data?.new_root||'',slash=root.includes('\\')?'\\':'/';
     // Threads settings: clones go under github.com/owner, like ghq.
     const hostFolder=(url,repo)=>{
@@ -398,7 +405,14 @@
     };
     const inFolder=step==='folder'||step==='destination';
     useOverlay();
-    useEffect(()=>{api().repositories().then(value=>setRepos(value.repositories),failure=>setRepos({error:problem(failure)}));},[]);
+    useEffect(()=>{loadRepos().then(setRepos,failure=>{if(!repoCache)setRepos({error:problem(failure)});});},[]);
+    // Typing searches GitHub too, for repositories that aren't the user's own.
+    useEffect(()=>{
+      if(step!=='repo'||text.trim().length<2){setHits(null);return;}let on=true;
+      const timer=setTimeout(()=>api().repositories(text.trim()).then(value=>on&&setHits(value.repositories),()=>{}),280);
+      return()=>{on=false;clearTimeout(timer);};
+    },[step,text]);
+    useEffect(()=>{if(step!=='branch'||!source.repo)return;let on=true;setBranches(null);api().repoBranches(source.repo).then(value=>on&&setBranches(value),failure=>on&&setBranches({error:problem(failure),branches:[]}));return()=>{on=false;};},[step,source.repo]);
     useEffect(()=>{input.current?.focus();},[step]);
     useEffect(()=>{if(step==='folder'&&!found.length)api().found().then(value=>setFound(value.found),()=>{});},[step]);
     useEffect(()=>{
@@ -407,11 +421,14 @@
       return()=>{on=false;clearTimeout(timer);};
     },[inFolder,text]);
     useEffect(()=>{panel.current?.querySelector('[data-at=true]')?.scrollIntoView({block:'nearest'});},[at]);
+    // Back: from a branch to its repositories, from the first step to where this was opened from (Ctrl+K's Add project).
+    const goBack=()=>{if(step==='branch')return go('repo');if(step==='destination'&&source.repo)return go('branch');if(onBack&&(step===start||step==='menu')){onClose();return onBack();}go('menu');};
     const go=(next,value='')=>{setStep(next);setText(value);setAt(['folder','destination'].includes(next)?-1:0);setListing(null);setError('');};
     const enter=path=>{setText(path.replace(/[\\/]+$/,'')+slash);setAt(-1);input.current?.focus();};
     const query=text.trim().toLowerCase(),list=Array.isArray(repos)?repos:[];
     const rows=step==='menu'?WAYS.filter(([,,label,hint])=>(label+hint).toLowerCase().includes(query)).map(([id,icon,label,hint])=>({key:id,icon,label,hint,badge:id==='repo'&&repos?.error?'Set up':'',run:()=>id==='repo'&&repos?.error?(onClose(),host.openPlugins()):go(id)}))
-      :step==='repo'?[...new Set([...(/^[\w-]+\/[\w.-]+$/.test(text.trim())?[text.trim()]:[]),...list.filter(name=>name.toLowerCase().includes(query))])].slice(0,60).map(name=>({key:name,icon:'mark',label:name,run:()=>{setSource({repo:name});go('destination',hostFolder('',name));}}))
+      :step==='repo'?[...new Set([...(/^[\w-]+\/[\w.-]+$/.test(text.trim())?[text.trim()]:[]),...list.filter(name=>name.toLowerCase().includes(query)),...(hits||[])])].slice(0,60).map(name=>({key:name,icon:'mark',label:name,hint:list.includes(name)?'':'On GitHub',run:()=>{setSource({repo:name});go('branch');}}))
+      :step==='branch'?(branches?.branches||[]).filter(name=>!query||name.toLowerCase().includes(query)).slice(0,80).map(name=>({key:'branch:'+name,icon:'branch',label:name,hint:name===branches.default?'Default branch':'',run:()=>{setSource({...source,branch:name===branches.default?'':name});go('destination',hostFolder('',source.repo));}}))
       :inFolder?[...(listing?.parent?[{key:'..',icon:'back',label:'..',run:()=>enter(listing.parent)}]:[]),...(listing?.folders||[]).map(entry=>({key:entry.path,icon:'folder',label:entry.name,badge:entry.git?'Git':'',run:()=>enter(entry.path)})),
         ...(step==='folder'?found.filter(path=>!query||path.toLowerCase().startsWith(query)).map(path=>({key:'found:'+path,icon:'branch',label:path.split(/[\\/]/).at(-1),hint:path,group:'Git repositories on this computer',run:()=>add({path},'Adding it')})):[])]:[];
     const add=async(args,doing)=>{
@@ -434,17 +451,18 @@
     };
     const hint=busy?'':step==='name'?(text.trim()?'Press Enter to make '+root+slash+text.trim():'Press Enter to make the project.')
       :step==='url'?'Enter a Git clone URL and press Enter to continue.':step==='repo'?(repos?'Choose a repository, or enter its path and press Enter.':'Looking up your repositories…')
-      :step==='destination'?'Choose a destination and press Enter to clone '+(source.repo||source.url)+'.'
+      :step==='branch'?(branches?.error||(branches?'Choose the branch '+source.repo+' checks out.':'Looking up the branches of '+source.repo+'…'))
+      :step==='destination'?'Choose a destination and press Enter to clone '+(source.repo||source.url)+(source.branch?' on '+source.branch:'')+'.'
       :step==='folder'?(!listing||listing.error?'':tooBroad?'Choose a folder, or type its path.':!listing.exists?'Press Enter to create this folder and add it as a project.':listing.git?'Press Enter to add this folder.':'Press Enter to add this folder. Vellum sets up Git in it.'):'';
     const key=event=>{
-      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(busy)return;step==='menu'?onClose():go('menu');}
-      else if(event.key==='Backspace'&&!text&&step!=='menu'){event.preventDefault();go('menu');}
+      if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(busy)return;step==='menu'?onClose():goBack();}
+      else if(event.key==='Backspace'&&!text&&(step!=='menu'||onBack)){event.preventDefault();goBack();}
       else if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();const low=inFolder?-1:0,count=rows.length-low;setAt(value=>low+((value-low+(event.key==='ArrowDown'?1:count-1))%count+count)%count);}
       else if(event.key==='Enter'&&event.target===input.current){event.preventDefault();const row=rows[at];if(row&&!busy&&(step!=='url'&&step!=='name'))row.run();else finish();}
     };
     return ReactDOM.createPortal(<div className="gh-scrim gh-scrim-top" data-card-popup="" data-shell-overlay="true" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)onClose();}}>
       <section className="gh-palette" role="dialog" aria-modal="true" aria-label="Add a project" onKeyDown={key}>
-        <div className="gh-palette-line">{step==='menu'?<Icon name="search"/>:<button type="button" className="gh-ghost" aria-label="Back" disabled={!!busy} onClick={()=>go('menu')}><Icon name="back"/></button>}
+        <div className="gh-palette-line">{step==='menu'&&!onBack?<Icon name="search"/>:<button type="button" className="gh-ghost" aria-label="Back" disabled={!!busy} onClick={goBack}><Icon name="back"/></button>}
           <input ref={input} value={text} disabled={!!busy} placeholder={STEPS[step]} aria-label={STEPS[step]} spellCheck={false} onChange={event=>{setText(event.target.value);setAt(inFolder?-1:0);setError('');}}/>
           {['name','folder','destination'].includes(step)&&<button type="button" className="gh-button primary" disabled={!!busy||!text.trim()||tooBroad} onClick={finish}>{step==='name'?'Create':step==='destination'?'Clone':'Use folder'}</button>}</div>
         {rows.length>0&&!busy&&<div className="gh-palette-rows" ref={panel} role="listbox" aria-label="Choices">{rows.map((row,index)=><React.Fragment key={row.key}>{row.group&&rows[index-1]?.group!==row.group&&<p className="gh-palette-group">{row.group}</p>}

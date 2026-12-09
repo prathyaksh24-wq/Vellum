@@ -240,7 +240,9 @@ class Projects:
                 raise GitHubWorkspaceError("Enter an https or ssh address of a git repository.")
         name = url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1].removesuffix(".git")
         target = self._destination(args.parent, name)
-        self.trees.clone(url, target)
+        if args.branch and not re.fullmatch(r"[\w./-]+", args.branch):
+            raise GitHubWorkspaceError("That isn't a branch name.")
+        self.trees.clone(url, target, *(["--branch", args.branch] if args.branch else []))
         self.trees._remember(str(target))
         return {"changed": True, "path": str(target), "_message": f"Copied {name} to this computer."}
 
