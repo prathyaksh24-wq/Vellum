@@ -116,7 +116,8 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
 
     try:
         instance_id, rec, slug = accounts.account_for_model(model)
-        app = accounts.app_for(instance_id, rec, str(thread_folder(thread_id)))
+        folder = str(thread_folder(thread_id))
+        app = accounts.app_for(instance_id, rec, folder)
     except (accounts.AccountError, OSError) as exc:
         yield TurnEvent(kind="error", text=str(exc))
         return
@@ -124,7 +125,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     offered = next(([e.id for e in m.efforts] for m in shown.models if m.slug == slug), [])
     saved = get_session(instance_id, thread_id)
     session, access, stop = str(saved.get("session") or ""), get_mode(), threading.Event()
-    changes = turn_changes.Recorder(app.cwd)
+    changes = turn_changes.Recorder(folder)
     if history and int(saved.get("seen") or 0) > len(history):
         session = ""  # the chat was cut back since: begin again from what it says now
 
