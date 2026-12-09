@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 import shlex
 import tempfile
 from dataclasses import dataclass, field
@@ -51,6 +52,7 @@ class Turn:
     images: list[tuple[str, str]] = field(default_factory=list)  # (mime type, base64)
     mcp: dict[str, str] | None = None  # {"url", "token"}: Vellum's own tools
     allowed: set[tuple[str, str]] = field(default_factory=set)  # commands the user already said yes to
+    hold: str = ""  # keep the app open after this reply under this key (one per account and chat)
 
     def allows(self, kind: str) -> bool:
         return self.access == "full" or kind == "read" or (self.access == "auto" and kind == "edit")
@@ -142,7 +144,67 @@ def claude_probe_result(body: dict[str, Any]) -> Probe:
     return Probe(AccountAuth(status="authenticated" if signed_in else "unauthenticated", email=str(account.get("email") or ""), label=label), models)
 
 
-async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
+# Claude Code stays open between the replies of a chat, as T3 Code keeps its provider sessions: work it left
+# running in the background (a long test run, a dev server, a subagent) keeps going after the reply ends, and
+# when that work finishes Claude Code answers again by itself (a "wake"). The next reply in the chat is sent to
+# the same process. It closes after a quiet spell, when the reply's settings change, or when a reply is stopped.
+HOLD_IDLE_SECONDS = 120  # nothing left running in the background
+HOLD_BACKGROUND_SECONDS = 3 * 3600  # still waiting on background work
+WAKE_START_SECONDS = 45  # a word from the app that doesn't begin a reply within this long isn't one
+# "…moved to the background (ID: bg0zrp7i3)", "Command running in background with ID: b12": Claude Code's own words.
+_BACKGROUND_ID = re.compile(r"\bbackground\b[^\n]{0,80}?\bID:?\s*\(?([A-Za-z0-9_-]{3,})", re.I)
+
+
+@dataclass
+class _Held:
+    process: LineProcess
+    signature: tuple
+    cleanup: contextlib.ExitStack
+    turn: Turn
+    tasks: dict[str, str] = field(default_factory=dict)  # background task id -> what it is
+    busy: bool = False
+    taken: asyncio.Event = field(default_factory=asyncio.Event)
+
+    def close(self) -> None:
+        self.taken.set()
+        self.process.close()
+        self.cleanup.close()
+
+
+_HELD: dict[str, _Held] = {}
+
+
+def _claude_signature(turn: Turn) -> tuple:
+    return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.model, turn.effort, turn.persona, turn.access,
+            (turn.mcp or {}).get("token", ""))
+
+
+def claude_release(key: str) -> None:
+    """Close the app held for ``key``: its background work ends with it."""
+    held = _HELD.pop(key, None)
+    if held is not None:
+        held.close()
+        from agent.cli_engines import vellum_tools
+        vellum_tools.release(key)
+
+
+def claude_release_all() -> None:
+    for key in list(_HELD):
+        claude_release(key)
+
+
+def claude_background(key: str) -> list[str]:
+    """What the app held for ``key`` is still doing in the background."""
+    held = _HELD.get(key)
+    return list(held.tasks.values()) if held is not None and held.process.alive else []
+
+
+def claude_held(key: str) -> bool:
+    held = _HELD.get(key)
+    return held is not None and held.process.alive
+
+
+def _claude_spawn(turn: Turn) -> tuple[LineProcess, contextlib.ExitStack]:
     extra = ["--include-partial-messages", "--permission-mode", "acceptEdits" if turn.access in ("auto", "full") else "default",
              "--disallowed-tools", "AskUserQuestion"]
     if turn.model:
@@ -153,7 +215,8 @@ async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
         extra += ["--append-system-prompt", turn.persona]
     if turn.session:
         extra += ["--resume", turn.session]
-    with contextlib.ExitStack() as cleanup:
+    cleanup = contextlib.ExitStack()
+    try:
         if turn.mcp:
             # In a file, not on the command line: other programs can read a running command's arguments.
             folder = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="vellum-mcp-", ignore_cleanup_errors=True)))
@@ -161,25 +224,118 @@ async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
             config.write_text(json.dumps({"mcpServers": {"vellum": {"type": "http", "url": turn.mcp["url"],
                               "headers": {"Authorization": f"Bearer {turn.mcp['token']}"}}}}), encoding="utf-8")
             extra += ["--mcp-config", str(config)]
-        process = LineProcess(_claude_argv(turn.app, *extra), cwd=turn.app.cwd, env=turn.app.env)
-        try:
-            async for event in _claude_events(process, turn):
-                yield event
-        finally:
-            process.close()
+        return LineProcess(_claude_argv(turn.app, *extra), cwd=turn.app.cwd, env=turn.app.env), cleanup
+    except BaseException:
+        cleanup.close()
+        raise
 
 
-async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Event]:
-    await process.send({"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}})
-    content: list[dict[str, Any]] = [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}} for mime, data in turn.images]
-    content.append({"type": "text", "text": turn.prompt(bool(turn.session))})
-    await process.send({"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": content}})
+async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
+    held = _HELD.get(turn.hold) if turn.hold else None
+    waited = 0.0
+    while held is not None and held.busy and held.process.alive and waited < IDLE_SECONDS:
+        await asyncio.sleep(0.25)  # the app is still answering by itself: this reply goes next, not over it
+        waited += 0.25
+        held = _HELD.get(turn.hold)
+    if held is not None and (held.busy or not held.process.alive or not turn.session or held.signature != _claude_signature(turn)):
+        claude_release(turn.hold)
+        held = None
+    fresh = held is None
+    if held is None:
+        process, cleanup = _claude_spawn(turn)
+        held = _Held(process, _claude_signature(turn), cleanup, turn)
+        if turn.hold:
+            _HELD[turn.hold] = held
+    else:
+        held.taken.set()  # a wait for a wake lets go: this reply takes the app
+        held.taken = asyncio.Event()
+    held.turn, held.busy, finished = turn, True, False
+    try:
+        if fresh:
+            await held.process.send({"type": "control_request", "request_id": "init", "request": {"subtype": "initialize"}})
+        content: list[dict[str, Any]] = [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}} for mime, data in turn.images]
+        content.append({"type": "text", "text": turn.prompt(bool(turn.session))})
+        await held.process.send({"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": content}})
+        async for event in _claude_events(held, turn):
+            yield event
+        finished = True
+    finally:
+        held.busy = False
+        if not finished or not turn.hold:  # stopped or broken: nothing is left running
+            if turn.hold and _HELD.get(turn.hold) is held:
+                claude_release(turn.hold)
+            else:
+                held.close()
+
+
+async def claude_wait_wake(key: str) -> bool:
+    """Wait until the app held for ``key`` speaks again by itself. False once it closed, stayed quiet too long
+    (then it is closed), or the next reply in the chat took it."""
+    held = _HELD.get(key)
+    if held is None or held.busy or not held.process.alive:
+        return False
+    receive = asyncio.ensure_future(held.process.receive(HOLD_BACKGROUND_SECONDS if held.tasks else HOLD_IDLE_SECONDS))
+    taken = asyncio.ensure_future(held.taken.wait())
+    try:
+        await asyncio.wait({receive, taken}, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for waiter in (receive, taken):
+            if not waiter.done():
+                waiter.cancel()
+        await asyncio.gather(receive, taken, return_exceptions=True)
+    if receive.cancelled():
+        return False
+    try:
+        message = receive.result()
+    except TimeoutError:
+        if _HELD.get(key) is held and not held.busy:
+            claude_release(key)
+        return False
+    if message is None or _HELD.get(key) is not held:
+        if _HELD.get(key) is held:
+            claude_release(key)
+        return False
+    held.process.unget(message)
+    if held.busy or taken.done() and not taken.cancelled():
+        return False  # a reply took it at the same moment: the message is its to read
+    held.busy = True
+    return True
+
+
+async def claude_wake(key: str, ask: Ask) -> AsyncIterator[Event]:
+    """The reply the held app began by itself, after claude_wait_wake said it did."""
+    held = _HELD.get(key)
+    if held is None:
+        return
+    import dataclasses
+    turn = held.turn = dataclasses.replace(held.turn, ask=ask, images=[])
+    finished = False
+    try:
+        async for event in _claude_events(held, turn, wake=True):
+            yield event
+        finished = True
+    finally:
+        held.busy = False
+        if not finished and _HELD.get(key) is held:
+            claude_release(key)
+
+
+async def _claude_events(held: _Held, turn: Turn, *, wake: bool = False) -> AsyncIterator[Event]:
+    process = held.process
     paragraphs, block, streamed, plan, editing = _Paragraphs(), 0, False, ClaudePlan(), {}
+    started, commands = not wake, {}
     while True:
-        message = await process.receive(IDLE_SECONDS)
+        try:
+            message = await process.receive(IDLE_SECONDS if started else WAKE_START_SECONDS)
+        except TimeoutError:
+            if started:
+                raise
+            return  # only a notice, and no reply came of it
         if message is None:
             raise AppGone(process.last_error() or "Claude Code closed before finishing.")
         kind = message.get("type")
+        if kind in ("stream_event", "assistant", "result"):
+            started = True
         if kind == "control_request":
             request = message.get("request") or {}
             if request.get("subtype") == "can_use_tool":
@@ -191,6 +347,14 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
             continue
         if kind == "system" and message.get("subtype") == "init" and message.get("session_id"):
             yield ("session", str(message["session_id"]))
+        if kind == "system" and message.get("task_id"):
+            task = str(message["task_id"])
+            if message.get("subtype") == "task_started" and not message.get("parent_tool_use_id"):
+                held.tasks.setdefault(task, str(message.get("description") or message.get("summary") or "Background task")[:160])
+            elif message.get("subtype") == "task_notification":
+                was = held.tasks.pop(task, "")
+                if wake and (was or message.get("summary")):
+                    yield ("notice", str(message.get("summary") or f"{was} finished")[:300])
         if message.get("parent_tool_use_id"):
             continue  # a subagent's own conversation
         if kind == "stream_event":
@@ -219,6 +383,8 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
                     if target:
                         editing[str(part.get("id"))] = target
                         yield ("changes", {"before": [target]})
+                    given = part.get("input") if isinstance(part.get("input"), dict) else {}
+                    commands[str(part.get("id"))] = str(given.get("description") or given.get("command") or part.get("name") or "Background task")[:160]
                     yield ("tool", {"id": str(part.get("id")), "name": str(part.get("name") or "tool").removeprefix("mcp__vellum__"),
                                     "status": "in_progress", "input": _clip(part.get("input") or {})})
                 elif part.get("type") == "text" and part.get("text"):
@@ -239,8 +405,12 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
                     target = editing.pop(str(part.get("tool_use_id")), "")
                     if target and not part.get("is_error"):
                         yield ("changes", {"after": [target]})
+                    output = _result_text(part.get("content"))
+                    background = _BACKGROUND_ID.search(output[:600])
+                    if background and not part.get("is_error"):
+                        held.tasks.setdefault(background[1], commands.get(str(part.get("tool_use_id")), "Background task"))
                     yield ("tool", {"id": str(part.get("tool_use_id")), "status": "failed" if part.get("is_error") else "completed",
-                                    "output": _clip(_result_text(part.get("content")))})
+                                    "output": _clip(output)})
         elif kind == "result":
             if message.get("session_id"):
                 yield ("session", str(message["session_id"]))

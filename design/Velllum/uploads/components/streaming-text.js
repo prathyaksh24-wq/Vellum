@@ -14,7 +14,9 @@
   function useStreamingText(text,streaming,speed=12){
     const reduced=useReducedMotion(), everLive=window.React.useRef(!!streaming);
     if(streaming)everLive.current=true;
-    const [visible,setVisible]=window.React.useState(()=>streaming && !reduced?'':text);
+    // What is already there shows at once: coming back to a chat, or reopening one whose reply is still
+    // running, never types the reply out again from the top. Only text that arrives from now on is typed.
+    const [visible,setVisible]=window.React.useState(()=>text);
     const shown=window.React.useRef(visible), target=window.React.useRef(text), timer=window.React.useRef(null), rate=window.React.useRef(speed);
     target.current=text;
     rate.current=speed;

@@ -346,3 +346,56 @@ test('attachment validation failures identify the attachment and never echo its 
   expect(api.failureMessage(failure)).not.toContain('PRIVATE_IMAGE_PAYLOAD');
   expect(api.failureMessage(failure)).not.toContain('Backend unreachable');
 });
+
+describe("Replies that run on the server", () => {
+  test("a dropped stream picks the reply up again after the last event it saw", async () => {
+    const calls = [];
+    const api = await loadChatApi(async (url, options) => {
+      calls.push(String(url));
+      if (calls.length === 1) return {ok:true, body:sseStream([
+        'id: 1\nevent: run.started\ndata: {"run_id":"run_7","kind":"turn","thread_id":"t1"}\n\n',
+        'id: 2\nevent: response.output_text.delta\ndata: {"delta":"Hello"}\n\n',
+      ])};
+      return {ok:true, body:sseStream([
+        'id: 3\nevent: response.output_text.delta\ndata: {"delta":" there"}\n\n',
+        'id: 4\nevent: response.completed\ndata: {"response":{"output_text":"Hello there","tools":[],"sources":[]}}\n\n',
+      ])};
+    });
+    let done;
+    await api.stream({message:"hi", thread_id:"t1"}, {done:value => {done=value;}});
+    expect(calls[1]).toBe("http://127.0.0.1:8000/api/chat/runs/t1/events?run_id=run_7&after=2");
+    expect(done.text).toBe("Hello there");
+  });
+
+  test("background work the app left running is reported with where to listen from", async () => {
+    const api = await loadChatApi(async () => ({ok:true, body:sseStream([
+      'id: 1\nevent: run.started\ndata: {"run_id":"run_1","kind":"turn","thread_id":"t2"}\n\n',
+      'id: 2\nevent: response.output_text.delta\ndata: {"delta":"Tests are running."}\n\n',
+      'id: 3\nevent: run.waiting\ndata: {"thread_id":"t2","tasks":["Run the test suite"]}\n\n',
+      'id: 4\nevent: response.completed\ndata: {"response":{"output_text":"Tests are running.","tools":[],"sources":[]}}\n\n',
+    ])}));
+    const waits = [];
+    await api.stream({message:"fix CI", thread_id:"t2"}, {waiting:value => waits.push(value)});
+    expect(waits).toEqual([{tasks:["Run the test suite"], thread_id:"t2", seq:3}]);
+  });
+
+  test("Stop ends the reply on the server; attaching replays a running reply from its start", async () => {
+    const calls = [];
+    let release;
+    const api = await loadChatApi(async (url, options) => {
+      calls.push([String(url), options?.method || "GET"]);
+      if (String(url).includes("/stop")) return {ok:true};
+      return {ok:true, body:new ReadableStream({start(controller) {
+        controller.enqueue(new TextEncoder().encode('id: 5\nevent: run.started\ndata: {"run_id":"run_9","kind":"wake","thread_id":"t3"}\n\n'));
+        release = () => controller.error(new DOMException("Stopped.", "AbortError"));
+      }})};
+    });
+    let ctl;
+    const pending = api.attach({thread_id:"t3", run_id:"run_9"}, {controller:value => {ctl=value;}});
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(calls[0][0]).toBe("http://127.0.0.1:8000/api/chat/runs/t3/events?run_id=run_9");
+    ctl.abort(); release();
+    await expect(pending).rejects.toThrow();
+    expect(calls).toContainEqual(["http://127.0.0.1:8000/api/chat/runs/t3/stop?run_id=run_9", "POST"]);
+  });
+});

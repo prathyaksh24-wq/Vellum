@@ -134,7 +134,8 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     try:
         for attempt in range(2):
             turn = Turn(app=app, model="" if slug == "default" else slug, prompt=prompt, ask=lambda t, d: _ask(stop, t, d), effort=effort_for(effort, offered),
-                        persona=persona, session=session, access=access, images=images or [], mcp=mcp if rec.get("vellum_tools", True) else None)
+                        persona=persona, session=session, access=access, images=images or [], mcp=mcp if rec.get("vellum_tools", True) else None,
+                        hold=_hold_key(instance_id, thread_id) if driver.protocol == "claude" else "")
             said, problem = False, ""
             try:
                 async for kind, value in protocols.TURNS[driver.protocol](turn):
@@ -168,3 +169,67 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
             await asyncio.to_thread(lambda: turn_changes.save(thread_id, asked or message, changes.files(), changes.source))
         except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
             _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
+
+
+# ---------------------------------------------------------------- held apps and wakes
+
+def _hold_key(instance_id: str, thread_id: str) -> str:
+    return f"{instance_id}:{thread_id}"
+
+
+def hold_key(model: str, thread_id: str) -> str:
+    """The key an account's app is kept open under for this chat, or "" when its app isn't kept open."""
+    try:
+        instance_id, rec, _slug = accounts.account_for_model(model)
+    except accounts.AccountError:
+        return ""
+    return _hold_key(instance_id, thread_id) if accounts.driver_for(rec).protocol == "claude" else ""
+
+
+def background(model: str, thread_id: str) -> list[str]:
+    """What the chat's open app is still doing in the background."""
+    key = hold_key(model, thread_id)
+    return protocols.claude_background(key) if key else []
+
+
+async def wait_wake(model: str, thread_id: str) -> bool:
+    """Wait for the chat's open app to begin a reply by itself. False once there is nothing more to wait for."""
+    key = hold_key(model, thread_id)
+    return bool(key) and await protocols.claude_wait_wake(key)
+
+
+async def wake_turn(model: str, thread_id: str) -> AsyncIterator[TurnEvent]:
+    """The reply the app began by itself (after wait_wake). Vellum's copy of the chat gains it as an answer the
+    app has seen, so the next prompt doesn't repeat it."""
+    key, stop = hold_key(model, thread_id), threading.Event()
+    instance_id = key.split(":", 1)[0]
+    seen = int(get_session(instance_id, thread_id).get("seen") or 0) + 1  # its own reply, once, however often it names the session
+    held = protocols._HELD.get(key)
+    changes = turn_changes.Recorder(held.turn.app.cwd) if held is not None else None
+    try:
+        async for kind, value in protocols.claude_wake(key, lambda t, d: _ask(stop, t, d)):
+            if kind == "session":
+                if value:
+                    set_session(instance_id, thread_id, value, seen)
+            elif kind == "changes":
+                if changes is not None:
+                    await asyncio.to_thread(changes.event, value)
+            else:
+                yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan") else TurnEvent(kind=kind, text=value)
+    except TimeoutError:
+        yield TurnEvent(kind="error", text="It stopped answering.")
+    except (AppGone, RpcError, OSError) as exc:
+        yield TurnEvent(kind="error", text=str(exc) or "It stopped unexpectedly.")
+    finally:
+        stop.set()
+        if changes is not None:
+            try:  # what it changed on its own shows in the Diff tab like any reply's changes
+                await asyncio.to_thread(lambda: turn_changes.save(thread_id, "Finished background work", changes.files()))
+            except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
+                _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
+
+
+def release(model: str, thread_id: str) -> None:
+    key = hold_key(model, thread_id)
+    if key:
+        protocols.claude_release(key)
