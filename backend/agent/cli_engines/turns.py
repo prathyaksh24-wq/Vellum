@@ -165,6 +165,6 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     finally:
         stop.set()
         try:
-            await asyncio.to_thread(lambda: turn_changes.save(thread_id, asked or message, changes.files()))
+            await asyncio.to_thread(lambda: turn_changes.save(thread_id, asked or message, changes.files(), changes.source))
         except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
             _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)

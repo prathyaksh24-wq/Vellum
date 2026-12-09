@@ -364,7 +364,9 @@ async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
             begin["model"] = turn.model
         if turn.effort:
             begin["effort"] = turn.effort
-        await peer.call("turn/start", begin)
+        begun = await peer.call("turn/start", begin) or {}
+        if (begun.get("turn") or {}).get("id"):
+            yield ("changes", {"turn": str(begun["turn"]["id"])})  # so Codex's own log of this reply isn't added twice
         paragraphs, streamed, error = _Paragraphs(), set(), ""
         while True:
             message = await peer.incoming(IDLE_SECONDS)
@@ -410,12 +412,16 @@ def codex_changes(item: dict[str, Any], *, done: bool) -> dict[str, Any] | None:
     if item.get("type") != "fileChange":
         return None
     paths: list[str] = []
+    patches: list[dict[str, str]] = []
     for change in item.get("changes") or []:
         kind = change.get("kind") if isinstance(change.get("kind"), dict) else {}
         paths += [str(p) for p in (change.get("path"), kind.get("move_path") or kind.get("movePath")) if p]
+        if change.get("path") and isinstance(change.get("diff"), str):
+            patches.append({"path": str(change["path"]), "kind": str(kind.get("type") or ""), "diff": change["diff"]})
     if not paths or (done and item.get("status") in ("failed", "declined")):
         return None
-    return {"after" if done else "before": paths}
+    # Its own diff counts when Vellum didn't see the file before the change.
+    return {"after": paths, "patches": patches} if done else {"before": paths}
 
 
 def codex_tool(item: dict[str, Any], *, done: bool) -> dict[str, Any] | None:
