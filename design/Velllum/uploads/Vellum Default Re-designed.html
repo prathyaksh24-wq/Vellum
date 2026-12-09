@@ -6164,7 +6164,7 @@ const ChatView = ({newThread=null, firstRun=false, chat, project, model, setMode
           </div>
           <TypingGreet/></>}
           <Composer animated={!newThread} ph={newThread ? COMPOSER_PLACEHOLDER : undefined} text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} drop="up" onViewImage={onViewImage} {...composerExtras}/>
-          {newThread && <window.VellumUI.NewThreadBar folder={newThread.folder} checkout={newThread.checkout} onCheckout={newThread.onCheckout}/>}
+          {newThread?.folder?.path && <window.VellumUI.NewThreadBar folder={newThread.folder} checkout={newThread.checkout} onCheckout={newThread.onCheckout}/>}
         </div>
         {activity && <ActivityPanel msg={msgs.find(message => message.id === activity.id) || activity} onClose={onCloseActivity}/>}
         {filesOpen && !activity && <FilesPanel files={[]} onViewImage={onViewImage} onClose={onCloseFiles}/>}
@@ -12559,7 +12559,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenChat={id => runShellMotion('push-back', () => { setShellMode('vellum'); openChat(id); })}
               onOpenAutomation={id => { const task = (automations || []).find(item => item.id === id); if (task) openTriggerInVellum(task); }}
               onClose={() => setBotsInboxOpen(false)}/>}
-            {view === 'chat' && <ChatView firstRun={!activeChat && !chats.some(item => !item.archived)} newThread={!activeChat && draftFolder ? {folder:draftFolder, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>setDraftFolder(null)} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
+            {view === 'chat' && <ChatView firstRun={!activeChat && !chats.some(item => !item.archived)} newThread={!activeChat && (draftFolder || (draftProjectId && projects.some(item => item.id === draftProjectId))) ? {folder:draftFolder || {name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
               onFork={messageId => dispatchConversationAction('conversation.fork', {conversation_id:activeChatId, through_message_id:messageId})}

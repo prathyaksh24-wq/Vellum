@@ -5,7 +5,7 @@ import {fingerprint, root, servedSources, validateParityInventory} from "./actio
 
 const inventory = JSON.parse(readFileSync(resolve(root, "frontend/ui/action-parity.inventory.json"), "utf8"));
 
-describe("served visual-control parity gate", () => {
+describe("served visual-control parity gate", { timeout: 30000 }, () => { // each test parses every served source
   test("all reviewed handlers and covered controls remain accounted for", () => {
     expect(validateParityInventory(inventory)).toEqual([]);
   }, 30000); // parses every served source; slow when the whole suite runs at once
