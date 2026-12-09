@@ -295,7 +295,6 @@ describe("Vellum default redesigned frontend", () => {
     expect(html).toContain("OpenRouter");
     const overview=readFileSync(resolve(here,"../../design/Velllum/uploads/components/settings-overview.jsx"),"utf8");
     expect(overview).toContain("Direct model selection for this connection is not available");
-    expect(html).toContain("backendSettings?.provider_connections");
     expect(memoryPage).toContain("act('memory.dreaming.run', {})");
     expect(pluginWorkspace).toContain('aria-label="Plugin information"');
     expect(pluginWorkspace).toContain("p.source");

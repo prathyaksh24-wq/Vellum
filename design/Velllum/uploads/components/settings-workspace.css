@@ -18,7 +18,7 @@
 [data-background] .settings-page{background:var(--glass)}
 [data-background] .settings-page .set-nav{background:var(--glass-side)}
 [data-background] .settings-page .set-body{background:transparent}
-[data-background] .win>.body[aria-hidden="true"]{visibility:hidden}
+[data-background] .win>.body[aria-hidden="true"],[data-background] .win>.body[aria-hidden="true"] *{visibility:hidden!important}
 .desktop-chrome-on .settings-page{top:38px}
 .settings-page .set-nav{width:268px;padding:20px 16px 32px;background:color-mix(in srgb,var(--bg) 94%,var(--txt) 6%);overflow:hidden;border-right:1px solid var(--line);display:flex;flex-direction:column}
 .settings-page .set-nav>nav{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}

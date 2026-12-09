@@ -349,14 +349,11 @@
   // Settings › Threads, after T3 Code's: where new projects go, and when sidebar chats settle.
   const TITLE_WRITERS=[['model','Memory model'],['local','Local model only'],['words','Key words, no model']];
   const SETTLE_DAYS=[[0,'Never'],[1,'After 1 day'],[3,'After 3 days'],[7,'After 7 days'],[14,'After 14 days'],[30,'After 30 days']];
-  // T3 Code's settings pieces: a heading over a card of rows, a switch, a bordered dropdown.
-  function SetSwitch({on,label,onChange}){return <button type="button" role="switch" aria-checked={!!on} aria-label={label} className={'t3s-switch'+(on?' on':'')} onClick={()=>onChange(!on)}><span/></button>;}
-  function SetSelect({label,value,options,onChange,width=220}){return <window.VellumUI.VSelect ariaLabel={label} value={value} className="t3s-select" menuWidth={width} options={options} onValueChange={onChange}/>;}
-  function SetSection({title,children}){return <section className="t3s-section" aria-label={title}><h3>{title}</h3><div className="t3s-card">{children}</div></section>;}
-  function SetRow({title,note,children,reset,onReset,stack}){
-    return <div className={'t3s-row'+(stack?' stack':'')}><div className="t3s-row-t"><b>{title}</b>{note&&<p>{note}</p>}</div>
-      <div className="t3s-row-c">{onReset&&<button type="button" className="t3s-reset" aria-label={reset} title={reset} onClick={onReset}><window.VellumUI.AppIcon name="ArrowRotateCw" size={13}/></button>}{children}</div></div>;
-  }
+  // T3 Code's settings pieces (a heading over a card of rows, a switch, a bordered dropdown) come from t3-settings.jsx.
+  const SetSwitch=props=><window.VellumUI.T3Set.Switch {...props}/>;
+  const SetSelect=props=><window.VellumUI.T3Set.Select {...props}/>;
+  const SetSection=props=><window.VellumUI.T3Set.Section {...props}/>;
+  const SetRow=props=><window.VellumUI.T3Set.Row {...props}/>;
   const APPROVALS=[{value:'ask',label:'Ask for approval'},{value:'auto',label:'Approve for me'},{value:'full',label:'Full access'}];
   const EFFORTS=[{value:'',label:'Default'},{value:'light',label:'Light'},{value:'medium',label:'Medium'},{value:'high',label:'High'},{value:'extra high',label:'Extra high'},{value:'max',label:'Max'}];
   const OPTION_KINDS=[{value:'in',label:'In'},{value:'today',label:'Today'},{value:'tomorrow',label:'Tomorrow'},...DAYS.map((day,index)=>({value:'day:'+index,label:day}))];
@@ -382,8 +379,16 @@
       </div>
     </SetRow>;
   }
-  function ThreadSettings({model,models=[],onModel}){
+  function ThreadSettings({model,models=[],onModel,modelIcon}){
     const prefs=window.VellumUI.useThreadPrefs(),set=window.VellumUI.setThreadPrefs,{data}=useProjects();
+    const [shared,setShared]=window.VellumUI.T3Set.usePrefs();
+    const defaults=window.VellumUI.threadDefaults||{};
+    // T3 Code's "Reset all" beside a section heading, shown once anything in it differs from the default.
+    const resetSection=keys=>keys.some(key=>key in defaults&&JSON.stringify(prefs[key])!==JSON.stringify(defaults[key]))?()=>set(Object.fromEntries(keys.filter(key=>key in defaults).map(key=>[key,defaults[key]]))):null;
+    const vendor=entry=>{const name=String(entry.provider||entry.id.split('/')[0]||'');return name.charAt(0).toUpperCase()+name.slice(1);};
+    const modelOptions=list=>list.map(entry=>({value:entry.id,label:entry.label||entry.id,icon:modelIcon?.(entry),provider:entry.id.includes('/')||entry.provider?vendor(entry):''}));
+    const {ModelChip,EffortChip}=window.VellumUI.T3Set;
+    const projects=data?.projects||[],scope=projects.find(project=>project.path===prefs.scope);
     const [approval,setApproval]=useState(''),[approvalError,setApprovalError]=useState('');
     useEffect(()=>{let alive=true;window.VellumApi.terminal?.approval?.().then(result=>{if(alive&&result?.mode)setApproval(result.mode);}).catch(()=>{});return()=>{alive=false;};},[]);
     const chooseApproval=async mode=>{
@@ -397,34 +402,41 @@
     useEffect(()=>setInstructions(prefs.titleInstructions),[prefs.titleInstructions]);
     const toggle=(key,label)=><SetSwitch on={prefs[key]} label={label} onChange={on=>set({[key]:on})}/>;
     return <div className="t3s-page thread-settings">
-      <SetSection title="New projects">
+      <window.VellumUI.T3Set.ScopeBar project={prefs.scope} projects={projects} onProject={value=>set({scope:value})}>
+        {scope&&<p>Overrides for {scope.name}. Anything you leave alone follows All projects.</p>}
+      </window.VellumUI.T3Set.ScopeBar>
+      <SetSection title="New projects" onReset={resetSection(['baseDirectory','hostFolders'])}>
         <SetRow title="Add project base directory" note={(data?.new_root?'Leave empty to use '+data.new_root:'Leave empty to use Vellum Projects in Documents')+' when Add project makes or clones a project.'}
           reset="Reset add project base directory" onReset={prefs.baseDirectory?()=>set({baseDirectory:''}):null}>
           <input className="t3s-input" value={folder} placeholder={data?.new_root||'Folder on this computer'} aria-label="Add project base directory" spellCheck={false} onChange={event=>setFolder(event.target.value)} onBlur={()=>set({baseDirectory:folder.trim()})} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>
         </SetRow>
         <SetRow title="Clone into host folders" note="Clones go to github.com/owner/repo under the folder above, like ghq.">{toggle('hostFolders','Clone into host folders')}</SetRow>
       </SetSection>
-      <SetSection title="New threads">
-        {onModel&&models.length>0&&<SetRow title="Model" note="Default model for new threads. You can switch it in the composer for any thread.">
-          <SetSelect label="Default model" value={model} width={300} options={models.map(entry=>({value:entry.id,label:entry.label||entry.id}))} onChange={onModel}/>
-          <SetSelect label="Default effort" value={prefs.effort} width={170} options={EFFORTS} onChange={value=>set({effort:value})}/>
-        </SetRow>}
-        {models.length>0&&<SetRow title="Fallback model" note="Used for new threads when the default model's account is out of usage.">
-          <SetSelect label="Fallback model" value={prefs.fallbackModel} width={300} options={[{value:'',label:'None'},...models.filter(entry=>entry.id!==model).map(entry=>({value:entry.id,label:entry.label||entry.id}))]} onChange={value=>set({fallbackModel:value})}/>
-        </SetRow>}
+      <SetSection title="New threads" onReset={resetSection(['effort','fallbackModel','checkout'])}>
+        <SetRow title="Model" note={models.length?'Default model and reasoning effort for new threads. You can switch both in the message box for any thread.':'Default model for new threads. Connect a provider under Providers to choose one.'}
+          reset="Reset default effort to default" onReset={prefs.effort?()=>set({effort:''}):null}>
+          <ModelChip label="Default model" value={model} disabled={!onModel||!models.length} none={models.length?undefined:'No models yet'} options={modelOptions(models)} onChange={onModel}/>
+          <EffortChip label="Default effort" value={prefs.effort} options={EFFORTS} onChange={value=>set({effort:value})}/>
+        </SetRow>
+        <SetRow title="Fallback model" note="Used for new threads when the default model's account is out of usage." reset="Reset fallback model to default" onReset={prefs.fallbackModel?()=>set({fallbackModel:''}):null}>
+          <ModelChip label="Fallback model" value={prefs.fallbackModel} none="None" disabled={!models.length} options={modelOptions(models.filter(entry=>entry.id!==model))} onChange={value=>set({fallbackModel:value})}/>
+        </SetRow>
         <SetRow title="Permissions" note={approvalError||'Whether threads ask before running commands on this computer.'}>
           <SetSelect label="Permissions" value={approval} width={220} options={APPROVALS} onChange={chooseApproval}/>
         </SetRow>
         <SetRow title="Workspace" note="Where new threads in a project start. You can change it under the message box before sending.">
           <SetSelect label="Workspace" value={prefs.checkout} width={200} options={[{value:'current',label:'Current checkout'},{value:'worktree',label:'New worktree'}]} onChange={value=>set({checkout:value})}/>
         </SetRow>
+        {prefs.checkout==='worktree'&&<SetRow title="New worktrees start from remote" note="Start from the latest commit of the base branch on its remote, so new work doesn't begin from a stale local branch.">
+          <SetSwitch on={shared.startFromRemote} label="New worktrees start from remote" onChange={on=>setShared({startFromRemote:on})}/>
+        </SetRow>}
       </SetSection>
-      <SetSection title="Snooze"><SnoozeOptions prefs={prefs} set={set}/></SetSection>
-      <SetSection title="Usage limits">
+      <SetSection title="Snooze" onReset={resetSection(['snoozeOptions'])}><SnoozeOptions prefs={prefs} set={set}/></SetSection>
+      <SetSection title="Usage limits" onReset={resetSection(['resumeAfterLimits','snoozeAtLimits'])}>
         <SetRow title="Resume after usage limits" note="Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.">{toggle('resumeAfterLimits','Resume after usage limits')}</SetRow>
         <SetRow title="Snooze until limits reset" note="Snooze threads until their usage limits reset. Turn on auto-resume to continue the agent after the reset.">{toggle('snoozeAtLimits','Snooze until limits reset')}</SetRow>
       </SetSection>
-      <SetSection title="Auto-settle">
+      <SetSection title="Auto-settle" onReset={resetSection(['settleOnMerge','settleAfterDays','keepPulls'])}>
         <SetRow title="Auto-settle merged threads" note="Settle a thread when its pull request merges. Closed pull requests still settle automatically.">{toggle('settleOnMerge','Auto-settle merged threads')}</SetRow>
         <SetRow title="Auto-settle inactive threads" note="Sidebar threads with no activity for this long settle automatically.">
           <SetSwitch on={prefs.settleAfterDays>0} label="Auto-settle inactive threads" onChange={on=>set({settleAfterDays:on?7:0})}/>
@@ -434,7 +446,7 @@
         </SetRow>}
         <SetRow title="Keep threads with a PR" note="Inactivity does not settle threads with a pull request. Merge and close still do.">{toggle('keepPulls','Keep threads with a PR')}</SetRow>
       </SetSection>
-      <SetSection title="Text generation">
+      <SetSection title="Text generation" onReset={resetSection(['titleWriter','streaming','titleInstructions'])}>
         <SetRow title="Text generation model" note="For thread titles. The memory model is the one Vellum learns with; a local model keeps titles on this computer.">
           <SetSelect label="Text generation model" value={prefs.titleWriter} options={TITLE_WRITERS.map(([value,label])=>({value,label}))} onChange={value=>set({titleWriter:value})}/>
         </SetRow>

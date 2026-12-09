@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1188,
-      "sha256": "0cb2fcea11b4fb97e7f0098df59824e6075451008d45fab4808a150e4fc2226b"
+      "count": 1193,
+      "sha256": "48ac06394286e305321d82d997638aa3e54dce6b34d3e10353b3fa97fe208cf8"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -231,7 +231,7 @@
     },
     "design/Velllum/uploads/components/settings-overview.jsx": {
       "count": 20,
-      "sha256": "aa421933da7fcaad79794270b6e13e47a05646a87a42f7fbd767473cc322866f"
+      "sha256": "8a4cc4089ca492df5c5a7e19fa1598671ceb201649cefcad1c36cd74e9a6cbad"
     },
     "design/Velllum/uploads/components/agent-response.js": {
       "count": 50,
@@ -402,12 +402,16 @@
       "sha256": "2805da74c8a05fda00397dd9ed7a1f34a3819151f4829711ffcaea5e64669edc"
     },
     "design/Velllum/uploads/components/github-details.jsx": {
-      "count": 95,
-      "sha256": "1a7cbe17b91f2f2c6cc8b29066cb254625c59dd87633ed8ece2f2bc78b780057"
+      "count": 102,
+      "sha256": "7d4edcc0e997d63ab29a7aff729792218bd503157ff4e333ac1dbbb372317c37"
     },
     "design/Velllum/uploads/components/welcome.jsx": {
       "count": 21,
       "sha256": "96631efa686fdbf1cd1e02210ab43e904d6b60903116d0c2f686e54b2c8c57e4"
+    },
+    "design/Velllum/uploads/components/t3-settings.jsx": {
+      "count": 104,
+      "sha256": "450a5589228aa66a45c54b8584f4eaf5a2935cb19cb12c23288fa409622abd1d"
     }
   },
   "covered": [
@@ -3543,6 +3547,10 @@
     {
       "surface": "YouTube player page (step 1): YouTube rail destination, paste-a-link field, Play and the video element",
       "reason": "Opening the YouTube page and playing a pasted link have no App Action definitions yet; youtube.player actions (open, play, pause, seek) arrive with the YouTube-style controls in step 3 of docs/youtube-player-plan.md. The page stores only the last pasted link in localStorage; resolution and the media relay are covered by backend tests in test_youtube_player.py."
+    },
+    {
+      "surface": "Settings pages after T3 Code (General, Appearance, Chat, Diffs & pull requests, Keybindings, SnapShots, Projects, Source control & issues, Worktrees, Maintenance, Labs, About, Archived) and the Threads model and effort chips",
+      "reason": "Design-first: these choices are kept on this device in localStorage (vellum-settings-prefs and the thread settings store) and have no App Action definitions yet. Existing backed controls keep their actions: theme and follow-up mode use settings.device.update, permissions use terminal.approval.set, and archived threads keep their existing restore and delete handlers."
     }
   ]
 }

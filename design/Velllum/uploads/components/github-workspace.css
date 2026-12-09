@@ -394,35 +394,6 @@ button.gh-newbar-item{cursor:pointer}button.gh-newbar-item:hover,button.gh-newba
 .thread-instructions>div{flex:1;min-width:0}
 .thread-instructions textarea{display:block;width:100%;margin-top:8px;padding:8px 10px;box-sizing:border-box;resize:vertical;border:1px solid var(--line2);border-radius:9px;background:var(--input,transparent);color:var(--txt);font:inherit;font-size:13px}
 
-/* Settings pages laid out like T3 Code: a heading over a rounded card of rows. */
-.t3s-page{display:flex;flex-direction:column;gap:38px;max-width:1060px;padding:8px 0 48px}
-.t3s-section>h3{margin:0 0 16px 20px;font-size:20px;font-weight:600;color:var(--txt);letter-spacing:-.01em}
-.t3s-card{border:1px solid var(--line2);border-radius:16px;background:color-mix(in srgb,var(--txt) 2.5%,transparent);overflow:hidden}
-.t3s-row{display:flex;align-items:center;gap:28px;padding:18px 22px;min-height:68px;box-sizing:border-box}
-.t3s-row+.t3s-row,.t3s-advanced{border-top:1px solid var(--line2)}
-.t3s-row.stack{flex-direction:column;align-items:stretch;gap:10px}
-.t3s-row-t{flex:1;min-width:0}
-.t3s-row-t b{display:block;font-size:16px;font-weight:600;color:var(--txt)}
-.t3s-row-t p{margin:5px 0 0;font-size:14px;line-height:1.45;color:var(--txt2)}
-.t3s-row-c{display:flex;align-items:center;gap:8px;flex:none}
-.t3s-row.stack .t3s-row-c{flex-direction:row-reverse;justify-content:flex-end}
-.t3s-switch{position:relative;flex:none;width:38px;height:22px;padding:0;border:0;border-radius:999px;background:var(--line2);cursor:pointer;transition:background .15s}
-.t3s-switch span{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
-.t3s-switch.on{background:#3b7cf6}
-.t3s-switch.on span{transform:translateX(16px)}
-.t3s-switch:focus-visible{outline:2px solid #3b7cf6;outline-offset:2px}
-.t3s-select .v-select-trigger{min-height:38px;padding:0 12px 0 14px;border:1px solid var(--line2);border-radius:10px;background:transparent;font-size:15px;font-weight:500;color:var(--txt);gap:10px}
-.t3s-select .v-select-trigger:hover{background:color-mix(in srgb,var(--txt) 5%,transparent)}
-.t3s-select .v-select-content{left:auto;right:0}
-.t3s-input{height:38px;width:290px;padding:0 12px;box-sizing:border-box;border:1px solid var(--line2);border-radius:9px;background:transparent;color:var(--txt);font:inherit;font-size:13px}
-.t3s-input:focus{outline:none;border-color:#3b7cf6}
-.t3s-number{width:120px}
-.t3s-textarea{width:100%;height:auto;min-height:60px;padding:8px 12px;resize:vertical}
-.t3s-reset{display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:7px;background:transparent;color:var(--txt3,var(--txt2));cursor:pointer}
-.t3s-reset:hover{background:color-mix(in srgb,var(--txt) 6%,transparent);color:var(--txt)}
-.t3s-advanced{display:flex;align-items:center;gap:8px;width:100%;padding:16px 22px;border:0;background:transparent;color:var(--txt2);font:inherit;font-size:13.5px;cursor:pointer;text-align:left}
-.t3s-advanced:hover{color:var(--txt)}
-@media(prefers-reduced-motion:reduce){.t3s-switch,.t3s-switch span{transition:none}}
 
 /* T3 Code's first screen: nothing yet, so add a project or start without one. */
 .gh-empty-start{flex:1;min-height:0;align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:24px}
@@ -442,22 +413,3 @@ button.gh-newbar-item{cursor:pointer}button.gh-newbar-item:hover,button.gh-newba
 .sb-snoozed-h{margin:10px 10px 4px;font-size:11.5px;font-weight:500;color:var(--txt2)}
 .sb-snoozed-row{position:relative}
 .sb-snoozed-row>small{display:block;margin:-4px 0 4px 12px;font-size:11px;color:var(--txt2)}
-.t3s-snooze{display:flex;flex-direction:column;gap:8px}
-.t3s-snooze-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.t3s-stepper{display:inline-flex;align-items:center;height:38px;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
-.t3s-stepper button{width:40px;height:100%;border:0;background:transparent;color:var(--txt);font-size:18px;cursor:pointer}
-.t3s-stepper button:hover{background:color-mix(in srgb,var(--txt) 6%,transparent)}
-.t3s-stepper b{min-width:44px;text-align:center;font-weight:500;font-size:15px}
-.t3s-at{color:var(--txt2);font-size:14px}
-.t3s-time{width:150px}
-.t3s-snooze-when{margin-left:auto;font-size:14px;color:var(--txt2);white-space:nowrap}
-.t3s-snooze-when b{color:var(--txt);font-weight:600}
-.t3s-menu-now{margin:2px 0 0;font-size:13.5px;color:var(--txt2)}
-.t3s-add{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;padding:6px 8px;border:0;border-radius:8px;background:transparent;color:var(--txt);font:inherit;font-size:15px;cursor:pointer}
-.t3s-add:hover:not(:disabled){background:color-mix(in srgb,var(--txt) 6%,transparent)}
-.t3s-add:disabled{opacity:.5;cursor:default}
-.t3s-row{flex-wrap:wrap;row-gap:12px}
-.t3s-row-t{flex:1 1 260px}
-.t3s-row-c{flex-wrap:wrap;justify-content:flex-end;margin-left:auto;max-width:100%}
-.t3s-row.stack .t3s-row-c{margin-left:0}
-.t3s-row.stack .t3s-row-t{flex:none}

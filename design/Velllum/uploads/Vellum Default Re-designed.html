@@ -53,6 +53,8 @@
 <script type="text/babel" data-presets="react" src="components/linear.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/github.jsx"></script>
 <link rel="stylesheet" href="components/github-workspace.css"/>
+<link rel="stylesheet" href="components/t3-settings.css"/>
+<script type="text/babel" data-presets="react" src="components/t3-settings.jsx"></script>
 <script src="components/github-diff.js"></script>
 <script type="text/babel" data-presets="react" src="components/github-workspace.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/github-details.jsx"></script>
@@ -7508,7 +7510,7 @@ const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='to
 
 const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onOpenBrowserPage, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
   // Vellum mode has the full-screen Settings; Bots mode has its own window with bot pages only (settings-shell.jsx).
-  const tab = ['Reflections','Saved','Feeds'].includes(initialTab) ? 'General' : initialTab === 'Accounts' ? 'Account' : ['Overview','Bots'].includes(initialTab) || !initialTab ? 'General' : initialTab;
+  const tab = ['Reflections','Saved','Feeds'].includes(initialTab) ? 'General' : initialTab === 'Accounts' ? 'Account' : initialTab === 'Configuration' ? 'Providers' : initialTab === 'Tools' ? 'Plugins' : ['Overview','Bots'].includes(initialTab) || !initialTab ? 'General' : initialTab;
   const setTab = onTabChange;
   const selectSettingsTab = next => setTab(next);
   const [settingsQuery, setSettingsQuery] = useState('');
@@ -7598,7 +7600,6 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
     {k: 'Appearance', ic: <IcSun size={14}/>},
     {k: 'Personalization', ic: <IcPenLine size={14}/>},
     {k: 'Voice', ic: <IcMic size={14}/>},
-    {k: 'Configuration', ic: <I d="M12 2l8 4.6v8.8L12 20 4 15.4V6.6z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6" size={14}/>},
     {k: 'Providers', ic: <I d="M4 5h16v11H4z M2 20h20" size={14}/>},
     {k: 'Plugins', ic: <IcPlugins size={14}/>},
     {k: 'Automations', ic: <IcSparkle size={14}/>},
@@ -7610,8 +7611,30 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
     {k: 'Browser', ic: <IcGlobe size={14}/>},
     {k: 'Computer use', ic: <IcTerminal size={14}/>},
     {k: 'Shortcuts', ic: <I d="M3 6h18v12H3z M7 10h.01 M11 10h.01 M15 10h.01 M7 14h10" size={14}/>},
+    // Pages after T3 Code's settings (components/t3-settings.jsx).
+    {k: 'Chat', ic: <I d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" size={14}/>},
+    {k: 'Diffs', ic: <I d="M12 3v18 M5 8h4 M7 6v4 M15 16h4" size={14}/>},
+    {k: 'SnapShots', ic: <I d="M4 8V5a1 1 0 0 1 1-1h3 M16 4h3a1 1 0 0 1 1 1v3 M20 16v3a1 1 0 0 1-1 1h-3 M8 20H5a1 1 0 0 1-1-1v-3 M9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0" size={14}/>},
+    {k: 'Projects', ic: <I d="M3 19V5h6l2 2h10v12z" size={14}/>},
+    {k: 'Source control', ic: <I d="M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9" size={14}/>},
+    {k: 'Worktrees', ic: <I d="M6 3v18 M6 9h6a4 4 0 0 1 4 4v8 M16 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" size={14}/>},
+    {k: 'Maintenance', ic: <I d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z" size={14}/>},
+    {k: 'Labs', ic: <I d="M9 3h6 M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2L14 9V3" size={14}/>},
+    {k: 'About', ic: <I d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5 M12 8h.01" size={14}/>},
 
   ].filter(Boolean);
+  // T3 Code's grouping: preferences first (no heading), then Agents, Code, You, and the rest at the bottom.
+  const SETTINGS_GROUPS = [
+    ['Preferences', ['General','Appearance','Chat','Diffs','Shortcuts','Voice','SnapShots'], true],
+    ['Agents', ['Providers','Threads','Browser','Computer use','Automations','Plugins']],
+    ['Code', ['Projects','Source control','Worktrees']],
+    ['You', ['Profile','Account','Personalization',...(petdexOn?['Petdex']:[])]],
+    ['More', ['Maintenance','Labs','About','Archive'], true],
+  ];
+  const sectionGroup = record => record.options.group === 'Personal' ? 'You' : SETTINGS_GROUPS.some(([label]) => label === record.options.group) ? record.options.group : 'Agents';
+  const SECTION_LABELS = {Archive: 'Archived', Diffs: 'Diffs & pull requests', Shortcuts: 'Keybindings', 'Source control': 'Source control & issues'};
+  const sectionLabel = key => SECTION_LABELS[key] || key;
+  const t3Pages = window.VellumUI.T3Pages || {};
   if (botsMode) return <window.VellumUI.SettingsShell.BotsSettings initialTab={initialTab} onClose={onClose} profile={profile} theme={theme} onTheme={onTheme} onConnectApps={onConnectApps}/>;
   return (
     <React.Fragment>
@@ -7620,35 +7643,38 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           <button className="settings-back" onClick={onClose}><IcChevR size={15}/>Back to Vellum<span>Esc</span></button>
           <div className="sn-title">Settings</div>
           <label className="settings-search"><IcSearch size={15}/><input type="search" aria-label="Search settings" placeholder="Search settings" value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></label>
-          <nav aria-label="Settings sections">{[['Personal',['General','Profile','Appearance','Account','Personalization','Voice','Shortcuts',...(petdexOn?['Petdex']:[])]],['Workspace',['Configuration','Providers','Automations','Threads','Archive']],['Integrations',['Plugins','Browser','Computer use']]].map(([label,keys])=>{
-            const groupKeys=[...keys,...SECTIONS.filter(section=>section.record&&section.group===label).map(section=>section.k)];
-            const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase()));
-            return sections.length>0 && <div className="settings-nav-group" key={label}><h2>{label}</h2>{sections.map(s=><button key={s.k} className={'set-item'+(tab===s.k?' on':'')} aria-current={tab===s.k?'page':undefined} onClick={()=>selectSettingsTab(s.k)}><span className="sb-ic">{s.ic}</span>{s.k}</button>)}</div>;
-          })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status">No settings found.</p>}</nav>
+          <nav aria-label="Settings sections">{SETTINGS_GROUPS.map(([label,keys,headingHidden])=>{
+            const groupKeys=[...keys,...SECTIONS.filter(section=>section.record&&sectionGroup(section.record)===label).map(section=>section.k)];
+            const query=settingsQuery.trim().toLowerCase();
+            const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(query)||sectionLabel(section.k).toLowerCase().includes(query));
+            return sections.length>0 && <div className={'settings-nav-group'+(headingHidden?' heading-hidden':'')} key={label}>{headingHidden?<h2 className="sr-only">{label}</h2>:<h2>{label}</h2>}{sections.map(s=><button key={s.k} className={'set-item'+(tab===s.k?' on':'')} aria-current={tab===s.k?'page':undefined} onClick={()=>selectSettingsTab(s.k)}><span className="sb-ic">{s.ic}</span>{sectionLabel(s.k)}</button>)}</div>;
+          })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())||sectionLabel(section.k).toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status">No settings found.</p>}</nav>
         </div>
+        <div className="set-main">
+        {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)}/>}
         <div className="set-body">
           <div className="settings-content">
           {SECTIONS.filter(section=>section.record&&section.k===tab).map(section=><section.record.component key={section.k} app={{analyticsControl, onAnalyticsAction}} slotOptions={section.record.options}/>)}
-          {tab === 'Archive' && <ArchiveView chats={chats} onRestore={onRestoreChat} onDelete={onDeleteChat} onDeleteAll={onDeleteArchivedChats}/>}
+          {tab === 'Archive' && (t3Pages.Archived ? <t3Pages.Archived chats={chats} onRestore={onRestoreChat} onDelete={onDeleteChat} onDeleteAll={onDeleteArchivedChats}/> : <ArchiveView chats={chats} onRestore={onRestoreChat} onDelete={onDeleteChat} onDeleteAll={onDeleteArchivedChats}/>)}
+          {tab === 'Chat' && t3Pages.Chat && <t3Pages.Chat followUpMode={followUpMode} onDeviceSettings={onDeviceSettings}/>}
+          {tab === 'Diffs' && t3Pages.Diffs && <t3Pages.Diffs/>}
+          {tab === 'SnapShots' && t3Pages.SnapShots && <t3Pages.SnapShots/>}
+          {tab === 'Projects' && t3Pages.Projects && <t3Pages.Projects/>}
+          {tab === 'Source control' && t3Pages.SourceControl && <t3Pages.SourceControl models={models}/>}
+          {tab === 'Worktrees' && t3Pages.Worktrees && <t3Pages.Worktrees/>}
+          {tab === 'Maintenance' && t3Pages.Maintenance && <t3Pages.Maintenance/>}
+          {tab === 'Labs' && t3Pages.Labs && <t3Pages.Labs/>}
+          {tab === 'About' && t3Pages.About && <t3Pages.About/>}
           {tab === 'Profile' && <window.VellumUI.Profile.Page key={profile.accountId} profile={profile} onSave={onProfileSave}/>}
           {tab === 'Account' && <window.VellumUI.Accounts.Settings details={<window.VellumUI.Profile.AccountDetails key={profile.accountId} profile={profile} onSave={onProfileSave}/>}/>}
 
           {tab === 'Voice' && <window.VellumUI.Dictation.Settings onAction={onDictationAction} onConfirm={onDictationConfirm} onCancel={onDictationCancel}/>}
-          {tab === 'Threads' && window.VellumUI.ThreadSettings && <window.VellumUI.ThreadSettings model={model} models={models} onModel={onModel}/>}
-          {tab === 'General' && <window.VellumUI.SettingsOverview.General followUpMode={followUpMode} theme={theme} onTheme={onTheme} dockPosition={dockPosition} onDockPosition={onDockPosition} dockLocked={dockLocked} onDockLocked={onDockLocked} previewRail={previewRail} onDeviceSettings={onDeviceSettings} onNavigate={setTab} model={models.find(item=>item.id===model)} ModelIcon={ModelLogo}/>}
-          {tab === 'Appearance' && (
-            <React.Fragment>
-              <div className="set-h">Appearance</div>
-              <div className="cfg-note">Choose an app theme or a background. Light and Dark switch the selected look.</div>
-              <div className="set-row">Appearance mode
-                <span className="sr-end">
-                  <div className="ap-seg">
-                    <button className={'ap-seg-b' + (theme === 'light' ? ' on' : '')} aria-pressed={theme === 'light'} onClick={() => { if (theme !== 'light') onTheme('light'); }}><IcSun size={13}/>Light</button>
-                    <button className={'ap-seg-b' + (theme === 'dark' ? ' on' : '')} aria-pressed={theme === 'dark'} onClick={() => { if (theme !== 'dark') onTheme('dark'); }}><IcMoon size={13}/>Dark</button>
-                  </div>
-                </span>
-              </div>
-              <window.VellumUI.AppThemeSettings appearance={appearancePreferences} mode={theme} onDeviceSettings={onDeviceSettings}/>
+          {tab === 'Threads' && window.VellumUI.ThreadSettings && <window.VellumUI.ThreadSettings model={model} models={models} onModel={onModel} modelIcon={modelVendorIcon}/>}
+          {tab === 'General' && t3Pages.General && <t3Pages.General/>}
+          {tab === 'General' && !t3Pages.General && <window.VellumUI.SettingsOverview.General followUpMode={followUpMode} theme={theme} onTheme={onTheme} dockPosition={dockPosition} onDockPosition={onDockPosition} dockLocked={dockLocked} onDockLocked={onDockLocked} previewRail={previewRail} onDeviceSettings={onDeviceSettings} onNavigate={setTab} model={models.find(item=>item.id===model)} ModelIcon={ModelLogo}/>}
+          {tab === 'Appearance' && (() => {
+            const appThemes = <window.VellumUI.AppThemeSettings appearance={appearancePreferences} mode={theme} onDeviceSettings={onDeviceSettings}/>;
+            const looks = <React.Fragment>
               <window.VellumUI.FaceSettings color={faceColor} onDeviceSettings={onDeviceSettings}/>
               <window.VellumUI.DropletsSetting enabled={appearancePreferences?.droplets===true} onDeviceSettings={onDeviceSettings}/>
               <div className="appearance-backgrounds">
@@ -7673,6 +7699,19 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
                   ))}
                 </div>
               </div>
+            </React.Fragment>;
+            if (t3Pages.Appearance) return <t3Pages.Appearance theme={theme} onTheme={onTheme} appearance={appearancePreferences} dockPosition={dockPosition} onDockPosition={onDockPosition} dockLocked={dockLocked} onDockLocked={onDockLocked} previewRail={previewRail} onDeviceSettings={onDeviceSettings}>{looks}</t3Pages.Appearance>;
+            return <React.Fragment>
+              <div className="set-h">Appearance</div>
+              <div className="set-row">Appearance mode
+                <span className="sr-end">
+                  <div className="ap-seg">
+                    <button className={'ap-seg-b' + (theme === 'light' ? ' on' : '')} aria-pressed={theme === 'light'} onClick={() => { if (theme !== 'light') onTheme('light'); }}><IcSun size={13}/>Light</button>
+                    <button className={'ap-seg-b' + (theme === 'dark' ? ' on' : '')} aria-pressed={theme === 'dark'} onClick={() => { if (theme !== 'dark') onTheme('dark'); }}><IcMoon size={13}/>Dark</button>
+                  </div>
+                </span>
+              </div>
+              {appThemes}{looks}
               <div className="set-row">
                 <div>Dock position<span className="sr-sub">Auto uses the top in conversations and the right edge in tools.</span></div>
                 <span className="sr-end"><VSelect className="dock-pos-select" ariaLabel="Dock position" value={dockPosition} onValueChange={onDockPosition} options={[
@@ -7683,8 +7722,8 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
                 <div>Keep dock visible<span className="sr-sub">Turn this off to reveal the dock only when you approach its edge.</span></div>
                 <span className="sr-end"><div className={'sw' + (dockLocked ? ' on' : '')} role="switch" tabIndex="0" aria-checked={dockLocked} onClick={() => onDockLocked(!dockLocked)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onDockLocked(!dockLocked); } }}/></span>
               </div>
-            </React.Fragment>
-          )}
+            </React.Fragment>;
+          })()}
           {tab === 'Personalization' && (
             <React.Fragment>
               <div className="set-h">Personalization</div>
@@ -7721,7 +7760,6 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
             </React.Fragment>
           )}
           {tab === 'Providers' && <window.VellumUI.ProvidersSettings.Page/>}
-          {tab === 'Configuration' && <window.VellumUI.SettingsOverview.Configuration providers={backendSettings?.provider_connections || []} models={models} model={model} onModel={onModel} onModelProvider={onModelProvider} keys={keys} keyStatus={keyStatus} savingKey={savingKey} onKeyChange={(provider,value)=>setKeys(current=>({...current,[provider]:value}))} onSaveKey={saveProviderKey} initialProvider={initialProvider} ModelIcon={ModelLogo} modelIcon={modelVendorIcon}/>}
           {tab === 'Plugins' && (
             <React.Fragment>
               <BackendConnectorsView key={JSON.stringify(pluginTarget || {})} onTry={onTryPlugin} onCreatePlugin={onCreatePlugin} initialRoute={pluginTarget} onNavigateSettings={setTab} onExit={onClose} onSkillAction={onSkillAction} onAdd={onAddPlugin} onConfirmAdd={onConfirmPlugin} onCancelAdd={onCancelPlugin} spotifyControls={<div className="set-row spotify-row">
@@ -7738,7 +7776,8 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           )}
           {tab === 'Browser' && <window.VellumUI.BrowserSettings onAction={onBrowserSettings} onConfirm={onConfirmBrowserSettings} onCancel={onCancelBrowserSettings} onRefresh={onRefreshBrowser} onOpenPage={onOpenBrowserPage && (url=>{onClose();onOpenBrowserPage(url);})}/>}
           {tab === 'Computer use' && <ComputerUseSettings/>}
-          {tab === 'Shortcuts' && (
+          {tab === 'Shortcuts' && t3Pages.Keybindings && <t3Pages.Keybindings dictation={dictationShortcuts} numberPrimary={numberShortcuts} onNumberPrimary={number_shortcuts=>onDeviceSettings({number_shortcuts})}/>}
+          {tab === 'Shortcuts' && !t3Pages.Keybindings && (
             <React.Fragment>
               <div className="set-h">Keyboard shortcuts</div>
               <window.VellumUI.ShortcutReference dictation={dictationShortcuts} numberPrimary={numberShortcuts} onNumberPrimary={number_shortcuts=>onDeviceSettings({number_shortcuts})}/>
@@ -7746,6 +7785,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
             </React.Fragment>
           )}
           </div>
+        </div>
         </div>
       </section>
 
@@ -9424,8 +9464,8 @@ const [slashSkills, setSlashSkills] = useState([]);
       modes: ['Vellum (Create, learn, and explore)', 'Bots (your bots, each with its own computer)'],
       moreDestinations: ['Projects', 'Memory'],
       settingsSections: {
-        Personal: ['General','Profile','Appearance','Account','Personalization','Voice','Shortcuts',...(live.petdexOn?['Petdex']:[])],
-        Workspace: ['Configuration','Providers','Automations','Threads','Archive'],
+        Personal: ['General','Profile','Appearance','Account','Personalization','Voice','Shortcuts','SnapShots',...(live.petdexOn?['Petdex']:[])],
+        Workspace: ['Providers','Automations','Threads','Archive'],
         Integrations: ['Plugins','Browser','Computer use'],
         note: 'Plugin sections (the settings.sections slot) are added to these groups.',
       },
