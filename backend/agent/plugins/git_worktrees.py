@@ -180,16 +180,27 @@ class Worktrees:
     # ---- repositories ----
 
     def known_folder(self, path: str) -> str:
-        """The folder, resolved, when it is a project or worktree Vellum knows or inside one; empty otherwise."""
+        """Vellum's own path of the project or worktree folder this names, or empty. The asked-for text is only compared,
+        never used as a path, so nothing outside the folders Vellum knows is touched."""
         state = self._state()
-        roots = [*state["repositories"], *state["projects"].values(), *(str(link.get("path") or "") for link in state["links"].values()), str(self.folder / "worktrees")]
-        # Only text until it is known to be inside one: nothing on disk is touched for any other folder.
-        wanted = os.path.normcase(os.path.normpath(path))
+        roots = [*state["repositories"], *state["projects"].values(), *(str(link.get("path") or "") for link in state["links"].values())]
+        for name in self.trees_of(roots):
+            roots.append(name)
+        wanted = os.path.normcase(os.path.normpath(str(path))).rstrip("\\/")
         for root in filter(None, roots):
-            for base in {os.path.normcase(os.path.normpath(root)), os.path.normcase(os.path.realpath(root))}:
-                if wanted == base or wanted.startswith(base.rstrip("\\/") + os.sep):
-                    return wanted if os.path.isdir(wanted) else ""
+            if os.path.normcase(os.path.normpath(root)).rstrip("\\/") == wanted:
+                return root if os.path.isdir(root) else ""
         return ""
+
+    def trees_of(self, homes: list[str]) -> list[str]:
+        """The worktree folders of these repositories, as git lists them."""
+        found: list[str] = []
+        for home in homes:
+            try:
+                found += [row["path"] for row in self._list(home)]
+            except Exception:  # noqa: BLE001 - a repository moved or deleted lists nothing
+                continue
+        return found
 
     def repositories(self) -> list[str]:
         with self._lock:
