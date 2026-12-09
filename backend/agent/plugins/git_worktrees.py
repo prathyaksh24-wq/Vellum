@@ -179,6 +179,17 @@ class Worktrees:
 
     # ---- repositories ----
 
+    def known_folder(self, path: str) -> str:
+        """The folder, resolved, when it is a project or worktree Vellum knows or inside one; empty otherwise."""
+        state = self._state()
+        roots = [*state["repositories"], *state["projects"].values(), *(str(link.get("path") or "") for link in state["links"].values()), str(self.folder / "worktrees")]
+        real = os.path.normcase(os.path.realpath(path))
+        for root in filter(None, roots):
+            base = os.path.normcase(os.path.realpath(root))
+            if real == base or real.startswith(base.rstrip("\\/") + os.sep):
+                return real if os.path.isdir(real) else ""
+        return ""
+
     def repositories(self) -> list[str]:
         with self._lock:
             return self._state()["repositories"]

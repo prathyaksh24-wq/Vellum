@@ -171,3 +171,13 @@ def test_replies_vellum_did_not_record_come_from_codex_s_log_once(store, tmp_pat
     assert turn_changes.turns("chat").turns[0].files == 1  # read from the log once, not again
 
 
+
+
+def test_a_terminal_only_starts_in_a_folder_vellum_knows(made, tmp_path):
+    inside = made.home / "src"
+    inside.mkdir()
+    assert made.trees.known_folder(str(inside)).endswith("src")
+    assert made.trees.known_folder(str(made.home)) != ""
+    assert made.trees.known_folder(str(tmp_path)) == ""
+    assert made.trees.known_folder(str(made.home) + "-other") == ""
+    assert made.trees.known_folder(str(inside / ".." / ".." )) == ""

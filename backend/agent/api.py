@@ -8370,8 +8370,11 @@ async def terminal_ws(websocket: WebSocket) -> None:
                 if session is not None:
                     await terminal_session_manager.terminate(session.id)
                 folder = str(message.get("cwd") or "")
-                if folder and os.path.isabs(folder) and not folder.startswith(("\\\\", "//")) and os.path.isdir(folder):
-                    profile = dataclasses.replace(profile, cwd=Path(folder))
+                if folder and os.path.isabs(folder) and not folder.startswith(("\\\\", "//")):
+                    from agent.plugins.git_worktrees import worktrees
+                    known = worktrees().known_folder(folder)  # only a project or worktree Vellum knows
+                    if known:
+                        profile = dataclasses.replace(profile, cwd=Path(known))
                 try:
                     session = await terminal_session_manager.create(profile)
                 except Exception:
