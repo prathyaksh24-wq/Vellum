@@ -5,6 +5,25 @@
   const {Icon,Popover,Option,Size,AddProject,useActions,useOverlay,useProjects,stateOf,problem,plural,ago,refreshPulls}=window.VellumUI.githubParts;
   const api=()=>window.VellumApi.github;
 
+  // Each chat's card, kept so it shows at once and is refreshed behind the scenes.
+  // The header and the right panel read the same copy.
+  // The last known cards are kept on this device, so a chat's project shows at once after a restart too.
+  const cards=new Map((()=>{try{return JSON.parse(localStorage.getItem('vellum-chat-cards')||'[]');}catch{return [];}})()),cardWatchers=new Set(),cardLoads=new Map();
+  const keepCards=()=>{try{localStorage.setItem('vellum-chat-cards',JSON.stringify([...cards].slice(-60)));}catch{}};
+  const tellCards=()=>cardWatchers.forEach(tell=>tell());
+  function loadCard(id){
+    if(!id||!window.VellumApi?.github)return Promise.resolve(null);
+    if(cardLoads.has(id))return cardLoads.get(id);
+    const loading=api().details(id).then(value=>{if(JSON.stringify(value)!==JSON.stringify(cards.get(id))){cards.delete(id);cards.set(id,value);keepCards();tellCards();}return value;}).finally(()=>cardLoads.delete(id));
+    cardLoads.set(id,loading);
+    return loading;
+  }
+  function useChatCard(id){
+    const card=React.useSyncExternalStore(tell=>{cardWatchers.add(tell);return()=>cardWatchers.delete(tell);},()=>id?cards.get(id)||null:null);
+    useEffect(()=>{if(id)loadCard(id).catch(()=>{});},[id]);
+    return card;
+  }
+
   // Which git step comes next, and the ones under its arrow.
   function gitSteps(card){
     const base=!card.default_branch||card.branch===card.default_branch,dirty=card.changes>0,pull=!!card.pull&&['open','draft'].includes(card.pull.state);
@@ -96,12 +115,11 @@
 
   function ChatDetails({chat,host,pinned,onPin,onOpen,onClose}){
     const id=chat.thread_id||chat.id,busyChat=!!chat.messages?.some(message=>message.streaming);
-    const [card,setCard]=useState(null),[error,setError]=useState(''),[dialog,setDialog]=useState(null),[adding,setAdding]=useState(false);
+    const card=useChatCard(id),[error,setError]=useState(''),[dialog,setDialog]=useState(null),[adding,setAdding]=useState(false);
     const [app,setApp]=useState(()=>{try{return localStorage.getItem('vellum-github-open-in')||'files';}catch{return 'files';}});
     const {run,working,dialog:asking}=useActions(),{data:projects}=useProjects(),turn=useRef(0);
-    const load=useCallback(async()=>{const mine=++turn.current;try{const value=await api().details(id);if(mine===turn.current){setCard(value);setError('');}}catch(failure){if(mine===turn.current)setError(problem(failure));}},[id]);
-    useEffect(()=>{setCard(null);load();},[load]);
-    useEffect(()=>{load();const timer=setInterval(()=>{if(!document.hidden)load();},busyChat?10000:30000);return()=>clearInterval(timer);},[load,busyChat]);
+    const load=useCallback(async()=>{const mine=++turn.current;try{cardLoads.delete(id);await loadCard(id);if(mine===turn.current)setError('');}catch(failure){if(mine===turn.current)setError(problem(failure));}},[id]);
+    useEffect(()=>{const timer=setInterval(()=>{if(!document.hidden)load();},busyChat?10000:30000);return()=>clearInterval(timer);},[load,busyChat]);
     const attempt=async work=>{setError('');try{const value=await work();if(value?.message)host.toast(value.message);await load();refreshPulls();return value;}catch(failure){setError(problem(failure));await load();return null;}};
     const act=(what,args)=>attempt(()=>what==='attach'?run('github.worktree.attach',{path:args.path,conversation_id:id,main:!!args.main},'attach')
       :what==='worktree'?run('github.worktree.create',{path:card.home,conversation_id:id},'worktree'):run(what,args).then(async value=>{
@@ -129,7 +147,7 @@
       <div className="gh-card-row gh-card-top"><Icon name="laptop"/><span title={card?.folder||''}>{card?.machine||projects?.machine||'This computer'}</span>
         <button type="button" className="gh-ghost" aria-label={pinned?'Unpin details':'Pin details'} aria-pressed={pinned} title={pinned?'Unpin':'Keep open'} onClick={onPin}><window.VellumUI.AppIcon name="Pin" size={15}/></button>
         {card?.folder&&<Popover name="Change project" className="gh-ghost" width={270} title={card.name} label={<Icon name="folder"/>}>{projectMenu}</Popover>}</div>
-      {!card?!error&&<p className="gh-card-note">Loading…</p>:!card.folder?<Popover name="Choose a project" className="gh-card-row" align="start" width={270} label={<><Icon name="folder"/><span>Choose a project</span><Icon name="down" size={13}/></>}>{projectMenu}</Popover>
+      {!card?!error&&<div className="gh-card-wait" role="status" aria-label="Reading the project"><i/><i/><i/></div>:!card.folder?<Popover name="Choose a project" className="gh-card-row" align="start" width={270} label={<><Icon name="folder"/><span>Choose a project</span><Icon name="down" size={13}/></>}>{projectMenu}</Popover>
       :<>
         <div className="gh-card-pair"><button type="button" className="gh-card-row" onClick={()=>open(editor.id)}><Icon name="out"/><span>Open in {editor.name}</span></button>
           <Popover name="Open in" className="gh-card-more" width={200} label={<Icon name="down" size={13}/>}>{close=>editors.map(entry=><Option key={entry.id} label={entry.name} on={entry===editor} onClick={()=>{close();open(entry.id);}}/>)}</Popover></div>
@@ -145,5 +163,81 @@
       {(error||card?.error)&&<p className="gh-problem" role="alert">{error||card.error}</p>}
     </section>;
   }
-  window.VellumUI=Object.assign(window.VellumUI||{},{ChatDetails,gitSteps});
+    // ---- a new chat in a project (T3 Code's new thread) ----
+  function NewThreadHero({folder,onLeave}){
+    return <div className="gh-hero"><h1>What should we build in <b>{folder.name}</b>?</h1><button type="button" className="gh-hero-skip" onClick={onLeave}>or start without a project</button></div>;
+  }
+  // Under the composer: where the chat will work, and on which branch.
+  function NewThreadBar({folder,checkout,onCheckout}){
+    const {data}=useProjects(),project=data?.projects.find(entry=>entry.path===folder.path),worktree=checkout==='worktree';
+    return <div className="gh-newbar">
+      <Popover name="Where this chat works" className="gh-newbar-item" align="start" width={280} label={<><Icon name={worktree?'branch':'folder'} size={14}/><span>{worktree?'New worktree':'Current checkout'}</span></>}>{close=><>
+        <Option icon="folder" label="Current checkout" hint="Work in the project's own folder." on={!worktree} onClick={()=>{onCheckout('current');close();}}/>
+        <Option icon="branch" label="New worktree" hint="A separate folder and branch, so your checkout is left alone." on={worktree} onClick={()=>{onCheckout('worktree');close();}}/></>}</Popover>
+      <span className="gh-grow"/>
+      {project?.branch&&<span className="gh-newbar-item gh-newbar-branch" title={worktree?'A new branch starts from the default branch':project.path}><Icon name="branch" size={14}/><span>{worktree?'New branch':project.branch}</span></span>}
+    </div>;
+  }
+  // Start the new chat where the user chose, before its first message runs there.
+  async function startThreadIn(folder,checkout,conversationId){
+    const request={request_id:'github_'+crypto.randomUUID(),action_id:checkout==='worktree'?'github.worktree.create':'github.worktree.attach',
+      arguments:checkout==='worktree'?{path:folder.path,conversation_id:conversationId}:{path:folder.path,conversation_id:conversationId,main:true}};
+    const receipt=await window.VellumApi.appActions.dispatch(request,{source:'ui'});
+    if(receipt.status!=='applied')throw new Error(receipt.message||'The chat could not start in '+folder.name+'.');
+    loadCard(conversationId).catch(()=>{});
+    return receipt.result;
+  }
+  // The sidebar's new-chat button: in a project, or without one.
+  function NewThreadButton({className,onNew,children}){
+    const {data}=useProjects(),folders=(data?.projects||[]).filter(entry=>!entry.error);
+    if(!folders.length)return <button type="button" className={className} data-command="chat.new" title="New chat" onClick={()=>onNew(null)}>{children}</button>;
+    return <Popover name="New chat" className={className} align="start" width={260} title="New chat" label={children}>{close=><>
+      {folders.map(entry=><Option key={entry.path} icon="folder" label={<>New thread in <b>{entry.name}</b></>} title={entry.path} onClick={()=>{close();onNew(entry);}}/>)}
+      <hr/><Option icon="plus" label="New thread without a project" onClick={()=>{close();onNew(null);}}/></>}</Popover>;
+  }
+  // The header's "Project / Chat": the chat's project folder, or No project.
+  function ThreadCrumb({chatId,draft,onOpen}){
+    const card=useChatCard(chatId),name=chatId?(card?.folder?card.name:card?'':null):draft?.name;
+    if(name===null||(chatId&&!card))return null;
+    return <><button type="button" className="gh-crumb" title={name?'Project: '+name:'This chat has no project'} onClick={onOpen} disabled={!chatId}><Icon name={name?'folder':'none'} size={14}/><span>{name||'No project'}</span></button><span className="gh-crumb-slash" aria-hidden="true">/</span></>;
+  }
+  // Settings › Threads, after T3 Code's: where new projects go, and when sidebar chats settle.
+  const SETTLE_DAYS=[[0,'Never'],[1,'After 1 day'],[3,'After 3 days'],[7,'After 7 days'],[14,'After 14 days'],[30,'After 30 days']];
+  function ThreadSettings(){
+    const prefs=window.VellumUI.useThreadPrefs(),set=window.VellumUI.setThreadPrefs,{data}=useProjects();
+    const [folder,setFolder]=useState(prefs.baseDirectory);
+    useEffect(()=>setFolder(prefs.baseDirectory),[prefs.baseDirectory]);
+    const row=(title,note,control,changed,reset)=><div className="set-row"><div>{title}<p className="cfg-note">{note}</p></div><span className="sr-end">{changed&&<button type="button" className="gh-ghost thread-reset" aria-label={reset} title={reset} onClick={changed}><window.VellumUI.AppIcon name="ArrowRotateCw" size={14}/></button>}{control}</span></div>;
+    const toggle=(key,label)=><input type="checkbox" checked={!!prefs[key]} aria-label={label} onChange={event=>set({[key]:event.target.checked})}/>;
+    return <section className="thread-settings">
+      <div className="set-h">Threads</div>
+      <p className="cfg-note">How new projects are added, and when chats in the sidebar settle into Settled. Any new message brings a settled chat back.</p>
+      <h3 className="thread-settings-h">New projects</h3>
+      {row('Add project base directory',(data?.new_root?'Leave empty to use '+data.new_root:'Leave empty to use Vellum Projects in Documents')+' when Add project makes or clones a project.',
+        <input className="thread-folder" value={folder} placeholder={data?.new_root||'Folder on this computer'} aria-label="Add project base directory" spellCheck={false} onChange={event=>setFolder(event.target.value)} onBlur={()=>set({baseDirectory:folder.trim()})} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>,
+        prefs.baseDirectory?()=>set({baseDirectory:''}):null,'Reset add project base directory to default')}
+      {row('Clone into host folders','Clones go to github.com/owner/repo under the folder above, like ghq.',toggle('hostFolders','Clone into host folders'),prefs.hostFolders?()=>set({hostFolders:false}):null,'Reset clone into host folders to default')}
+      <h3 className="thread-settings-h">Auto-settle</h3>
+      {row('Auto-settle merged threads','Settle a chat when its pull request merges. Chats whose pull request closed settle anyway.',toggle('settleOnMerge','Auto-settle merged threads'),!prefs.settleOnMerge?()=>set({settleOnMerge:true}):null,'Reset auto-settle on merge to default')}
+      {row('Auto-settle inactive threads','Sidebar chats with no activity for this long settle automatically.',
+        <window.VellumUI.VSelect ariaLabel="Auto-settle inactive threads" value={String(prefs.settleAfterDays)} className="pdrop-select" menuWidth={190} options={SETTLE_DAYS.map(([value,label])=>({value:String(value),label}))} onValueChange={value=>set({settleAfterDays:Number(value)})}/>,
+        prefs.settleAfterDays?()=>set({settleAfterDays:0}):null,'Reset auto-settle to default')}
+      {row('Keep threads with a PR','Inactivity does not settle chats with an open pull request. Merging or closing it still does.',toggle('keepPulls','Keep threads with a PR'),!prefs.keepPulls?()=>set({keepPulls:true}):null,'Reset keep threads with a PR to default')}
+    </section>;
+  }
+  // The bottom of the sidebar: settled chats, folded away until opened (T3 Code's Settled).
+  function SettledChats({chats,activeId,renderRow}){
+    const prefs=window.VellumUI.useThreadPrefs(),pulls=window.VellumUI.useChatPullMap(),[open,setOpen]=useState(false);
+    const settled=chats.filter(chat=>!chat.archived&&chat.id!==activeId&&window.VellumUI.settledChat(chat,prefs,pulls[chat.thread_id]||pulls[chat.id]));
+    return <section className="sb-settled" aria-label="Settled chats">
+      <button type="button" className="sb-settled-head" aria-expanded={open} onClick={()=>setOpen(!open)}><span>Settled</span><span className="sb-settled-count">{settled.length}</span><Icon name="down" size={13}/></button>
+      {open&&<div className="sb-settled-list">{settled.length?settled.map(chat=>renderRow(chat)):<p className="sb-empty">Nothing has settled yet.</p>}</div>}
+    </section>;
+  }
+  // Which chats are settled, so the lists above can leave them out.
+  function useSettled(chats,activeId){
+    const prefs=window.VellumUI.useThreadPrefs(),pulls=window.VellumUI.useChatPullMap();
+    return new Set(chats.filter(chat=>chat.id!==activeId&&window.VellumUI.settledChat(chat,prefs,pulls[chat.thread_id]||pulls[chat.id])).map(chat=>chat.id));
+  }
+  window.VellumUI=Object.assign(window.VellumUI||{},{ThreadSettings,SettledChats,useSettled,ThreadCrumb,NewThreadHero,NewThreadBar,NewThreadButton,startThreadIn,ChatDetails,gitSteps,useChatCard,loadChatCard:loadCard,chatCard:id=>cards.get(id)||null});
 })();

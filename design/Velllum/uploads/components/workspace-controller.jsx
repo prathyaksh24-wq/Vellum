@@ -148,7 +148,7 @@
   }
   function WorkspaceToolbar({controller:c,workspace:w,sidebar,title,titlePrefix=null,conversation,project,sidebarVisible=true,onNewChat,onOpenProject,onDetails,detailsOpen,onOptions,onRename,contextMeter=null}) {
     const full=w.mode==='full'&&w.tabs.length>0;
-    const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='github'?'GitHub':tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
+    const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='github'?(tab.reference_id==='pull'?'PullRequest':tab.reference_id==='diff'?'Diff':'GitHub'):tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
     const count=w.tabs.filter(tab=>!(tab.kind==='browser'&&(!tab.url||tab.url==='about:blank'))).length,showRetained=!w.visible&&w.seen!==false&&count>0;
     const fullSideChat=full&&w.visible&&w.tabs.some(tab=>tab.id===w.activeId&&tab.kind==='chat');
     const newTab=<button ref={c.trigger} type="button" className="tbtn workspace-new-tab" aria-label={showRetained?'Show tabs':'New workspace tab'} data-tip={showRetained?'Show tabs':'New tab'} {...pressAction(()=>showRetained?w.reveal():w.open('launcher','split'))}>
@@ -211,21 +211,21 @@
       else if(event.key==='ArrowRight'&&document.activeElement?.hasAttribute('aria-haspopup')){setModes(true);requestAnimationFrame(()=>menu.current?.querySelector('[data-mode]')?.focus());}
       else if(event.key==='ArrowLeft'&&modes){setModes(false);rows[0]?.focus();}
       else if(event.ctrlKey||event.metaKey||event.altKey)return;
-      else {const tool=tools.find(entry=>entry.key===event.key.toUpperCase());if(!tool)return;tool.open();}
+      else {const tool=tools.find(entry=>entry.key===event.key.toUpperCase()&&!entry.disabled);if(!tool)return;tool.open();}
       event.preventDefault();event.stopPropagation();
     };
     return <>
       <button type="button" ref={node=>{button.current=node;if(c?.trigger)c.trigger.current=node;}} className="tbtn workspace-new-tab" aria-label="New workspace tab" aria-haspopup="menu" aria-expanded={!!place} {...pressAction(()=>place?close():show())}><Icon name="Plus" size={18}/></button>
       {place&&ReactDOM.createPortal(<div ref={menu} className="workspace-new-menu" role="menu" aria-label="Open" data-shell-overlay="true" style={place} onKeyDown={keys}>
         {tools.map(tool=><div key={tool.id} className="workspace-new-menu-entry" onPointerEnter={()=>setModes(!!tool.modes?.length)}>
-          <button type="button" role="menuitem" tabIndex={-1} aria-haspopup={tool.modes?.length?'menu':undefined} aria-expanded={tool.modes?.length?modes:undefined} onClick={tool.open}><Icon name={tool.icon} size={16}/><span>{tool.title}</span><kbd>{tool.key}</kbd>{tool.modes?.length>0&&<Icon name="ChevronRight" size={12}/>}</button>
+          <button type="button" role="menuitem" tabIndex={-1} disabled={tool.disabled} title={tool.hint||undefined} aria-haspopup={tool.modes?.length?'menu':undefined} aria-expanded={tool.modes?.length?modes:undefined} onClick={tool.open}><Icon name={tool.icon} size={16}/><span>{tool.title}</span><kbd>{tool.key}</kbd>{tool.modes?.length>0&&<Icon name="ChevronRight" size={12}/>}</button>
           {modes&&tool.modes?.length>0&&<div className="workspace-new-menu workspace-new-submenu" data-shell-overlay="true" role="menu" aria-label={'Open '+tool.title} style={{[place.left+376>innerWidth?'right':'left']:'calc(100% - 2px)'}}>{tool.modes.map(entry=><button type="button" role="menuitem" data-mode={entry.id} tabIndex={-1} key={entry.id} onClick={entry.open}><Icon name={entry.icon} size={16}/><span>{entry.title}</span></button>)}</div>}
         </div>)}
       </div>,document.body)}
     </>;
   }
   function WorkspacePaneTabs({workspace:w,controller:c}){
-    const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='github'?'GitHub':tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
+    const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='github'?(tab.reference_id==='pull'?'PullRequest':tab.reference_id==='diff'?'Diff':'GitHub'):tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
     const sideChatActive=w.tabs.some(tab=>tab.id===w.activeId&&tab.kind==='chat');
     return <header className="workspace-pane-tabs">
       <div className="workspace-view-tabs" role="tablist" aria-label="Open workspace views">

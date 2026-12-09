@@ -3,6 +3,7 @@ const command=(id,label,group,keys,options={})=>Object.freeze({id,label,group,ke
 const commands=Object.freeze([
   command('app.home','Go to Home','Navigation',['Ctrl+Shift+H']),
   command('chat.new','New chat','Chats',['Ctrl+N','Ctrl+Shift+O']),
+  command('chat.newNoProject','New chat without a project','Chats',['Ctrl+Alt+N']),
   command('commands.open','Search commands and chats','App',['Ctrl+K','Ctrl+Shift+P'],{allowOverlay:true,editingKeys:['Ctrl+K'],nativeKeys:['Ctrl+Shift+P']}),
   command('settings.open','Open Settings','App',['Ctrl+Comma']),
   command('shortcuts.open','Keyboard shortcuts','App',['Ctrl+Slash'],{allowOverlay:true}),

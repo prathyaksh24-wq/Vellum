@@ -10,6 +10,26 @@
 .command-results .hlb{background:var(--hover);border-radius:14px}
 .command-menu footer{display:flex;gap:20px;justify-content:flex-end;padding:12px 18px;border-top:1px solid var(--line);color:var(--dim);font-size:10px}
 .command-empty{padding:28px 12px;color:var(--dim);font-size:12px;text-align:center}
+/* T3 Code's palette: larger rows, a second line for detail, keys on the right, a key-hint footer. */
+.command-menu{width:min(720px,100%);border-radius:16px}
+.command-query{padding:16px 20px;border-bottom:0}
+.command-query input{font-size:16px;color:var(--txt)}
+.command-back{display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:-4px;border:0;border-radius:6px;background:none;color:var(--txt2);cursor:pointer}
+.command-back:hover{background:var(--hover);color:var(--txt)}
+.command-results{max-height:min(460px,58vh);padding:2px 10px 10px}
+.command-results h3{padding:12px 10px 8px;font-size:14px;font-weight:500;color:var(--txt2)}
+.command-results button{min-height:40px;padding:8px 10px;border-radius:9px;font-size:16px;color:var(--txt)}
+.command-results .hlb{border-radius:9px}
+.command-results button>svg:first-child{flex-shrink:0;color:var(--txt2);align-self:flex-start;margin-top:2px}
+.command-results .command-text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
+.command-results .command-text>span,.command-results .command-text>small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.command-results .command-text>small{color:var(--txt2);font-size:13.5px}
+.command-results .command-text b{font-weight:600}
+.command-results kbd{font-size:13px;font-weight:500;letter-spacing:.02em;color:var(--txt2)}
+.command-results button>svg:last-child:not(:first-child){color:var(--dim)}
+.command-menu footer{justify-content:flex-start;gap:18px;padding:12px 20px;font-size:15px;color:var(--txt2)}
+.command-menu footer>span{display:inline-flex;align-items:center;gap:6px}
+.command-menu footer kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:22px;padding:0 5px;border-radius:5px;background:var(--hover);color:var(--txt);font:inherit;font-size:13px;font-weight:600}
 .shortcut-reference .sc-row{align-items:center;gap:20px;padding-block:10px}
 .shortcut-reference .sc-label small{display:block;margin-top:4px;font-size:10px;color:var(--dim)}
 .shortcut-reference .sc-keys{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}

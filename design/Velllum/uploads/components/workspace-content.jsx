@@ -83,15 +83,17 @@
     </section>;
   }
   // An empty panel: what can open here. A letter opens it too.
+  const noCard=()=>null;
   function WorkspaceLauncher({item,active,browserAvailable,terminalAvailable,directoryAvailable,onOpenTool}){
     const [modes,setModes]=useState(false);
+    (window.VellumUI.useChatCard||noCard)(window.VellumUI.activeChatCardId);// redraw when the chat's pull request appears
     const tools=window.VellumUI.workspaceTools({browserAvailable,terminalAvailable,directoryAvailable,open:(kind,reference)=>onOpenTool(kind,reference,item.id)});
     const latest=useRef(tools);latest.current=tools;
     useEffect(()=>{
       if(!active)return;
       const key=event=>{
         if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||event.target?.closest?.('input,textarea,select,[contenteditable="true"],[role=menu],[role=dialog],.browser-panel'))return;
-        const tool=latest.current.find(entry=>entry.key===event.key.toUpperCase());
+        const tool=latest.current.find(entry=>entry.key===event.key.toUpperCase()&&!entry.disabled);
         if(tool){event.preventDefault();tool.open();}
       };
       document.addEventListener('keydown',key);
@@ -99,7 +101,7 @@
     },[active]);
     return <section className="workspace-surfaces" aria-label="Open a surface"><h2>Open a surface</h2>
       <div className="workspace-surface-list">{tools.map(tool=><React.Fragment key={tool.id}>
-        <div className="workspace-surface-row"><button type="button" onClick={tool.open}><Icon name={tool.icon} size={16}/><span>{tool.title}</span></button>
+        <div className="workspace-surface-row" data-disabled={tool.disabled||undefined}><button type="button" disabled={tool.disabled} title={tool.hint||undefined} onClick={tool.open}><Icon name={tool.icon} size={16}/><span>{tool.title}</span></button>
           {tool.modes?.length>0&&<button type="button" className="workspace-surface-more" aria-label={'Choose how to open '+tool.title} aria-expanded={modes} onClick={()=>setModes(!modes)}><Icon name="ChevronDown" size={13}/></button>}<kbd>{tool.key}</kbd></div>
         {modes&&tool.modes?.map(mode=><div className="workspace-surface-row workspace-surface-mode" key={mode.id}><button type="button" onClick={mode.open}><Icon name={mode.icon} size={15}/><span>{mode.title}</span></button></div>)}
       </React.Fragment>)}</div>

@@ -331,3 +331,57 @@ button.gh-bar-ci{cursor:pointer}
 .gh-pull-repo{min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* The icon keeps to the row's right edge: the row's buttons come in beside it, never under the pointer. */
 @media(hover:hover){.app-shell .shell-chat-row:has(>.gh-badge):not(:hover):not(:focus-within)>.shell-chat-actions{display:none}}
+/* T3 Code's Filters: rows with their value, choices beside them. */
+.gh-pop.gh-pop-cascade{overflow:visible}
+.gh-cascade{position:relative}
+.gh-cascade-main{display:flex;flex-direction:column}
+.gh-cascade-row{display:flex;align-items:center;gap:9px;width:100%;min-height:33px;padding:5px 9px;border:0;border-radius:8px;background:none;color:var(--txt);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.gh-cascade-row:hover,.gh-cascade-row:focus-visible,.gh-cascade-row[aria-expanded="true"]{background:var(--active);outline:0}
+.gh-cascade-row>.gh-icon:first-child{color:var(--txt2)}
+.gh-cascade-row>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gh-cascade-row>small{max-width:110px;overflow:hidden;color:var(--dim);font-size:13px;text-overflow:ellipsis;white-space:nowrap}
+.gh-cascade-row>.gh-icon:last-child{color:var(--dim)}
+.gh-cascade-row[aria-checked]>.gh-icon:last-child{color:var(--txt)}
+.gh-cascade-clear{color:var(--txt2)}
+.gh-cascade-sub{position:absolute;left:calc(100% + 11px);box-sizing:border-box;width:196px;max-height:min(420px,70vh);overflow-y:auto;padding:5px;border:1px solid var(--line2);border-radius:12px;background:rgb(from var(--menu-solid,var(--modal,#1b1819)) r g b / 1);box-shadow:0 14px 40px rgb(0 0 0 / .4)}
+.gh-cascade-sub h4{margin:0;padding:7px 9px 5px;color:var(--txt2);font-size:13px;font-weight:500}
+.gh-cascade-note{margin:2px 9px 6px;color:var(--dim);font-size:12.5px}
+@media (max-width:720px){.gh-cascade-sub{left:auto;right:0;top:auto!important;bottom:calc(100% + 6px)}}
+.gh-card-wait{display:grid;gap:6px;padding:4px 2px}
+.gh-card-wait i{height:30px;border-radius:8px;background:var(--active);opacity:.55;animation:gh-wait 1.2s ease-in-out infinite alternate}
+.gh-card-wait i:nth-child(2){width:78%;animation-delay:.15s}.gh-card-wait i:nth-child(3){width:62%;animation-delay:.3s}
+@keyframes gh-wait{to{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.gh-card-wait i{animation:none}}
+/* A new chat in a project: T3 Code's heading and the row under its composer. */
+.gh-hero{display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:22px;text-align:center}
+.gh-hero h1{margin:0;color:var(--txt);font-size:clamp(24px,3.2vw,34px);font-weight:500;letter-spacing:-.01em;text-wrap:balance}
+.gh-hero h1 b{font-weight:600}
+.gh-hero-skip{padding:2px 6px;border:0;border-radius:6px;background:none;color:var(--txt2);font:inherit;font-size:14px;cursor:pointer}
+.gh-hero-skip:hover,.gh-hero-skip:focus-visible{color:var(--txt);text-decoration:underline;text-underline-offset:3px}
+.gh-newbar{display:flex;align-items:center;gap:8px;width:100%;max-width:var(--composer-max,760px);margin:8px auto 0;padding:0 4px;box-sizing:border-box}
+.gh-newbar-item{display:inline-flex;align-items:center;gap:6px;min-width:0;padding:4px 6px;border:0;border-radius:7px;background:none;color:var(--txt2);font:inherit;font-size:13.5px}
+button.gh-newbar-item{cursor:pointer}button.gh-newbar-item:hover,button.gh-newbar-item[aria-expanded="true"]{background:var(--active);color:var(--txt)}
+.gh-newbar-item>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gh-newbar-branch{max-width:50%}
+.landing.landing-project{gap:0}
+.landing.landing-project .gh-hero{margin-bottom:28px}
+/* Header: "Project / Chat", as T3 Code shows it. */
+.gh-crumb{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:220px;padding:3px 6px;border:0;border-radius:7px;background:none;color:var(--txt2);font:inherit;font-size:14px;cursor:pointer}
+.gh-crumb:hover:not(:disabled),.gh-crumb:focus-visible{background:var(--active);color:var(--txt)}
+.gh-crumb:disabled{cursor:default}
+.gh-crumb>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gh-crumb-slash{margin:0 2px;color:var(--dim)}
+/* Settings › Threads */
+.thread-settings-h{margin:22px 0 4px;color:var(--txt2);font-size:13px;font-weight:500}
+.thread-settings .sr-end{display:flex;align-items:center;gap:6px}
+.thread-folder{width:min(260px,38vw);padding:7px 10px;border:1px solid var(--line2);border-radius:8px;background:transparent;color:var(--txt);font:inherit;font-size:13px}
+.thread-folder:focus{outline:0;border-color:var(--txt2)}
+.thread-reset{width:26px;height:26px}
+/* Sidebar: Settled, folded at the bottom */
+.sb-settled{flex-shrink:0;padding:4px 8px 2px;border-top:1px solid var(--line)}
+.sb-settled-head{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border:0;border-radius:8px;background:none;color:var(--txt2);font:inherit;font-size:13.5px;cursor:pointer}
+.sb-settled-head:hover{background:var(--hover);color:var(--txt)}
+.sb-settled-head>span:first-child{flex:1;text-align:left}
+.sb-settled-count{color:var(--dim)}
+.sb-settled-head[aria-expanded="true"] .gh-icon{transform:rotate(180deg)}
+.sb-settled-list{max-height:32vh;overflow-y:auto}

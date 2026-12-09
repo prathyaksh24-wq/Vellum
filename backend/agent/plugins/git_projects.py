@@ -95,6 +95,8 @@ class Projects:
             info.error = "This folder is no longer here."
         else:
             info.repo = self.trees.repo_of(path)
+            # What a new chat there starts on: shown under its composer, as T3 Code does.
+            info.branch = git(path, "branch", "--show-current", check=False).strip()
         return info
 
     def repos(self) -> list[str]:

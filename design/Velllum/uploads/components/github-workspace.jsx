@@ -39,6 +39,12 @@
     copy:<path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3"/>,
     sort:<path d="M4.8 3v10M2.6 10.8 4.8 13 7 10.8M9 4h5M9 8h4M9 12h3"/>,
     filter:<path d="M2 4h12M4.4 8h7.2M6.6 12h2.8"/>,
+    next:<path d="m6.2 3.5 4.5 4.5-4.5 4.5"/>,
+    none:<rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.6" strokeDasharray="2.2 1.8"/>,
+    person:<><circle cx="8" cy="5.4" r="2.6"/><path d="M3 13.6c.6-2.6 2.6-4 5-4s4.4 1.4 5 4"/></>,
+    tag:<><path d="M2.5 2.5h5.3l5.7 5.7-5.3 5.3-5.7-5.7z"/><circle cx="5.4" cy="5.4" r=".9"/></>,
+    stack:<path d="M8 2.2 14 5.2 8 8.2 2 5.2zM2 8l6 3 6-3M2 10.8l6 3 6-3"/>,
+    bookmark:<path d="M4 2.5h8v11L8 10.6l-4 2.9z"/>,
     plug:<path d="M5.5 2v3M10.5 2v3M3.8 5h8.4v2.6a4.2 4.2 0 0 1-8.4 0zM8 11.8V14"/>,
     alert:<path fill="currentColor" strokeWidth="1" d="M8 2 15 14H1z"/>,
     bad:<><circle cx="8" cy="8" r="6"/><path d="m5.9 5.9 4.2 4.2M10.1 5.9l-4.2 4.2"/></>,
@@ -252,7 +258,7 @@
     const attempt=async work=>{setNotice('');setError('');try{const value=await work();if(value===null)return false;if(value?.message)setNotice(value.message);await load();onChanged?.();return true;}catch(failure){setError(problem(failure));return false;}};
     const start=(what,options={})=>attempt(()=>startWork(host,run,{kind:what,repo,number,...options}).then(value=>value&&{...value,message:''}));
     const update=(change,body='')=>attempt(()=>run('github.item.update',{repo,number,kind,change,body},change,!!body));
-    const back=<button type="button" className="gh-ghost gh-back" aria-label="Back to the list" onClick={onBack}><Icon name="back"/></button>;
+    const back=onBack&&<button type="button" className="gh-ghost gh-back" aria-label="Back to the list" onClick={onBack}><Icon name="back"/></button>;
     if(!detail)return <div className="gh-detail"><header className="gh-detail-head">{back}</header>{error?<p className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={load}>Try again</button></p>:<Loading/>}</div>;
     const [icon,label,tone]=stateOf(detail),open=['open','draft'].includes(detail.state),pull=kind!=='issue';
     const counts=checkCounts(detail),waiting=openThreads(detail),summary=checkSummary(detail);
@@ -309,7 +315,7 @@
 
   // ---- small panels that open from a button ----
   const useOverlay=()=>React.useLayoutEffect(()=>{const tell=()=>window.dispatchEvent(new Event('vellum:shell-overlay'));tell();return()=>requestAnimationFrame(tell);},[]);
-  function PopoverPanel({anchor,width,align,label,onClose,children}){
+  function PopoverPanel({anchor,width,align,label,onClose,children,panelClass=''}){
     const ref=useRef(null),[place,setPlace]=useState({visibility:'hidden'});
     useOverlay();
     React.useLayoutEffect(()=>{
@@ -332,14 +338,33 @@
       const rows=[...ref.current.querySelectorAll('input,button:not(:disabled)')],index=rows.indexOf(document.activeElement);
       rows[(index+(event.key==='ArrowDown'?1:rows.length-1))%rows.length]?.focus();
     };
-    return ReactDOM.createPortal(<div ref={ref} className="gh-pop" role="dialog" aria-label={label} data-card-popup="" data-shell-overlay="true" style={place} onKeyDown={move}>{children(onClose)}</div>,document.body);
+    return ReactDOM.createPortal(<div ref={ref} className={'gh-pop '+panelClass} role="dialog" aria-label={label} data-card-popup="" data-shell-overlay="true" style={place} onKeyDown={move}>{children(onClose)}</div>,document.body);
   }
-  function Popover({label,name,width=250,align='end',className='gh-tool',title,disabled,children}){
+  function Popover({label,name,width=250,align='end',className='gh-tool',title,disabled,panelClass,children}){
     const [open,setOpen]=useState(false),button=useRef(null),close=useCallback(()=>setOpen(false),[]);
     return <><button type="button" ref={button} className={className} aria-haspopup="dialog" aria-expanded={open} aria-label={name} title={title} disabled={disabled} onClick={()=>setOpen(!open)}>{label}</button>
-      {open&&<PopoverPanel anchor={button} width={width} align={align} label={name} onClose={close}>{children}</PopoverPanel>}</>;
+      {open&&<PopoverPanel anchor={button} width={width} align={align} label={name} panelClass={panelClass} onClose={close}>{children}</PopoverPanel>}</>;
   }
   const Option=({icon,label,hint,on,onClick,disabled,end,title})=><div className="gh-option-row"><button type="button" className="gh-option" aria-pressed={on} disabled={disabled} title={title} onClick={onClick}>{icon&&<Icon name={icon} size={15}/>}<span>{label}{hint&&<small>{hint}</small>}</span>{on&&<Icon name="check" size={14}/>}</button>{end}</div>;
+
+  // ---- Threads settings (T3 Code's): kept on this device ----
+  const THREAD_DEFAULTS={settleOnMerge:true,settleAfterDays:0,keepPulls:true,baseDirectory:'',hostFolders:false};
+  const threadWatchers=new Set();
+  const threadPrefs=()=>{try{return {...THREAD_DEFAULTS,...JSON.parse(localStorage.getItem('vellum-thread-settings')||'{}')};}catch{return {...THREAD_DEFAULTS};}};
+  let threadSnapshot=JSON.stringify(threadPrefs());
+  const setThreadPrefs=patch=>{const next={...threadPrefs(),...patch};try{localStorage.setItem('vellum-thread-settings',JSON.stringify(next));}catch{}threadSnapshot=JSON.stringify(next);threadWatchers.forEach(tell=>tell());};
+  const useThreadPrefs=()=>JSON.parse(React.useSyncExternalStore(tell=>{threadWatchers.add(tell);return()=>threadWatchers.delete(tell);},()=>threadSnapshot));
+  // A sidebar chat settles (moves to Settled) when its pull request is done, or after a quiet spell.
+  // Any new activity brings it back, because this is worked out from the chat each time.
+  function settledChat(chat,prefs,pull,now=Date.now()){
+    if(chat.pinned||chat.messages?.some(message=>message.streaming))return false;
+    const state=pull?.state;
+    if(state==='closed'||state==='merged'&&prefs.settleOnMerge)return true;
+    if(!prefs.settleAfterDays)return false;
+    if(prefs.keepPulls&&(state==='open'||state==='draft'))return false;
+    const at=Date.parse(chat.updated_at||chat.created_at||'');
+    return !!at&&now-at>prefs.settleAfterDays*86400000;
+  }
 
   // ---- projects: the folders the user added ----
   let projectData=null;const projectWatchers=new Set();
@@ -358,11 +383,17 @@
   const WAYS=[['name','plus','New project','Start a new Git repository from a name'],['folder','folder','Local folder','Browse a folder on disk'],['url','globe','Git URL','Clone from a remote URL'],['repo','mark','GitHub repository','Clone GitHub owner/repo']];
   const STEPS={menu:'Add a project',name:'Project name',folder:'Folder on this computer',url:'https://github.com/owner/repo.git',repo:'owner/repo',destination:'Folder to put it in'};
   // T3 Code's "Add project": four ways in, then one line to fill in.
-  function AddProject({host,onClose}){
+  function AddProject({host,onClose,start='menu'}){
     const {data}=useProjects(),{run}=useActions();
-    const [step,setStep]=useState('menu'),[text,setText]=useState(''),[at,setAt]=useState(0),[source,setSource]=useState({}),[busy,setBusy]=useState(''),[error,setError]=useState('');
+    const [step,setStep]=useState(start),[text,setText]=useState(''),[at,setAt]=useState(0),[source,setSource]=useState({}),[busy,setBusy]=useState(''),[error,setError]=useState('');
     const [repos,setRepos]=useState(null),[listing,setListing]=useState(null),[found,setFound]=useState([]);
-    const input=useRef(null),panel=useRef(null),root=data?.new_root||'',slash=root.includes('\\')?'\\':'/';
+    const prefs=threadPrefs(),input=useRef(null),panel=useRef(null),root=prefs.baseDirectory.trim()||data?.new_root||'',slash=root.includes('\\')?'\\':'/';
+    // Threads settings: clones go under github.com/owner, like ghq.
+    const hostFolder=(url,repo)=>{
+      if(!prefs.hostFolders)return root+slash;
+      const parts=repo?['github.com',repo.split('/')[0]]:(/^(?:https?:\/\/|ssh:\/\/)?(?:[^@\/]+@)?([^\/:]+)[\/:]([^\/]+)\//.exec(url)||[]).slice(1);
+      return parts.length===2?[root,...parts].join(slash)+slash:root+slash;
+    };
     const inFolder=step==='folder'||step==='destination';
     useOverlay();
     useEffect(()=>{api().repositories().then(value=>setRepos(value.repositories),failure=>setRepos({error:problem(failure)}));},[]);
@@ -378,7 +409,7 @@
     const enter=path=>{setText(path.replace(/[\\/]+$/,'')+slash);setAt(-1);input.current?.focus();};
     const query=text.trim().toLowerCase(),list=Array.isArray(repos)?repos:[];
     const rows=step==='menu'?WAYS.filter(([,,label,hint])=>(label+hint).toLowerCase().includes(query)).map(([id,icon,label,hint])=>({key:id,icon,label,hint,badge:id==='repo'&&repos?.error?'Set up':'',run:()=>id==='repo'&&repos?.error?(onClose(),host.openPlugins()):go(id)}))
-      :step==='repo'?[...new Set([...(/^[\w-]+\/[\w.-]+$/.test(text.trim())?[text.trim()]:[]),...list.filter(name=>name.toLowerCase().includes(query))])].slice(0,60).map(name=>({key:name,icon:'mark',label:name,run:()=>{setSource({repo:name});go('destination',root+slash);}}))
+      :step==='repo'?[...new Set([...(/^[\w-]+\/[\w.-]+$/.test(text.trim())?[text.trim()]:[]),...list.filter(name=>name.toLowerCase().includes(query))])].slice(0,60).map(name=>({key:name,icon:'mark',label:name,run:()=>{setSource({repo:name});go('destination',hostFolder('',name));}}))
       :inFolder?[...(listing?.parent?[{key:'..',icon:'back',label:'..',run:()=>enter(listing.parent)}]:[]),...(listing?.folders||[]).map(entry=>({key:entry.path,icon:'folder',label:entry.name,badge:entry.git?'Git':'',run:()=>enter(entry.path)})),
         ...(step==='folder'?found.filter(path=>!query||path.toLowerCase().startsWith(query)).map(path=>({key:'found:'+path,icon:'branch',label:path.split(/[\\/]/).at(-1),hint:path,group:'Git repositories on this computer',run:()=>add({path},'Adding it')})):[])]:[];
     const add=async(args,doing)=>{
@@ -394,8 +425,8 @@
     const tooBroad=step==='folder'&&!!listing?.broad&&!listing.git;
     const finish=()=>{
       if(busy)return;
-      if(step==='name'&&text.trim())return add({name:text.trim()},'Making it');
-      if(step==='url'&&text.trim()){setSource({url:text.trim()});return go('destination',root+slash);}
+      if(step==='name'&&text.trim())return add({name:text.trim(),...(prefs.baseDirectory.trim()?{parent:prefs.baseDirectory.trim()}:{})},'Making it');
+      if(step==='url'&&text.trim()){setSource({url:text.trim()});return go('destination',hostFolder(text.trim()));}
       if(step==='folder'&&listing&&!listing.error&&!tooBroad)return listing.exists?add({path:place||text.trim(),init:true},'Adding it'):add({name:leaf,parent},'Making it');
       if(step==='destination'&&place)return add({...source,parent:place},'Copying it to this computer');
     };
@@ -434,11 +465,41 @@
       <span className="gh-item-end">{pull?<><Size additions={item.additions} deletions={item.deletions}/><time>{ago(item.updated_at)}</time></>
         :<span className="gh-item-side">{item.people.slice(0,3).map(person=><Avatar key={person.login} login={person.login} url={person.avatar} size={18}/>)}{item.comments>0&&<span className="gh-item-talk" title={plural(item.comments,'comment')}><Icon name="chat" size={13}/>{item.comments}</span>}<time>{ago(item.updated_at)}</time></span>}</span></button></li>;
   }
-  const ANY={sort:'updated',state:'open',scope:'all',repo:'',review:'',checks:'',draft:''};
+  const ANY={sort:'updated',state:'open',scope:'all',repo:'',review:'',checks:'',draft:'',author:'',label:''};
   const SORTS={pull:[['updated','Recently updated'],['created','Newest'],['oldest','Oldest'],['largest','Largest shown'],['smallest','Smallest shown']],issue:[['updated','Recently updated'],['created','Newest'],['oldest','Oldest']]};
-  const FILTERS={pull:[['state','State',[['open','Open'],['merged','Merged'],['closed','Closed'],['all','Any']]],['scope','Involvement',[['all','Everyone'],['mine','Opened by me'],['review','Reviewing'],['assigned','Assigned to me']]],
-      ['review','Review',[['','Any'],['approved','Approved'],['changes','Changes requested'],['required','Review required'],['none','No reviews']]],['checks','Checks',[['','Any'],['failing','Failing'],['passing','Passing']]],['draft','Drafts',[['','Any'],['hide','Hide drafts'],['only','Drafts only']]]],
-    issue:[['state','State',[['open','Open'],['closed','Closed'],['all','Any']]],['scope','Involvement',[['all','Everyone'],['assigned','Assigned to me'],['mine','Opened by me'],['mentioned','Mentioning me']]]]};
+  // T3 Code's Filters: one row per filter, its choices open beside it. Author and
+  // Labels list what the loaded items carry; options null means "fill in from the list".
+  const FILTERS={pull:[['state','State','pull',[['all','All','stack'],['open','Open','pull'],['closed','Closed','closed'],['merged','Merged','merged']]],
+      ['scope','Involvement','stack',[['all','All'],['mine','Authored'],['review','Review requested'],['assigned','Assigned'],['mentioned','Mentioned']]],
+      ['author','Author','person',null],['label','Labels','tag',null],
+      ['draft','Draft','stack',[['','All'],['hide','Ready'],['only','Draft']]],
+      ['review','Review','stack',[['','All'],['approved','Approved'],['changes','Changes requested'],['required','Review required'],['none','No reviews']]],
+      ['checks','Checks','stack',[['','All'],['passing','Passing'],['failing','Failing'],['pending','Pending']]]],
+    issue:[['state','State','issue',[['all','All','stack'],['open','Open','issue'],['closed','Closed','done']]],
+      ['scope','Involvement','stack',[['all','All'],['mine','Authored'],['assigned','Assigned'],['mentioned','Mentioned']]],
+      ['author','Author','person',null],['label','Labels','tag',null]]};
+  const filterRows=(kind,seen,projects)=>[...FILTERS[kind].map(([key,label,icon,options])=>[key,label,icon,options||(key==='author'?[['','Anyone'],['@me','Me'],...seen.authors.map(name=>[name,name])]:[['','Any'],...seen.labels.map(name=>[name,name])])]),
+    ['repo','Project','stack',[['','All projects'],...projects.filter(entry=>entry.repo).map(entry=>[entry.repo,entry.name])]]];
+  // Search words for the filters GitHub only takes as text.
+  const filterWords=filters=>[filters.author&&'author:'+filters.author,filters.label&&'label:"'+filters.label.replace(/"/g,'')+'"'].filter(Boolean).join(' ');
+  function FilterMenu({kind,filters,set,seen,projects,onClear}){
+    const [open,setOpen]=useState(''),[top,setTop]=useState(0),root=useRef(null);
+    const rows=filterRows(kind,seen,projects),current=rows.find(row=>row[0]===open);
+    const shown=([key,,,options])=>(options.find(([id])=>id===(filters[key]||''))||[0,filters[key]])[1];
+    const changed=FILTERS[kind].some(([key])=>(filters[key]||'')!==ANY[key]);
+    const show=(key,event)=>{setOpen(key);setTop(event.currentTarget.offsetTop);};
+    const into=event=>{event.preventDefault();requestAnimationFrame(()=>root.current?.querySelector('.gh-cascade-sub [aria-checked="true"],.gh-cascade-sub button')?.focus());};
+    return <div className="gh-cascade" ref={root}>
+      <div className="gh-cascade-main">{rows.map(row=><React.Fragment key={row[0]}>{row[0]==='repo'&&<hr/>}<button type="button" className="gh-cascade-row" aria-haspopup="menu" aria-expanded={open===row[0]}
+        onPointerEnter={event=>show(row[0],event)} onFocus={event=>show(row[0],event)} onClick={event=>show(row[0],event)} onKeyDown={event=>{if(event.key==='ArrowRight'||event.key==='Enter')into(event);}}>
+        <Icon name={row[2]} size={15}/><span>{row[1]}</span><small>{shown(row)}</small><Icon name="next" size={12}/></button></React.Fragment>)}
+        {changed&&<><hr/><button type="button" className="gh-cascade-row gh-cascade-clear" onPointerEnter={()=>setOpen('')} onClick={onClear}><Icon name="cross" size={13}/><span>Clear filters</span></button></>}</div>
+      {current&&<div className="gh-cascade-sub" role="menu" aria-label={current[1]} style={{top:Math.max(0,top-5),...((root.current?.getBoundingClientRect().right||0)+214>innerWidth?{left:'auto',right:'calc(100% + 11px)'}:{})}} onKeyDown={event=>{if(event.key==='ArrowLeft'||event.key==='Backspace'){event.preventDefault();root.current?.querySelector('[aria-expanded="true"]')?.focus();}}}>
+        <h4>{current[1]}</h4>{current[0]==='label'&&!seen.labels.length&&<p className="gh-cascade-note">No labels on these items yet.</p>}
+        {current[3].map(([id,name,icon])=><button type="button" role="menuitemradio" key={id} aria-checked={(filters[current[0]]||'')===id} className="gh-cascade-row" onClick={()=>set(current[0],id)}>
+          {icon?<Icon name={icon} size={15}/>:current[0]==='author'&&id&&id!=='@me'?<Avatar login={id} size={15}/>:null}<span>{name}</span>{(filters[current[0]]||'')===id&&<Icon name="check" size={14}/>}</button>)}</div>}
+    </div>;
+  }
   const GROUPS=[['reviewing','Reviewing','eye'],['authored','Authored','pencil'],['others','Others','pull']];
   function useStored(key,fallback){
     const [value,setValue]=useState(()=>{try{return JSON.parse(localStorage.getItem('vellum-github-'+key))||fallback;}catch{return fallback;}});
@@ -449,16 +510,15 @@
     return <form className="gh-pop-form" onSubmit={event=>{event.preventDefault();if(name.trim())onSave(name.trim());}}><input value={name} maxLength={40} placeholder="Name this view" aria-label="Name this view" onChange={event=>setName(event.target.value)}/><button type="submit" className="gh-button" disabled={!name.trim()}>Save</button></form>;
   }
   // The row of tools above a list: search, Sort, Filters, Views, projects, refresh.
-  function Tools({kind,text,setText,filters,setFilters,projects,onAdd,onForget,onRefresh,loading}){
+  function Tools({kind,text,setText,filters,setFilters,projects,seen,onAdd,onForget,onRefresh,loading}){
     const [views,setViews]=useStored('views-'+kind,[]),[naming,setNaming]=useState(false);
     const set=(key,value)=>setFilters({...filters,[key]:value});
-    const changed=FILTERS[kind].filter(([key])=>filters[key]!==ANY[key]).length;
+    const changed=FILTERS[kind].filter(([key])=>(filters[key]||'')!==ANY[key]).length;
     const project=projects.find(entry=>entry.repo&&entry.repo===filters.repo);
     return <div className="gh-tools"><label className="gh-search"><Icon name="search" size={15}/><input value={text} type="search" placeholder={kind==='pull'?'Search pull requests, or label:bug':'Search issues'} aria-label={kind==='pull'?'Search pull requests':'Search issues'} onChange={event=>setText(event.target.value)}/></label>
       <Popover name="Sort" align="start" width={200} label={<><Icon name="sort" size={15}/><span>Sort</span></>}>{close=>SORTS[kind].map(([id,label])=><Option key={id} label={label} on={filters.sort===id} onClick={()=>{set('sort',id);close();}}/>)}</Popover>
-      <Popover name="Filters" align="start" width={300} label={<><Icon name="filter" size={15}/><span>Filters</span>{changed>0&&<b className="gh-count">{changed}</b>}</>}>{()=><div className="gh-filter-groups">{FILTERS[kind].map(([key,label,options])=><fieldset key={key}><legend>{label}</legend><div>{options.map(([id,name])=><button type="button" key={id} className="gh-chip" aria-pressed={filters[key]===id} onClick={()=>set(key,id)}>{name}</button>)}</div></fieldset>)}
-        {changed>0&&<button type="button" className="gh-link" onClick={()=>setFilters({...ANY,repo:filters.repo,sort:filters.sort})}>Clear filters</button>}</div>}</Popover>
-      <Popover name="Views" align="start" width={270} label={<><span>Views</span><Icon name="down" size={13}/></>}>{close=><>{views.map(view=><Option key={view.name} label={view.name} onClick={()=>{setText(view.q||'');setFilters({...ANY,...view.filters});close();}} end={<button type="button" className="gh-ghost" aria-label={'Delete '+view.name} onClick={()=>setViews(views.filter(entry=>entry!==view))}><Icon name="cross" size={12}/></button>}/>)}
+      <Popover name="Filters" align="end" width={232} panelClass="gh-pop-cascade" label={<><Icon name="filter" size={15}/><span>Filters</span>{changed>0&&<b className="gh-count">{changed}</b>}</>}>{()=><FilterMenu kind={kind} filters={filters} set={set} seen={seen} projects={projects} onClear={()=>setFilters({...ANY,repo:filters.repo,sort:filters.sort})}/>}</Popover>
+      <Popover name="Views" align="start" width={270} label={<><Icon name="bookmark" size={14}/><span>Views</span><Icon name="down" size={13}/></>}>{close=><>{views.map(view=><Option key={view.name} label={view.name} onClick={()=>{setText(view.q||'');setFilters({...ANY,...view.filters});close();}} end={<button type="button" className="gh-ghost" aria-label={'Delete '+view.name} onClick={()=>setViews(views.filter(entry=>entry!==view))}><Icon name="cross" size={12}/></button>}/>)}
         {naming?<SaveView onSave={name=>{setViews([...views.filter(view=>view.name!==name),{name,q:text,filters}]);setNaming(false);}}/>:<Option icon="plus" label="Save current view…" hint="Keeps your search, filters and sort order on this device." onClick={()=>setNaming(true)}/>}</>}</Popover>
       <Popover name="Projects" width={290} label={<><Icon name="plug" size={15}/><span>{project?project.name:'All'}</span></>}>{close=><><Option label="All projects" on={!project} onClick={()=>{set('repo','');close();}}/>
         {projects.map(entry=><Option key={entry.path} icon={entry.repo?'mark':'folder'} label={entry.name} hint={entry.error||entry.repo||'Not on GitHub yet'} title={entry.path} on={!!project&&project===entry} disabled={!entry.repo} onClick={()=>{set('repo',entry.repo);close();}} end={<button type="button" className="gh-ghost" aria-label={'Take '+entry.name+' off this list'} title="Take off this list. Its files stay." onClick={()=>onForget(entry)}><Icon name="cross" size={12}/></button>}/>)}
@@ -467,26 +527,28 @@
   }
   function Items({kind,selected,onSelect,revision,projects,onAdd,onForget}){
     const [filters,setFilters]=useStored('filters-'+kind,ANY),[text,setText]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
-    const turn=useRef(0),repos=[...new Set(projects.map(entry=>entry.repo).filter(Boolean))],repo=repos.includes(filters.repo)?filters.repo:'',wanted=JSON.stringify({...ANY,...filters,repo,sort:['largest','smallest'].includes(filters.sort)?'updated':filters.sort});
+    const turn=useRef(0),repos=[...new Set(projects.map(entry=>entry.repo).filter(Boolean))],repo=repos.includes(filters.repo)?filters.repo:'',rest=Object.fromEntries(Object.entries({...ANY,...filters}).filter(([key])=>key!=='author'&&key!=='label')),words=filterWords({...ANY,...filters}),wanted=JSON.stringify({...rest,repo,sort:['largest','smallest'].includes(filters.sort)?'updated':filters.sort}),seenRef=useRef({authors:new Set(),labels:new Set()});
     useEffect(()=>{const timer=setTimeout(()=>setQuery(text.trim()),350);return()=>clearTimeout(timer);},[text]);
     const load=useCallback(async(cursor='',quiet=false)=>{
       const mine=++turn.current;setLoading(!quiet);
-      try{const value=await api().items({kind,...JSON.parse(wanted),q:query,cursor});if(mine!==turn.current)return;setPage(current=>cursor&&current?{...value,items:[...current.items,...value.items]}:value);setError('');}
+      try{const value=await api().items({kind,...JSON.parse(wanted),q:[query,words].filter(Boolean).join(' '),cursor});if(mine!==turn.current)return;setPage(current=>cursor&&current?{...value,items:[...current.items,...value.items]}:value);setError('');}
       catch(failure){if(mine===turn.current&&!quiet){setError(problem(failure));setPage(null);}}
       finally{if(mine===turn.current)setLoading(false);}
-    },[kind,wanted,query,repos.join()]);
+    },[kind,wanted,words,query,repos.join()]);
     useEffect(()=>{setPage(null);load();},[load]);
     useEffect(()=>{if(revision)load('',true);},[revision]);
     useEffect(()=>{const timer=setInterval(()=>{if(!document.hidden&&!(page?.items.length>40))load('',true);},90000);return()=>clearInterval(timer);},[load,page?.items.length]);
     const size=item=>item.additions+item.deletions,items=(page?.items||[]).slice();
+    items.forEach(item=>{if(item.author)seenRef.current.authors.add(item.author);item.labels.forEach(entry=>seenRef.current.labels.add(entry.name));});
+    const seen={authors:[...seenRef.current.authors].sort((a,b)=>a.localeCompare(b)),labels:[...seenRef.current.labels].sort((a,b)=>a.localeCompare(b))};
     if(filters.sort==='largest')items.sort((a,b)=>size(b)-size(a));if(filters.sort==='smallest')items.sort((a,b)=>size(a)-size(b));
     const row=item=><ItemRow key={item.repo+item.number} item={item} active={selected?.repo===item.repo&&selected?.number===item.number} onSelect={()=>onSelect({kind,repo:item.repo,number:item.number})}/>;
-    const narrowed=query||FILTERS[kind].some(([key])=>filters[key]!==ANY[key])||repo;
-    return <><Tools kind={kind} text={text} setText={setText} filters={{...ANY,...filters,repo}} setFilters={setFilters} projects={projects} loading={loading} onAdd={onAdd} onForget={onForget} onRefresh={()=>load()}/>
+    const narrowed=query||FILTERS[kind].some(([key])=>(filters[key]||'')!==ANY[key])||repo;
+    return <><Tools kind={kind} text={text} setText={setText} filters={{...ANY,...filters,repo}} setFilters={setFilters} projects={projects} seen={seen} loading={loading} onAdd={onAdd} onForget={onForget} onRefresh={()=>load()}/>
       <div className="gh-items">{error?<div className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={()=>load()}>Try again</button></div>
         :!repos.length?<Empty icon={kind} title="Nothing on GitHub yet" text={'Publish a project to GitHub and its '+(kind==='pull'?'pull requests':'issues')+' appear here.'}/>
         :!page?<Loading/>
-        :!items.length?<Empty icon={kind} title={narrowed?'Nothing under these filters':kind==='pull'?'No pull requests':'No issues'} text={narrowed?'Widen the state, involvement or project filter to see more.':kind==='pull'?'Open pull requests from your projects appear here.':'Open issues from your projects appear here.'}/>
+        :!items.length?<Empty icon={kind} title={narrowed?'Nothing under these filters':kind==='pull'?'No pull requests':'No issues'} text={narrowed?'Widen the filters or the search to see more.':kind==='pull'?'Open pull requests from your projects appear here.':'Open issues from your projects appear here.'}/>
         :<>{kind==='pull'?GROUPS.map(([id,label,icon])=>{const list=items.filter(item=>item.group===id);return list.length>0&&<section key={id} className="gh-group"><h2><Icon name={icon} size={13}/>{label}<span>{list.length}</span></h2><ul>{list.map(row)}</ul></section>;})
           :<section className="gh-group"><h2><Icon name="mark" size={13}/>GitHub<span>github.com · {plural(repo?1:repos.length,'project')}</span></h2><ul>{items.map(row)}</ul></section>}
           {page.next_cursor&&<button type="button" className="gh-more" disabled={loading} onClick={()=>load(page.next_cursor)}>{loading?'Loading…':'Show more of '+page.total}</button>}</>}</div></>;
@@ -498,7 +560,7 @@
     const [diff,setDiff]=useState(null),[error,setError]=useState('');
     const load=useCallback(()=>api().diff(target.path,target.uncommitted).then(value=>{setDiff(value);setError('');},failure=>setError(problem(failure))),[target.path,target.uncommitted]);
     useEffect(()=>{setDiff(null);load();const timer=setInterval(()=>{if(!document.hidden)load();},10000);return()=>clearInterval(timer);},[load]);
-    return <article className="gh-detail"><header className="gh-detail-head"><button type="button" className="gh-ghost gh-back" aria-label="Back to the list" onClick={onBack}><Icon name="back"/></button><Icon name="branch" size={15}/><b className="gh-changes-name" title={target.path}>{target.branch}</b><span className="gh-quiet">{target.uncommitted?'Uncommitted changes':'Compared with '+target.base}</span><span className="gh-grow"/><button type="button" className="gh-ghost" aria-label="Refresh" onClick={load}><Icon name="refresh"/></button></header>
+    return <article className="gh-detail"><header className="gh-detail-head">{onBack&&<button type="button" className="gh-ghost gh-back" aria-label="Back to the list" onClick={onBack}><Icon name="back"/></button>}<Icon name="branch" size={15}/><b className="gh-changes-name" title={target.path}>{target.branch}</b><span className="gh-quiet">{target.uncommitted?'Uncommitted changes':'Compared with '+target.base}</span><span className="gh-grow"/><button type="button" className="gh-ghost" aria-label="Refresh" onClick={load}><Icon name="refresh"/></button></header>
       <div className="gh-tab-body gh-tab-code"><Diff data={diff} error={error} viewKey=""/></div></article>;
   }
 
@@ -534,6 +596,28 @@
     </section>;
   }
 
+  // ---- the right panel's Diff and Pull request, for the chat beside them (T3 Code's surfaces) ----
+  function GitHubSurface({host,which,chatId}){
+    const card=(window.VellumUI.useChatCard||(()=>null))(chatId);
+    const fits=target=>target?.panel&&(target.kind==='changes')===(which==='diff');
+    const [picked,setPicked]=useState(()=>fits(window.VellumUI.githubTarget)?{...window.VellumUI.githubTarget,chat:chatId}:null);
+    const chat=useRef(chatId);chat.current=chatId;
+    useEffect(()=>{
+      const open=target=>{if(fits(target)){setPicked({...target,chat:chat.current});window.VellumUI.githubTarget=null;}};
+      open(window.VellumUI.githubTarget);
+      const tell=event=>open(event.detail);
+      window.addEventListener('vellum:github-open',tell);return()=>window.removeEventListener('vellum:github-open',tell);
+    },[which]);
+    const own=card?.folder&&(which==='diff'?{kind:'changes',path:card.folder,branch:card.branch,base:card.compared,uncommitted:!card.compared}:card.pull&&{kind:'pull',repo:card.pull.repo,number:card.pull.number});
+    const target=picked?.chat===chatId?picked:own;
+    const body=target?(which==='diff'?<Changes key={target.path+target.uncommitted} target={target}/>:<Detail key={target.repo+target.number} target={target} host={host} onChanged={refreshPulls}/>)
+      :!chatId?<Empty icon={which==='diff'?'file':'pull'} title="No chat open" text={'Open a chat to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
+      :!card?<Loading/>
+      :!card.folder?<Empty icon="folder" title="No project" text={'This chat has no project. Choose one in its details to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
+      :<Empty icon="pull" title="No pull request" text={'Nothing open for '+(card.branch||'this branch')+' yet. Use Commit, push & PR in this chat’s details.'}/>;
+    return <section className="gh-page gh-compact gh-surface" aria-label={which==='diff'?'Diff':'Pull request'}>{body}</section>;
+  }
+
   // ---- in the sidebar: each chat's pull request ----
   let chatPulls={};const pullWatchers=new Set();
   async function loadChatPulls(){
@@ -543,6 +627,7 @@
     chatPulls=next;pullWatchers.forEach(tell=>tell());
   }
   const watchPulls=tell=>{pullWatchers.add(tell);return()=>pullWatchers.delete(tell);};
+  const useChatPullMap=()=>React.useSyncExternalStore(watchPulls,()=>chatPulls);
   function useChatPull(chat){const all=React.useSyncExternalStore(watchPulls,()=>chatPulls);return all[chat.thread_id]||all[chat.id]||null;}
   const refreshPulls=()=>window.dispatchEvent(new Event('vellum:github-pulls'));
   function PullLine({pull}){
@@ -657,6 +742,6 @@
   }
   // panel: beside the chat; otherwise the full page.
   const openGitHub=target=>{window.VellumUI.githubTarget=target;window.dispatchEvent(new CustomEvent('vellum:github-open',{detail:target}));};
-  window.VellumUI=Object.assign(window.VellumUI||{},{GitHubPage,GitHubChatBar,ChatPullBadge,ChatPullCard,useChatPull,useChatPulls,useGitHubAutoFix,openGitHub,githubNewId:uid,GitHubIcon:Icon,
+  window.VellumUI=Object.assign(window.VellumUI||{},{GitHubPage,GitHubSurface,GitHubChatBar,useChatPullMap,useThreadPrefs,setThreadPrefs,settledChat,ChatPullBadge,ChatPullCard,useChatPull,useChatPulls,useGitHubAutoFix,openGitHub,githubNewId:uid,GitHubIcon:Icon,
     githubParts:{Icon,Popover,Option,Size,AddProject,useActions,useOverlay,useProjects,stateOf,problem,plural,ago,refreshPulls}});
 })();

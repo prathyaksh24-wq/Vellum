@@ -182,6 +182,7 @@ class ProjectInfo(BaseModel):
     path: str
     name: str
     repo: str = ""
+    branch: str = ""
     project_ids: list[str] = []
     error: str = ""
 
