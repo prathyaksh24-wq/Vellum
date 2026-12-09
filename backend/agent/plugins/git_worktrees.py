@@ -183,11 +183,12 @@ class Worktrees:
         """The folder, resolved, when it is a project or worktree Vellum knows or inside one; empty otherwise."""
         state = self._state()
         roots = [*state["repositories"], *state["projects"].values(), *(str(link.get("path") or "") for link in state["links"].values()), str(self.folder / "worktrees")]
-        real = os.path.normcase(os.path.realpath(path))
+        # Only text until it is known to be inside one: nothing on disk is touched for any other folder.
+        wanted = os.path.normcase(os.path.normpath(path))
         for root in filter(None, roots):
-            base = os.path.normcase(os.path.realpath(root))
-            if real == base or real.startswith(base.rstrip("\\/") + os.sep):
-                return real if os.path.isdir(real) else ""
+            for base in {os.path.normcase(os.path.normpath(root)), os.path.normcase(os.path.realpath(root))}:
+                if wanted == base or wanted.startswith(base.rstrip("\\/") + os.sep):
+                    return wanted if os.path.isdir(wanted) else ""
         return ""
 
     def repositories(self) -> list[str]:
