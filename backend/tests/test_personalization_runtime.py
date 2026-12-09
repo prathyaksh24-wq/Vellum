@@ -55,7 +55,9 @@ def test_fast_answers_keep_saved_memory_regardless_of_wording_but_skip_network_r
         assert isinstance(evidence[0], HumanMessage)
         assert 'Private memory evidence' in evidence[0].content
         assert 'Private memory evidence' not in messages[0].content
-        assert messages[-1].content == 'What do my notes say?'
+        latest = [m for m in messages if isinstance(m, HumanMessage) and not m.additional_kwargs.get('vellum_context_layer')][-1]
+        assert latest.content.endswith('\nWhat do my notes say?')  # after its [sent ...] time
+        assert messages.index(latest) < messages.index(evidence[0])  # memory trails the request
 
 
 def test_preferences_do_not_leak_between_requests(prompt):

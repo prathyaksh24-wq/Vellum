@@ -94,6 +94,12 @@ def find(value: Any, key: str) -> Any:
     return next(find_all(value, key), None)
 
 
+def first_channel(value: Any) -> str:
+    """The first channel id linked anywhere inside `value`."""
+    ids = (str(pointer(endpoint, "browseId") or "") for endpoint in find_all(value, "browseEndpoint"))
+    return next((channel_id for channel_id in ids if channel_id.startswith("UC")), "")
+
+
 def best_thumb(images: Any) -> str:
     sources = (images or {}).get("thumbnails") or (images or {}).get("sources") or []
     sources = [s for s in sources if isinstance(s, dict) and s.get("url")]
@@ -224,8 +230,10 @@ def parse_lockup(node: dict[str, Any], now: float | None = None) -> dict[str, An
             else:
                 others.append(value)
     avatar_vm = pointer(meta, "image", "decoratedAvatarViewModel") or {}
+    # A video by several channels has a stack of avatars and a list of collaborators; the first is the uploader.
+    stack = pointer(meta, "image", "avatarStackViewModel") or {}
     channel_id = channel_id or str(pointer(avatar_vm, "rendererContext", "commandContext", "onTap", "innertubeCommand",
-                                           "browseEndpoint", "browseId") or "")
+                                           "browseEndpoint", "browseId") or first_channel(stack))
     # Playlist cards put their kind ("Playlist", "Podcast") where a channel name would go.
     channel_name = channel_name or next((o for o in others if o not in {"Playlist", "Podcast", "Course", "Mix"}), "")
     if content_type in {"LOCKUP_CONTENT_TYPE_VIDEO", "LOCKUP_CONTENT_TYPE_MUSIC", "LOCKUP_CONTENT_TYPE_SHORT"}:
@@ -233,7 +241,7 @@ def parse_lockup(node: dict[str, Any], now: float | None = None) -> dict[str, An
         return _video(
             id=content_id, title=title, thumbnail=best_thumb(thumb.get("image")) or default_thumb(content_id),
             channel_name=channel_name, channel_id=channel_id,
-            channel_avatar=small_thumb(pointer(avatar_vm, "avatar", "avatarViewModel", "image")),
+            channel_avatar=small_thumb(pointer(avatar_vm, "avatar", "avatarViewModel", "image") or pointer(find(stack, "avatarViewModel"), "image")),
             duration_text=duration, duration_secs=parse_duration(duration), views_text=views,
             published_text=published, published_ts=parse_relative_time(published, now),
             is_live=any(b.lower() == "live" for b in badges), is_upcoming=any(b.lower() == "upcoming" for b in badges),

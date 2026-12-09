@@ -16,7 +16,7 @@ the same source:
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 OLLAMA_OPENAI_BASE = "http://127.0.0.1:11434/v1"
@@ -71,6 +71,7 @@ def _installed_local_model(wanted: str, configured: str, installed: list[str] | 
     """Heal a local model choice that points at a model Ollama doesn't have."""
     if installed is None or not wanted:
         return wanted
+    installed = [name for name in installed if not is_shared_alias(name)]
     names = {name for name in installed if name}
     with_latest = lambda name: name if ":" in name else f"{name}:latest"  # noqa: E731
     for candidate in (wanted, configured):
@@ -118,6 +119,81 @@ def memory_engine_llm(settings: Any = None, registry: Any = None, *,
                      reason="" if key else f"Add a {provider} API key to turn on memory engines")
 
 
+SHARED_ALIAS_PREFIX = "vellum-shared:"
+
+
+def shared_alias_name(model: str, window: int, batch: int = 1024) -> str:
+    import hashlib
+
+    digest = hashlib.sha1(model.encode("utf-8")).hexdigest()[:10]  # noqa: S324 - a name, not security
+    return f"{SHARED_ALIAS_PREFIX}{digest}-b{int(batch)}-{int(window)}"
+
+
+def is_shared_alias(name: str) -> bool:
+    return str(name or "").startswith(SHARED_ALIAS_PREFIX)
+
+
+def _alias_options(name: str) -> tuple[int, int]:
+    """(num_ctx, num_batch) a shared alias was made with; (0, 0) for any other model."""
+    import re
+
+    match = re.fullmatch(re.escape(SHARED_ALIAS_PREFIX) + r"[0-9a-f]+-b(\d+)-(\d+)", str(name or ""))
+    return (int(match[2]), int(match[1])) if match else (0, 0)
+
+
+def _ollama_post(root: str, path: str, body: dict[str, Any], *, method: str = "POST", timeout: float = 30) -> None:
+    import urllib.request
+
+    request = urllib.request.Request(f"{root}{path}", data=json.dumps(body).encode("utf-8"), method=method,
+                                     headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - loopback Ollama
+        response.read()
+
+
+def with_shared_window(llm: EngineLLM, settings: Any = None) -> EngineLLM:
+    """Point the engines at an alias of the local model loaded at chat's window.
+
+    Hindsight and Honcho call Ollama's OpenAI-compatible endpoint, which can't
+    set a context size, so Ollama loaded the model a second time at its 4096
+    default and threw away chat's prompt cache on every switch. An alias made
+    ``FROM`` the model with chat's ``num_ctx`` and ``num_batch`` shares the one loaded copy and
+    no disk space. Falls back to the bare model when Ollama can't make it.
+    """
+    if llm.provider != "ollama" or not llm.model or is_shared_alias(llm.model):
+        return llm
+    if settings is None:
+        from agent.config import get_settings
+
+        settings = get_settings()
+    root = (llm.base_url or OLLAMA_OPENAI_BASE).rstrip("/").removesuffix("/v1")
+    try:
+        from agent.llm.context import local_runner_options
+
+        options = local_runner_options(llm.model, settings)
+        alias = shared_alias_name(llm.model, options["num_ctx"], options["num_batch"])
+        installed = _ollama_models(root) or []
+        if alias not in installed and f"{alias}:latest" not in installed:
+            _ollama_post(root, "/api/create", {"model": alias, "from": llm.model,
+                                               "parameters": options},
+                         timeout=120)
+        for stale in installed:
+            if is_shared_alias(stale) and stale != alias:
+                try:
+                    _ollama_post(root, "/api/delete", {"model": stale}, method="DELETE")
+                except Exception:  # noqa: BLE001 - an old alias left behind is harmless
+                    pass
+        _MODELS_CACHE.pop(root, None)
+    except Exception:  # noqa: BLE001 - keep the engines working on the bare model
+        return llm
+    return EngineLLM(provider=llm.provider, model=alias, api_key=llm.api_key, base_url=llm.base_url,
+                     extra_body=dict(llm.extra_body), reason=llm.reason)
+
+
+def behind_chat(llm: EngineLLM, base_url: str) -> EngineLLM:
+    """A local model reached through Vellum's gate, so a chat message never waits for memory work."""
+    return replace(llm, base_url=base_url) if llm.provider == "ollama" else llm
+
+
 def _provider_from_registry(registry: Any, settings: Any) -> str:
     try:
         picked = str(registry.picker_provider() or "")
@@ -159,6 +235,22 @@ def hindsight_llm_env(llm: EngineLLM) -> dict[str, str]:
     if llm.extra_body:
         env["HINDSIGHT_API_LLM_EXTRA_BODY"] = json.dumps(llm.extra_body)
     if llm.provider == "ollama":
+        # Hindsight sends num_batch 512 of its own, over the alias's value, so each of
+        # its calls made Ollama reload the model and chat's next call reload it back.
+        window, batch = _alias_options(llm.model)
+        if window:
+            env["HINDSIGHT_API_LLM_OLLAMA_NUM_CTX"] = str(window)
+            from agent.llm.routing.adapters import ollama_keep_alive
+
+            env["HINDSIGHT_API_LLM_EXTRA_BODY"] = json.dumps(
+                {**llm.extra_body, "keep_alive": ollama_keep_alive(),
+                 "options": {"num_ctx": window, "num_batch": batch}})
+        # One call at a time, so chat waits for at most one. The startup check gives up
+        # before a local model finishes loading, which cancels the load.
+        env["HINDSIGHT_API_LLM_MAX_CONCURRENT"] = "1"
+        env["HINDSIGHT_API_SKIP_LLM_VERIFICATION"] = "true"
+        # A call held back while the user chats keeps its place instead of timing out.
+        env["HINDSIGHT_API_LLM_TIMEOUT"] = "3600"
         # Local models cannot produce Hindsight's default 65k-token extraction.
         env["HINDSIGHT_API_RETAIN_MAX_COMPLETION_TOKENS"] = "16000"
     return env

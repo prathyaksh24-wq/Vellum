@@ -271,11 +271,11 @@ entire Obsidian vault into context.
 - Only cited X status URLs with clear extracted text may be written into
   `Library/X/<handle>/`.
 
-**Playwright MCP** (`@playwright/mcp@latest --isolated`)
+**Built-in browser** (no MCP server)
 - Used for: browser navigation and accessibility snapshots through `browser_action`
 - Default mode: navigation/snapshot/read-only browser inspection
 - Mutating actions (`click`, `type`, `press_key`, `select_option`, `hover`) require
-  `PLAYWRIGHT_MCP_ALLOW_MUTATIONS=true`
+  `BROWSER_ALLOW_MUTATIONS=true`
 - Never used for: banking, purchases, password managers, account settings,
   destructive operations, or sending messages without an explicit control layer
 

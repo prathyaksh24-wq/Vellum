@@ -110,12 +110,52 @@ def context_budget(model_id: str, *, role: str = "specialist", output_tokens: in
                          settings.context_recent_turns, settings.context_compaction_enabled, role, ratio)
 
 
+def local_load_window(model_id: str, settings=None, *, model_limit: int | None = None) -> int:
+    """The one window a local model is loaded at: the main chat's window for it.
+
+    Every Ollama call for a model (chat, specialists, memory, summaries) must ask
+    for this num_ctx. Ollama keeps one copy of a model, so a call at any other
+    size unloads it, loads it again at the new size and drops its prompt cache;
+    the next chat turn then reloads it and re-reads its whole prompt. A
+    specialist's smaller budget still bounds what its prompt may hold.
+    """
+    from agent.config import get_settings
+    from agent.llm.context_sizing import local_window
+
+    settings = settings or get_settings()
+    model_id = model_id if model_id.startswith("ollama/") else f"ollama/{model_id}"
+    caps = [local_window(model_id, settings)]
+    if getattr(settings, "main_context_length", None):
+        caps.append(int(settings.main_context_length))
+    if model_limit is None:
+        try:
+            from agent.llm.providers import get_provider_registry
+            model_limit = get_provider_registry().context_limit(model_id)
+        except Exception:  # noqa: BLE001 - registry unavailable: the GPU window still applies
+            model_limit = None
+    if model_limit:
+        caps.append(int(model_limit))
+    return min(caps)
+
+
+def local_batch(settings=None) -> int:
+    """The one num_batch every local call sends. Ollama restarts a model's runner
+    when num_batch changes, exactly as for num_ctx: chat at 1024 and memory calls
+    at Ollama's 512 default made it reload the model on every switch."""
+    from agent.config import get_settings
+
+    settings = settings or get_settings()
+    return int(getattr(settings, "ollama_batch_size", 1024) or 1024)
+
+
+def local_runner_options(model_id: str, settings=None) -> dict[str, int]:
+    """num_ctx and num_batch for any local call, matching chat's so the model never reloads."""
+    return {"num_ctx": int(local_load_window(model_id, settings)), "num_batch": local_batch(settings)}
+
+
 def local_num_ctx(settings) -> int:
     """The window local Ollama calls use; background calls must match chat's to avoid reloads."""
-    from agent.llm.context_sizing import local_window
-    window = local_window("ollama/" + str(getattr(settings, "memory_llm_model", "")), settings)
-    main = getattr(settings, "main_context_length", None)
-    return min(window, main) if main else window
+    return local_load_window(str(getattr(settings, "memory_llm_model", "")), settings)
 
 
 def summary_budget(window: int) -> int:
@@ -170,7 +210,7 @@ def context_layers(messages: Sequence[Any], tools: Sequence[Any] = ()) -> dict[s
     groups = {name: [] for name in ('instructions', 'personal_memory', 'compacted_history', 'retrieved_history', 'recent_conversation')}
     for message in messages:
         metadata = getattr(message, 'additional_kwargs', {})
-        name = ('instructions' if _role(message) == 'system' or metadata.get('vellum_context_layer') == 'skill_catalog' else
+        name = ('instructions' if _role(message) == 'system' or metadata.get('vellum_context_layer') in {'skill_catalog', 'turn_context'} else
                 'compacted_history' if metadata.get('vellum_context_digest') else
                 metadata.get('vellum_context_layer', 'recent_conversation'))
         groups.get(name, groups['recent_conversation']).append(message)
@@ -268,18 +308,21 @@ def _project_context(messages: Sequence[Any], tools: Sequence[Any], budget: Cont
     old_digest: dict[str, Any] = {}
     history = []
     systems = []
-    memory_layers, retrieval_layers = [], []
+    # Session layers (system, skill catalog) lead the prompt; per-request
+    # layers (memory, recall, turn notes) trail it, so the prefix stays cacheable.
+    session_layers, turn_layers = [], []
     for message in original:
         saved = getattr(message, "additional_kwargs", {}).get("vellum_context_digest")
+        layer = getattr(message, 'additional_kwargs', {}).get('vellum_context_layer')
         if isinstance(saved, dict):
             old_digest = saved
         elif _role(message) == "system":
             systems.append(message)
-        elif getattr(message, 'additional_kwargs', {}).get('vellum_context_layer') == 'personal_memory':
-            memory_layers.append(message)
-        elif getattr(message, 'additional_kwargs', {}).get('vellum_context_layer') in {'retrieved_history', 'skill_catalog'}:
+        elif layer == 'skill_catalog':
             # The skill catalog is session context, never compacted away.
-            retrieval_layers.append(message)
+            session_layers.append(message)
+        elif layer in {'personal_memory', 'retrieved_history', 'turn_context'}:
+            turn_layers.append(message)
         else:
             history.append(message)
     before = prompt_tokens(original, tools)
@@ -335,7 +378,7 @@ def _project_context(messages: Sequence[Any], tools: Sequence[Any], budget: Cont
 
     def assemble(digest, retained):
         note = digest_message(digest)
-        return systems + memory_layers + ([note] if note is not None else []) + retrieval_layers + retained
+        return systems + session_layers + ([note] if note is not None else []) + retained + turn_layers
 
     digest = old_digest
     projected = original
@@ -343,7 +386,7 @@ def _project_context(messages: Sequence[Any], tools: Sequence[Any], budget: Cont
     # removed turn makes a large legacy checkpoint unnecessarily expensive.
     unit_costs = [prompt_tokens(unit) - 8 for unit in units]
     remaining_cost = sum(unit_costs)
-    fixed_cost = prompt_tokens(systems + memory_layers + retrieval_layers, tools) + budget.summary_tokens + 160
+    fixed_cost = prompt_tokens(systems + session_layers + turn_layers, tools) + budget.summary_tokens + 160
     keep_turns = min(2, budget.keep_turns) if force else budget.keep_turns
     while len(units) > 1:
         unit = units.pop(0)

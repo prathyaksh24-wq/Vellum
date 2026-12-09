@@ -89,15 +89,16 @@ def test_account_failures_explain_reason_without_public_search(tmp_path, error, 
     assert explanation in result.summary.lower()
 
 
-def test_invalid_model_plan_fails_honestly_without_reading_or_searching(tmp_path):
+def test_an_invalid_model_plan_falls_back_to_the_clear_wording(tmp_path):
     agent = YoutubeAgent(youtube_service=liked_service(tmp_path),
         planner=lambda *_args: {"source":"invented", "view":"channels", "limit":10})
     result = agent.answer("name any 10 channels from my liked videos")
-    assert result.status == "error"
-    assert "interpret" in result.summary.lower()
+    assert result.status == "answered" and "10 channels" in result.summary
+    unclear = agent.answer("sort out my youtube stuff")
+    assert unclear.status == "needs_fetch"
 
 
-def test_account_request_interpreter_uses_local_route_and_validates_output():
+def test_account_request_interpreter_runs_on_any_model_and_validates_output():
     import json
     from types import SimpleNamespace
     from agent.agents.youtube_synthesis import LocalYoutubeAccountPlanner
@@ -112,9 +113,37 @@ def test_account_request_interpreter_uses_local_route_and_validates_output():
     plan = planner("name ten creators from videos I've liked", {"account_items":[{"title":"Private creator"}]})
     assert plan.view == "channels" and plan.limit == 10
     assert len(calls) == 1
-    cloud = LocalYoutubeAccountPlanner(model_resolver=lambda:"openai/gpt-4o", model_factory=lambda *_args:pytest.fail("Cloud route called"))
-    with pytest.raises(ValueError, match="local model"):
-        cloud("name ten creators from videos I've liked", {})
+    cloud = LocalYoutubeAccountPlanner(model_resolver=lambda:"openai/gpt-4o", model_factory=lambda *_args:Model())
+    assert cloud("name ten creators from videos I've liked", {}).source == "liked"
+
+
+def test_account_request_interpreter_retries_without_json_mode():
+    from types import SimpleNamespace
+    from agent.agents.youtube_synthesis import LocalYoutubeAccountPlanner
+    class Model:
+        def invoke(self, _messages, **kwargs):
+            if "response_format" in kwargs:
+                raise RuntimeError("JSON mode is not supported")
+            return SimpleNamespace(content='Sure: {"source":"public","query":"jet engines"}')
+    plan = LocalYoutubeAccountPlanner(model_resolver=lambda:"a/b:free", model_factory=lambda *_args:Model())("videos on jet engines", {})
+    assert plan.source == "public" and plan.query == "jet engines"
+
+
+def test_a_question_about_a_video_is_answered_from_its_transcript():
+    from agent.tools.capabilities.youtube_service import YoutubeCapabilityService
+    service = YoutubeCapabilityService(transcript_backend=lambda payload: {"video_id":payload["video_id"], "title":"Engines",
+        "channel":"Ana", "transcript":"[0:00] Air goes in"})
+    agent = YoutubeAgent(youtube_service=service, video_reader=lambda _query, video: "It explains " + video["transcript"])
+    response = agent.answer("Summarize https://youtu.be/aircAruvnKk?t=3")
+    assert response.status == "answered" and "It explains [0:00] Air goes in" in response.summary
+    assert response.sources[0].path_or_url == "https://www.youtube.com/watch?v=aircAruvnKk"
+    agent.video_reader = lambda *_args: 1 / 0
+    assert "Air goes in" in agent.answer("Summarize https://youtu.be/aircAruvnKk").summary
+
+
+def test_a_delegated_task_about_the_user_reads_their_account(tmp_path):
+    response = YoutubeAgent(youtube_service=liked_service(tmp_path)).answer("List 3 of the user's liked videos")
+    assert response.status == "answered" and "3 most recent liked videos" in response.summary
 
 
 def test_out_of_range_reference_retains_order_and_explains_missing_item(tmp_path):
@@ -138,15 +167,17 @@ def test_distinct_channel_count_has_explicit_recent_coverage(tmp_path):
     assert "3 distinct channels" in response.summary and "50 recent liked videos" in response.summary
 
 
-def test_profile_selected_cloud_model_is_rejected_before_account_interpretation():
+def test_the_profiles_selected_model_interprets_account_requests():
     from agent.agents.youtube_synthesis import LocalYoutubeAccountPlanner
     execution_module = pytest.importorskip("agent.profiles.execution")
     execution = execution_module.ProfileExecution(profile_id="YoutubeAgent", model_id="openai/gpt-4o",
         reasoning_mode=None, instructions="", skills="", memory={}, context="", thread_id="test")
     planner = LocalYoutubeAccountPlanner(model_resolver=lambda:"ollama/gemma4:12b",
-        model_factory=lambda *_args:pytest.fail("Cloud route called"))
-    with execution_module.profile_execution(execution), pytest.raises(ValueError, match="local model"):
+        model_factory=lambda model_id, *_args:used.append(model_id))
+    used = []
+    with execution_module.profile_execution(execution), pytest.raises(Exception):
         planner("name ten creators from videos I've liked", {})
+    assert used == ["openai/gpt-4o"]
 
 
 @pytest.mark.parametrize("query", ["link to the 0th video", "link to the 51st video"])

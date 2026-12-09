@@ -46,3 +46,21 @@ test('a reply without shown thinking still reads "Worked for"',async()=>{
   await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:plain,actions:null})));
   expect(host.querySelector('.agent-work-heading').textContent).toContain('Worked for 27s');
 });
+
+test('a reply never disappears when more work follows it',async()=>{
+  const said='Which city are you in?';
+  const step={id:'t9',type:'tool_call_completed',name:'district_mcp_read',status:'failed',label:'District',at:at(9),textOffset:said.length};
+  const render=msg=>act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg,actions:null})));
+  const visible=()=>[...host.querySelectorAll('.agent-response-content')].map(node=>node.textContent);
+  await render({...reply,text:said,streaming:true,responseStatus:'answering',activity:[...reply.activity,step]});
+  expect(visible()).toEqual([said]);
+  await render({...reply,text:said,activity:[...reply.activity,step]});
+  expect(visible()).toEqual([said]);
+  // A passing remark joins the steps once newer text replaces it.
+  await render({...reply,text:said+'Here are the films.',activity:[...reply.activity,step]});
+  expect(visible()).toEqual(['Here are the films.']);
+  // A full answer stays, whatever follows.
+  const long='Films this week. '.repeat(20);
+  await render({...reply,text:long+'One more.',activity:[...reply.activity,{...step,textOffset:long.length}]});
+  expect(visible()).toEqual([long,'One more.'].map(text=>expect.stringContaining(text.trim())));
+});

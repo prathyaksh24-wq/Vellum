@@ -24,7 +24,7 @@ def _endpoint() -> tuple[str, str]:
 
 
 def shared_context(model: str) -> dict[str, int]:
-    """Ask Ollama for the same context size chat uses for this model.
+    """Ask Ollama for the same context and batch size chat uses for this model.
 
     Ollama loads a separate copy of a model for each context size, so memory
     work at its own size doubled GPU memory and pushed models onto the
@@ -32,11 +32,18 @@ def shared_context(model: str) -> dict[str, int]:
     """
     try:
         from agent.config import get_settings
-        from agent.llm.context_sizing import local_window
+        from agent.llm.context import local_runner_options
 
-        return {"num_ctx": int(local_window(f"ollama/{model}", get_settings()))}
+        return local_runner_options(model, get_settings())
     except Exception:  # noqa: BLE001 - fall back to Ollama's default
         return {}
+
+
+def ollama_keep_alive() -> str:
+    # Same as chat's: a shorter value here would unload chat's model early.
+    from agent.llm.routing.adapters import ollama_keep_alive as keep_alive
+
+    return keep_alive()
 
 
 def _body(system: str, prompt: str, *, model: str, json_mode: bool, stream: bool, max_tokens: int) -> bytes:
@@ -45,6 +52,7 @@ def _body(system: str, prompt: str, *, model: str, json_mode: bool, stream: bool
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
         "stream": stream,
         "think": False,
+        "keep_alive": ollama_keep_alive(),
         "options": {"temperature": 0.2, "num_predict": max_tokens, **shared_context(model)},
     }
     if json_mode:

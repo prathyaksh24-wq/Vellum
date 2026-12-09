@@ -214,16 +214,21 @@ describe("Vellum default redesigned frontend", () => {
 
   test("keeps model selection request-scoped and persisted with conversations", () => {
     expect(html).toContain("API.settings.models()");
-    expect(html).toContain("pickerModels(modelData)");
+    expect(html).toContain("pickerModels(data)");
     expect(html).toContain("modelMetadata.model_provider");
     expect(html).toContain("model: turnModel");
     expect(html).toContain("model: modelId");
-    expect(html).toContain("chat.model || selModel");
+    // Each chat resolves its own model; a composer's source switch never writes the app default.
+    expect(html).toContain("resolveModel(chat.model)");
+    expect(html).not.toContain("setSelModel");
+    const provider = html.slice(html.indexOf("const selectComposerProvider"), html.indexOf("const updateMemorySettings"));
+    expect(provider).not.toContain("settings.default_model.set");
+    expect(provider).not.toContain("selectModelProvider");
     expect(html).toContain("MODEL_SOURCES");
     expect(html).toContain("modelVendor");
     expect(html).toContain("value:'openai'");
     expect(html).toContain("anthropic");
-    expect(html).toContain("dispatchConversationAction('model.select', {model_id:id})");
+    expect(html).toContain("dispatchConversationAction('model.select', {model_id:id}, {conversationId:modelTarget.thread_id || modelTarget.id})");
     expect(html).toContain("updateChat(chatId, chat => ({...chat, model: id}), true)");
     expect(html).not.toContain("API.settings.setActiveModel(id)");
   });
@@ -233,7 +238,7 @@ describe("Vellum default redesigned frontend", () => {
     expect(html).toContain('window.VellumUI.AgentCatalog.merge(AGENTS, subagents');
     expect(html).toContain('agents={availableAgents}');
     expect(html).toContain('agents: availableAgents');
-    expect(html).toContain("dispatchConversationAction('model.select', {model_id:id})");
+    expect(html).toContain("dispatchConversationAction('model.select', {model_id:id}, {conversationId:modelTarget.thread_id || modelTarget.id})");
     expect(html).toContain("dispatchConversationAction('memory.conversation.set', {enabled})");
     expect(html).toContain("store: opts.storeToMemory !== false");
     expect(html).toContain("reasoning_mode: opts.reasoningMode || null");

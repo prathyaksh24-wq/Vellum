@@ -53,10 +53,31 @@ def test_browser_agent_proposes_click_and_executes_only_stored_confirmation():
 
 def test_pause_yields_before_planning():
     tools = BrowserTools()
-    tools.control = 'user'
-    agent = BrowserAgent(tool_registry=tools, planner=lambda *_: pytest.fail('Must not plan after takeover'))
+    tools.control = 'paused'
+    agent = BrowserAgent(tool_registry=tools, planner=lambda *_: pytest.fail('Must not plan while paused'))
     assert agent.answer('Download this').status == 'blocked'
-    assert len(tools.calls) == 1
+    assert [name for name, *_ in tools.calls] == ['browser.session.open', 'browser.session.release']
+
+
+def test_a_page_that_moved_during_navigation_is_read_again():
+    class Tools(BrowserTools):
+        def invoke(self, name, payload, *, agent_name):
+            result = super().invoke(name, payload, agent_name=agent_name)
+            # The page resized as it appeared, so its first reading no longer counts.
+            return {**result, 'snapshot_id':''} if name.startswith('browser.session') else result
+    tools = Tools()
+    steps = iter([{'action':'navigate','url':'https://example.com'}, {'action':'done','summary':'Read it.'}])
+    BrowserAgent(tool_registry=tools, planner=lambda *_: next(steps)).answer('Open example.com')
+    assert sum(name == 'browser_snapshot' for name, *_ in tools.calls) == 2
+
+
+def test_the_agent_lets_go_of_the_browser_when_it_finishes_but_not_while_asking():
+    tools = BrowserTools()
+    BrowserAgent(tool_registry=tools, planner=lambda *_: {'action':'done','summary':'Read it.'}).answer('Read example.com')
+    assert tools.calls[-1][0] == 'browser.session.release'
+    tools = BrowserTools()
+    pending = BrowserAgent(tool_registry=tools, planner=lambda *_: {'action':'click','ref':'@e1'}).answer('Click the link')
+    assert pending.action_request and tools.calls[-1][0] != 'browser.session.release'
 
 
 def test_browser_registry_and_profile_deny_main_and_other_agents():
@@ -130,10 +151,10 @@ def test_main_core_tools_do_not_expose_browser_integration():
     assert not any(name.startswith('browser_') or name.startswith('browser.') for name in core_tool_registry().names())
 
 
-def test_takeover_during_planning_prevents_next_action():
+def test_pause_during_planning_prevents_next_action():
     tools = BrowserTools()
     def planner(*_):
-        tools.control = 'user'
+        tools.control = 'paused'
         return {'action':'navigate','url':'https://example.com'}
     assert BrowserAgent(tool_registry=tools, planner=planner).answer('Read example.com').status == 'blocked'
     assert not any(name == 'browser_navigate' for name, *_ in tools.calls)

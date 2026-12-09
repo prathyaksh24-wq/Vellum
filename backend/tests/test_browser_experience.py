@@ -98,13 +98,13 @@ def test_cached_preview_exposes_real_agent_pointer_only_on_current_tab():
 @pytest.mark.parametrize('action', ['click', 'type', 'scroll'])
 def test_agent_cursor_travels_in_live_frames_before_the_page_action(action):
     """Exercise the locked tool -> read-only frame path used by the live panel."""
-    from agent.mcp.playwright_tools import _PlaywrightMcpClient
+    from agent.mcp.browser_runtime import _BrowserClient
     async def check():
         browser = DedicatedBrowser()
         browser.control = 'agent'
         browser.session_id = 'cursor-test'
         events, visible_positions = [], []
-        client = _PlaywrightMcpClient()
+        client = _BrowserClient()
         client._dedicated = browser
         async def move(x, y):
             frame = await asyncio.wait_for(client.session('frame'), .1)
@@ -150,7 +150,7 @@ def test_navigation_retains_cursor_only_for_the_same_tab():
     assert browser._pointer is None
 
 
-@pytest.mark.parametrize('change', ['take_over', 'navigate'])
+@pytest.mark.parametrize('change', ['pause', 'navigate'])
 def test_cursor_travel_stops_before_typing_when_control_or_page_changes(change):
     from agent.mcp.dedicated_browser import BrowserSessionError
     async def check():
@@ -159,7 +159,7 @@ def test_cursor_travel_stops_before_typing_when_control_or_page_changes(change):
         browser.session_id = 'cursor-test'
         typed = []
         async def move(*_):
-            if change == 'take_over': browser.control = 'user'
+            if change == 'pause': browser.control = 'paused'
             else: browser._invalidate()
         class Target:
             async def evaluate(self,*_): return None
@@ -170,7 +170,7 @@ def test_cursor_travel_stops_before_typing_when_control_or_page_changes(change):
         browser._pages = {'tab':page}
         browser._refs = {'e1':Target()}
         browser._preview_frame = BrowserFrame(frame_id=browser._frame_id(),tab_id='tab',width=1280,height=800,data_url='pixels')
-        with pytest.raises(BrowserSessionError,match='yielded control'):
+        with pytest.raises(BrowserSessionError,match='page changed before'):
             await browser.tool({'action':'type','ref':'@e1','text':'must not be typed'})
         assert not typed
     asyncio.run(check())
@@ -204,15 +204,15 @@ def test_simple_scroll_uses_the_request_directly_without_waiting_for_model_plann
     assert not any(name=='browser_snapshot' for name,*_ in tools.calls)
 
 
-def test_new_chat_browser_request_resumes_manual_control_but_keeps_explicit_pause(monkeypatch):
-    from agent.mcp.playwright_tools import _PlaywrightMcpClient
+def test_browser_request_starts_the_agent_turn_but_keeps_explicit_pause(monkeypatch):
+    from agent.mcp.browser_runtime import _BrowserClient
     async def check():
         for previous,expected in [('user','agent'),('paused','paused')]:
             browser=DedicatedBrowser();browser.control=previous;browser.context=object();browser.active_page=object()
             async def opened(): pass
-            async def status(): return SimpleNamespace(control=browser.control)
+            async def status(**_): return SimpleNamespace(control=browser.control)
             monkeypatch.setattr(browser,'open',opened);monkeypatch.setattr(browser,'status',status)
-            client=_PlaywrightMcpClient();client._dedicated=browser
+            client=_BrowserClient();client._dedicated=browser
             assert (await client.session('agent_open')).control==expected
     asyncio.run(check())
 

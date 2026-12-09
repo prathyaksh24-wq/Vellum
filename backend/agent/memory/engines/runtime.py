@@ -33,6 +33,11 @@ class EngineContext:
     def embeddings_base_url(self) -> str:
         return f"{self.api_base}/api/v1"
 
+    @property
+    def local_model_base_url(self) -> str:
+        """Ollama by way of Vellum, so the engines' calls give way to chat (model_gate.py)."""
+        return f"{self.api_base}/api/memory-llm/v1"
+
     def engine_dir(self, name: str) -> Path:
         path = self.root / name
         path.mkdir(parents=True, exist_ok=True)

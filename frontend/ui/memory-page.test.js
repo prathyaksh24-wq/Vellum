@@ -16,7 +16,7 @@ try{
 }finally{globalThis.Uint8Array=original;}
 const chatCode=readFileSync(resolve(rootPath,'design/Velllum/uploads/components/agent-response.js'),'utf8');
 
-let root,host,api,onMemoryAction,onOpenChat,stream;
+let root,host,api,onMemoryAction,stream;
 const summary={sections:[{title:'Overview',body:'You build Vellum, a local-first assistant.'},{title:'Work style',body:'You prefer concise answers.'}],
   dive_deeper:['How should Vellum handle long projects?'],updated_at:new Date(Date.now()-2*3600e3).toISOString(),generated_by:'model'};
 const topics=[{topic:'Preferences',count:3,last_learned:'2026-11-15T10:00:00',origins:{stated:2,inferred:1},items:[
@@ -36,7 +36,7 @@ const input=async(label,value)=>act(async()=>{
 });
 const submit=async label=>act(async()=>{host.ownerDocument.querySelector('[aria-label="'+label+'"]').closest('form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});
 const render=async element=>act(async()=>root.render(element));
-const page=(props={})=>React.createElement(window.VellumUI.MemoryPage,{onMemoryAction,onOpenChat,onOpenSettings:vi.fn(),...props});
+const page=(props={})=>React.createElement(window.VellumUI.MemoryPage,{onMemoryAction,onOpenSettings:vi.fn(),...props});
 
 beforeEach(()=>{
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;
@@ -58,7 +58,6 @@ beforeEach(()=>{
   };
   window.VellumApi={settings:api};
   onMemoryAction=vi.fn(async actionId=>({status:'applied',action_id:actionId,result:actionId==='memory.import.apply'?{saved:2}:{}}));
-  onOpenChat=vi.fn();
   window.VellumUI={};window.React=React;
   new Function('React',analyticsCode)(React);
   new Function('React',pageCode)(React);
@@ -76,7 +75,16 @@ test('About you shows Generating, streams the draft, then the cached summary wit
   expect([...host.querySelectorAll('.mp-summary h3')].map(node=>node.textContent)).toEqual(['Overview','Work style','Dive deeper']);
   expect(host.querySelector('.mp-updated').textContent).toBe('Updated 2h ago');
   await click(host.querySelector('.mp-dive-link'));
-  expect(onOpenChat).toHaveBeenCalledWith('How should Vellum handle long projects?');
+  // The question is answered on the page, without editing memory or opening a chat.
+  expect(api.memoryAsk).toHaveBeenCalledWith('How should Vellum handle long projects?',{answerOnly:true});
+  expect(host.querySelector('.mp-turn-question').textContent).toBe('How should Vellum handle long projects?');
+  expect(host.querySelector('.mp-turn-answer').textContent).toContain('Updated your preferences.');
+});
+
+test('About you leads with what changed this week',async()=>{
+  await render(page());
+  await act(async()=>stream.resolve({...summary,changes:[{kind:'done',text:'Wanted to add Creator mode.'}]}));
+  expect(host.querySelector('.mp-changes').textContent).toBe('New this weekDone Wanted to add Creator mode.');
 });
 
 test('About you leads with what changed this week',async()=>{

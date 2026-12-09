@@ -45,6 +45,9 @@ class YoutubeCapabilityService:
         personal_context_backend: PersonalContextBackend | None = None,
         browser_history_backend: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
+        # YouTube itself answers first; the search providers are only a fallback.
+        self._youtube_search = serpapi_search_backend is None and web_search_backend is None and search_backend is None
+        self._youtube_transcript = serpapi_transcript_backend is None
         self.serpapi_search_backend = serpapi_search_backend or self._default_serpapi_search_videos
         self.serpapi_transcript_backend = serpapi_transcript_backend or self._default_serpapi_fetch_transcript
         self.web_search_backend = web_search_backend or self._default_web_search_videos
@@ -201,13 +204,14 @@ class YoutubeCapabilityService:
         from agent.plugins.youtube_browser_history import YouTubeBrowserHistory, YouTubeBrowserHistoryService, history_day
         from agent.plugins.youtube_takeout import filter_channel_history
         payload = BrowserHistoryReadRequest.model_validate(payload).model_dump()
-        from agent.profiles.execution import get_profile_execution
-        from agent.llm.routing.models import provider_for_model
-        execution = get_profile_execution()
-        if execution is not None and execution.model_id and provider_for_model(execution.model_id) != "ollama":
-            raise ValueError("Watch history is local only. Select a local model to read it.")
         reader = None if self.browser_history_backend else YouTubeBrowserHistoryService()
-        result = dict(self.browser_history_backend() if self.browser_history_backend else reader.refresh(day_label=payload['day_label']))
+        try:
+            result = dict(self.browser_history_backend() if self.browser_history_backend else reader.refresh(day_label=payload['day_label']))
+        except Exception as exc:
+            saved = self._saved_history(reader, payload, exc) if reader is not None else None
+            if saved is None:
+                raise
+            return saved
         limit = min(_positive_int(payload.get('limit'), default=20), 100)
         items = list(result.get('items') or [])
         channel = str(payload.get('channel') or '').strip()[:200]
@@ -257,6 +261,30 @@ class YoutubeCapabilityService:
         return {**result, 'action':'youtube.watch_history', 'snapshot_total':result.get('total', len(items)),
             'total':max(len(items), saved_count), 'items':items[:limit]}
 
+    @staticmethod
+    def _saved_history(reader, payload: dict[str, Any], error: Exception) -> dict[str, Any] | None:
+        """The history already saved for the linked account, when the browser cannot be read right now."""
+        from datetime import UTC, datetime
+        from agent.plugins.youtube_browser_history import MESSAGES, HistoryReadError, YouTubeBrowserHistory, history_day
+        # A different account in the browser must never be answered with another account's history.
+        if str(error) in (MESSAGES['account_changed'], MESSAGES['account_unavailable']):
+            return None
+        history = YouTubeBrowserHistory(store=reader.store)
+        status = history.status()
+        timezone = status['config']['timezone']
+        day = history_day(payload['day_label'], now=datetime.now(UTC), timezone=timezone) if payload['day_label'] else ''
+        saved = history.history(limit=500, channel=str(payload.get('channel') or '').strip()[:200], day=day)
+        if not saved['available'] or not status['records']:
+            return None
+        items = [{**item, 'channel': item.get('channel_title') or '', 'day_label': item.get('history_day') or item.get('day_label') or ''}
+                 for item in saved['items']]
+        limit = min(_positive_int(payload.get('limit'), default=20), 100)
+        return {'action': 'youtube.watch_history', 'available': True, 'provider': 'browser', 'local_only': True, 'saved_only': True,
+            'saved_at': status['last_success_at'], 'timezone': timezone, 'requested_day': day,
+            'refresh_problem': str(error) if isinstance(error, HistoryReadError) else 'The browser could not be read.',
+            'coverage': 'accumulated_recent_pages', 'snapshot_total': saved['total'], 'saved_matches': saved['total'],
+            'total': saved['total'], 'items': items[:limit]}
+
     def takeout_history(self, payload: dict[str, Any]) -> dict[str, Any]:
         kind = "search" if str(payload.get("kind") or "").casefold() == "search" else "watch"
         limit = min(_positive_int(payload.get("limit"), default=20), 100)
@@ -291,24 +319,14 @@ class YoutubeCapabilityService:
 
     def subscription_feed(self, _payload: dict[str, Any]) -> dict[str, Any]:
         from agent.plugins.youtube_creator_tracking import YouTubeCreatorTracking
-        self._require_local_creator_access()
         request = CreatorTrackingRead.model_validate(_payload)
         tracking=YouTubeCreatorTracking()
         result = tracking.saved_uploads(creator=request.creator,day_label=request.day_label,limit=request.limit) \
             if request.creator or request.day_label else tracking.snapshot(limit=request.limit)
         return {"action": "youtube.subscription_feed", "available": result["configured"], **result}
 
-    @staticmethod
-    def _require_local_creator_access() -> None:
-        from agent.profiles.execution import get_profile_execution
-        from agent.llm.routing.models import provider_for_model
-        execution = get_profile_execution()
-        if execution is not None and execution.model_id and provider_for_model(execution.model_id) != "ollama":
-            raise ValueError("Creator tracking is local only. Select a local model to read it.")
-
     def notifications(self, payload: dict[str, Any]) -> dict[str, Any]:
         from agent.automations.api import get_store
-        self._require_local_creator_access()
         request = YoutubeNotificationRead.model_validate(payload)
         snapshot = get_store().notification_snapshot(limit=request.limit, view=request.view,
             builtin_key="youtube_creator_tracking")
@@ -323,13 +341,25 @@ class YoutubeCapabilityService:
             item
             for item in (
                 self._normalize_video(raw_item)
-                for raw_item in self.search_backend(query, max_results)
+                for raw_item in self._find_videos(query, max_results, str(payload.get("creator") or "").strip()[:200])
             )
             if _is_youtube_video_url(item.get("url", ""))
         ]
-        ranked_items = _rank_youtube_videos(query, items)
+        # YouTube's own order already matches the query.
+        ranked_items = items if items and all(item.get("provider") == "youtube" for item in items) else _rank_youtube_videos(query, items)
         providers = sorted({str(item.get("provider") or "") for item in ranked_items if item.get("provider")})
         return {"action": "youtube.search_videos", "items": ranked_items[:max_results], "providers": providers}
+
+    def _find_videos(self, query: str, max_results: int, creator: str) -> list[dict[str, Any]]:
+        if creator and self._youtube_search:
+            from agent.plugins.youtube_public import channel_uploads
+            try:
+                uploads = channel_uploads(creator, max_results)
+                if uploads:
+                    return uploads
+            except Exception as exc:
+                logger.warning("YouTube channel lookup failed: %s", exc)
+        return self.search_backend(query, max_results)
 
     def fetch_transcript(self, payload: dict[str, Any]) -> dict[str, Any]:
         result = self.transcript_backend(payload)
@@ -345,6 +375,7 @@ class YoutubeCapabilityService:
             "video_id": str(result.get("video_id") or payload.get("video_id") or ""),
             "transcript": str(result.get("transcript") or ""),
             "path": str(result.get("path") or ""),
+            **{key: result[key] for key in ("title", "channel", "description", "length_seconds") if result.get(key)},
         }
 
     def _normalize_video(self, item: dict[str, Any]) -> dict[str, str]:
@@ -372,6 +403,9 @@ class YoutubeCapabilityService:
             record["channel"] = _string(item.get("channel_title") or item.get("videoOwnerChannelTitle"))
         if provider:
             record["provider"] = provider
+        for key in ("duration", "views"):
+            if item.get(key) and provider == "youtube":
+                record[key] = _string(item[key])
         return record
 
     def _normalize_subscription(self, item: dict[str, Any]) -> dict[str, str]:
@@ -435,6 +469,14 @@ class YoutubeCapabilityService:
         return result
 
     def _default_search_videos(self, query: str, max_results: int) -> list[dict[str, Any]]:
+        if self._youtube_search:
+            from agent.plugins.youtube_public import search
+            try:
+                found = search(query, max_results)
+                if found:
+                    return found
+            except Exception as exc:
+                logger.warning("YouTube search failed; falling back to the search providers: %s", exc)
         try:
             serpapi_items = self.serpapi_search_backend(query, max_results)
         except Exception as exc:
@@ -469,7 +511,18 @@ class YoutubeCapabilityService:
         return candidates[: max_results * 3]
 
     def _default_fetch_transcript(self, payload: dict[str, Any]) -> dict[str, Any] | None:
-        video_id = str(payload.get("video_id") or "").strip()
+        video_id = str(payload.get("video_id") or payload.get("url") or "").strip()
+        own = None
+        if self._youtube_transcript:
+            from agent.plugins.youtube_player import parse_video_id
+            from agent.plugins.youtube_public import transcript
+            video_id = parse_video_id(video_id) or ""
+            try:
+                own = transcript(video_id) if video_id else None
+            except Exception as exc:
+                logger.warning("YouTube transcript failed: %s", exc)
+            if own and own["transcript"]:
+                return own
         if video_id:
             try:
                 result = self.serpapi_transcript_backend(video_id)
@@ -477,8 +530,8 @@ class YoutubeCapabilityService:
                 logger.warning("YouTube SerpAPI transcript failed: %s", exc)
                 result = None
             if result and result.get("transcript"):
-                return result
-        return None
+                return {**(own or {}), **result}
+        return own
 
     def _default_serpapi_fetch_transcript(self, video_id: str) -> dict[str, Any] | None:
         settings = get_settings()

@@ -140,7 +140,7 @@ def test_remote_browser_and_actor_runs_require_reviews_even_with_read_annotation
     if connection.provider.plugin_id == 'apify':
         assert tools[2]['read_only'] is False
     adapter = WebMcpAdapter(connection, SimpleNamespace())
-    with pytest.raises(connection.error_type, match='review'):
+    with pytest.raises(connection.error_type, match='_mcp_execute'):
         adapter.read(operation(connection, changed=True))
 
 

@@ -29,8 +29,13 @@ const devNode = app.isPackaged ? null : process.env.VELLUM_DESKTOP_DEV_NODE;
 require('./workspace-profile.cjs').configureWorkspaceProfile(app,{directory:process.env.VELLUM_DESKTOP_PROFILE});
 app.setAppUserModelId('local.vellum.desktop');
 app.enableSandbox();
+// Chromium allows six connections per server. Live streams (two, plus one per answering chat)
+// would use them up and hold back a click such as approving a command.
+app.commandLine.appendSwitch('ignore-connections-limit','127.0.0.1');
 app.commandLine.appendSwitch('remote-debugging-address','127.0.0.1');
-app.commandLine.appendSwitch('remote-debugging-port','0');
+// A numbered port: Chromium marks every page as automated when asked to pick one
+// itself (port 0), and sites then refuse a person signing in by hand.
+app.commandLine.appendSwitch('remote-debugging-port',String(require('node:crypto').randomInt(20000,45000)));
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {

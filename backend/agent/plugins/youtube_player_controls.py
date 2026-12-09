@@ -21,15 +21,18 @@ class YouTubePlayerRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     action: Literal["open", "play", "pause", "seek", "speed", "theater", "close", "next", "queue", "autoplay",
-                    "miniplayer"] = Field(
+                    "miniplayer", "reload"] = Field(
         description="open a video on the YouTube page; play/pause; seek to `seconds`; set playback `rate`; "
                     "turn theater mode `on` or off; close the video; next plays the next video in the queue "
                     "(or autoplay's pick); queue adds `video` to the end of the queue; autoplay turns autoplay "
-                    "`on` or off; miniplayer turns the miniplayer `on` (keep playing in a corner while browsing) or off.")
+                    "`on` or off; miniplayer turns the miniplayer `on` (keep playing in a corner while browsing) or off; "
+                    "reload loads the open video again where it was, when it is stuck or will not play.")
     video: str | None = Field(default=None, max_length=2048, description="Video id or YouTube URL, for open and queue.")
     seconds: float | None = Field(default=None, ge=0, description="Start (open) or target (seek) position in seconds.")
     rate: float | None = Field(default=None, ge=0.25, le=2, description="Playback speed, for speed.")
     on: bool | None = Field(default=None, description="On or off, for theater, autoplay and miniplayer.")
+
+    new_tab: bool | None = Field(default=None, description="For open: use a new YouTube tab and leave the video that is open in its own tab.")
 
     @model_validator(mode="after")
     def _arguments(self) -> "YouTubePlayerRequest":
@@ -45,8 +48,9 @@ class YouTubePlayerRequest(BaseModel):
 class YouTubeNavigateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    page: Literal["home", "subscriptions", "shorts", "downloads", "settings", "search", "channel", "playlist"] = Field(
+    page: Literal["home", "subscriptions", "history", "shorts", "downloads", "settings", "search", "channel", "playlist"] = Field(
         description="home (videos picked from what was watched and searched here), subscriptions (newest uploads), "
+                    "history (what was watched), "
                     "shorts (the vertical Shorts player), downloads (downloaded videos and their progress), "
                     "settings (SponsorBlock, DeArrow, dislikes and download preferences), "
                     "search (needs `query`), channel (needs `channel`), playlist (needs `playlist`).")
@@ -121,7 +125,8 @@ def youtube_player_contribution(session_provider=player_session) -> PluginContri
                     "theater": "Theater mode on." if on else "Theater mode off.",
                     "close": "Closed the video.", "next": "Playing the next video.",
                     "queue": "Added to the queue.", "autoplay": "Autoplay on." if on else "Autoplay off.",
-                    "miniplayer": "Playing in the miniplayer." if on else "Back to the full player."}
+                    "miniplayer": "Playing in the miniplayer." if on else "Back to the full player.",
+                    "reload": "Reloading the video."}
         return {"changed": True, "seq": command["seq"], "command": command, "_message": messages[request.action]}
 
     def navigate(payload) -> dict:
@@ -131,7 +136,7 @@ def youtube_player_contribution(session_provider=player_session) -> PluginContri
             raise PluginContributionActionError("YOUTUBE_NAVIGATE_INVALID", str(exc.errors()[0].get("msg", exc))) from exc
         command = session_provider().push("navigate", **request.model_dump(exclude_none=True))
         where = {"home": "Home", "subscriptions": "Subscriptions", "search": f"results for “{request.query}”",
-                 "shorts": "Shorts", "downloads": "Downloads", "settings": "YouTube settings",
+                 "history": "your watch history", "shorts": "Shorts", "downloads": "Downloads", "settings": "YouTube settings",
                  "channel": "the channel", "playlist": "the playlist"}[request.page]
         return {"changed": True, "seq": command["seq"], "command": command, "_message": f"Showing {where} on the YouTube page."}
 
@@ -170,7 +175,7 @@ def youtube_player_contribution(session_provider=player_session) -> PluginContri
         PluginActionContribution(
             definition=AppActionDefinition(
                 id=NAVIGATE_ACTION_ID, title="Show a YouTube page",
-                description="Show Home, Subscriptions, search results, a channel or a playlist on Vellum's YouTube page.",
+                description="Show Home, Subscriptions, watch history, search results, a channel or a playlist on Vellum's YouTube page.",
                 access_class="write", idempotent=True, confirmation_rule="current_user_intent",
                 argument_schema=YouTubeNavigateRequest.model_json_schema(), audit_label=NAVIGATE_ACTION_ID,
                 required_permissions=[PLAYER_ACTION_ID], **common),

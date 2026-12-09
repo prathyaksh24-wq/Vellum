@@ -229,7 +229,8 @@
       }}><span/></div>;
   }
   const assets = 'assets/browser-home/';
-  const browserIcons={"close": "X", "plus": "Plus", "pause": "Pause", "restore": "SidebarRight", "expand": "Expand", "more": "DotsHorizontal", "back": "ArrowLeft", "forward": "ArrowRight", "reload": "ArrowRotateCw", "home": "Home", "download": "Download", "search": "Search", "chevron": "ChevronDown", "check": "Check", "settings": "SettingsCog", "globe": "Globe"};
+  const browserIcons={"close": "X", "plus": "Plus", "pause": "Pause", "restore": "SidebarRight", "expand": "Expand", "more": "DotsHorizontal", "back": "ArrowLeft", "forward": "ArrowRight", "reload": "ArrowRotateCw", "home": "Home", "download": "Download", "search": "Search", "chevron": "ChevronDown", "check": "Check", "settings": "SettingsCog", "globe": "Globe", "clock": "Clock"};
+  Object.assign(browserIcons,{camera:"Camera",incognito:"Incognito",menu:"MoreVertical"}); // Vellum's own glyphs
   const Icon = ({name,size=16}) => browserIcons[name]?React.createElement(window.VellumUI.WorkspaceIcon||window.VellumUI.AppIcon,{name:window.VellumUI.WorkspaceIcon?(name==='expand'?'Full':name==='restore'?'Split':browserIcons[name]):browserIcons[name],size}):<span className="browser-glyph" aria-hidden="true" style={{width:size,height:size,maskImage:`url("${assets}icons/${name}.svg")`,WebkitMaskImage:`url("${assets}icons/${name}.svg")`}}/>;
   const BrandIcon = ({engine, size=20}) => engine.mask ? <span className={'browser-brand-icon brand-' + engine.id} aria-hidden="true" style={{width:size, height:size, maskImage:`url("${assets}${engine.icon}")`, WebkitMaskImage:`url("${assets}${engine.icon}")`}}/> : <img className="browser-brand-icon" src={assets + engine.icon} width={size} height={size} alt=""/>;
   const fallbackEngines = [
@@ -252,159 +253,51 @@
     } catch (_) { /* Custom links use the standard link icon. */ }
     return name ? <span className={'browser-shortcut-icon shortcut-' + name} aria-hidden="true" style={{maskImage:`url("${assets}${name}.svg")`, WebkitMaskImage:`url("${assets}${name}.svg")`}}/> : <Icon name="link" size={21}/>;
   }
-  function BrowserHome({api, preferences, engine, engines, command}) {
-    const [query, setQuery] = useState('');
-    const [menu, setMenu] = useState(false);
-    const [adding, setAdding] = useState(false);
-    const [setup, setSetup] = useState(false);
-    const [instance, setInstance] = useState(preferences.searxng_url || '');
-    const [name, setName] = useState('');
-    const [url, setUrl] = useState('');
-    const [error, setError] = useState('');
-    const [saving, setSaving] = useState(false);
-    const picker = useRef(null);
-    const pickerButton = useRef(null);
-    const searchInput = useRef(null);
-    const menuRef = useRef(null);
-    const shortcuts = preferences.shortcuts || [];
-    useEffect(() => { setInstance(preferences.searxng_url || ''); }, [preferences.searxng_url]);
-    useLayoutEffect(() => {
-      if (!menu) return;
-      const element = menuRef.current;
-      const home = element?.closest('.browser-home');
-      if (!home) return;
-      const fit = () => {
-        const bounds = home.getBoundingClientRect();
-        element.style.maxHeight = Math.max(40, bounds.height - 16) + 'px';
-        element.style.maxWidth = Math.max(40, bounds.width - 16) + 'px';
-        element.style.transform = 'none';
-        const rect = element.getBoundingClientRect();
-        const x = Math.max(bounds.left + 8 - rect.left, Math.min(0, bounds.right - 8 - rect.right));
-        const y = Math.max(bounds.top + 8 - rect.top, Math.min(0, bounds.bottom - 8 - rect.bottom));
-        element.style.transform = `translate(${x}px, ${y}px)`;
-      };
-      fit();
-      const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
-      observer?.observe(home);
-      observer?.observe(home.querySelector('.browser-home-content'));
-      window.addEventListener('resize', fit);
-      home.addEventListener('scroll', fit);
-      return () => {
-        observer?.disconnect();
-        window.removeEventListener('resize', fit);
-        home.removeEventListener('scroll', fit);
-      };
-    }, [menu, engine.id, setup, adding, preferences.searxng_url]);
+  const iconStore = 'vellum-browser-favicons';
+  const savedIcons = () => { try { return JSON.parse(localStorage.getItem(iconStore)) || {}; } catch (_) { return {}; } };
+  const siteOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
+  const saveIcon = (url, icon) => {
+    const site = siteOf(url), icons = savedIcons();
+    if (!site || !icon || icon.length > 20000 || icons[site] === icon) return;
+    delete icons[site];
+    const kept = Object.entries(icons).slice(-39);
+    try { localStorage.setItem(iconStore, JSON.stringify(Object.fromEntries([...kept, [site, icon]]))); } catch (_) { /* Icons are decoration. */ }
+  };
+  function timeAgo(at) {
+    const minutes = Math.round((Date.now() - new Date(at).getTime()) / 60000);
+    if (!at || !Number.isFinite(minutes)) return '';
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return minutes + 'm ago';
+    const hours = Math.round(minutes / 60);
+    return hours < 24 ? hours + 'h ago' : Math.round(hours / 24) + 'd ago';
+  }
+  // The new tab page: only where you were. The address field above does the searching.
+  function BrowserHome({api, incognito, command}) {
+    const [recent, setRecent] = useState(null);
     useEffect(() => {
-      if (!menu) return;
-      const dismiss = event => { if (!picker.current?.contains(event.target)) setMenu(false); };
-      document.addEventListener('pointerdown', dismiss);
-      menuRef.current?.querySelector('[aria-checked="true"]')?.focus({preventScroll:true});
-      return () => document.removeEventListener('pointerdown', dismiss);
-    }, [menu]);
-    const savePreferences = async patch => {
-      setSaving(true); setError('');
-      try { return await command('preferences', patch); }
-      finally { setSaving(false); }
-    };
-    const selectEngine = async selected => {
-      setMenu(false); setSetup(false); setError(''); pickerButton.current?.focus({preventScroll:true});
-      if (await savePreferences({search_engine:selected.id})) {
-        searchInput.current?.focus({preventScroll:true});
-        const end = searchInput.current?.value.length || 0;
-        searchInput.current?.setSelectionRange(end,end);
-      }
-    };
-    const search = event => {
-      event.preventDefault();
-      if (!query.trim()) return;
-      try { setError(''); command('navigate', {url:api.searchUrl(query, preferences)}); }
-      catch (failure) { setError(failure.message); setSetup(engine.id === 'searxng'); }
-    };
-    const saveInstance = async event => {
-      event.preventDefault();
-      try {
-        api.searchUrl('test', {...preferences, search_engine:'searxng', searxng_url:instance});
-        if (await savePreferences({searxng_url:instance.trim()})) setSetup(false);
-      } catch (failure) { setError(failure.message); }
-    };
-    const addShortcut = async event => {
-      event.preventDefault();
-      try {
-        const destination = api.addressUrl(url, preferences);
-        const parsed = new URL(destination);
-        if (!/^https?:$/.test(parsed.protocol) || parsed.username || parsed.password) throw new Error('Enter a website address without credentials.');
-        const id = 'shortcut_' + (window.crypto?.randomUUID?.() || Date.now().toString(36));
-        if (await savePreferences({shortcuts:[...shortcuts, {id, name:name.trim(), url:parsed.href}]})) {
-          setAdding(false); setName(''); setUrl('');
-        }
-      } catch (failure) { setError(failure.message); }
-    };
-    const escape = event => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation(); setMenu(false); setAdding(false); setSetup(false);
-      pickerButton.current?.focus({preventScroll:true});
-    };
-    return <section className="browser-home" data-engine={engine.id} aria-label={engine.name + ' homepage'} style={{backgroundImage:`url("${assets}${engine.wallpaper}")`}} onKeyDown={escape}>
-      <div className="browser-home-content">
-        <div className="browser-home-title">
-          {engine.id === 'google' ? <img className="browser-google-wordmark" src={assets + 'google-logo.png'} alt="Google"/> : <h1><BrandIcon engine={engine} size={engine.id === 'duckduckgo' ? 76 : 60}/>{engine.name}</h1>}
-          <div ref={picker} className="browser-engine-picker">
-            <button ref={pickerButton} className="browser-engine-trigger" aria-label="Choose search engine" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon name="chevron" size={18}/></button>
-            {menu && <div ref={menuRef} className="browser-engine-menu" role="menu" aria-label="Search engine" onKeyDown={event => {
-              if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
-              event.preventDefault();
-              const items = Array.from(menuRef.current.querySelectorAll('[role="menuitemradio"]'));
-              const index = items.indexOf(document.activeElement);
-              const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length-1 : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-              items[next]?.focus({preventScroll:true});
-            }}>
-              {engines.map(item => <button key={item.id} role="menuitemradio" aria-checked={item.id === engine.id} disabled={saving} onClick={() => selectEngine(item)}><BrandIcon engine={item}/><span>{item.name}</span>{item.id === engine.id && <Icon name="check"/>}</button>)}
-              <button className="browser-instance-link" role="menuitem" onClick={() => { setMenu(false); setSetup(true); }}><Icon name="settings"/>SearXNG instance</button>
-            </div>}
-          </div>
-        </div>
-        <form className="browser-home-search" onSubmit={search}>
-          <Icon name="search" size={21}/>
-          <input ref={searchInput} aria-label={'Search with ' + engine.name} placeholder={'Search with ' + engine.name} value={query} onChange={event => setQuery(event.target.value)} autoComplete="off" spellCheck={false}/>
-          <button type="submit" aria-label={'Submit ' + engine.name + ' search'} disabled={!query.trim()}><Icon name="arrow" size={21}/></button>
-        </form>
-        <div className="browser-home-shortcuts" aria-label="Homepage shortcuts">
-          {shortcuts.map(item => <div className="browser-shortcut-wrap" key={item.id}>
-            <button className="browser-shortcut" onClick={() => command('navigate', {url:item.url})}><ShortcutIcon url={item.url}/><span>{item.name}</span></button>
-            <button className="browser-shortcut-remove" title={'Remove ' + item.name + ' shortcut'} aria-label={'Remove ' + item.name + ' shortcut'} disabled={saving} onClick={() => savePreferences({shortcuts:shortcuts.filter(shortcut => shortcut.id !== item.id)})}><Icon name="close" size={12}/></button>
-          </div>)}
-          {shortcuts.length < 12 && <button className="browser-shortcut browser-shortcut-add" aria-expanded={adding} onClick={() => { setAdding(!adding); setSetup(false); setError(''); }}><Icon name="plus" size={22}/><span>Add shortcut</span></button>}
-        </div>
-        {setup && <form className="browser-home-edit" onSubmit={saveInstance}>
-          <label htmlFor="browser-searxng">SearXNG instance</label><p>Use an instance you run or trust.</p>
-          <input id="browser-searxng" type="url" required value={instance} placeholder="https://search.example.org" onChange={event => setInstance(event.target.value)}/>
-          <div><button type="button" onClick={() => setSetup(false)}>Cancel</button><button type="submit" disabled={saving || !instance.trim()}>Use instance</button></div>
-        </form>}
-        {adding && <form className="browser-home-edit" onSubmit={addShortcut}>
-          <label htmlFor="browser-shortcut-name">Shortcut name</label><input id="browser-shortcut-name" required maxLength={40} value={name} onChange={event => setName(event.target.value)} autoFocus/>
-          <label htmlFor="browser-shortcut-url">Website</label><input id="browser-shortcut-url" required maxLength={4096} value={url} placeholder="https://example.com" onChange={event => setUrl(event.target.value)}/>
-          <div><button type="button" onClick={() => setAdding(false)}>Cancel</button><button type="submit" disabled={saving || !name.trim() || !url.trim()}>Save shortcut</button></div>
-        </form>}
-        {error && <p className="browser-home-error" role="alert">{error}</p>}
-      </div>
-    </section>;
+      if (incognito) return;
+      let alive = true;
+      Promise.resolve(api.recentPages?.()).then(result => { if (alive) setRecent(result?.items || []); }).catch(() => { if (alive) setRecent([]); });
+      return () => { alive = false; };
+    }, [incognito]);
+    if (incognito) return <section className="browser-home browser-home-empty" aria-label="New incognito tab"><Icon name="incognito" size={28}/><h2>Incognito</h2><p>Pages you visit here are not saved to history. Cookies and sign-ins are cleared when you close your last incognito tab.</p></section>;
+    const icons = savedIcons();
+    if (recent && !recent.length) return <section className="browser-home browser-home-empty" aria-label="New tab"><Icon name="globe" size={28}/><h2>Nothing here yet</h2><p>Type an address or a search above. Pages you visit will show up here.</p></section>;
+    return <section className="browser-home" aria-label="New tab"><div className="browser-recent">
+      {recent && <><h2><Icon name="clock" size={15}/>Recently used</h2>
+      <div className="browser-recent-list">{recent.map(item => <button type="button" key={item.url} title={item.url} onClick={() => command('navigate', {url:item.url})}>
+        <span className="browser-recent-icon">{icons[siteOf(item.url)] ? <img src={icons[siteOf(item.url)]} alt=""/> : <Icon name="globe" size={15}/>}</span>
+        <span className="browser-recent-copy"><strong>{item.title}</strong><small>{item.url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')}{timeAgo(item.visited_at) ? ' · ' + timeAgo(item.visited_at) : ''}</small></span>
+      </button>)}</div></>}
+    </div></section>;
   }
 
-  function BrowserPanel({state, onRefresh, onHide, onCloseTab, context, onReceipt, onSettings, suspended=false, overlayVisible=false, hidden=false, layoutMode='split', onLayoutModeChange, controllerRef, autoFocus=true,sharedTabs=false}) {
+  function BrowserPanel({state, onRefresh, onHide, onCloseTab, context, onReceipt, onSettings, suspended=false, overlayVisible=false, hidden=false, layoutMode='split', onLayoutModeChange, controllerRef, autoFocus=true,sharedTabs=false,opening=''}) {
     const api = window.VellumApi.browser;
     const native = state.render_transport === 'native';
     const nativeBridge = window.VellumDesktop?.browser;
     const [frame, setFrame] = useState(null);
     const [nativeStill,setNativeStill] = useState('');
-    // Google refuses sign-in inside embedded browsers; hand it to a real one.
-    const [signin,setSignin] = useState(null);
-    const [signinBrowser,setSigninBrowser] = useState('');
-    const startSignIn = () => {
-      setMoreOpen(false);
-      setSignin({status:'waiting', browser:signinBrowser});
-      nativeBridge?.signIn?.().catch(failure => setSignin(current => current?.status==='cancelled' ? null : {status:'error', browser:signinBrowser, message:String(failure?.message || '').replace(/^Error invoking remote method '[^']+': (Error: )?/,'') || 'Sign-in did not finish.'}));
-    };
     const [localPointer,setLocalPointer]=useState(null);
     const [error, setError] = useState('');
     const [viewError, setViewError] = useState('');
@@ -424,6 +317,7 @@
     const screenRef = useRef(null);
     const addressRef = useRef(null);
     const queue = useRef(Promise.resolve());
+    const waiting = useRef(0);
     const textBuffer = useRef({text:'', tab_id:''});
     const textTimer = useRef(null);
     const wheelBuffer = useRef(0);
@@ -442,7 +336,8 @@
     const current = useRef({state, frame});
     current.current = {state, frame, context, suspended};
     const active = state.tabs.find(tab => tab.active);
-    const home = pendingTabs > 0 || !state.running || !active || active.url === 'about:blank' && !active.loading;
+    const incognito = active?.incognito === true;
+    const home = !opening && !active?.pending_url && (pendingTabs > 0 || !state.running || !active || active.url === 'about:blank' && (native || !active.loading));
     const preferences = state.preferences || api.defaultPreferences || fallbackPreferences;
     const engines = api.engines || fallbackEngines;
     const engine = engines.find(item => item.id === preferences.search_engine) || engines[0];
@@ -452,10 +347,10 @@
       try { return new URL(url).host; } catch (_) { return url; }
     };
     const queries = completions.query === addressQuery && completions.engine === engine.id && preferences.suggestions_enabled !== false ? completions.items : [];
-    const suggestions = addressQuery.trim() ? api.addressSuggestions?.(addressQuery, state.tabs, preferences.shortcuts, history, preferences, queries) || [] : [];
+    const suggestions = addressQuery.trim() && !incognito ? api.addressSuggestions?.(addressQuery, state.tabs, preferences.shortcuts, history, preferences, queries) || [] : [];
     selectedAddressItem.current = suggestions[selectedSuggestion] || null;
     useEffect(() => {
-      if (!addressOpen || !addressQuery.trim() || !api.suggestions) return;
+      if (!addressOpen || !addressQuery.trim() || !api.suggestions || incognito) return; // Incognito typing stays here.
       let alive = true;
       const timer = setTimeout(() => {
         api.suggestions(addressQuery).then(result => {
@@ -472,6 +367,12 @@
       return () => { alive = false; clearTimeout(timer); };
     }, [addressOpen, addressQuery, engine.id, preferences.suggestions_enabled]);
     const manual = state.control === 'user';
+    const pageUrl = active?.url && active.url !== 'about:blank' ? active.url : '';
+    const saveSetting = patch => window.VellumApi.appActions.dispatch(
+      {action_id:'browser.settings.manage', action_version:'1', arguments:{operation:'preferences', profile_id:preferences.active_profile_id || 'default', patch}},
+      {...(context || {}), source:'ui'},
+    ).then(receipt => { if (receipt.status !== 'applied') throw new Error(receipt.message || 'The change could not be saved.'); return onRefresh(); })
+      .catch(failure => setError(failure.message));
     const focusAddress = (empty=false) => {
       if (native) nativeBridge?.mount({focus_chrome:true}).catch(()=>{});
       if (empty) setAddress('');
@@ -495,19 +396,41 @@
       else command('close_tab', {tab_id:tabId});
     };
     const newTab = () => {
+      // A desktop tab opens at once, so it needs no placeholder.
+      if (native && state.running && nativeBridge?.navigate) {
+        setHomeGeneration(count => count + 1);
+        focusAddress(true);
+        return command('new_tab');
+      }
       setPendingTabs(count => count + 1);
       setHomeGeneration(count => count + 1);
       focusAddress(true);
       command('new_tab').finally(() => setPendingTabs(count => Math.max(0,count - 1)));
     };
+    // Google turns sign-in away inside app browsers; offer the person's own browser instead.
+    const blocked = native && !incognito && !!nativeBridge?.navigate && /^https:\/\/accounts\.google\.com\/[^?]*\/signin\/rejected/.test(active?.url || '');
+    const [signIn,setSignIn] = useState({status:''});
+    const [signInBrowser,setSignInBrowser] = useState('');
+    const signInShown = native && (signIn.status || (blocked ? 'offer' : ''));
+    useEffect(() => {
+      if (!signInShown || signInBrowser) return;
+      nativeBridge?.navigate?.({action:'sign_in_check'}).then(result => setSignInBrowser(result?.browser || '')).catch(() => {});
+    }, [signInShown]);
+    const startSignIn = () => {
+      setSignIn({status:'waiting'});
+      nativeBridge.navigate({action:'sign_in', target_id:state.native_target_id}).then(() => setSignIn({status:''}))
+        .catch(failure => setSignIn({status:'error', message:String(failure?.message || '').replace(/^Error invoking remote method '[^']+': (Error: )?/, '')}));
+    };
     useEffect(()=>{setFindOpen(false);findQuery.current='';},[state.active_tab_id]);
     // Shared tab strips (the workspace header) show the new tab the moment it is asked for.
     useEffect(()=>{window.dispatchEvent(new CustomEvent('vellum:browser-pending-tabs',{detail:pendingTabs}));},[pendingTabs]);
-    const reloading = Boolean(active?.loading && !home);
+    const reloading = Boolean((opening || active?.loading) && !home);
+    const canStop = native && reloading && !!nativeBridge?.navigate;
     const shortcut = event => window.VellumCommands?.runtime?.dispatch(event,{browser:true,native:!home&&!!event.target?.closest?.('.browser-screen')});
     useEffect(() => {
-      if (!editingAddress.current) setAddress(displayAddress(active?.url));
-    }, [active?.url, active?.id, preferences.show_full_url]);
+      if (!editingAddress.current) setAddress(displayAddress(opening || active?.pending_url || active?.url));
+    }, [active?.url, active?.pending_url, active?.id, preferences.show_full_url, opening]);
+    useEffect(() => { if (active?.favicon && !incognito) saveIcon(active.url, active.favicon); }, [active?.favicon]);
     useEffect(() => {
       if (home || native) { setFrame(null); setViewError(''); return; }
       if(suspended)return;
@@ -581,12 +504,12 @@
           const popup=node.getBoundingClientRect();
           return popup.width>0 && popup.height>0 && popup.left<rect.right && popup.right>rect.left && popup.top<rect.bottom && popup.bottom>rect.top;
         });
-        const visible=Boolean(state.running && !home && !document.hidden && !suspended && !overlayVisible && !navigationOverlay && !composerOverlay && !moreOpen && !downloadsOpen && !(addressOpen && suggestions.length) && rect.width>0 && rect.height>0);
+        const visible=Boolean(state.running && state.native_target_id && !opening && !document.hidden && !suspended && !overlayVisible && !navigationOverlay && !composerOverlay && !moreOpen && !downloadsOpen && !(addressOpen && suggestions.length) && rect.width>0 && rect.height>0);
         const bounds={x:rect.x,y:rect.y,width:rect.width,height:rect.height};
         const identity=JSON.stringify({visible,target_id:state.native_target_id,...(visible?bounds:{})});
         try {
           if(identity===lastMounted)return;
-          if (!visible && !home && !suspended && !document.hidden) {
+          if (!visible && !home && !opening && !suspended && !document.hidden) {
             const result=await mountNative({prepare_only:true,target_id:state.native_target_id});
             if(cancelled)return;
             if(result?.still) {
@@ -619,19 +542,17 @@
       document.addEventListener('visibilitychange',update);
       update();
       return ()=>{cancelled=true;cancelAnimationFrame(frame);observer?.disconnect();layoutObserver?.disconnect();window.removeEventListener('resize',update);window.removeEventListener('vellum:composer-popup',update);window.removeEventListener('vellum:shell-overlay',update);document.removeEventListener('visibilitychange',update);};
-    }, [native,state.running,state.native_target_id,home,expanded,suspended,overlayVisible,moreOpen,downloadsOpen,addressOpen,suggestions.length,signin?.status]);
+    }, [native,state.running,state.native_target_id,home,expanded,suspended,overlayVisible,moreOpen,downloadsOpen,addressOpen,suggestions.length,opening]);
+    // A picture of one page must never stand in for another.
+    useLayoutEffect(()=>{setNativeStill('');},[state.native_target_id,active?.url,home]);
     useEffect(()=>()=>{if(native)nativeBridge?.mount({visible:false}).catch(()=>{});},[native,nativeBridge]);
-    useEffect(()=>{if(native)nativeBridge?.signIn?.({check:true}).then(result=>setSigninBrowser(result?.browser||'')).catch(()=>{});},[native,nativeBridge]);
-    useEffect(()=>{if(signin?.status!=='done')return;const timer=setTimeout(()=>setSignin(null),8000);return()=>clearTimeout(timer);},[signin]);
 
     useEffect(()=>{
       if (!native || !nativeBridge) return;
       return nativeBridge.subscribe(event=>{
-        if (event.type==='signin_needed') { if(event.browser)setSigninBrowser(event.browser); setSignin(state=>state && ['checking','waiting','finishing','importing'].includes(state.status) ? state : {status:'offer', browser:event.browser || ''}); return; }
-        if (event.type==='signin') { setSignin(event.status==='cancelled' ? null : event); return; }
         if(current.current.suspended)return;
-        if (event.type==='take_over') { if (current.current.state.control==='agent') command('take_over'); return; }
         if(event.type==='command'){window.VellumCommands?.runtime?.dispatch({...event.input,preventDefault(){},stopPropagation(){}},{native:true,browser:true});return;}
+        if(event.type==='signin_needed'){setSignIn(value=>value.status?value:{status:'offer'});return;}
         if (event.type!=='shortcut') return;
         if (event.command==='address') focusAddress();
         else if (event.command==='new_tab') newTab();
@@ -718,7 +639,34 @@
         } catch (failure) { if (operation !== 'hover') setError(failure.message); }
         finally { if (!input && operation !== 'resize') setBusy(false); if (operation === 'click') takingOver.current = false; }
       };
-      queue.current = queue.current.then(work, work);
+      // The person's own navigation goes straight to the page. It only waits for
+      // earlier commands (a tab being created or selected) that decide which page that is.
+      const direct = native && nativeBridge?.navigate && ['navigate','back','forward','reload','stop'].includes(operation);
+      // So are the person's own tabs: they open, switch and close without waiting for anything.
+      const live = current.current.state;
+      if (operation === 'close_tab' && live.tabs.length === 1 && live.tabs[0].incognito) return command('close');
+      const ownTab = native && live.running && nativeBridge?.navigate && (operation === 'select_tab' || operation === 'new_tab' || operation === 'close_tab' && live.tabs.length > 1);
+      const ownTarget = ownTab ? live.tabs.find(tab => tab.id === arguments_.tab_id)?.native_target_id : '';
+      if (ownTab && (ownTarget || operation === 'new_tab')) {
+        return nativeBridge.navigate({action:operation, target_id:ownTarget, ...(operation === 'new_tab' && arguments_.url ? {url:arguments_.url} : {})}).then(() => { setError(''); return true; }).catch(work);
+      }
+      const go = async () => {
+        const target = current.current.state.native_target_id;
+        // The session owner never hears of an incognito page, so nothing may fall back to it.
+        if (current.current.state.tabs.find(tab => tab.active)?.incognito && (direct || ['find','zoom','print'].includes(operation))) {
+          try { await nativeBridge.navigate({action:operation, target_id:target, ...arguments_}); setError(''); return true; }
+          catch (_) { setError('This page is no longer open.'); return false; }
+        }
+        if (!direct || !current.current.state.running || !target) return operation === 'stop' ? false : work();
+        try {
+          await nativeBridge.navigate({action:operation, target_id:target, url:arguments_.url, ignore_cache:arguments_.ignore_cache === true});
+          setError('');
+          return true;
+        } catch (_) { return operation === 'stop' ? false : work(); }
+      };
+      if (direct && waiting.current === 0) return go();
+      waiting.current += 1;
+      queue.current = queue.current.then(go, go).finally(() => { waiting.current -= 1; });
       return queue.current;
     };
     useEffect(() => {
@@ -832,38 +780,33 @@
     };
     const transfers=state.downloads||[],activeTransfers=transfers.filter(file=>file.state==='downloading'),known=activeTransfers.length>0&&activeTransfers.every(file=>file.total_bytes>0),totalBytes=activeTransfers.reduce((sum,file)=>sum+(file.total_bytes||0),0),received=activeTransfers.reduce((sum,file)=>sum+(file.received_bytes||0),0),percent=known?Math.min(100,Math.round(received/totalBytes*100)):null;
     const allPaused=activeTransfers.length>0&&activeTransfers.every(file=>file.paused),attention=transfers.filter(file=>!file.acknowledged&&['failed','saved'].includes(file.state)).sort((a,b)=>Number(b.state==='failed')-Number(a.state==='failed'))[0];
-    // Downloads live in Settings > Browser > History & downloads, not a popup.
-    const toggleDownloads=()=>{setMoreOpen(false);setDownloadsOpen(false);command('ack_downloads');onSettings?.('History & downloads');};
+    // Downloads live in Settings > Browser > Download history, not a popup.
+    const toggleDownloads=()=>{setMoreOpen(false);setDownloadsOpen(false);command('ack_downloads');onSettings?.('downloads');};
     const downloadLabel=activeTransfers.length?(allPaused?'Downloads paused':known?'Downloading · '+percent+'%':'Downloads in progress'):attention?.state==='failed'?'Download failed':attention?'Download complete':'Downloads';
     return <aside hidden={hidden} inert={hidden?'':undefined} className={'browser-panel' + (expanded ? ' browser-expanded' : '')} aria-label="Vellum browser" data-ui-reference="browser-panel" data-shared-tabs={sharedTabs}
       onKeyDownCapture={shortcut} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setDownloadsOpen(false); setMoreOpen(false); } }}>
-      <header className="browser-heading">
+      {!sharedTabs && <header className="browser-heading">
         <span className="browser-brand" title={native ? 'Vellum embedded Chromium browser' : 'Dedicated Brave session on this device'}>{native ? <Icon name="globe" size={20}/> : <BrandIcon engine={engines[1]} size={20}/>}</span>
         <div className="browser-tabs" role="tablist" aria-label="Browser tabs">
           {state.tabs.map(tab => <div key={tab.id} className={'browser-tab' + (tab.active ? ' active' : '')}>
-            <button role="tab" aria-selected={tab.active && !pendingTabs} aria-busy={tab.loading || undefined} onClick={() => command('select_tab', {tab_id:tab.id})} title={tab.url}>{tab.url === 'about:blank' ? <BrandIcon engine={engine} size={15}/> : <Icon name="globe" size={15}/>}<span>{tab.title}</span></button>
+            <button role="tab" aria-selected={tab.active && !pendingTabs} aria-busy={tab.loading || undefined} onClick={() => command('select_tab', {tab_id:tab.id})} title={tab.url}><Icon name="globe" size={15}/><span>{tab.title}</span></button>
             <button className="browser-icon" aria-label={'Close ' + tab.title} aria-keyshortcuts={tab.active ? 'Alt+W' : undefined} onClick={() => closeTab(tab.id)}><Icon name="close" size={12}/></button>
           </div>)}
-          {(!state.tabs.length || pendingTabs > 0) && <div className="browser-tab active" data-pending={pendingTabs > 0 || undefined}><button role="tab" aria-selected="true" aria-busy={pendingTabs > 0 || undefined}><BrandIcon engine={engine} size={15}/><span>New tab{pendingTabs > 1 ? ' · ' + pendingTabs : ''}</span></button>{!pendingTabs && <button className="browser-icon" aria-label="Close New tab" onClick={closeWindow}><Icon name="close" size={12}/></button>}</div>}
+          {(!state.tabs.length || pendingTabs > 0) && <div className="browser-tab active" data-pending={pendingTabs > 0 || undefined}><button role="tab" aria-selected="true" aria-busy={pendingTabs > 0 || undefined}><Icon name="globe" size={15}/><span>New tab{pendingTabs > 1 ? ' · ' + pendingTabs : ''}</span></button>{!pendingTabs && <button className="browser-icon" aria-label="Close New tab" onClick={closeWindow}><Icon name="close" size={12}/></button>}</div>}
           <button className="browser-icon" title="New tab" aria-keyshortcuts="Alt+T" onClick={newTab}><Icon name="plus"/></button>
         </div>
         <div className="browser-heading-actions">
-          <span className="browser-status" title={state.control === 'user' ? 'You have control' : state.control === 'agent' ? 'Agent can browse' : state.running ? 'Paused' : 'Starting Brave'}><i className={state.control === 'agent' ? 'live' : ''}/>{state.control === 'user' ? 'Your turn' : state.control === 'agent' ? 'Ready' : state.running ? 'Paused' : 'Starting…'}</span>
-          {state.running ? <>
-            {state.control !== 'user' && <button className="browser-button secondary" onClick={() => command('take_over')} disabled={busy}>Take over</button>}
-          </> : null}
-          <button className="browser-icon" title="Browser menu" aria-expanded={moreOpen} onClick={() => { setMoreOpen(!moreOpen); setDownloadsOpen(false); }}><Icon name="more"/></button>
           <button className="browser-icon" title="Hide tabs" aria-label="Hide browser tabs" onClick={onHide}><Icon name="close"/></button>
         </div>
-      </header>
+      </header>}
       <>
         <form className="browser-address-row" onSubmit={navigate}>
-          <button type="button" className="browser-icon" title="Back" onClick={() => command('back')} disabled={!active || busy}><Icon name="back"/></button>
-          <button type="button" className="browser-icon" title="Forward" onClick={() => command('forward')} disabled={!active || busy}><Icon name="forward"/></button>
-          <button type="button" className="browser-icon browser-reload" title="Reload" data-loading={reloading || undefined} onClick={() => command('reload')} disabled={!active || busy}><Icon name="reload"/></button>
-          <button type="button" className="browser-icon" title="Home" onClick={() => command('navigate', {url:'about:blank'})}><Icon name="home"/></button>
+          <button type="button" className="browser-icon" title="Back" onClick={() => command('back')} disabled={!active || (native ? active.can_go_back === false : busy)}><Icon name="back"/></button>
+          <button type="button" className="browser-icon" title="Forward" onClick={() => command('forward')} disabled={!active || (native ? active.can_go_forward === false : busy)}><Icon name="forward"/></button>
+          <button type="button" className="browser-icon browser-reload" title={canStop ? 'Stop loading' : 'Reload'} data-loading={reloading && !canStop || undefined} onClick={() => command(canStop ? 'stop' : 'reload')} disabled={!active || !native && busy}><Icon name={canStop ? 'close' : 'reload'}/></button>
+          {incognito && <span className="browser-incognito"><Icon name="incognito" size={14}/>Incognito</span>}
           <div className="browser-omnibox-wrap">
-            <label className="browser-omnibox"><BrandIcon engine={engine} size={16}/><input ref={addressRef} aria-label="Browser address" aria-keyshortcuts="Alt+L" role="combobox" aria-autocomplete="both" aria-expanded={addressOpen && suggestions.length > 0} aria-controls="browser-address-suggestions" aria-activedescendant={addressOpen && selectedSuggestion >= 0 ? 'browser-suggestion-' + selectedSuggestion : undefined} autoComplete="off" placeholder={'Search ' + engine.name + ' or enter address'} value={address} onFocus={() => { editingAddress.current = true; if (!focusingBlankAddress.current && address === displayAddress(active?.url)) setAddress(active?.url === 'about:blank' ? '' : active?.url || ''); setAddressQuery(addressRef.current?.value || ''); setAddressOpen(false); setSelectedSuggestion(-1); addressRef.current?.select(); }} onBlur={() => { editingAddress.current = false; setAddressOpen(false); if (!address.trim() || address === active?.url) setAddress(displayAddress(active?.url)); }} onChange={changeAddress} onKeyDown={addressKeyDown} spellCheck={false}/></label>
+            <label className="browser-omnibox"><input ref={addressRef} aria-label="Browser address" aria-keyshortcuts="Alt+L" role="combobox" aria-autocomplete="both" aria-expanded={addressOpen && suggestions.length > 0} aria-controls="browser-address-suggestions" aria-activedescendant={addressOpen && selectedSuggestion >= 0 ? 'browser-suggestion-' + selectedSuggestion : undefined} autoComplete="off" placeholder="Search or enter URL" value={address} onFocus={() => { editingAddress.current = true; if (!focusingBlankAddress.current && address === displayAddress(active?.url)) setAddress(active?.url === 'about:blank' ? '' : active?.url || ''); setAddressQuery(addressRef.current?.value || ''); setAddressOpen(false); setSelectedSuggestion(-1); addressRef.current?.select(); }} onBlur={() => { editingAddress.current = false; setAddressOpen(false); if (!address.trim() || address === active?.url) setAddress(displayAddress(active?.url)); }} onChange={changeAddress} onKeyDown={addressKeyDown} spellCheck={false}/></label>
             {addressOpen && suggestions.length > 0 && <div className="browser-suggestions" id="browser-address-suggestions" role="listbox" aria-label="Address suggestions">
               {suggestions.map((item,index) => <button type="button" className="browser-suggestion" id={'browser-suggestion-' + index} key={item.kind + ':' + item.url} role="option" aria-selected={index === selectedSuggestion} onPointerDown={event => event.preventDefault()} onClick={() => chooseSuggestion(item)}>
                 {['search','query'].includes(item.kind) ? <Icon name="search" size={16}/> : <ShortcutIcon url={item.url}/>}
@@ -873,16 +816,26 @@
               {completions.query === addressQuery && completions.engine === engine.id && completions.status === 'unavailable' && <small className="browser-suggestions-status" role="status">{engine.name} suggestions unavailable</small>}
             </div>}
           </div>
+          {native && nativeBridge?.navigate && <button type="button" className="browser-icon" title="Save screenshot" aria-label="Save screenshot" disabled={!pageUrl} onClick={()=>nativeBridge.navigate({action:'screenshot',target_id:state.native_target_id}).catch(()=>setError('The screenshot could not be saved.'))}><Icon name="camera"/></button>}
+          <button type="button" className="browser-icon" title="Browser menu" aria-expanded={moreOpen} onClick={() => { setMoreOpen(!moreOpen); setDownloadsOpen(false); }}><Icon name="menu"/></button>
         </form>
       </>
       {moreOpen && <section className="browser-session-menu" aria-label="Browser options"><strong>{preferences.profiles?.find(profile => profile.id===preferences.active_profile_id)?.name || 'Browser'}</strong>
         {state.features?.find&&<button type="button" className="browser-menu-row" onClick={()=>{setFindOpen(true);setMoreOpen(false);}}><Icon name="search"/>Find in page</button>}
         {state.features?.zoom&&<div className="browser-zoom-controls"><span>Zoom</span><button type="button" aria-label="Zoom out" disabled={state.zoom_factor<=0.25} onClick={()=>command('zoom',{zoom_factor:Math.max(0.25,(state.zoom_factor||1)-0.1)})}><window.VellumUI.WorkspaceIcon name="Minus" size={14}/></button><button type="button" aria-label="Reset zoom" onClick={()=>command('zoom',{zoom_factor:1})}>{Math.round((state.zoom_factor||1)*100)}%</button><button type="button" aria-label="Zoom in" disabled={state.zoom_factor>=3} onClick={()=>command('zoom',{zoom_factor:Math.min(3,(state.zoom_factor||1)+0.1)})}><window.VellumUI.AppIcon name="Plus" size={14}/></button></div>}
         {state.features?.print&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);command('print');}}>Print…</button>}
-        {native&&nativeBridge?.signIn&&signinBrowser&&<button type="button" className="browser-menu-row" onClick={startSignIn}><Icon name="globe"/>Sign in to Google with {signinBrowser}</button>}
+        {pageUrl&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);navigator.clipboard?.writeText(pageUrl).catch(()=>setError('The address could not be copied.'));}}><Icon name="globe"/>Copy address</button>}
+        {pageUrl&&native&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);window.open(pageUrl,'_blank','noopener');}}><Icon name="forward"/>Open in default browser</button>}
         <button type="button" className="browser-menu-row" onClick={toggleDownloads}><Icon name="download"/>Downloads</button>
-        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.();}}><Icon name="settings"/>History and browser settings</button>
-        <label className="browser-menu-row"><input type="checkbox" checked={preferences.suggestions_enabled !== false} onChange={event => command('preferences', {suggestions_enabled:event.target.checked})}/>Search suggestions</label><p>Suggestions use {engine.name}.</p>
+        <div className="browser-menu-divider"/>
+        <label className="browser-menu-row"><input type="checkbox" checked={preferences.web_link_destination === 'vellum'} onChange={event => saveSetting({web_link_destination:event.target.checked ? 'vellum' : 'default'})}/>Open links in this browser</label>
+        <label className="browser-menu-row"><input type="checkbox" checked={preferences.suggestions_enabled !== false} onChange={event => command('preferences', {suggestions_enabled:event.target.checked})}/>Search suggestions</label>
+        {native&&<label className="browser-menu-row"><input type="checkbox" checked={preferences.keep_cookies !== 'until_quit'} onChange={event => saveSetting({keep_cookies:event.target.checked ? 'always' : 'until_quit'})}/>Stay signed in after quitting</label>}
+        <div className="browser-menu-divider"/>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('sites');}}><Icon name="settings"/>Manage allowed sites…</button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);window.VellumUI.browserSettingsClear=true;onSettings?.('main');}}><Icon name="close"/>Clear browsing data…</button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('history');}}><Icon name="settings"/>History</button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('main');}}><Icon name="settings"/>Browser settings</button>
         <button type="button" className="browser-menu-row" onClick={closeWindow}><Icon name="close"/>Close session</button>
       </section>}
       {attention&&!downloadsOpen&&<button type="button" className="browser-download-peek" role="status" onClick={toggleDownloads}><Icon name="download"/><span>{attention.state==='failed'?'Download failed':'Downloaded'}<strong>{attention.name}</strong></span></button>}
@@ -896,20 +849,16 @@
         </div>) : <p>No downloads in this session.</p>}
       </section>}
       {(error || viewError || active?.error) && <div className="browser-error" role="alert">{error || viewError || active.error}<button className="browser-link" onClick={() => onRefresh()}>Refresh</button></div>}
-      {signin && native && (()=>{const name=signin.browser||signinBrowser;return <div className="browser-signin-notice" role="status" data-status={signin.status}>
-        <Icon name="globe" size={16}/>
-        <span>{signin.status==='offer' ? (name ? 'Google doesn’t allow signing in inside app browsers. Sign in once with '+name+' and Vellum keeps you signed in here.' : 'Google doesn’t allow signing in inside app browsers. Install Chrome, Edge or Brave to sign in.')
-          : signin.status==='checking' ? 'Checking your Google sign-in…'
-          : signin.status==='waiting' ? 'Google sign-in opened in '+(name||'your browser')+'. Finish signing in there and Vellum brings you back automatically.'
-          : signin.status==='finishing' ? 'Signed in. Closing '+(name||'the browser')+' and bringing you back…'
-          : signin.status==='importing' ? 'Bringing your sign-in into Vellum…'
-          : signin.status==='done' ? (signin.imported ? 'Signed in. Vellum copied your session from '+name+'.' : 'No sign-in was found in '+name+'. Try again and finish signing in before closing it.')
-          : signin.message || 'Sign-in did not finish.'}</span>
-        {signin.status==='offer' && name && <button type="button" className="browser-button" onClick={startSignIn}>Sign in with {name}</button>}
-        {signin.status==='error' && name && <button type="button" className="browser-button secondary" onClick={startSignIn}>Try again</button>}
-        {signin.status==='waiting' && <button type="button" className="browser-button secondary" onClick={()=>{setSignin(null);nativeBridge?.signIn?.({cancel:true}).catch(()=>{});}}>Cancel</button>}
-        {!['checking','waiting','finishing','importing'].includes(signin.status) && <button type="button" className="browser-icon" aria-label="Dismiss sign-in notice" onClick={()=>setSignin(null)}><Icon name="close" size={12}/></button>}
-      </div>;})()}
+      {signInShown && <div className="browser-signin-notice" role="status">
+        <span>{signInShown === 'waiting' ? 'Sign in to Google in the ' + (signInBrowser || 'browser') + ' window, then press Done here.'
+          : signInShown === 'importing' ? 'Bringing your sign-in into Vellum…'
+          : signInShown === 'error' ? signIn.message || 'Sign-in did not finish.'
+          : signInBrowser ? 'Google blocks sign-in inside apps. Sign in once in ' + signInBrowser + ', then come back here.' : 'Google blocks sign-in inside apps. Install Chrome, Edge or Brave to sign in through it.'}</span>
+        {['offer','error'].includes(signInShown) && signInBrowser && <button type="button" className="browser-button" onClick={startSignIn}>{signInShown === 'error' ? 'Try again' : 'Sign in with ' + signInBrowser}</button>}
+        {signInShown === 'waiting' && <button type="button" className="browser-button" onClick={() => {setSignIn({status:'importing'});nativeBridge.navigate({action:'sign_in_done'}).catch(() => {});}}>Done</button>}
+        {signInShown === 'waiting' && <button type="button" className="browser-button secondary" onClick={() => nativeBridge.navigate({action:'sign_in_cancel'}).catch(() => {})}>Cancel</button>}
+        {(signInShown === 'error' || signIn.status === 'offer' && !blocked) && <button type="button" className="browser-icon" aria-label="Dismiss sign-in notice" onClick={() => setSignIn({status:''})}><Icon name="close" size={12}/></button>}
+      </div>}
       {findOpen&&<div className="browser-find-row"><window.VellumUI.SurfaceFind label="Find in browser page" onFind={(text,find_next,forward)=>{findQuery.current=text;command('find',{text,find_next,forward});}} onClose={()=>{setFindOpen(false);command('find',{text:''});}}/></div>}
       <div ref={screenRef} className={'browser-screen' + (manual ? ' manual' : '') + (home ? ' browser-screen-home' : '')} tabIndex={state.running && !home && !native ? 0 : -1} role="region" aria-label={home ? 'Browser homepage' : native ? 'Embedded browser page' : manual ? 'Browser page. Click to focus a field, then type. Tab leaves the preview.' : 'Live browser page. Click to take control.'}
         onPointerDown={click} onPointerMove={hover} onPointerLeave={() => {
@@ -929,7 +878,7 @@
         }}
         onPaste={event => { if (!home && manual) { event.preventDefault(); flushText(); command('type', {text:event.clipboardData.getData('text/plain').slice(0,10000)}); } }}
         onCompositionEnd={event => { if (!home && manual && event.data) { flushText(); command('type', {text:event.data}); } }}>
-        {home ? <BrowserHome key={homeGeneration} api={api} preferences={preferences} engine={engine} engines={engines} command={command}/> : native ? <div className="browser-native-surface" aria-label="Embedded browser page">{nativeStill && <img src={nativeStill} alt="Page beneath browser menu" draggable={false}/>} {!nativeBridge && <p>Open Vellum desktop to use this browser session.</p>}</div> : frame && state.running && frame.tab_id === state.active_tab_id ? <img src={frame.data_url} alt="Live view of the dedicated browser tab" draggable={false}/> : <div className="browser-empty"><Icon name="globe" size={32}/><h2>{active?.loading ? 'Loading page…' : 'Your browser is ready'}</h2><p>{state.reason || (active?.loading ? 'You can open another tab while this site loads.' : 'Enter a website above or ask Vellum to browse.')}</p></div>}
+        {home ? <BrowserHome key={homeGeneration + ':' + (active?.id || '')} api={api} incognito={incognito} command={command}/> : native ? <div className="browser-native-surface" aria-label="Embedded browser page">{nativeStill && <img src={nativeStill} alt="Page beneath browser menu" draggable={false}/>} {!nativeBridge && <p>Open Vellum desktop to use this browser session.</p>}</div> : frame && state.running && frame.tab_id === state.active_tab_id ? <img src={frame.data_url} alt="Live view of the dedicated browser tab" draggable={false}/> : <div className="browser-empty"><Icon name="globe" size={32}/><h2>{active?.loading ? 'Loading page…' : 'Your browser is ready'}</h2><p>{state.reason || (active?.loading ? 'You can open another tab while this site loads.' : 'Enter a website above or ask Vellum to browse.')}</p></div>}
         {localPointer && (manual || home) && preferences.cursor_style && preferences.cursor_style!=='classic' && <div className="browser-local-pointer" aria-hidden="true" style={{left:localPointer.x-(preferences.cursor_hotspot_x||0),top:localPointer.y-(preferences.cursor_hotspot_y||0)}}><BrowserCursorGraphic preferences={preferences}/></div>}
         {!home && state.control==='agent' && frame?.pointer?.tab_id===state.active_tab_id && (()=>{const layout=pointerLayout(frame,screenRef.current?.clientWidth || frame.width,screenRef.current?.clientHeight || frame.height,preferences);return <div className="browser-agent-pointer-layer" role="img" aria-label={'Agent cursor: '+frame.pointer.action} style={{width:layout.width,height:layout.height}}><div className="browser-agent-pointer" style={{left:layout.x,top:layout.y}}><BrowserCursorGraphic preferences={preferences}/><span>{frame.pointer.action==='click'?'Click':frame.pointer.action==='type'?'Type':frame.pointer.action==='scroll'?'Scroll':'Agent'}</span></div></div>;})()}
       </div>

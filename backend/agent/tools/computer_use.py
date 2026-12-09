@@ -1,4 +1,4 @@
-"""Computer-use tool for Vellum's visible workspace and its Playwright browser."""
+"""Computer-use tool for Vellum's visible workspace and its browser."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from langchain_core.tools import tool
 
 from agent.computer_use_runtime import computer_use_runtime
 from agent.computer_use_workspace import WorkspaceActionError, workspace_worker
-from agent.mcp.playwright_tools import run_tool as playwright_run
+from agent.mcp.browser_runtime import run_tool as browser_run
 
 
 def _put(params: dict[str, Any], key: str, value: Any) -> None:
@@ -118,12 +118,12 @@ def computer_use(
     start_element: str = "",
     end_element: str = "",
 ) -> str:
-    """Control Vellum's visible workspace or its persistent Playwright browser.
+    """Control Vellum's visible workspace or its persistent browser.
 
     Use mode='workspace' for visible tasks inside Vellum's workspace:
     browser.open/browser.navigate, input.click/input.type, input.scroll,
     terminal.run, and screen.screenshot. Use mode='browser' for direct
-    Playwright MCP page automation. For desktop apps on the user's computer
+    browser page automation. For desktop apps on the user's computer
     (windows, the taskbar, notifications, the clipboard) use agent_desktop.
     """
 
@@ -198,7 +198,7 @@ def computer_use(
             tool="computer_use",
             data={"mode": "browser", "action": action, "params": _public_params(params)},
         )
-        result = playwright_run(params)
+        result = browser_run(params)
         computer_use_runtime.record_event(
             "tool_result",
             f"computer_use browser {action} finished.",

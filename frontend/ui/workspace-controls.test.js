@@ -28,15 +28,14 @@ test('workspace folders use the bounded native reader and chat files keep their 
   expect(read).toHaveBeenCalledWith({operation:'read',relativePath:'notes.txt'});
   expect(host.querySelector('pre').textContent).toBe('Local file fixture');
   await act(async()=>root.render(React.createElement(window.VellumUI.WorkspaceContent,{items,activeId:'files',directoryAvailable:true,visible:true,chats:[],library:[]})));
-  expect(host.querySelector('[aria-label="Files and previews"]')).toBeTruthy();
-  expect(read).toHaveBeenCalledTimes(2);
+  expect(host.querySelector('[data-workspace-item=files] [aria-label="Files"]').textContent).toContain('notes.txt');
 });
 
 
 test('workspace add tab stays outside the scroll strip and focus previews actual pane content',async()=>{
   vi.useFakeTimers();
   try {
-    window.VellumUI={AppIcon:()=>null};load('workspace-controller.jsx');
+    window.VellumUI={AppIcon:()=>null,workspaceTools:({open})=>[{id:'browser',title:'Browser',icon:'Globe',key:'B',open:()=>open('browser'),modes:[{id:'default',title:'Default',icon:'Globe',open:()=>open('browser')},{id:'incognito',title:'Incognito',icon:'Globe',open:()=>open('incognito')}]},{id:'terminal',title:'Terminal',icon:'Terminal',key:'T',open:()=>open('terminal')}]};load('workspace-controller.jsx');
     const tabs=Array.from({length:12},(_,index)=>({id:'tab-'+index,kind:'launcher',title:'New tab '+index}));
     const open=vi.fn();
     await mount(React.createElement(window.VellumUI.WorkspacePaneTabs,{controller:{trigger:React.createRef()},workspace:{tabs,activeId:'tab-0',open,select:vi.fn(),close:vi.fn(),layout:vi.fn(),hide:vi.fn()}}));
@@ -45,10 +44,20 @@ test('workspace add tab stays outside the scroll strip and focus previews actual
     expect(plus.closest('[role=tablist]')).toBeNull();
     const content=document.createElement('div');content.dataset.workspaceItem='tab-0';content.textContent='Current pane contents';host.append(content);
     await act(async()=>host.querySelector('[role=tab]').focus());
-    await act(async()=>vi.advanceTimersByTimeAsync(120));
+    await act(async()=>vi.advanceTimersByTimeAsync(500));
     expect(document.querySelector('[role=tooltip]').textContent).toContain('Current pane contents');
     await act(async()=>plus.click());
-    expect(open).toHaveBeenCalledWith('launcher','split');
+    expect(open).not.toHaveBeenCalled();
+    const rows=()=>[...document.querySelectorAll('.workspace-new-menu [role=menuitem]')];
+    expect(rows().map(row=>row.querySelector('span').textContent)).toEqual(['Browser','Terminal']);
+    expect(document.querySelector('.workspace-new-menu').dataset.shellOverlay).toBe('true');
+    await act(async()=>{rows()[0].dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));});
+    await act(async()=>rows().find(row=>row.dataset.mode==='incognito').click());
+    expect(open).toHaveBeenLastCalledWith('incognito','split',undefined);
+    expect(document.querySelector('.workspace-new-menu')).toBeNull();
+    await act(async()=>plus.click());
+    await act(async()=>{rows()[0].dispatchEvent(new KeyboardEvent('keydown',{key:'t',bubbles:true}));});
+    expect(open).toHaveBeenLastCalledWith('terminal','split',undefined);
   } finally {vi.useRealTimers();}
 });
 

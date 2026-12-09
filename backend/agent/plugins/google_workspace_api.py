@@ -60,6 +60,11 @@ def receive_callback(code: str = "", state: str = "", error: str = ""):
     except (ValueError, RuntimeError):
         return HTMLResponse("<h1>Google sign-in expired</h1><p>Return to Vellum and connect again.</p>", status_code=400,
             headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+    if "desktop=1" in return_url:
+        # The app raises its own window; a redirect would open a second Vellum in the browser.
+        title = "Google connected" if result["status"] == "connected" else "Google sign-in did not finish"
+        return HTMLResponse(f"<!doctype html><title>{title}</title><h1>{title}</h1><p>Returning to Vellum. You can close this tab.</p>",
+            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
     separator = "&" if "?" in return_url else "?"
     return RedirectResponse(return_url + separator + "view=apps&google_oauth=" + result["flow_id"], status_code=303,
         headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})

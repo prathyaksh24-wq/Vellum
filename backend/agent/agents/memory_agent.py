@@ -136,7 +136,10 @@ class MemoryAgent:
         provider = orchestrator.provider_extensions.get("hindsight") if orchestrator.provider_extensions else None
         if provider is not None and hasattr(provider, "reflect"):
             try:
-                reflection = provider.reflect(query)
+                from agent.memory.engines.model_gate import chat_waits_for_engine
+
+                with chat_waits_for_engine():
+                    reflection = provider.reflect(query)
             except Exception:  # noqa: BLE001 - reflection is optional
                 reflection = ""
         if not chosen and not reflection:

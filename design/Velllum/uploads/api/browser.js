@@ -68,6 +68,8 @@
     },
     status: function () { return client.request('/api/browser/status', {cache:'no-store'}); },
     suggestions: function (query) { return client.request('/api/browser/suggestions?q=' + encodeURIComponent(String(query || '').slice(0,256)), {cache:'no-store'}); },
+    // The pages visited last, for the new tab page.
+    recentPages: function () { return client.request('/api/browser/suggestions?q=', {cache:'no-store'}); },
     addressSuggestions: function (query, tabs, shortcuts, history, preferences, queries) {
       var value = String(query || '').trim();
       var needle = value.toLowerCase();
@@ -113,6 +115,35 @@
       },this);
       return items.slice(0,8);
     },
+    // Merge what the desktop browser just reported into the last known session state.
+    applyTabState: function (state, event) {
+      // A page on its way is named by its site until it can be shown.
+      var pendingTitle = function (live) { try { return live.pending_url ? new URL(live.pending_url).hostname.replace(/^www\./, '') : 'New tab'; } catch (_) { return 'New tab'; } };
+      var reported = new Map((event.tabs || []).map(function (tab) { return [tab.target_id, tab]; }));
+      var changed = false;
+      var tabs = (state.tabs || []).map(function (tab) {
+        var live = reported.get(tab.native_target_id);
+        if (!live) return tab;
+        var title = live.url === 'about:blank' ? pendingTitle(live) : live.title || tab.title;
+        var next = {url:live.url, title:title, loading:!!live.loading, error:live.error || '', can_go_back:!!live.can_go_back, can_go_forward:!!live.can_go_forward};
+        ['pending_url','favicon'].forEach(function (key) { if (live[key] || tab[key]) next[key] = live[key] || ''; });
+        if (Object.keys(next).every(function (key) { return tab[key] === next[key]; })) return tab;
+        changed = true;
+        return Object.assign({}, tab, next);
+      });
+      var merged = changed ? Object.assign({}, state, {tabs:tabs}) : state;
+      // A report naming the selected tab is the whole tab strip; without one it is only changes.
+      if (!state.running || !reported.has(event.active_target_id)) return merged;
+      var known = new Map(tabs.map(function (tab) { return [tab.native_target_id, tab]; }));
+      tabs = event.tabs.map(function (live, index) {
+        var tab = known.get(live.target_id) || {id:live.target_id, native_target_id:live.target_id, incognito:!!live.incognito, pending_url:live.pending_url || '', favicon:live.favicon || '', url:live.url, title:live.url === 'about:blank' ? pendingTitle(live) : live.title || 'New tab', loading:!!live.loading, error:live.error || '', can_go_back:!!live.can_go_back, can_go_forward:!!live.can_go_forward};
+        var active = live.target_id === event.active_target_id;
+        return tab.active === active && tab.index === index ? tab : Object.assign({}, tab, {active:active, index:index});
+      });
+      var selected = tabs.find(function (tab) { return tab.active; });
+      if (merged.active_tab_id === selected.id && merged.native_target_id === selected.native_target_id && tabs.length === merged.tabs.length && tabs.every(function (tab, index) { return tab === merged.tabs[index]; })) return merged;
+      return Object.assign({}, merged, {tabs:tabs, active_tab_id:selected.id, native_target_id:selected.native_target_id});
+    },
     frame: function () { return client.request('/api/browser/frame', {cache:'no-store'}); },
     viewport: function (rect) {
       // Preserve the panel's aspect ratio within the transport's bounded viewport.
@@ -148,6 +179,8 @@
       var target = new URL(url);
       if (!['http:', 'https:'].includes(target.protocol)) throw new Error('Open an http or https website.');
       var local = ['localhost','127.0.0.1','[::1]'].includes(target.hostname.toLowerCase());
+      // The desktop app never hands a local address to another browser, so it would open nowhere.
+      if (local && window.VellumDesktop && window.VellumDesktop.browser) return 'vellum';
       return (preferences || {})[local ? 'local_link_destination' : 'web_link_destination'] || 'default';
     },
     point: function (rect, frame, clientX, clientY) {

@@ -649,6 +649,11 @@
       } else if (result.conversation && result.conversation.id) {
         upsertConversation(result.conversation);
       }
+      if (Array.isArray(result.deleted_conversation_ids)) result.deleted_conversation_ids.forEach(removeConversation);
+      if (Array.isArray(result.archived_conversations)) result.archived_conversations.forEach(function (row) {
+        var chat = getConversation(row.id);
+        if (chat) upsertConversation(Object.assign({}, chat, {archived: true, revision: row.revision}));
+      });
       if (Array.isArray(result.projects)) updateProjects(result.projects);
       if (Array.isArray(result.conversations)) result.conversations.forEach(upsertConversation);
       if (result.navigation && (!receiptOptions || receiptOptions.applyNavigation !== false)) navigate(result.navigation);

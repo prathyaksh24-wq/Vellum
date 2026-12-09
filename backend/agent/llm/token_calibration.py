@@ -103,14 +103,17 @@ def save(model_id: str, ratios: dict[str, float], *, path: Path | None = None) -
 
 
 def ollama_counter(base_url: str, model: str, *, num_ctx: int = 32768, timeout: float = 300):
-    """Same num_ctx as chat, so measuring never forces a model reload."""
+    """Same num_ctx and num_batch as chat, so measuring never forces a model reload."""
     import httpx
+
+    from agent.llm.context import local_batch
+    from agent.llm.routing.adapters import ollama_keep_alive
 
     def count(text: str) -> int:
         response = httpx.post(base_url.rstrip("/").removesuffix("/v1") + "/api/chat", timeout=timeout, json={
-            "model": model, "stream": False, "keep_alive": "5m",
+            "model": model, "stream": False, "keep_alive": ollama_keep_alive(),
             "messages": [{"role": "user", "content": secrets.token_hex(6) + "\n" + text}],
-            "options": {"num_predict": 1, "num_ctx": num_ctx}})
+            "options": {"num_predict": 1, "num_ctx": num_ctx, "num_batch": local_batch()}})
         response.raise_for_status()
         return int(response.json()["prompt_eval_count"])
     return count

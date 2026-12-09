@@ -121,55 +121,80 @@
     </div>;
   }
 
-  // "Ask or update" / "Tell Vellum what to change": one conversational edit box.
-  function AskBar({placeholder, onMemoryAction, onChanged}) {
+  // "Ask or update" / "Tell Vellum what to change": questions and edits, answered right here on the page.
+  function AskBar({placeholder, onMemoryAction, onChanged, question}) {
     const [text, setText] = useState('');
     const [busy, setBusy] = useState(false);
-    const [result, setResult] = useState(null);
-    const [error, setError] = useState('');
-    const submit = async event => {
+    const [turns, setTurns] = useState([]);
+    const nextId = useRef(0), end = useRef(null), asked = useRef(null);
+    const patch = (id, change) => setTurns(current => current.map(turn => turn.id === id ? {...turn, ...change} : turn));
+    const ask = async (value, answerOnly) => {
+      if (!value || busy) return;
+      const id = ++nextId.current;
+      setBusy(true); setTurns(current => [...current, {id, question:value}]);
+      try {
+        const result = answerOnly ? await api().memoryAsk(value, {answerOnly:true}) : await api().memoryAsk(value);
+        patch(id, {result});
+        if (result.applied && result.applied.length) onChanged();
+      } catch (err) {
+        patch(id, {error:err.message || 'Vellum could not answer. Try again.'});
+        if (!answerOnly) setText(value);
+      } finally { setBusy(false); }
+    };
+    // A "Dive deeper" question from the summary only asks; it never edits memory.
+    useEffect(() => {
+      if (!question || asked.current === question || busy) return;
+      asked.current = question;
+      ask(question.text, true);
+    }, [question, busy]);
+    useEffect(() => {
+      if (turns.length && end.current && end.current.scrollIntoView) end.current.scrollIntoView({block:'end', behavior:'smooth'});
+    }, [turns]);
+    const submit = event => {
       event.preventDefault();
       const value = text.trim();
       if (!value || busy) return;
-      setBusy(true); setError('');
-      try {
-        const reply = await api().memoryAsk(value);
-        setResult(reply); setText('');
-        if (reply.applied && reply.applied.length) onChanged();
-      } catch (err) {
-        setError(err.message || 'Vellum could not update memory. Try again.');
-      } finally { setBusy(false); }
+      setText(''); ask(value, false);
     };
-    const confirmDelete = async item => {
+    const confirmDelete = async (turn, item) => {
       const receipt = await onMemoryAction('memory.entry.delete', {memory_id:item.memory_id});
       if (receipt && ['applied', 'confirmation_required'].includes(receipt.status)) {
-        setResult(current => current && {...current, needs_confirmation:current.needs_confirmation.filter(entry => entry.memory_id !== item.memory_id)});
+        patch(turn.id, {result:{...turn.result, needs_confirmation:turn.result.needs_confirmation.filter(entry => entry.memory_id !== item.memory_id)}});
       }
     };
     const verb = {add:'Added', update:'Updated', suppress:'Stopped using'};
-    return <div className="mp-ask">
-      {(result || error) && <div className="mp-ask-result" role="status">
-        {error && <p className="mp-error">{error}</p>}
-        {result && result.reply && <p>{result.reply}</p>}
-        {result && (result.applied || []).map((entry, index) => <p key={index} className="mp-ask-applied"><b>{verb[entry.op] || 'Changed'}</b> {entry.memory && (entry.memory.title || entry.memory.text)}</p>)}
-        {result && (result.needs_confirmation || []).map(item => <div key={item.memory_id} className="mp-ask-confirm">
-          <span>Delete “{item.text}”?</span>
-          <button type="button" className="btn" onClick={() => confirmDelete(item)}>Delete</button>
+    return <React.Fragment>
+      {turns.length > 0 && <section className="mp-thread" aria-label="Memory conversation" aria-live="polite">
+        {turns.map(({id, question:asking, result, error}) => <div key={id} className="mp-turn">
+          <p className="mp-turn-question">{asking}</p>
+          <div className="mp-turn-answer">
+            {!result && !error && <span className="mp-shimmer">Thinking</span>}
+            {error && <p className="mp-error">{error}</p>}
+            {result && result.reply && <p>{result.reply}</p>}
+            {result && (result.applied || []).map((entry, index) => <p key={index} className="mp-ask-applied"><b>{verb[entry.op] || 'Changed'}</b> {entry.memory && (entry.memory.title || entry.memory.text)}</p>)}
+            {result && (result.needs_confirmation || []).map(item => <div key={item.memory_id} className="mp-ask-confirm">
+              <span>Delete “{item.text}”?</span>
+              <button type="button" className="btn" onClick={() => confirmDelete({id, result}, item)}>Delete</button>
+            </div>)}
+          </div>
         </div>)}
-        <button type="button" className="mp-text-button" onClick={() => { setResult(null); setError(''); }}>Dismiss</button>
-      </div>}
-      <form className="mp-ask-form" onSubmit={submit}>
-        <input aria-label={placeholder} placeholder={placeholder} value={text} disabled={busy} onChange={event => setText(event.target.value)}/>
-        <button type="submit" className="mp-send" aria-label="Send" disabled={busy || !text.trim()}><Icon name="send"/></button>
-      </form>
-    </div>;
+        {!busy && <button type="button" className="mp-text-button" onClick={() => setTurns([])}>Clear</button>}
+        <div className="mp-thread-end" ref={end}/>
+      </section>}
+      <div className="mp-ask">
+        <form className="mp-ask-form" onSubmit={submit}>
+          <input aria-label={placeholder} placeholder={placeholder} value={text} onChange={event => setText(event.target.value)}/>
+          <button type="submit" className="mp-send" aria-label="Send" disabled={busy || !text.trim()}><Icon name="send"/></button>
+        </form>
+      </div>
+    </React.Fragment>;
   }
 
   function Generating() {
     return <div className="mp-generating" role="status"><Icon name="book" size={28}/><span className="mp-shimmer">Generating</span></div>;
   }
 
-  function SummaryBody({summary, onOpenChat}) {
+  function SummaryBody({summary, onAsk}) {
     const label = {new:'New', updated:'Updated', done:'Done', outdated:'No longer true'};
     return <React.Fragment>
       {Array.isArray(summary.changes) && <section className="mp-summary-section mp-changes">
@@ -183,12 +208,12 @@
       </section>)}
       {(summary.dive_deeper || []).length > 0 && <section className="mp-dive">
         <h3>Dive deeper</h3>
-        {summary.dive_deeper.map(prompt => <button key={prompt} type="button" className="mp-dive-link" onClick={() => onOpenChat && onOpenChat(prompt)}><span aria-hidden="true">↳</span><span>{prompt}</span></button>)}
+        {summary.dive_deeper.map(prompt => <button key={prompt} type="button" className="mp-dive-link" onClick={() => onAsk(prompt)}><span aria-hidden="true">↳</span><span>{prompt}</span></button>)}
       </section>}
     </React.Fragment>;
   }
 
-  function AboutYou({onMemoryAction, onOpenChat, onDeleteAll}) {
+  function AboutYou({onMemoryAction, onDeleteAll}) {
     const [phase, setPhase] = useState('loading');
     const [summary, setSummary] = useState(null);
     const [draft, setDraft] = useState('');
@@ -196,6 +221,7 @@
     const [chip, setChip] = useState(null);
     const [notice, setNotice] = useState('');
     const [aboutOpen, setAboutOpen] = useState(false);
+    const [question, setQuestion] = useState(null);
     const [, tick] = useState(0);
     const controller = useRef(null), article = useRef(null), chipRef = useRef(null);
 
@@ -257,7 +283,7 @@
       } catch (err) { setChip(null); setNotice(err.message || 'That could not be changed.'); }
     };
 
-    const showing = phase === 'ready' && summary ? summary : draft ? parseSummaryMarkdown(draft) : null;
+    const showing = phase === 'ready' && summary ? summary : draft ? parseSummaryMarkdown(draft) : phase === 'loading' ? summary : null;
     return <div className="mp-about">
       <header className="mp-about-head">
         <div><h2>About you</h2>{summary && summary.updated_at && phase === 'ready' && <span className="mp-updated">Updated {relativeTime(summary.updated_at)}</span>}</div>
@@ -270,7 +296,7 @@
       </header>
       {notice && <p className="mp-notice" role="status">{notice}</p>}
       <article className="mp-summary" ref={article} onMouseUp={select}>
-        {showing ? <SummaryBody summary={showing} onOpenChat={onOpenChat}/> : phase === 'error' ? null : <Generating/>}
+        {showing ? <SummaryBody summary={showing} onAsk={text => setQuestion({text})}/> : phase === 'error' ? null : <Generating/>}
         {phase === 'error' && <div className="mp-error-block"><p className="mp-error">{error || 'The summary could not be loaded.'}</p><button type="button" className="btn" onClick={() => load(false)}>Try again</button></div>}
         {phase === 'ready' && summary && summary.generated_by === 'fallback' && <p className="mp-footnote">Written without the local model, which was unavailable. Refresh to try again.</p>}
         {chip && <div className="mp-chip" ref={chipRef} style={{top:chip.top, left:chip.left}}>
@@ -285,7 +311,7 @@
           </form>}
         </div>}
       </article>
-      <AskBar placeholder="Ask or update" onMemoryAction={onMemoryAction} onChanged={() => load(false)}/>
+      <AskBar placeholder="Ask or update" question={question} onMemoryAction={onMemoryAction} onChanged={() => load(false)}/>
       {aboutOpen && <Dialog title="About memory" onClose={() => setAboutOpen(false)}>
         <p>Vellum writes this summary from what you’ve told it, what it has inferred from your chats, and what you’ve imported. It stays on this device and is written by your local model.</p>
         <p>Select any text to correct it or tell Vellum not to bring it up again. Things you tell Vellum directly are kept; guesses are archived after 30 days and removed after 90 if automatic management is on.</p>
@@ -471,7 +497,7 @@
     </div>;
   }
 
-  function MemoryPage({onMemoryAction, onOpenChat, onOpenSettings}) {
+  function MemoryPage({onMemoryAction, onOpenSettings}) {
     const [tab, setTab] = useState('about');
     const [revision, setRevision] = useState(0);
     const [deleting, setDeleting] = useState(null);
@@ -512,7 +538,7 @@
         ]}/>
       </header>
       <div className="mp-body">
-        {tab === 'about' && <AboutYou onMemoryAction={act} onOpenChat={onOpenChat} onDeleteAll={startDeleteAll}/>}
+        {tab === 'about' && <AboutYou onMemoryAction={act} onDeleteAll={startDeleteAll}/>}
         {tab === 'topics' && <Topics onMemoryAction={act} revision={revision} onChanged={refresh}/>}
         {tab === 'growth' && <Growth revision={revision}/>}
       </div>

@@ -36,7 +36,8 @@ def test_prompt_keeps_learning_context_below_kernel_and_preserves_correction(mon
     # runtime contract leads; Vellum specifics follow; identity and style sit beneath them.
     assert contract and system.startswith(agent_graph.HARNESS_IDENTITY + "\n\n" + contract)
     assert system.index(contract) < system.index(agent_graph.VELLUM_SYSTEM_PROMPT) < system.index(soul) < system.index(personality)
-    evidence = messages[1]
+    # Per-request memory comes after the conversation, so the prefix stays cacheable.
+    evidence = messages[-1]
     assert evidence.additional_kwargs['vellum_context_layer'] == 'personal_memory'
     boundary = evidence.content.index("## Personal context boundary")
     assert boundary < evidence.content.index("Older inferred preference:")
@@ -44,7 +45,8 @@ def test_prompt_keeps_learning_context_below_kernel_and_preserves_correction(mon
     assert "Current explicit statements and corrections take precedence" in system
     assert "default ambiguous stance to unknown" in system
     assert "report the proposal as pending" in system
-    assert messages[-1] is correction
+    # The latest message is shown with its sent time; the saved message is untouched.
+    assert messages[-2].content.endswith(correction.content) and messages[-2].content.startswith('[sent ')
 
 
 def test_vellum_prompt_includes_runtime_date_grounding(tmp_path: Path, monkeypatch):
@@ -233,7 +235,10 @@ def test_vellum_prompt_keeps_skill_context_relevant_and_hides_specialist_catalog
     assert "BooksAgent" in messages[0].content
     assert "## Available Skills" not in messages[0].content
     assert "book-to-skill" not in messages[0].content
-    assert "Inspect the current diff." in messages[0].content
+    # Selected skill bodies are per-request: they ride in the trailing turn note.
+    assert "Inspect the current diff." not in messages[0].content
+    assert messages[-1].additional_kwargs['vellum_context_layer'] == 'turn_context'
+    assert "Inspect the current diff." in messages[-1].content
 
 
 def test_vellum_prompt_includes_selected_skills_only(tmp_path: Path, monkeypatch):
@@ -272,8 +277,8 @@ def test_vellum_prompt_includes_selected_skills_only(tmp_path: Path, monkeypatch
         "selected_skills": {},
         "match_query": False,
     }
-    assert "### code-review" in messages[0].content
-    assert "Inspect the diff first." in messages[0].content
+    assert "### code-review" in messages[-1].content and "### code-review" not in messages[0].content
+    assert "Inspect the diff first." in messages[-1].content
 
 
 def test_agent_tool_list_includes_progressive_skill_tools(monkeypatch):

@@ -87,10 +87,12 @@ class YoutubeAgent:
         tool_registry: ToolRegistry | None = None,
         synthesizer=None,
         planner=None,
+        video_reader=None,
     ) -> None:
         self.tool_registry = tool_registry
         self.synthesizer = synthesizer
         self.planner = planner
+        self.video_reader = video_reader
         self.youtube_service = youtube_service or (
             None if tool_registry is not None else YoutubeCapabilityService()
         )
@@ -171,7 +173,15 @@ class YoutubeAgent:
         return {"query":query, "at":time.time()}
 
     def answer(self, query: str, *, context: dict | None = None) -> SpecialistResponse:
+        # Delegated tasks often speak about "the user" instead of "me".
+        query = re.sub(r"\b(?:the )?user(?:'s|’s)", "my", query, flags=re.I)
+        query = re.sub(r"\bthe user has\b", "I have", query, flags=re.I)
+        query = re.sub(r"\bthe user\b", "I", query, flags=re.I)
         lowered = query.lower()
+        from agent.plugins.youtube_public import video_id_in
+        video_id = video_id_in(query)
+        if video_id and not re.search(r"\b(?:play|open|queue|download)\b", lowered):
+            return self._answer_video(query, video_id)
         if re.search(r'\bwhat\s+(?:else\s+)?can\s+(?:the\s+)?(?:you|u|yt\s+agent|youtube\s+agent)\s+do\b|\b(?:your|yt\s+agent|youtube\s+agent)\s+capabilities\b', lowered):
             return SpecialistResponse(agent=self.name, status='answered', confidence=1,
                 summary='I can read recent watch history from the YouTube account signed into Vellum’s Browser, find videos from a particular day or creator, count the entries I have captured, and describe recurring channels and topics in that activity. '
@@ -197,7 +207,15 @@ class YoutubeAgent:
             return self._answer_personal_context(query)
         read_request = clear_read_request(query)
         if read_request is not None and read_request.source in {'uploads', 'notifications'}:
-            return self._answer_read_request(read_request, context or {})
+            response = self._answer_read_request(read_request, context or {})
+            # Not a followed creator: look at the channel itself instead of stopping at what is saved.
+            if response.status == 'answered' or read_request.source != 'uploads' or read_request.day_label or self.planner is None:
+                return response
+            try:
+                live = self._search_videos({"query": read_request.creator, "creator": read_request.creator, "max_results": 5})
+            except Exception:
+                return response
+            return self._video_list(live, 5) if live.get("items") else response
         if read_request is not None and read_request.source == "previous":
             return self._answer_read_request(read_request, context or {})
         if self.planner is not None:
@@ -205,17 +223,20 @@ class YoutubeAgent:
                 planned = self.planner(query, context or {})
                 planned = planned if isinstance(planned, YoutubeReadRequest) else YoutubeReadRequest.model_validate(planned)
             except Exception as exc:
-                return SpecialistResponse(agent=self.name, status="error",
-                    summary="I couldn't reliably interpret this YouTube request. " +
-                        ("Select a local model and try again." if isinstance(exc, ValueError) and "local model" in str(exc)
-                         else "The local request interpreter timed out. Try again when the local model is ready." if isinstance(exc, TimeoutError)
-                         else "The local request interpreter failed. Please rephrase or try again."),
-                    analysis="YouTube request interpretation failed: " + type(exc).__name__, confidence=1.0)
-            if planned.source == "public" and read_request is not None:
-                planned = YoutubeReadRequest(source="clarify", view="clarify")
-            if planned.source == "previous" and read_request is not None and read_request.source == "previous":
-                planned = planned.model_copy(update={"reference_kind":read_request.reference_kind, "index":read_request.index})
-            read_request = planned
+                # The wording alone may be clear enough; only guesswork about the user's own account stops here.
+                planned = None
+                if read_request is None and re.search(r"\b(?:my|mine|our|i|i've|we)\b", lowered) and not (
+                        self._is_liked_query(lowered) or self._is_subscriptions_query(lowered)):
+                    return SpecialistResponse(agent=self.name, status="needs_fetch",
+                        summary="I couldn't work out which part of your YouTube account that is about. "
+                            "Say whether you mean watch history, liked videos, subscriptions or notifications.",
+                        analysis="YouTube request interpretation failed: " + type(exc).__name__, confidence=1.0)
+            if planned is not None:
+                if planned.source == "public" and read_request is not None:
+                    planned = YoutubeReadRequest(source="clarify", view="clarify")
+                if planned.source == "previous" and read_request is not None and read_request.source == "previous":
+                    planned = planned.model_copy(update={"reference_kind":read_request.reference_kind, "index":read_request.index})
+                read_request = planned
         if read_request is not None and read_request.source != "public":
             return self._answer_read_request(read_request, context or {})
         if self._is_liked_query(lowered):
@@ -224,8 +245,11 @@ class YoutubeAgent:
             return self._answer_subscriptions(lowered)
         if self._is_account_query(lowered):
             return self._answer_account()
+        # 20 is the request's default for account lists; a search shows five unless asked for a number.
+        limit = min(read_request.limit, 10) if read_request is not None and read_request.limit != 20 else 5
         try:
-            result = self._search_videos({"query": query, "max_results": 5})
+            result = self._search_videos({"query": (read_request.query if read_request is not None else "") or self._search_words(query),
+                "max_results": limit, **({"creator": read_request.creator} if read_request is not None and read_request.creator else {})})
         except Exception as exc:
             return SpecialistResponse(
                 agent=self.name,
@@ -234,6 +258,9 @@ class YoutubeAgent:
                 analysis=f"YouTube search failed: {self._sanitize_error(exc)}",
                 confidence=0.2,
             )
+        return self._video_list(result, limit)
+
+    def _video_list(self, result: dict, limit: int) -> SpecialistResponse:
         items = result.get("items") or []
         providers = {str(provider).strip().lower() for provider in (result.get("providers") or []) if str(provider).strip()}
         if not items:
@@ -245,22 +272,24 @@ class YoutubeAgent:
                 confidence=0.35,
             )
 
-        lines = [f"YoutubeAgent found {min(len(items), 5)} relevant YouTube result(s):"]
+        lines: list[str] = []
         sources: list[SpecialistSource] = []
         used_transcript = False
-        for index, item in enumerate(items[:5], start=1):
+        for index, item in enumerate(items[:limit], start=1):
             title = str(item.get("title") or "Untitled YouTube video").strip()
             channel = str(item.get("channel") or "").strip()
             description = str(item.get("description") or "").strip()
             transcript = str(item.get("transcript") or "").strip()
             detail = transcript or description
             used_transcript = used_transcript or bool(transcript)
-            label = f"[{index}] {title}"
-            if channel:
-                label += f" by {channel}"
+            link = str(item.get("url") or "").strip()
+            label = f"[{self._markdown_label(title)}]({link})" if self._is_youtube_url(link) else self._markdown_label(title)
+            facts = [self._markdown_label(channel), *(str(item.get(key) or "") for key in ("published_at", "duration", "views"))]
+            if any(facts):
+                label += " — " + " · ".join(fact for fact in facts if fact)
             if detail:
-                label += f": {detail[:240]}"
-            lines.append(label)
+                label += ": " + detail[:240]
+            lines.append(f"{index}. {label}")
             url = str(item.get("url") or "").strip()
             if url and self._is_youtube_url(url):
                 sources.append(
@@ -277,7 +306,7 @@ class YoutubeAgent:
         return SpecialistResponse(
             agent=self.name,
             status="answered",
-            summary="\n".join(lines),
+            summary=f"Here {'is the video' if len(lines) == 1 else 'are the videos'} I found on YouTube:\n\n" + "\n".join(lines),
             analysis=(
                 "Used youtube.search_videos through YoutubeCapabilityService"
                 + (" via SerpAPI" if "serpapi" in providers else "")
@@ -286,6 +315,46 @@ class YoutubeAgent:
             sources=sources,
             confidence=0.72 if sources else 0.55,
         )
+
+    @staticmethod
+    def _search_words(query: str) -> str:
+        """A delegated instruction without its "find me videos about" wrapping."""
+        words = re.sub(r"^\s*(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:search|find|look\s+up|look\s+for|show|get|give|recommend|suggest)\b(?:\s+(?:me|us))?"
+            r"(?:\s+(?:on\s+)?(?:youtube|yt))?(?:\s+(?:a|an|the|some|good|best|\d+))*(?:\s+(?:youtube\s+)?videos?)?(?:\s+(?:for|about|on|of))?\s+", "", query, flags=re.I)
+        if words == query:
+            return query
+        return re.sub(r"\s+(?:on|from)\s+(?:youtube|yt)\b", "", words, flags=re.I).strip(" .?!") or query
+
+    def _answer_video(self, query: str, video_id: str) -> SpecialistResponse:
+        payload = {"video_id": video_id}
+        try:
+            video = self.tool_registry.invoke("youtube.fetch_transcript", payload, agent_name=self.name) \
+                if self.tool_registry is not None else self.youtube_service.fetch_transcript(payload)
+        except Exception as exc:
+            return SpecialistResponse(agent=self.name, status="error", confidence=1.0,
+                summary="I couldn't read that YouTube video. It may be private, removed or temporarily unavailable.",
+                analysis="Transcript read failed: " + self._sanitize_error(exc))
+        url = "https://www.youtube.com/watch?v=" + video_id
+        title = str(video.get("title") or "this video")
+        transcript = str(video.get("transcript") or "")
+        if not transcript and not video.get("description"):
+            return SpecialistResponse(agent=self.name, status="error", confidence=1.0,
+                summary=f"I couldn't read [{self._markdown_label(title)}]({url}): it has no captions I can use, or it is private or removed.",
+                analysis="No transcript or description was available.")
+        answer = ""
+        if self.video_reader is not None:
+            try:
+                answer = str(self.video_reader(query, video)).strip()
+            except Exception:
+                answer = ""  # The transcript itself is still useful below.
+        if not answer:
+            answer = "Here is how its transcript begins:\n\n" + transcript[:1500] if transcript else str(video["description"])[:1500]
+        by = f" by {self._markdown_label(str(video['channel']))}" if video.get("channel") else ""
+        return SpecialistResponse(agent=self.name, status="answered", confidence=0.9,
+            summary=f"[{self._markdown_label(title)}]({url}){by}\n\n{answer}",
+            analysis="Read the video's transcript." if transcript else "No transcript was available; used the description.",
+            sources=[SpecialistSource(kind="web", title=title, path_or_url=url,
+                snippet=(transcript or str(video.get("description") or ""))[:500], freshness="recent")])
 
     def _search_videos(self, payload: dict) -> dict:
         if self.tool_registry is not None:
@@ -460,6 +529,10 @@ class YoutubeAgent:
                 suffix = '\n\nI checked the account currently signed into your browser' + (
                     ' and included matching history saved locally.' if result.get('coverage') == 'fresh_and_accumulated_day' else '.') + \
                     ' This is partial history; exact watch times and repeat plays are unavailable.'
+            if result.get('saved_only'):
+                when = str(result.get('saved_at') or '')[:10]
+                suffix = f"\n\nI couldn't refresh from YouTube just now ({result['refresh_problem'].rstrip('.')}), so this is the history saved" + (
+                    f' up to {when}.' if when else ' earlier.')
             if not visible:
                 if request.day_label:
                     day = result.get('requested_day') or request.day_label
@@ -583,10 +656,8 @@ class YoutubeAgent:
                     request = constraint
                 elif constraint.day_label and request.source == 'history':
                     request = request.model_copy(update={'day_label':constraint.day_label})
-            except Exception as exc:
-                return SpecialistResponse(agent=self.name, status="needs_fetch", confidence=1,
-                    summary="The local request interpreter timed out before reading watch history. Try again when the local model is ready."
-                        if isinstance(exc, TimeoutError) else "I couldn't reliably interpret this watch-history request with the local model. Please rephrase or try again.")
+            except Exception:
+                request = constraint  # The recent history still answers most history questions.
         if request.source not in {"history", "previous", "clarify"}:
             return SpecialistResponse(agent=self.name, status="needs_fetch", confidence=1,
                 summary="I couldn't reliably interpret that as a browser watch-history read. Please rephrase.")

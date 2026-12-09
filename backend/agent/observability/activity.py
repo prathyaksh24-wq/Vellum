@@ -31,6 +31,11 @@ def activity_parent(parent_id):
         _PARENT.reset(token)
 
 
+def activity_observed() -> bool:
+    """Whether a chat is showing this work as it happens."""
+    return _SINK.get() is not None
+
+
 def emit_activity(kind, name, *, item_id='', label='', status='in_progress', detail='', source=None, **metadata):
     sink = _SINK.get()
     if sink is None:

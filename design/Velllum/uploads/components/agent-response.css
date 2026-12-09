@@ -242,3 +242,23 @@
 .agent-thought-inline .answer-markdown>p{margin:0 0 8px}
 .agent-thought-inline .answer-markdown>:last-child{margin-bottom:0}
 .agent-work-thought[data-live=true] .agent-work-marker{animation:agent-attending 1.8s ease-in-out infinite}
+/* Terminal commands: live output while running, one line when done. */
+.agent-terminals{display:grid;gap:6px;margin:-8px 0 18px;max-width:100%}
+.agent-terminal{border:1px solid var(--line,var(--agent-line));border-radius:10px;overflow:hidden;min-width:0}
+.agent-terminal-heading{display:flex;align-items:center;gap:9px;width:100%;min-height:34px;padding:6px 11px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.agent-terminal-heading:hover{background:var(--hover,rgba(128,128,128,.08))}
+.agent-terminal-heading:focus-visible{outline:2px solid var(--ember,#b59877);outline-offset:-2px;border-radius:10px}
+.agent-terminal-heading code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:none;padding:0;border:0;font:12px/1.5 var(--font-m,monospace);color:var(--txt2,inherit)}
+.agent-terminal-prompt{font:12px/1.5 var(--font-m,monospace);color:var(--dim,var(--agent-muted))}
+.agent-terminal-status{flex:none;font-size:11.5px;color:var(--dim,var(--agent-muted));font-variant-numeric:tabular-nums}
+.agent-terminal[data-running] .agent-terminal-status{color:var(--ember,inherit)}
+.agent-terminal[data-failed] .agent-terminal-status{color:var(--danger,#e5534b)}
+.agent-terminal-chevron{display:flex;color:var(--dim,var(--agent-muted));transition:transform .16s ease-out}
+.agent-terminal-heading[aria-expanded=true] .agent-terminal-chevron{transform:rotate(180deg)}
+.agent-terminal-body{border-top:1px solid var(--line,var(--agent-line));background:rgba(0,0,0,.14)}
+.agent-terminal-cwd{padding:8px 12px 0;font:11px/1.4 var(--font-m,monospace);color:var(--dim,var(--agent-muted));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-terminal-body pre{margin:0;padding:8px 12px 10px;border:0;background:none;font:12px/1.55 var(--font-m,monospace);color:var(--txt2,inherit);white-space:pre-wrap;overflow-wrap:anywhere}
+.agent-terminal-output{max-height:280px;min-height:20px;overflow:auto;scrollbar-width:thin}
+.agent-terminal-cursor{display:inline-block;width:7px;height:13px;margin-left:2px;vertical-align:-2px;background:currentColor;opacity:.6;animation:agent-terminal-blink 1.1s steps(2,start) infinite}
+@keyframes agent-terminal-blink{to{opacity:0}}
+@media(prefers-reduced-motion:reduce){.agent-terminal-cursor,.agent-terminal-chevron{animation:none;transition:none}}

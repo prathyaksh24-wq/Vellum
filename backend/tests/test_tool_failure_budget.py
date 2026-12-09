@@ -20,7 +20,8 @@ def _turn(results, name="agent_desktop"):
 def test_three_failures_with_different_args_stop_the_turn():
     fail = {"ok": False, "error": {"code": "STALE_REF", "message": "stale"}}
     assert not _failure_budget_spent(_turn([fail, {"ok": True}, fail]))
-    assert _failure_budget_spent(_turn([fail, {"ok": True}, fail, fail]))
+    assert not _failure_budget_spent(_turn([fail, {"ok": True}, fail, fail]))  # progress in between
+    assert _failure_budget_spent(_turn([{"ok": True}, fail, fail, fail]))
 
 
 def test_user_decisions_and_new_turns_do_not_count():

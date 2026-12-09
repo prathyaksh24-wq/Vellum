@@ -8,12 +8,13 @@ about the running harness with ``harness_inspect``.
 from __future__ import annotations
 
 import json
+import re
 import time
 from pathlib import Path
 from typing import Any, Literal
 
 from langchain_core.tools import StructuredTool
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from agent.harness import HarnessError, get_harness, get_plugin_manager
 
@@ -65,8 +66,66 @@ class InspectQuery(BaseModel):
     input: Any = Field(default=None, description="Arguments matching the method's input schema.")
 
 
+_COMMON_WORDS = {"list", "get", "all", "the", "and", "for", "this", "that", "what", "which", "show", "from", "since", "with",
+                 "vellum", "harness", "have", "has", "been", "made", "your", "you", "first", "its", "now"}
+
+
+def method_for(text: str) -> dict[str, Any] | None:
+    """The method a plain sentence asks for: "listChanges source=all", "all changes".
+
+    A small local model writes the query in words. Answering with the directory each
+    time kept one searching for "Changes.listChanges" until the turn timed out.
+    """
+    def words(value: str) -> set[str]:
+        found = re.findall(r"[a-z]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", value).casefold())
+        return {word.removesuffix("s")[:6] for word in found if len(word) > 2 and word not in _COMMON_WORDS}
+
+    pairs = dict(re.findall(r"(\w+)\s*[=:]\s*[\"']?([\w./-]+)", text))
+    asked, squeezed = words(re.sub(r"\w+\s*[=:]\s*\S+", " ", text)), re.sub(r"[^a-z]", "", text.casefold())
+    ranked = []
+    for row in _directory()["providers"]:
+        for item in row["methods"]:
+            name = f"{row['provider']} {item['method']}"
+            score = 2 * len(asked & words(name)) + (10 if item["method"].casefold() in squeezed else 0)
+            ranked.append((score, row["platform"], row["provider"], item))
+    score, platform, provider, item = max(ranked, key=lambda entry: entry[0], default=(0, "", "", {}))
+    if score < 2:
+        return None
+    arguments: dict[str, Any] = {}
+    for key, value in pairs.items():
+        spec = ((item.get("input") or {}).get("properties") or {}).get(key)
+        if spec is None or (spec.get("enum") and value not in spec["enum"]):
+            continue
+        if spec.get("type") == "number":
+            if not value.isdigit():
+                continue
+            arguments[key] = int(value)
+        else:
+            arguments[key] = value.casefold() == "true" if spec.get("type") == "boolean" else value
+    return {"platform": platform, "provider": provider, "method": item["method"], "input": arguments or None}
+
+
 class InspectArgs(BaseModel):
     query: InspectQuery | None = None
+
+    @field_validator("query", mode="before")
+    @classmethod
+    def _from_text(cls, value):
+        """Accept the query written as text: JSON, or "Provider.method"."""
+        if not isinstance(value, str):
+            return value
+        text = value.strip()
+        if text.startswith("{"):
+            try:
+                return json.loads(text)
+            except ValueError:
+                return value
+        match = re.fullmatch(r"(?:(host|client)[./:])?([\w-]+)[.:/](\w+)(?:\(\))?", text)
+        if match:
+            client = match[2] in _CLIENT_PROVIDERS and ("host", match[2]) not in get_harness().providers
+            return {"platform": match[1] or ("client" if client else "host"), "provider": match[2], "method": match[3]}
+        # Anything else in words: the method it describes, or the directory.
+        return method_for(text)
 
 
 def _directory() -> dict[str, Any]:
@@ -288,7 +347,9 @@ HARNESS_INSPECT_DESCRIPTION = (
     "sections, fonts, Petdex) and what has changed about it since its first commit (host Changes.listChanges: the "
     "git history of every commit and pull request, the release history of the interface and harness, and every "
     "runtime plugin change; filter by since, until and query). Omit query to discover "
-    "providers, methods, and input schemas; then query an exact entry from that directory. Read-only: "
+    "providers, methods, and input schemas; then query an exact entry from that directory, for example "
+    'query={"platform":"host","provider":"Changes","method":"listChanges"}. Those methods are not tools: never '
+    "look for them with tool_search. Read-only: "
     "cannot invoke application operations or modify the runtime. Client queries require a connected page. "
     "Author persistent changes as bundles and install them with plugin_manager."
 )
@@ -303,6 +364,7 @@ PLUGIN_MANAGER_DESCRIPTION = (
 )
 
 WORKSPACE_DESCRIPTION = (
+    "Not the user's own pages or notes: \"add X to my Y page\" means their Notion page, so search Notion instead. "
     "Read and write files in the bundle workspace where you author Vellum plugin bundles before installing "
     "them with plugin_manager install_bundle. write returns the file's absolutePath; install_bundle takes the "
     "absolute path of the bundle's package directory."

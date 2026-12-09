@@ -37,6 +37,7 @@ logger = logging.getLogger(__name__)
 KEYRING_SERVICE = "vellum.plugins.slack"
 KEYRING_ACCOUNT = "connection-v1"
 from agent.plugins.credentials import KeyringRecordStore, RECORD_FORMAT, PART_CHARS, MAX_PARTS
+from agent.plugins.grant_refresh import GrantBusy, grant_lock, save_renewed
 
 
 def catalog_failure(error):
@@ -176,15 +177,45 @@ class SlackService(PersistedToolCatalog, KeyringRecordStore):
         if not data.get("access_token"):
             raise SlackError("Sign in with Slack in Plugins first.")
         if data.get("expires_at") and self.clock() >= data["expires_at"] - 60:
-            with self.lock:
-                data = self.load()
-                if data.get("expires_at") and self.clock() >= data["expires_at"] - 60:
-                    if not data.get("refresh_token"):
-                        raise SlackError("Slack authorization expired. Reconnect in Plugins.")
-                    refreshed = self._json(TOKEN, data={"grant_type": "refresh_token", "client_id": data["app"]["client_id"], "refresh_token": data["refresh_token"]})
-                    data = {**data, **self._tokens(refreshed)}
-                    self.save(data)
+            data = self._refresh(data)
         return data
+
+    def _refresh(self, seen):
+        """Renew once under the device-wide lock; keep the old refresh token when
+        Slack leaves it out of the response."""
+        try:
+            with self.lock, grant_lock("slack"):  # always in this order
+                data = self.load()
+                expired = data.get("expires_at") and self.clock() >= data["expires_at"] - 60
+                if data.get("access_token") != seen["access_token"] and not expired:
+                    return data
+                if not data.get("refresh_token"):
+                    raise SlackError("Slack authorization expired. Reconnect in Plugins.")
+                refreshed = self._json(TOKEN, data={"grant_type": "refresh_token", "client_id": data["app"]["client_id"], "refresh_token": data["refresh_token"]})
+                tokens = self._tokens(refreshed)
+                data = {**data, **tokens, "refresh_token": tokens["refresh_token"] or data["refresh_token"],
+                        "refreshed_at": self.clock()}
+                save_renewed(self.save, data)
+                return data
+        except GrantBusy:
+            raise SlackError("Slack is renewing its sign-in. Try again in a moment.") from None
+
+    def renew(self, rejected_token):
+        data = self.load()
+        if data.get("access_token") == rejected_token:
+            if not data.get("refresh_token"):
+                return False
+            data = self._refresh(data)
+        return bool(data.get("access_token")) and data["access_token"] != rejected_token
+
+    def keep_alive(self, idle_seconds):
+        data = self.load()
+        if not data.get("refresh_token") or not data.get("expires_at"):
+            return "nothing to renew"
+        if self.clock() - data.get("refreshed_at", 0) < idle_seconds:
+            return "fresh"
+        self._refresh(data)
+        return "renewed"
 
     def _tokens(self, value):
         token = value.get("access_token")

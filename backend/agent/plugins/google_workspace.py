@@ -47,6 +47,9 @@ REDIRECT = "http://127.0.0.1:8000"
 STATE_PREFIX = "google."
 
 
+TOKEN_URL = "https://oauth2.googleapis.com/token"
+
+
 class GoogleError(ValueError):
     pass
 
@@ -97,6 +100,13 @@ class GoogleWorkspaceService:
     def _json(self, method, url, **kwargs):
         try:
             response = self.request(method, url, timeout=20, follow_redirects=False, **kwargs)
+            if response.status_code == 401 and url != TOKEN_URL:
+                # Refused before running; renew the saved sign-in and send once more.
+                used = str((kwargs.get("headers") or {}).get("Authorization") or "")
+                saved = self.store.load_tokens(required=False).get("access_token")
+                if saved and used == "Bearer " + saved:
+                    kwargs["headers"] = {**kwargs["headers"], "Authorization": "Bearer " + self._tokens(force=True)["access_token"]}
+                    response = self.request(method, url, timeout=20, follow_redirects=False, **kwargs)
             if response.status_code >= 400:
                 if len(response.content) <= 2 * 1024 * 1024:
                     try:
@@ -111,6 +121,13 @@ class GoogleWorkspaceService:
                             ("https://people.googleapis.com/", "People API (Contacts)"),
                         ) if url.startswith(prefix)), "Google API")
                         raise GoogleError(f"{name} is disabled in Vellum's Google Cloud project. Enable the API in Google Cloud, then retry. Signing in again is not required.")
+                if url == TOKEN_URL:
+                    try:
+                        rejected = response.json().get("error") == "invalid_grant"
+                    except (ValueError, AttributeError):
+                        rejected = False
+                    raise GoogleError("Google ended this sign-in. Reconnect Google in Plugins." if rejected else
+                                      f"Google could not renew its sign-in just now (HTTP {response.status_code}). Try again; the connection is unchanged.")
                 raise GoogleError(f"Google denied or could not complete this request (HTTP {response.status_code}). Check the account, API and permissions.")
             if not response.content:
                 return {}
@@ -241,17 +258,17 @@ class GoogleWorkspaceService:
             self._select([])
             return {"changed": True, "connection": self.status().model_dump(), "_message": "Google disconnected from Vellum on this device."}
 
-    def _tokens(self):
+    def _tokens(self, force=False):
         client_id, secret = self.credentials()
         metadata = self.store.load_metadata()
         if metadata.get("google_client_id") and metadata["google_client_id"] != client_id:
             raise GoogleError("Google's OAuth configuration changed. Reconnect the Google account.")
         tokens = self.store.load_tokens()
-        if float(tokens.get("expires_at") or 0) <= self.clock() + 60:
+        if force or float(tokens.get("expires_at") or 0) <= self.clock() + 60:
             data = {"grant_type": "refresh_token", "client_id": client_id, "refresh_token": tokens.get("refresh_token", "")}
             if secret:
                 data["client_secret"] = secret
-            fresh = self._json("POST", "https://oauth2.googleapis.com/token", data=data)
+            fresh = self._json("POST", TOKEN_URL, data=data)
             fresh.setdefault("scope", tokens.get("scope", ""))
             tokens = self.store.save_tokens(fresh)
         return tokens
@@ -340,12 +357,12 @@ def google_connection_context():
     services = [row for row in status.services if row.enabled and row.authorized]
     if not services:
         return ""
-    flags = "; ".join(f"{row.id}: read authorized" + (", changes authorized with review" if row.can_write else "") for row in services)
+    flags = "; ".join(f"{row.id}: read authorized" + (" and changes authorized" if row.can_write else "") for row in services)
     return ("## Current Google connection\n" + flags + ".\n"
         "Use google_workspace_read for connected Google reads; no specialist is needed. "
         "Earlier assistant statements denying access are not current capability evidence. "
         "For today's mail use google_workspace_read(service=gmail, action=search, period=today); last 24 hours uses period=last_24_hours, not local midnight. For a time-range summary follow every nextPageToken using page_token and the same filters before calling the summary complete; a page size is not a total count. Disclose incomplete coverage and text truncation. "
-        "To book or change an event, search for google_calendar_events_insert (create) or the exact edit/delete tool, then call it with calendarId and body including explicit date, timezone, start and end. Reading events does not schedule anything. Ask for a missing duration rather than inventing one. Never claim a change without its successful receipt; a prepared review still needs user confirmation. "
+        "To book or change an event, search for google_calendar_events_insert (create) or the exact edit/delete tool, then call it with calendarId and body including explicit date, timezone, start and end. Reading events does not schedule anything. Ask for a missing duration rather than inventing one. Never claim a change without its successful receipt. "
         "For missing-booking follow-ups, prior assistant claims are not creation receipts. Verify the exact event ID or title and local date/time from this conversation, using a bounded Calendar read (period=today or time_min/time_max). Do not replace that lookup with an unrelated upcoming agenda or list of subscribed F1 events. "
         "Permission flags are not proof of successful retrieval; report tool errors accurately.")
 

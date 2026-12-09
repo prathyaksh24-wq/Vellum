@@ -76,6 +76,8 @@ def test_covered_visual_controls_reference_registered_app_actions(monkeypatch, t
     from agent.plugins.keyed_mcp_controls import keyed_mcp_contribution
     runtime.register_plugin_contribution(keyed_mcp_contribution('brave'))
     runtime.register_plugin_contribution(keyed_mcp_contribution('context7'))
+    from agent.plugins.youtube_player_controls import youtube_player_contribution
+    runtime.register_plugin_contribution(youtube_player_contribution())
     registered = {action.id for action in runtime.catalog().actions}
     assert inventory["covered"]
     assert len({(item["surface"], item["name"]) for item in inventory["covered"]}) == len(inventory["covered"])

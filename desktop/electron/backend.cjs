@@ -107,6 +107,13 @@ async function stalledVellumBackend(port=8000) {
   } catch { return null; }
 }
 
+// backend.pid outlives the backend, so on a normal launch it names a process
+// that is gone. Checking that directly takes no time; PowerShell takes seconds.
+function processExists(pid) {
+  try { process.kill(pid,0); return true; }
+  catch (error) { return error?.code!=='ESRCH'; }
+}
+
 // The backend that holds this workspace's lease (it writes its PID beside the
 // lock). Only a live process running Vellum's own backend entry point counts.
 async function leaseHolderBackend(workspaceRoot) {
@@ -114,7 +121,7 @@ async function leaseHolderBackend(workspaceRoot) {
   try {
     const recorded=JSON.parse(fs.readFileSync(path.join(workspaceRoot,'.api-runtime','backend.pid'),'utf8'));
     const pid=Number(recorded?.pid);
-    if (!Number.isInteger(pid) || pid<=0 || pid===process.pid) return null;
+    if (!Number.isInteger(pid) || pid<=0 || pid===process.pid || !processExists(pid)) return null;
     const script=`$p=Get-CimInstance Win32_Process -Filter "ProcessId=${pid}";if($p){[string]$p.ProcessId+"|"+$p.CommandLine}`;
     const [found,...command]=(await powershell(script)).trim().split('|');
     if (Number(found)!==pid || !/-m\s+agent\.desktop_entry\b/.test(command.join('|'))) return null;

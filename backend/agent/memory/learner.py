@@ -97,7 +97,7 @@ def ask_model(system: str, prompt: str, *, timeout: float = 300.0) -> str:
     """One chat completion from the memory engines' model (OpenAI-compatible endpoints)."""
     from agent.config import get_settings
     from agent.memory.engines.llm_routing import memory_engine_llm
-    from agent.memory.local_llm import shared_context
+    from agent.memory.local_llm import ollama_keep_alive, shared_context
 
     llm = memory_engine_llm()
     if not llm.ready:
@@ -111,6 +111,7 @@ def ask_model(system: str, prompt: str, *, timeout: float = 300.0) -> str:
         # whole answer budget reasoning and return empty content.
         url = llm.base_url.rstrip("/").removesuffix("/v1") + "/api/chat"
         body: dict[str, Any] = {"model": llm.model, "messages": messages, "stream": False, "think": False,
+                                "keep_alive": ollama_keep_alive(),
                                 "format": "json", "options": {"temperature": 0.1, "num_predict": 900,
                                                               **shared_context(llm.model)}}
     else:
@@ -125,6 +126,22 @@ def ask_model(system: str, prompt: str, *, timeout: float = 300.0) -> str:
             body["response_format"] = {"type": "json_object"}
         if llm.api_key:
             headers["Authorization"] = f"Bearer {llm.api_key}"
+    if llm.provider == "ollama":
+        import httpx
+
+        from agent.memory.engines.model_gate import post_json
+
+        try:
+            answer = post_json(url, body, timeout=timeout)
+        except httpx.TimeoutException as exc:
+            raise RuntimeError(f"{llm.provider} took longer than {int(timeout)}s") from exc
+        except httpx.HTTPError as exc:
+            raise ModelUnavailable(f"{llm.provider} unreachable: {exc}") from exc
+        if answer.status_code in {401, 403, 429} or answer.status_code >= 500:
+            raise ModelUnavailable(f"{llm.provider} answered {answer.status_code}")
+        if answer.status_code >= 400:
+            raise RuntimeError(f"{llm.provider} answered {answer.status_code}")
+        return str((answer.json().get("message") or {}).get("content") or "")
     request = urllib.request.Request(url, data=json.dumps(body).encode(), headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - configured provider
@@ -139,8 +156,6 @@ def ask_model(system: str, prompt: str, *, timeout: float = 300.0) -> str:
             # Slow is not down: this conversation backs off and retries, the run goes on.
             raise RuntimeError(f"{llm.provider} took longer than {int(timeout)}s") from exc
         raise ModelUnavailable(f"{llm.provider} unreachable: {exc}") from exc
-    if llm.provider == "ollama":
-        return str((payload.get("message") or {}).get("content") or "")
     message = payload["choices"][0]["message"]
     # Reasoning models on some providers put the answer beside the reasoning.
     return str(message.get("content") or message.get("reasoning_content") or message.get("reasoning") or "")

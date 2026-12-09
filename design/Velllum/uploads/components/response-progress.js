@@ -15,6 +15,8 @@
     if(source.domain && source.domain!=='web')return source.domain;
     try{return new URL(source.url).hostname.replace(/^www\./,'');}catch{return source.title || 'source';}
   };
+  const commandInput=item=>item.metadata?.input?.arguments || item.metadata?.input || {};
+  const isCommand=item=>item.name==='run_command' || item.name==='tool_call' && item.metadata?.input?.name==='run_command';
   function workItems(msg) {
     const entries=new Map();
     for(const item of [...(msg.trace?.steps || []),...(msg.activity || [])]) {
@@ -28,7 +30,9 @@
       // Argument token events are preparation, not additional tool executions.
       if(item.type==='function_call' && !item.name)continue;
       if(item.type==='function_call' && [...entries.values()].some(other=>other!==item && other.name===item.name && /^tool_call/.test(other.type || '')))continue;
-      const input=item.metadata?.input || item.input;
+      // A terminal command has its own row with live output; its tool call is the same run.
+      if(item.type!=='terminal_command' && isCommand(item) && [...entries.values()].some(other=>other.type==='terminal_command' && other.metadata?.command===String(commandInput(item)?.command || '').trim()))continue;
+      const input=item.metadata?.input || item.input || (item.type==='terminal_command'?item.id:undefined);
       const key=item.source ? 'source:'+ (item.source.url || item.source.id || item.id) : null;
       const duplicate=rows.find(row=>key ? row.workKey===key : item.name && row.name===item.name && JSON.stringify(row.metadata?.input || row.input || '')===JSON.stringify(input || '') && stamp(item)>=stamp(row) && Math.abs(stamp(item)-stamp(row))<1000);
       if(duplicate)Object.assign(duplicate,item,{id:duplicate.id,at:duplicate.at,workKey:key});
@@ -39,6 +43,11 @@
   function workLabel(item) {
     const failed=['failed','error','blocked'].includes(item.status), done=ended(item.status);
     const type=item.type || '', name=item.name || '';
+    if(type==='terminal_command') {
+      const phase=item.metadata?.phase, command=String(item.metadata?.command || '').split('\n')[0].slice(0,80);
+      const verb=phase==='approval' && !done?'Waiting for your approval':phase==='denied' || phase==='expired'?'Did not run':phase==='stopped' || item.status==='interrupted'?'Stopped':done?'Ran':'Running';
+      return verb+(command?' · '+command:'');
+    }
     if(failed) {
       const evidence=[name,item.detail,item.metadata?.output].map(v=>typeof v==='string'?v:JSON.stringify(v || '')).join(' ');
       return (/serpapi/i.test(evidence)?'SerpAPI search':human(name) || 'Tool')+(item.status==='blocked'?' blocked':' failed');
@@ -80,7 +89,7 @@
       if(/retry|fallback/.test(type))return {active:true,state:'retrying',label:'Retrying'};
       if(/compact|compress/.test(type))return {active:true,state:'compacting',label:'Working'};
       if(/background/.test(type))return {active:true,state:'background',label:'Working in the background'};
-      if(/reasoning/.test(type))return {active:true,state:'reasoning',label:'Thinking'};
+      if(/reasoning/.test(type))return String(active.detail || '').trim()?{active:true,state:'reasoning',label:'Thinking'}:{active:true,state:'working',label:'Preparing reply'};
       if(/source_reading/.test(type))return {active:true,state:'searching',label:workLabel(active)};
       const web=/(?:^|__)(?:web_search|search_web|websearch|serpapi|tavily_search|brave_search|exa_search|firecrawl_search)(?:$|__)/.test(name);
       if(web || /(?:^|[_:. ])(?:search|retriev)/.test(type+' '+name)) {
@@ -108,7 +117,9 @@
     if(/^(tool_call_preparing|function_call_preparing|function_call_prepared)$/.test(type) || type==='function_call' && !ended(newest.status))
       return {active:true,state:'working',label:name?workLabel({...newest,status:'in_progress'}):'Choosing a tool'};
     if(work.length && ended(newest.status) && !internal.test(type))return {active:true,state:'reasoning',label:'Reviewing results'};
-    return {active:true,state:'reasoning',label:'Thinking'};
+    // "Thinking" is said only once the model's thinking is there to read; until then
+    // it is still reading the conversation.
+    return {active:true,state:'working',label:'Preparing reply'};
   }
   function responseModel(msg) {
     const snapshot=msg.responseModel || {};
@@ -121,5 +132,38 @@
       provider:snapshot.route_provider || (vendor==='ollama'?'ollama':undefined),
     };
   }
-  window.VellumUI={...window.VellumUI,responseProgress,responseModel,workItems,workLabel};
+  // One follower per chat: new text keeps the bottom in view until the reader moves
+  // up, and again only once they come back to the bottom. Any upward move counts at
+  // once; waiting for a distance let each new word pull a slow scroll back down.
+  const followers=new WeakMap();
+  function chatFollower(box) {
+    if(followers.has(box))return followers.get(box);
+    const follower={following:true,toBottom(){follower.following=true;box.scrollTop=box.scrollHeight;last=box.scrollTop;}};
+    let last=box.scrollTop,holding=false;
+    const atBottom=()=>box.scrollHeight-box.scrollTop-box.clientHeight<=24;
+    const passive={passive:true};
+    box.addEventListener('scroll',()=>{
+      const top=box.scrollTop;
+      if(top<last-1 && box.scrollHeight-top-box.clientHeight>1)follower.following=false;
+      else if(top>last && atBottom() && !holding)follower.following=true;
+      last=top;
+    },passive);
+    box.addEventListener('wheel',event=>{
+      if(event.deltaY<0 && box.scrollTop>0)follower.following=false;
+      else if(event.deltaY>0 && atBottom())follower.following=true;
+    },passive);
+    box.addEventListener('keydown',event=>{
+      if(['PageUp','ArrowUp','Home'].includes(event.key) && !event.target.closest?.('input,textarea,[contenteditable="true"]'))follower.following=false;
+    });
+    // Dragging the scrollbar, or a finger on the page.
+    const release=()=>{if(!holding)return;holding=false;if(atBottom())follower.following=true;};
+    box.addEventListener('pointerdown',event=>{
+      if(event.pointerType!=='touch' && !(event.target===box && event.offsetX>=box.clientWidth))return;
+      holding=true;follower.following=false;
+    });
+    for(const name of ['pointerup','touchend','touchcancel'])window.addEventListener(name,release,passive);
+    followers.set(box,follower);
+    return follower;
+  }
+  window.VellumUI={...window.VellumUI,chatFollower,responseProgress,responseModel,workItems,workLabel};
 })();

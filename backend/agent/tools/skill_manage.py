@@ -30,6 +30,34 @@ def _learning() -> SkillLearningWorkflow:
     return _LEARNING
 
 
+def repair_skill_md(name: str, text: str) -> str:
+    """Give a skill the header it needs: models leave it out, or write a description
+    with a colon in it, which is not valid YAML."""
+    import re
+
+    import yaml
+
+    if not str(text or "").strip():
+        return text
+    match = re.match(r"\s*---[ \t]*\r?\n(.*?)\r?\n---[ \t]*(?:\r?\n|$)(.*)", text, re.S)
+    if match:
+        try:
+            if isinstance(yaml.safe_load(match.group(1)), dict):
+                return text.lstrip()
+        except yaml.YAMLError:
+            pass
+        fields = dict(re.findall(r"^([A-Za-z_][\w-]*):[ \t]*(\S.*?)[ \t\r]*$", match.group(1), re.M))
+        fields = {key: value.strip("\"'") for key, value in fields.items()}
+        body = match.group(2)
+    else:
+        fields, body = {}, text
+    if not fields.get("description"):
+        first = next((line.strip("# \t\r") for line in body.splitlines() if line.strip("# \t\r")), name)
+        fields["description"] = first[:200]
+    fields.setdefault("name", name)
+    return "---\n" + yaml.safe_dump(fields, sort_keys=False, allow_unicode=True).strip() + "\n---\n\n" + body.lstrip()
+
+
 @tool
 def skill_manage(
     action: str,
@@ -71,7 +99,7 @@ def skill_manage(
                 coordinator.submit(
                     normalized,
                     name=name,
-                    skill_md=skill_md,
+                    skill_md=repair_skill_md(name, skill_md) if normalized in {"create", "edit"} else skill_md,
                     path=path,
                     content=content,
                     old_text=old_text,

@@ -210,7 +210,7 @@ def test_history_creator_filter_uses_creator_not_video_title(tmp_path):
 
 
 def test_worker_routes_fresh_history_to_background_reader(monkeypatch):
-    from agent.mcp.playwright_tools import _PlaywrightMcpClient
+    from agent.mcp.browser_runtime import _BrowserClient
     from agent.mcp import youtube_history_page
 
     async def fresh_snapshot(*, url=None):
@@ -220,20 +220,20 @@ def test_worker_routes_fresh_history_to_background_reader(monkeypatch):
     async def unexpected_configured_read(*_args, **_kwargs):
         pytest.fail('Fresh account history must use the temporary-tab reader')
 
-    worker = _PlaywrightMcpClient()
+    worker = _BrowserClient()
     worker._dedicated = SimpleNamespace(youtube_history=fresh_snapshot, _browser_preferences=lambda:BrowserPreferences())
     monkeypatch.setattr(youtube_history_page, 'read_history', unexpected_configured_read)
     assert asyncio.run(worker.session('youtube_history'))['status'] == 'ready'
 
 
 def test_worker_configured_refresh_skips_busy_and_forwards_history_url(monkeypatch):
-    from agent.mcp.playwright_tools import _PlaywrightMcpClient
+    from agent.mcp.browser_runtime import _BrowserClient
     from agent.mcp import youtube_history_page
 
     async def unexpected_read(*_args, **_kwargs):
         pytest.fail('A skipped refresh must not read or launch a browser')
 
-    worker = _PlaywrightMcpClient()
+    worker = _BrowserClient()
     monkeypatch.setattr(youtube_history_page, 'read_history', unexpected_read)
     arguments = {'url': 'https://www.youtube.com/feed/history', 'automatic': True}
     worker._busy = True

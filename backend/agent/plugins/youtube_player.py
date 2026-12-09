@@ -9,6 +9,10 @@ an HLS master playlist that plays without a PO token or JavaScript challenge
 solving, and without ads. googlevideo.com sends no CORS headers, so the UI
 cannot fetch the playlists or segments itself: every URL is rewritten to a signed
 local relay URL, and the relay only forwards signed URLs on YouTube's hosts.
+
+For some videos YouTube lists HLS renditions that do not exist (every audio track answers
+404). Their plain MP4 streams still work, so a retry that finds HLS broken plays those,
+through HLS playlists built here from each file's segment index.
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ import hashlib
 import hmac
 import re
 import secrets
+import struct
 import time
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator, Callable
@@ -33,6 +38,7 @@ PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false"
 VISITOR_URL = "https://www.youtube.com/youtubei/v1/visitor_id?prettyPrint=false"
 WEB_VERSION = "2.20251120.01.00"
 RELAY_PREFIX = "/api/plugins/youtube/media/"
+DIRECT_PREFIX = "/api/plugins/youtube/direct/"
 VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{11}$")
 STREAM_TTL = 4 * 3600
 VISITOR_TTL = 3600
@@ -178,14 +184,19 @@ class YouTubePlayer:
                     break
                 if visitor and attempt >= 2:
                     self._ios_visitor = ""
-        if not _hls_url(data):
-            raise PlaybackError(f"{spec.label}: no HLS manifest")
+        live = bool((data.get("videoDetails") or {}).get("isLive"))
+        if not _hls_url(data) and (live or not _direct_formats(data)):
+            raise PlaybackError(f"{spec.label}: no playable stream")
         return _player_info(video_id, data, spec.source)
 
     # ── public API ──
-    async def resolve(self, video_id: str) -> dict[str, Any]:
+    async def resolve(self, video_id: str, attempt: int = 0) -> dict[str, Any]:
+        """`attempt` counts retries after a failed playback: the cached stream is dropped, the new
+        one is checked (then not used at all), and the video's plain MP4 streams stand in for it."""
         if not valid_video_id(video_id):
             raise ValueError("Not a YouTube video id")
+        if attempt:
+            self._streams.pop(video_id, None)
         cached = self._streams.get(video_id)
         if cached and self.clock() - cached.at < STREAM_TTL:
             return cached.info
@@ -199,6 +210,9 @@ class YouTubePlayer:
             for spec in CLIENTS:
                 try:
                     info = await self._resolve_with(video_id, spec)
+                    if info["formats"] and not info["is_live"] and (
+                            not info["hls_url"] or attempt > 1 or (attempt and not await self._hls_works(info["hls_url"]))):
+                        info = {**info, "source": spec.source + "-direct", "hls_url": "", "token": secrets.token_hex(4)}
                 except PlaybackError as error:
                     errors.append(str(error))
                     unavailable = unavailable or error.unavailable
@@ -212,10 +226,75 @@ class YouTubePlayer:
 
     def playback(self, info: dict[str, Any]) -> dict[str, Any]:
         """The UI's view of a resolved video: metadata plus the local relay URL of its master playlist."""
-        public = {key: value for key, value in info.items() if key not in {"hls_url", "captions"}}
+        public = {key: value for key, value in info.items() if key not in {"hls_url", "captions", "formats", "token"}}
         captions = [{key: value for key, value in track.items() if key != "url"} | {"src": self.relay_url(track["url"])}
                     for track in info.get("captions") or [] if _allowed_upstream(track.get("url", ""))]
-        return {**public, "captions": captions, "hls": self.relay_url(info["hls_url"])}
+        hls = self.relay_url(info["hls_url"]) if info["hls_url"] else f"{DIRECT_PREFIX}{info['video_id']}/{info['token']}/master.m3u8"
+        return {**public, "captions": captions, "hls": hls}
+
+    async def _hls_works(self, master: str) -> bool:
+        """Whether the audio and the first picture quality of an HLS master playlist really exist."""
+        async def text(url: str) -> str | None:
+            try:
+                response = await self.client().get(url, headers={"User-Agent": VISIONOS.user_agent})
+            except httpx.HTTPError:
+                return None
+            return response.text if response.status_code < 400 else None
+
+        playlist = await text(master)
+        if playlist is None:
+            return False
+        lines = playlist.splitlines()
+        audio = [line for line in lines if line.startswith("#EXT-X-MEDIA:") and "TYPE=AUDIO" in line]
+        audio = [line for line in audio if _original_audio(line)] or audio
+        urls = [match.group(1) for line in audio[-1:] if (match := re.search(r'URI="([^"]+)"', line))]
+        urls += [line for line in lines if line.strip() and not line.startswith("#")][:1]
+        found = await asyncio.gather(*(text(urljoin(master, url)) for url in urls if _allowed_upstream(urljoin(master, url))))
+        return all(part is not None for part in found)
+
+    def direct_master(self, video_id: str, token: str) -> str | None:
+        """The master playlist of a video played from its plain MP4 streams."""
+        formats = self._direct(video_id, token)
+        if formats is None:
+            return None
+        lines = ["#EXTM3U", "#EXT-X-INDEPENDENT-SEGMENTS"]
+        audio = [f for f in formats if f["kind"] == "audio"]
+        for f in audio:
+            chosen = "YES" if f["default"] else "NO"
+            lines.append(f'#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="{f["name"]}",LANGUAGE="{f["lang"]}",'
+                         f'DEFAULT={chosen},AUTOSELECT={chosen},URI="{f["index"]}.m3u8"')
+        for f in formats:
+            if f["kind"] == "video":
+                codecs = ",".join([f["codecs"], *(a["codecs"] for a in audio[:1])])
+                bandwidth = f["bitrate"] + max((a["bitrate"] for a in audio), default=0)
+                lines.append(f'#EXT-X-STREAM-INF:BANDWIDTH={bandwidth},CODECS="{codecs}",RESOLUTION={f["width"]}x{f["height"]},'
+                             f'FRAME-RATE={f["fps"]}' + (',AUDIO="a"' if audio else ""))
+                lines.append(f'{f["index"]}.m3u8')
+        return "\n".join(lines) + "\n"
+
+    async def direct_playlist(self, video_id: str, token: str, index: int) -> str | None:
+        """One MP4 stream as a media playlist: its segment index (sidx) gives the byte ranges."""
+        formats = self._direct(video_id, token)
+        f = next((f for f in formats or [] if f["index"] == index), None)
+        if f is None or not _allowed_upstream(f["url"]):
+            return None
+        start, end = f["sidx"]
+        status, _, body = await self.fetch(f["url"], f"bytes={start}-{end}")
+        if status >= 400:
+            raise PlaybackError(f"YouTube refused the stream ({status})")
+        data = body if isinstance(body, bytes) else b"".join([chunk async for chunk in body])
+        segments = parse_sidx(data, end + 1)
+        url = self.relay_url(f["url"])
+        lines = ["#EXTM3U", "#EXT-X-VERSION:7", "#EXT-X-PLAYLIST-TYPE:VOD",
+                 f"#EXT-X-TARGETDURATION:{int(max(s[2] for s in segments)) + 1}",
+                 f'#EXT-X-MAP:URI="{url}",BYTERANGE="{f["init"][1] - f["init"][0] + 1}@{f["init"][0]}"']
+        for offset, size, seconds in segments:
+            lines += [f"#EXTINF:{seconds:.5f},", f"#EXT-X-BYTERANGE:{size}@{offset}", url]
+        return "\n".join([*lines, "#EXT-X-ENDLIST"]) + "\n"
+
+    def _direct(self, video_id: str, token: str) -> list[dict[str, Any]] | None:
+        cached = self._streams.get(video_id)
+        return cached.info["formats"] if cached and cached.info.get("token") == token else None
 
     def relay_url(self, upstream: str) -> str:
         payload = _b64(upstream.encode())
@@ -305,6 +384,61 @@ def _hls_url(data: dict[str, Any]) -> str:
     return str((data.get("streamingData") or {}).get("hlsManifestUrl") or "")
 
 
+def parse_sidx(data: bytes, after: int) -> list[tuple[int, int, float]]:
+    """An MP4 segment index as (offset, size, seconds); `after` is the file offset just past it."""
+    try:
+        if data[4:8] != b"sidx":
+            raise PlaybackError("The stream has no segment index")
+        version = data[8]
+        timescale = struct.unpack_from(">I", data, 16)[0]
+        at = 20 + (16 if version else 8)
+        offset = after + struct.unpack_from(">Q" if version else ">I", data, at - (8 if version else 4))[0]
+        count = struct.unpack_from(">H", data, at + 2)[0]
+        segments = []
+        for i in range(count):
+            size, duration, _ = struct.unpack_from(">III", data, at + 4 + i * 12)
+            size &= 0x7FFFFFFF
+            segments.append((offset, size, duration / timescale))
+            offset += size
+    except (struct.error, IndexError, ZeroDivisionError) as error:
+        raise PlaybackError("The stream's segment index is unreadable") from error
+    if not segments:
+        raise PlaybackError("The stream's segment index is empty")
+    return segments
+
+
+def _direct_formats(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The MP4 streams HLS can carry: H.264 at each size (AV1 above that) and AAC in each language."""
+    picked: dict[tuple, dict[str, Any]] = {}
+    for item in (data.get("streamingData") or {}).get("adaptiveFormats") or []:
+        mime = re.match(r'(video|audio)/mp4; codecs="([^"]+)"', str(item.get("mimeType") or ""))
+        ranges = item.get("initRange"), item.get("indexRange")
+        if not mime or not item.get("url") or not all(ranges) or item.get("isDrc"):
+            continue
+        kind, codecs = mime.groups()
+        if not codecs.startswith(("avc1", "av01", "mp4a")):
+            continue
+        init, sidx = ((int(r["start"]), int(r["end"])) for r in ranges)
+        track = item.get("audioTrack") or {}
+        name = re.sub(r'["\r\n]', "", str(track.get("displayName") or "Default"))
+        entry = {"kind": kind, "codecs": codecs, "url": str(item["url"]), "init": init, "sidx": sidx, "bitrate": int(item.get("bitrate") or 1),
+                 "width": int(item.get("width") or 0), "height": int(item.get("height") or 0), "fps": int(item.get("fps") or 30),
+                 "name": name, "lang": re.sub(r"[^A-Za-z0-9-]", "", str(track.get("id") or "").split(".")[0]),
+                 "default": bool(track.get("audioIsDefault")) or name.lower().endswith("original")}
+        key = (kind, name) if kind == "audio" else (kind, codecs[:4], entry["height"], entry["fps"] > 49)
+        if key not in picked or entry["bitrate"] > picked[key]["bitrate"]:
+            picked[key] = entry
+    formats = list(picked.values())
+    h264 = max((f["height"] for f in formats if f["codecs"].startswith("avc1")), default=0)
+    formats = [f for f in formats if not f["codecs"].startswith("av01") or f["height"] > h264]
+    audio = [f for f in formats if f["kind"] == "audio"]
+    if audio and not any(f["default"] for f in audio):
+        audio[0]["default"] = True
+    if not any(f["kind"] == "video" for f in formats):
+        return []
+    return [{**f, "index": index} for index, f in enumerate(formats)]
+
+
 def _player_info(video_id: str, data: dict[str, Any], source: str) -> dict[str, Any]:
     details = data.get("videoDetails") or {}
     thumbs = (details.get("thumbnail") or {}).get("thumbnails") or []
@@ -322,6 +456,7 @@ def _player_info(video_id: str, data: dict[str, Any], source: str) -> dict[str, 
         "thumbnail": str(thumbs[-1].get("url") or "") if thumbs else f"https://i.ytimg.com/vi/{video_id}/hqdefault.jpg",
         "source": source,
         "hls_url": _hls_url(data),
+        "formats": _direct_formats(data),
         "storyboard": parse_storyboard(str((data.get("storyboards") or {}).get("playerStoryboardSpecRenderer", {}).get("spec") or ""), length),
         "captions": _caption_tracks(data),
     }

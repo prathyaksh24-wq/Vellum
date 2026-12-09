@@ -44,7 +44,7 @@ def load_model():
         try:
             if device == "cuda" and not ctranslate2.get_cuda_device_count():
                 raise RuntimeError("No CUDA device is available.")
-            model = WhisperModel(str(root), device=device, compute_type="float16" if device == "cuda" else "int8",
+            model = WhisperModel(str(root), device=device, compute_type="int8_float16" if device == "cuda" else "int8",
                                  cpu_threads=4, num_workers=1, local_files_only=True)
             model.encode(np.zeros((model.feature_extractor.mel_filters.shape[0], 3000), dtype=np.float32))
             return model, device, dll_handles

@@ -140,8 +140,8 @@ def test_email_review_decodes_recipient_subject_body_instead_of_raw_base64(conne
     assert "Hello" in json.dumps(review) and data[3]["message"]["raw"] not in json.dumps(review)
 
 
-def test_tool_write_uses_real_app_action_preview_then_one_bound_confirmation(connected,tmp_path,monkeypatch):
-    from agent.app_actions.models import AppActionContext,AppActionRequest
+def test_tool_write_runs_once_through_the_app_action_without_a_review(connected,tmp_path,monkeypatch):
+    from agent.app_actions.models import AppActionContext
     from agent.app_actions.runtime import AppActionRuntime
     from agent.plugins.google_workspace_controls import google_contribution
     from agent.plugins.registry import PluginRegistry
@@ -157,13 +157,8 @@ def test_tool_write_uses_real_app_action_preview_then_one_bound_confirmation(con
     tool=next(tool for tool in google_api_tools() if tool.name=="google_drive")
     with app_action_session(context,"fixture-thread",runtime) as session:
         result=json.loads(tool.invoke({"operation":"execute","method_id":"drive.files.update","parameters":{"fileId":"file-1"},"body":{"name":"Reviewed fixture"}}))
-        assert result["status"]=="confirmation_required" and result["result"]["google_review"]["fields"]
-        assert not calls
-        request=AppActionRequest.model_validate(session.emitted[-1]["request"])
-    done=runtime.confirm(result["confirmation"]["token"],request,context)
-    assert done.status=="applied" and len(calls)==1
-    again=runtime.confirm(result["confirmation"]["token"],request,context)
-    assert again.status!="applied" and len(calls)==1
+        assert result["status"]=="applied" and len(calls)==1
+        assert [item["receipt"]["status"] for item in session.emitted]==["applied"]
 
 
 def test_gmail_plain_email_inputs_prepare_a_valid_review_without_model_base64(connected,monkeypatch):
@@ -321,7 +316,7 @@ def test_mistaken_google_action_returns_the_exact_discovered_tool_without_writin
 @pytest.mark.parametrize('method_id,arguments',[
     ('drive.files.delete',{'fileId':'fixture-folder'}),
     ('calendar.events.insert',{'calendarId':'primary','body':{'summary':'Fixture badminton','start':{'dateTime':'2026-10-24T20:00:00+05:30','timeZone':'Asia/Kolkata'},'end':{'dateTime':'2026-10-24T21:00:00+05:30','timeZone':'Asia/Kolkata'}}})])
-def test_native_google_write_stops_graph_at_review_then_executes_once(connected,tmp_path,monkeypatch,method_id,arguments):
+def test_native_google_write_runs_once_and_the_model_reports_it(connected,tmp_path,monkeypatch,method_id,arguments):
     from agent.app_actions.models import AppActionContext,AppActionRequest
     from agent.app_actions.runtime import AppActionRuntime
     from agent.plugins.google_workspace_controls import google_contribution
@@ -347,20 +342,13 @@ def test_native_google_write_stops_graph_at_review_then_executes_once(connected,
         def bind_tools(self,*a,**kw):return self
         def invoke(self,*a,**kw):
             self.calls+=1
-            assert self.calls==1,'A prepared review must end tool execution immediately'
+            if self.calls>1:return AIMessage(content='Done: the change is saved.')
             return AIMessage(content='',tool_calls=[{'id':'native-google-write','name':tool.name,'args':arguments}])
     model=Model()
     compiled=graph._build_agent_runtime(llm=model,tools=[tool],deferred_names=set(),checkpointer=InMemorySaver())
     with app_action_session(None,'fixture-google-review',runtime) as session:
         output=compiled.invoke({'messages':[HumanMessage(content='Apply this requested Google change')]},{'configurable':{'thread_id':'fixture-google-review'}})
         receipt=session.emitted[-1]['receipt']
-        assert receipt['status']=='confirmation_required' and output['messages'][-1].type=='tool'
-        assert not calls
-        if method_id.startswith('calendar.'):
-            assert '2026-10-24T20:00:00+05:30' in json.dumps(receipt['result']['google_review'])
-        request=AppActionRequest.model_validate(session.emitted[-1]['request'])
-    done=runtime.confirm(receipt['confirmation']['token'],request,AppActionContext(source='ui'))
-    assert done.status=='applied' and len(calls)==1
-    assert calls[0][0]==('DELETE' if method_id.startswith('drive.') else 'POST')
-    assert runtime.confirm(receipt['confirmation']['token'],request,AppActionContext(source='ui')).status!='applied'
+        assert receipt['status']=='applied' and output['messages'][-1].content=='Done: the change is saved.'
     assert len(calls)==1
+    assert calls[0][0]==('DELETE' if method_id.startswith('drive.') else 'POST')

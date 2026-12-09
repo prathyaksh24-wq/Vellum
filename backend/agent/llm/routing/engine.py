@@ -276,7 +276,7 @@ class RoutingEngine:
                         policy=policy,
                         max_tokens=effective_max_tokens,
                         reasoning_mode=reasoning_mode,
-                        **({"context_length": budget.window, "thinking_capable": self._thinking_capable(target.model)} if target.provider == "ollama" else {}),
+                        **({"context_length": self._ollama_window(target, budget), **self._thinking_options(target.model)} if target.provider == "ollama" else {}),
                         **({"attempt_timeout": attempt_timeout} if target.provider == "openrouter" and attempt_timeout else {}),
                     )
                     attempt_tools = () if retry_without_tools else tools
@@ -408,9 +408,25 @@ class RoutingEngine:
         )
 
     @staticmethod
-    def _thinking_capable(model_id: str) -> bool:
+    def _ollama_window(target: FallbackTarget, budget: Any) -> int:
+        """The num_ctx Ollama gets: chat's window for the model, never a smaller budget.
+
+        A specialist's 16k budget at num_ctx 16384 made Ollama unload the chat
+        copy and reload the model on every delegation, and again when chat
+        resumed. The budget still bounds the projected prompt (fit_context).
+        """
+        from agent.llm.context import local_load_window
+        try:
+            return max(int(budget.window), local_load_window(target.model))
+        except Exception:  # noqa: BLE001 - sizing unavailable: the budget alone is still safe
+            return int(budget.window)
+
+    @staticmethod
+    def _thinking_options(model_id: str) -> dict[str, bool]:
         from agent.llm.providers import get_provider_registry
-        return 'thinking' in get_provider_registry().model_capabilities(model_id)
+        capabilities = get_provider_registry().model_capabilities(model_id)
+        return {'thinking_capable': 'thinking' in capabilities,
+                'thinking_by_default': 'thinking_by_default' in capabilities}
 
     @staticmethod
     def _visible_chunk(chunk: Any) -> bool:
@@ -521,7 +537,7 @@ class RoutingEngine:
                         policy=policy,
                         max_tokens=effective_max_tokens,
                         reasoning_mode=reasoning_mode,
-                        **({"context_length": budget.window, "thinking_capable": self._thinking_capable(target.model)} if target.provider == "ollama" else {}),
+                        **({"context_length": self._ollama_window(target, budget), **self._thinking_options(target.model)} if target.provider == "ollama" else {}),
                     )
                     attempt_tools = () if retry_without_tools else tools
                     if attempt_tools:

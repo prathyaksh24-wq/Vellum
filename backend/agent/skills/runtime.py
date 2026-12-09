@@ -16,7 +16,6 @@ SKILLS_PATH = REPO_ROOT / ".skills"
 CORE_TOOL_NAMES = {
     "browser_action",
     "browser_back",
-    "browser_cdp",
     "browser_click",
     "browser_close",
     "browser_console",

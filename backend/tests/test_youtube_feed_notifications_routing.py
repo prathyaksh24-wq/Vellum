@@ -104,12 +104,21 @@ def test_notification_answer_uses_canonical_inbox_before_planner(notification_se
     assert '2 retained upload notifications' in agent.answer('how many youtube notifications are in my history?').summary
 
 
-def test_cloud_profile_cannot_read_local_notifications(notification_service):
+def test_notifications_read_the_same_on_a_cloud_model(notification_service):
     from agent.profiles.execution import ProfileExecution,profile_execution
     service,_=notification_service
     context=ProfileExecution('YoutubeAgent','openai:gpt-4.1',None,'','',{},'','thread')
-    with profile_execution(context),pytest.raises(ValueError,match='local only'):
-        service.notifications({})
+    with profile_execution(context):
+        assert service.notifications({})['action']=='youtube.notifications'
+
+
+def test_the_profile_may_read_everything_the_agent_uses():
+    import re
+    from pathlib import Path
+    from agent.agents import youtube
+    from agent.profiles.models import builtin_profiles
+    used=set(re.findall(r"invoke\(\s*['\"](youtube\.\w+)",Path(youtube.__file__).read_text(encoding='utf-8')))
+    assert 'youtube.notifications' in used and used<=set(builtin_profiles()['YoutubeAgent'].tools.allow)
 
 
 @pytest.mark.parametrize('payload',[{'limit':101},{'view':'all'},{'account_id':'other'}])

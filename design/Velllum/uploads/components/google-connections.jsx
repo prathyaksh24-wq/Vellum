@@ -61,7 +61,7 @@
       setBusy(true);setError('');
       try{
         const return_url=window.location.origin+window.location.pathname+(new URLSearchParams(window.location.search).get('desktop')==='1'?'?desktop=1':'');
-        const result=await dispatch('google.connection.configure',{services:selected,return_url,force_signin:forceSignIn,open_browser:!!window.VellumDesktop?.invoke,access});
+        const result=await dispatch('google.connection.configure',{services:selected,return_url,force_signin:forceSignIn,open_browser:false,access});
         if(result?.flow){setFlow(result.flow);setOpen(false);api.plugins.navigateToGoogle(result.flow);}
         else if(result?.connection){accept(result.connection);setOpen(false);onChanged?.();}
       }catch(err){setError(err.message);}finally{setBusy(false);}

@@ -2,9 +2,6 @@
 .browser-heading{display:flex;align-items:center;gap:8px;padding:0 10px;min-height:46px;background:var(--bg);flex-shrink:0;border-bottom:1px solid var(--line)}
 .browser-brand{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:600;white-space:nowrap}
 .browser-brand .brand-brave{color:#fa7336}
-.browser-status{display:flex;gap:6px;align-items:center;font-size:11px;color:var(--txt);white-space:nowrap}
-.browser-status i{width:6px;height:6px;border-radius:50%;background:var(--dim)}
-.browser-status i.live{background:#58c98b}
 .browser-heading-actions{margin-left:auto;display:flex;align-items:center;gap:4px;flex-shrink:0}
 .browser-button,.browser-icon,.browser-link,.browser-tab button{font:inherit;color:inherit;cursor:pointer;border:0}
 .browser-button{display:flex;gap:6px;align-items:center;background:var(--active);padding:6px 10px;border-radius:6px;font-size:12px;white-space:nowrap;min-height:32px}
@@ -18,10 +15,13 @@
 .browser-tab.active{background:var(--input)}
 .browser-tab>button:first-child{display:flex;align-items:center;gap:7px;flex:1;min-width:0;background:transparent;white-space:nowrap;text-align:left;padding:7px 8px 7px 0;font-size:12px}
 .browser-tab>button:first-child>span:last-child{overflow:hidden;text-overflow:ellipsis}
-.browser-address-row{display:flex;gap:6px;align-items:center;padding:8px;flex-shrink:0;background:var(--input);border-bottom:1px solid var(--line)}
-.browser-omnibox{display:flex;align-items:center;gap:9px;flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;transition:border-color .15s ease}
-.browser-omnibox:focus-within{border-color:var(--ember)}
-.browser-address-row input{flex:1;min-width:0;border:0;outline:none!important;background:transparent;padding:8px 0;color:var(--txt);font:inherit;font-size:13px;caret-color:var(--txt)}
+.browser-address-row{display:flex;gap:2px;align-items:center;padding:4px 8px;min-height:40px;flex-shrink:0;background:var(--bg);border-bottom:1px solid var(--line)}
+.browser-omnibox{display:flex;align-items:center;min-width:0;border:1px solid transparent;border-radius:8px;background:transparent;padding:0 8px;cursor:text}
+.browser-omnibox:hover{background:var(--hover)}
+.browser-omnibox:focus-within{background:var(--input);border-color:var(--ember)}
+.browser-omnibox input::placeholder{color:var(--dim)}
+.browser-omnibox input:focus-visible{outline:none}
+.browser-address-row input{flex:1;min-width:0;border:0;outline:none!important;background:transparent;padding:5px 0;color:var(--txt);font:inherit;font-size:13px;caret-color:var(--txt)}
 .browser-screen{flex:1;min-height:0;background:#151515;display:flex;align-items:center;justify-content:center;overflow:hidden;outline-offset:-3px!important}
 .browser-screen>img{width:100%;height:100%;object-fit:contain;user-select:none;pointer-events:none}
 .browser-native-surface{position:absolute;inset:0;overflow:hidden}.browser-native-surface>img{width:100%;height:100%;object-fit:fill;pointer-events:none}
@@ -44,7 +44,7 @@
 .browser-empty p{font-size:13px;line-height:1.7;color:var(--dim);margin:0}
 .browser-link{background:transparent;padding:0;text-decoration:underline;text-underline-offset:3px;font-size:11px;color:var(--txt)}
 .browser-downloads,.browser-session-menu{position:absolute;right:12px;top:98px;width:min(380px,calc(100% - 24px));z-index:5;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:0 12px 32px #0005}
-.browser-session-menu{top:46px;width:240px;font-size:12px}
+.browser-session-menu{top:42px;right:8px;width:240px;font-size:12px}
 .browser-session-menu p{color:var(--dim);margin:8px 0 16px;line-height:1.5}
 .browser-downloads-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;font-size:13px}
 .browser-download{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:12px}
@@ -53,10 +53,6 @@
 .browser-download small{display:block;margin-top:5px;color:var(--dim)}
 .browser-downloads p{font-size:12px;color:var(--dim)}
 .browser-error{padding:10px 16px;display:flex;gap:16px;align-items:center;font-size:12px;line-height:1.5;background:var(--active);flex-shrink:0}
-.browser-signin-notice{padding:8px 12px 8px 16px;display:flex;gap:12px;align-items:center;font-size:12px;line-height:1.5;background:var(--active);color:var(--txt2);flex-shrink:0}
-.browser-signin-notice>span{flex:1;min-width:0}
-.browser-signin-notice>svg{flex-shrink:0;color:var(--dim)}
-.browser-signin-notice .browser-button{white-space:nowrap}
 .body.browser-active .sidebar{background:color-mix(in srgb,var(--bg) 92%,transparent)}
  .body.browser-active .workspace-split>.main{background:transparent;overflow:hidden}
 .body.browser-active .msgs{padding:24px 24px 16px}
@@ -73,7 +69,7 @@
 .browser-more-arrow{margin-left:auto;transition:transform .15s ease}
 .browser-more-arrow.open{transform:rotate(90deg)}
 .browser-expanded{flex:1 1 100%;min-width:0;margin:0;z-index:130}
-@media(max-width:1100px){.browser-status{display:none}.browser-heading{gap:6px;padding:0 8px}.browser-heading-actions{gap:2px}.browser-heading-actions .secondary{display:none}}
+@media(max-width:1100px){.browser-heading{gap:6px;padding:0 8px}.browser-heading-actions{gap:2px}.browser-heading-actions .secondary{display:none}}
 /* The companion stays outside the controlled surface while browsing. */
 .win:has(.browser-active) .px-floater{left:20px!important;right:auto!important;top:auto!important;bottom:80px!important;transform:none!important}
 @media(max-width:900px){.browser-heading-actions{margin-left:auto}.browser-screen{min-height:200px}.win:has(.browser-active) .px-floater{display:none}}
@@ -108,80 +104,49 @@
 .browser-suggestion-copy small{font-size:11px;color:var(--dim);line-height:1.5}
 .browser-suggestion-hint{font-size:10px;color:var(--dim);white-space:nowrap}
 .browser-suggestions-status{display:block;padding:8px 10px;color:var(--dim);font-size:11px}
-@container(max-width:440px){.browser-suggestion-hint{display:none}.browser-status{display:none}.browser-heading-actions .secondary{display:none}}
+@container(max-width:440px){.browser-suggestion-hint{display:none}.browser-heading-actions .secondary{display:none}}
 
-/* Artwork belongs to the homepage; the surrounding Vellum theme stays intact. */
 .browser-glyph,.browser-brand-icon,.browser-shortcut-icon{display:inline-block;flex-shrink:0;background-color:currentColor;mask-repeat:no-repeat;mask-position:center;mask-size:contain;-webkit-mask-repeat:no-repeat;-webkit-mask-position:center;-webkit-mask-size:contain}
 img.browser-brand-icon{background:none;object-fit:contain}
 .brand-brave{color:#ed702f}.brand-searxng{color:#a7e9d6}.brand-startpage{color:#84b6ff}
 .browser-screen-home{display:block;touch-action:auto}
-.browser-home{--home-ink:#1c344c;--home-field:#e5effd;--home-border:#637b98;--home-accent:#086cf2;--home-muted:#405c78;width:100%;height:100%;overflow:auto;background-color:#8daaca;background-size:cover;background-position:center;display:flex;align-items:center;justify-content:center;color:var(--home-ink);overscroll-behavior:contain}
-.browser-home[data-engine="brave"]{--home-ink:#edf2f7;--home-field:#253b53;--home-border:#75869a;--home-accent:#ff9850;--home-muted:#c1cdd9;background-color:#263f5e;background-position:right center}
-.browser-home[data-engine="duckduckgo"]{--home-ink:#153c44;--home-field:#c2eff3;--home-border:#4b858f;--home-accent:#e95b15;--home-muted:#355f68;background-color:#40b0b6}
-.browser-home[data-engine="startpage"]{--home-ink:#f5f5ec;--home-field:#233347;--home-border:#7d8b9d;--home-accent:#b1c7ec;--home-muted:#c7d2df;background-color:#172c42}
-.browser-home[data-engine="searxng"]{--home-ink:#f5f3df;--home-field:#204b56;--home-border:#7eafb0;--home-accent:#b6f1d8;--home-muted:#cbddd9;background-color:#286577;background-position:right center}
-.browser-home-content{width:min(640px,calc(100% - 80px));padding:36px 0 64px;position:relative;text-align:center}
-.browser-home-title{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:30px;min-height:84px;transition:transform .15s ease}
-.browser-home-title:has(.browser-engine-menu){z-index:5}
-.browser-home-title h1{display:flex;align-items:center;gap:13px;margin:0;font-family:inherit;font-size:clamp(30px,3.4vw,46px);font-weight:500;line-height:1.15;letter-spacing:0}
-.browser-google-wordmark{width:238px;height:auto;display:block;filter:brightness(.72) saturate(1.2)}
-.browser-engine-picker{position:relative;display:flex;align-items:center}
-.browser-engine-trigger{width:44px;height:40px;display:grid;place-items:center;border:1px solid var(--home-border);border-radius:7px;background:var(--home-field);color:var(--home-ink);cursor:pointer;transition:transform .15s ease,border-color .15s ease}
-.browser-engine-trigger:hover{border-color:var(--home-accent);transform:translateY(-1px)}
-.browser-engine-menu{position:absolute;top:42px;right:0;z-index:4;width:210px;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain;background:var(--home-field);color:var(--home-ink);border:1px solid var(--home-border);border-radius:10px;padding:6px;box-shadow:0 10px 28px #14293633;text-align:left;animation:browser-menu-in .16s ease-out}
-.browser-engine-menu button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:inherit;text-align:left;padding:10px;font:inherit;font-size:14px;font-weight:400;border-radius:6px;cursor:pointer}
-.browser-engine-menu button>span:nth-child(2){flex:1}
-.browser-engine-menu button:hover,.browser-engine-menu button[aria-checked="true"]{background:color-mix(in srgb,var(--home-accent) 16%,var(--home-field))}
-.browser-engine-menu .browser-instance-link{border-top:1px solid var(--home-border);border-radius:0;margin-top:5px;font-size:12px;color:var(--home-muted)}
-.browser-home-search{height:56px;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--home-field);border:1px solid var(--home-border);border-radius:28px;transition:border-color .15s ease;color:var(--home-muted)}
-.browser-home-search:focus-within{border-color:var(--home-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--home-accent) 24%,transparent)}
-.browser-home-search input{min-width:0;flex:1;border:0;outline:none!important;background:transparent;font:inherit;font-size:16px;font-weight:400;color:var(--home-ink);padding:12px 0;caret-color:var(--home-accent)}
-.browser-home-search input::placeholder{color:var(--home-muted);opacity:1}
-.browser-home-search button{display:grid;place-items:center;background:var(--home-accent);border:0;border-radius:50%;padding:8px;color:var(--home-field);cursor:pointer;min-width:34px;min-height:34px}
-.browser-home-search button:disabled{opacity:.5;cursor:default}
-.browser-home-shortcuts{display:flex;gap:15px;flex-wrap:wrap;justify-content:center;margin-top:40px}
-.browser-shortcut-wrap{position:relative}
-.browser-shortcut{position:relative;display:flex;align-items:center;justify-content:center;gap:9px;min-width:128px;min-height:48px;padding:10px 14px;background:var(--home-field);border:1px solid var(--home-border);border-radius:10px;color:var(--home-ink);font:inherit;font-size:14px;font-weight:400;line-height:1.4;cursor:pointer;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%);transition:transform .15s ease,border-color .15s ease}
-.browser-shortcut:after{content:"";position:absolute;right:-1px;top:-1px;width:12px;height:12px;border-bottom:1px solid var(--home-border);border-left:1px solid var(--home-border);background:var(--home-field);clip-path:polygon(0 0,100% 100%,0 100%)}
-.browser-shortcut:before{content:"";position:absolute;right:-3px;top:5px;width:18px;height:1px;background:var(--home-border);transform:rotate(45deg)}
-.browser-shortcut span:last-child{max-width:100%;overflow-wrap:anywhere}
-.browser-shortcut:hover{transform:translateY(-2px);border-color:var(--home-accent)}
-.browser-shortcut:active{transform:translateY(1px)}
 .browser-shortcut-icon{width:24px;height:24px}.shortcut-youtube{color:#dc443b}
-.browser-shortcut-add{color:var(--home-ink);background:transparent;border-color:transparent;padding:10px 0;min-width:124px;clip-path:none}.browser-shortcut-add:after,.browser-shortcut-add:before{display:none}.browser-shortcut-add:hover{border-color:transparent}
-.browser-shortcut-remove{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:4px;background:var(--home-field);color:var(--home-muted);cursor:pointer;opacity:0;transition:opacity .15s ease}
-.browser-shortcut-wrap:hover .browser-shortcut-remove,.browser-shortcut-wrap:focus-within .browser-shortcut-remove{opacity:1}
-.browser-home :focus-visible{outline-color:var(--home-accent)}
-.browser-home-edit{position:relative;box-sizing:border-box;width:min(340px,100%);margin:24px auto 0;z-index:3;text-align:left;padding:18px;border:1px solid var(--home-border);border-radius:10px;background:var(--home-field);color:var(--home-ink);box-shadow:0 10px 28px #14293633;animation:browser-menu-in .16s ease-out}
-.browser-home:has(.browser-home-edit){align-items:flex-start}.browser-home:has(.browser-home-edit) .browser-home-content{padding:36px 0}
-.browser-home-edit label{display:block;font-size:12px;margin-bottom:7px}
-.browser-home-edit p{font-size:12px;line-height:1.5;color:var(--home-muted);margin:0 0 12px}
-.browser-home-edit input{display:block;box-sizing:border-box;width:100%;font:inherit;font-size:13px;border:1px solid var(--home-border);border-radius:6px;background:var(--home-field);color:var(--home-ink);padding:9px;margin-bottom:14px}
-.browser-home-edit>div{display:flex;justify-content:flex-end;gap:8px}
-.browser-home-edit button{font:inherit;font-size:12px;border:1px solid var(--home-border);border-radius:6px;background:var(--home-field);color:var(--home-ink);padding:7px 10px;cursor:pointer}
-.browser-home-edit button[type="submit"]{border-color:var(--home-accent)}
-.browser-home-edit button:disabled{opacity:.5;cursor:default}
-.browser-home-error{padding:10px 14px;font-size:12px;line-height:1.5;background:var(--home-field);border:1px solid var(--home-border);border-radius:6px;text-align:left}
-@keyframes browser-menu-in{from{opacity:0}to{opacity:1}}
-@container(min-width:760px){.browser-engine-menu{top:auto;bottom:-50px;left:calc(100% + 12px);right:auto}.browser-home-title:has(.browser-engine-menu){transform:translateX(-40px)}}
-@container(max-width:500px){.browser-home-shortcuts{gap:12px}.browser-shortcut-add{background:var(--home-field);border-color:var(--home-border);padding:10px 14px}.browser-home-title h1>.browser-brand-icon{width:46px!important;height:46px!important}}
-@media(min-width:1500px){.browser-home-title h1{font-size:48px;letter-spacing:0;font-weight:500}.browser-google-wordmark{width:248px}.browser-home-shortcuts{gap:16px}}
-@media(max-width:1200px){.browser-heading-actions .browser-status{display:none}.browser-home-content{width:calc(100% - 40px);max-width:640px}.browser-shortcut{min-width:104px;padding:10px}.browser-home-shortcuts{gap:12px}}
-@media(max-width:520px){.browser-heading-actions .secondary{display:none}.browser-brand{display:none}.browser-home-content{width:calc(100% - 32px);padding-bottom:40px}.browser-home-title h1{font-size:32px;letter-spacing:0;font-weight:500}.browser-google-wordmark{width:180px}.browser-shortcut{min-width:104px}.browser-address-row{gap:2px;padding:6px}.browser-address-row>.browser-icon{width:26px}.browser-home-edit{position:relative;top:auto;left:auto;transform:none;box-sizing:border-box;margin:20px auto 0}.browser-home-title{margin-bottom:22px}}
+@media(max-width:520px){.browser-brand{display:none}}
 @media(prefers-reduced-motion:reduce){.browser-panel *{transition:none!important;animation:none!important}}
 
 /* Motion Prompt #001 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#001
    The browser's own tab strip uses the same pop-in for a tab being created. */
 .browser-tab[data-pending]{transform-origin:left center;animation:vellum-tab-pop .8s var(--vellum-pop-spring,ease-out) both,vellum-tab-fade .15s linear both}
 
-/* Motion Prompt #057 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#057
-   Tabs content swap: the new panel fades in over 0.2 s, 0.1 s after the switch, rising 8 px. */
-@keyframes vellum-panel-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.browser-home{animation:vellum-panel-in .2s cubic-bezier(.65,0,.35,1) .1s both}
 
 /* Motion Prompt #070 · MIT License (c) 2026 Shohei Ohtaki · https://showheyohtaki.github.io/motion-prompt/#070
    Spinner rate: 1.3 turns per second (468 deg/s) while the page reloads; fades in over 0.15 s. */
 @keyframes vellum-reload-spin{to{transform:rotate(360deg)}}
 .browser-reload svg{transition:opacity .15s linear}
 .browser-reload[data-loading] svg{animation:vellum-reload-spin .769s linear infinite}
-@media (prefers-reduced-motion:reduce){.browser-home{animation:none}.browser-reload[data-loading] svg{animation:none;opacity:.55}}
+@media (prefers-reduced-motion:reduce){.browser-reload[data-loading] svg{animation:none;opacity:.55}}
+.browser-menu-divider{height:1px;margin:6px 8px;background:var(--line)}
+.browser-signin-notice{padding:8px 12px 8px 16px;display:flex;gap:12px;align-items:center;font-size:12px;line-height:1.5;background:var(--active);color:var(--txt2);flex-shrink:0}
+.browser-signin-notice>span{flex:1;min-width:0}
+.browser-signin-notice .browser-button{white-space:nowrap}
+
+/* New tab: a plain page listing where you were. */
+.browser-home{width:100%;height:100%;overflow:auto;background:var(--bg);color:var(--txt);padding:32px 20px;box-sizing:border-box;scrollbar-width:thin;user-select:text}
+.browser-home h2{margin:0;font:inherit;font-size:13px;font-weight:500}
+.browser-recent{max-width:576px;margin:0 auto}
+.browser-recent>h2{display:flex;align-items:center;gap:8px;color:var(--dim);margin-bottom:12px}
+.browser-recent-list{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.browser-recent-list>button{display:flex;align-items:center;gap:12px;width:100%;padding:11px 14px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.browser-recent-list>button+button{border-top:1px solid var(--line)}
+.browser-recent-list>button:hover{background:var(--hover)}
+.browser-recent-list>button:focus-visible{outline-offset:-2px}
+.browser-recent-icon{display:grid;place-items:center;flex-shrink:0;width:28px;height:28px;border-radius:50%;background:var(--hover);color:var(--dim)}
+.browser-recent-icon>img{width:16px;height:16px;object-fit:contain;border-radius:3px}
+.browser-recent-copy{min-width:0;flex:1}
+.browser-recent-copy>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browser-recent-copy>strong{font-size:13px;font-weight:500;line-height:1.5}
+.browser-recent-copy>small{font-size:12px;color:var(--dim);line-height:1.5}
+.browser-home-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;color:var(--dim)}
+.browser-home-empty>h2{color:var(--txt);margin-top:6px}
+.browser-home-empty>p{margin:0;max-width:330px;font-size:13px;line-height:1.6}
+.browser-incognito{display:flex;align-items:center;gap:6px;flex-shrink:0;margin:0 4px;padding:3px 8px;border-radius:6px;background:var(--active);font-size:12px;color:var(--txt)}

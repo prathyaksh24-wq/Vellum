@@ -532,6 +532,10 @@ class Harness:
     def unsubscribe(self, queue: asyncio.Queue) -> None:
         self._subscribers = [(loop, q) for loop, q in self._subscribers if q is not queue]
 
+    def has_viewers(self) -> bool:
+        """Whether a Vellum window is connected and can show an approval."""
+        return bool(self._subscribers)
+
     def publish(self, event: str, payload: dict[str, Any]) -> None:
         message = {"event": event, **payload}
         for listener in list(self._listeners.get(event, [])):
@@ -549,8 +553,12 @@ class Harness:
                 self.unsubscribe(queue)
 
     # ------------------------------------------------------------------ approvals
-    def request_approval(self, title: str, details: dict[str, Any], *, timeout: float = APPROVAL_TIMEOUT_SECONDS) -> str:
-        """Block the calling tool until the user approves or denies this one call."""
+    def request_approval(self, title: str, details: dict[str, Any], *, timeout: float = APPROVAL_TIMEOUT_SECONDS,
+                         stop: threading.Event | None = None) -> str:
+        """Block the calling tool until the user approves or denies this one call.
+
+        ``stop`` withdraws the question, for example when the user stops the reply.
+        """
 
         approval_id = uuid4().hex
         record = {"id": approval_id, "title": title, "details": details, "status": "pending",
@@ -558,9 +566,15 @@ class Harness:
         self._approvals[approval_id] = record
         self.publish("harness/approval", self.public_approval(record))
         try:
-            if not record["event"].wait(timeout):
+            deadline = time.monotonic() + timeout
+            while not record["event"].wait(min(0.25, max(0.0, deadline - time.monotonic()))):
+                if time.monotonic() < deadline and not (stop and stop.is_set()):
+                    continue
+                if record["event"].is_set():
+                    break  # answered at the last moment
                 record["status"] = "expired"
                 self.publish("harness/approval", self.public_approval(record))
+                break
             return record["status"]
         finally:
             self._approvals.pop(approval_id, None)

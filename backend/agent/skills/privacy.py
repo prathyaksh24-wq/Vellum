@@ -95,9 +95,7 @@ class SkillPrivacyGate:
             findings = [] if public_package else [
                 item
                 for item in self.scrubber.analyze(content)
-                if item.label not in {"ORGANIZATION"}
-                and not (item.label == "PERSON" and content[content.rfind("\n", 0, item.start) + 1 : item.start].lstrip().startswith("#"))
-                and (item.label != "PERSON" or item.source == "regex" or item.score >= 0.9)
+                if item.label not in {"ORGANIZATION", "PERSON", "PHONE", "PHONE_NUMBER"}
             ]
             rules = []
             if self._contains_private_path(content, public_package=public_package):

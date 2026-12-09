@@ -154,7 +154,36 @@ class AutomationScheduler:
         while following is not None and following <= now:
             latest = following
             following = trigger.get_next_fire_time(following, following + timedelta(microseconds=1))
-        return latest
+        return None if self.covered_by_manual_run(automation, latest) else latest
+
+    def covered_by_manual_run(self, automation: dict[str, Any], due: datetime) -> bool:
+        """Whether a Run now earlier on ``due``'s day already did that day's run.
+
+        Only schedules that fire once that day are covered, so an every-two-hours task
+        keeps its rhythm. A failed manual run leaves the scheduled one in place.
+        """
+        schedule = automation.get("schedule") or {}
+        if schedule.get("kind") not in ("cron", "interval"):
+            return False
+        zone = ZoneInfo(schedule["time_zone"]) if schedule.get("time_zone") else None
+        local_due = due.astimezone(zone)
+        manual = any(
+            run.get("trigger") == "manual" and run.get("status") != "failed"
+            and (started := _date(run.get("started_at"))) is not None
+            and started <= due and started.astimezone(zone).date() == local_due.date()
+            for run in automation.get("run_history", [])
+        )
+        if not manual:
+            return False
+        trigger = self._trigger(automation)
+        if trigger is None:
+            return False
+        midnight = local_due.replace(hour=0, minute=0, second=0, microsecond=0)
+        first = trigger.get_next_fire_time(None, midnight)
+        if first is None or first.astimezone(zone).date() != local_due.date():
+            return False
+        second = trigger.get_next_fire_time(first, first + timedelta(microseconds=1))
+        return second is None or second.astimezone(zone).date() != local_due.date()
 
     def install(self, automation: dict[str, Any]) -> bool:
         job_id = self._job_id(automation["id"])
@@ -180,7 +209,17 @@ class AutomationScheduler:
 
     def next_run_at(self, automation_id: str) -> datetime | None:
         job = self.scheduler.get_job(self._job_id(automation_id))
-        return getattr(job, "next_run_time", None)
+        upcoming = getattr(job, "next_run_time", None)
+        if upcoming is None:
+            return None
+        try:
+            automation = self.store.get(automation_id)
+            if self.covered_by_manual_run(automation, upcoming):
+                trigger = self._trigger(automation)
+                return trigger.get_next_fire_time(upcoming, upcoming + timedelta(microseconds=1))
+        except (ValueError, KeyError, OverflowError, TypeError) as exc:
+            logger.warning("[AUTOMATIONS] Could not check manual runs for %s: %s", automation_id, exc)
+        return upcoming
 
     def uninstall(self, automation_id: str) -> None:
         for job_id in (self._job_id(automation_id), f"{CATCH_UP_PREFIX}{automation_id}"):
@@ -219,6 +258,9 @@ class AutomationScheduler:
             return
         if self._busy(automation):
             logger.info("[AUTOMATIONS] Skip fire for %s: a run is already in flight", automation_id)
+            return
+        if trigger == "scheduled" and self.covered_by_manual_run(automation, datetime.now(timezone.utc)):
+            logger.info("[AUTOMATIONS] Skip fire for %s: it was already run by hand today", automation_id)
             return
         try:
             await self.executor({**automation, "_unattended": True, "_trigger": trigger}, self.store)

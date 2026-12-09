@@ -27,13 +27,13 @@ describe("conversation library frontend", () => {
   test("projects include assigned chats while Recents can filter them separately", () => {
     const sidebar=html.slice(html.indexOf('const Sidebar ='),html.indexOf('const RailFly ='));
     // Automation run chats live under Scheduled, not in Recents or Projects.
-    expect(sidebar.includes('chats.filter(chat=>!chat.archived&&!isSideChat(chat)&&!isAutomationChatId(chat.id))')).toBe(true);
-    expect(sidebar.includes('sorted.filter(chat=>chat.projectId===project.id).map(row)')).toBe(true);
+    expect(sidebar.includes('filter(chat=>!chat.archived&&!isSideChat(chat)&&!isAutomationChatId(chat.id))')).toBe(true);
+    expect(sidebar.includes('sorted.filter(chat=>chat.projectId===id&&!chat.pinned)')).toBe(true);
     expect(sidebar.includes('<SidebarSection id="projects"')).toBe(true);
     expect(sidebar.includes('<SidebarSection id="recents"')).toBe(true);
     expect(sidebar.includes('recentFilter')).toBe(true);
     expect(sidebar.includes('onProjectNewChat(project.id)')).toBe(true);
-    expect(sidebar.includes('onMoveToProject(id,project.id)')).toBe(true);
+    expect(sidebar.includes('onMoveChat(chat,place)')).toBe(true);
   });
 
   test("sections retain saved disclosure state and make collapsed controls inert", () => {

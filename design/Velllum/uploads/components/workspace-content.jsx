@@ -33,7 +33,7 @@
     const html=file?.language==='html'||mime==='text/html'||/\.html?$/i.test(file?.name||'');
     const pdf=mime==='application/pdf'||/\.pdf$/i.test(file?.name||'');
     const downloadText=()=>{const href=URL.createObjectURL(new Blob([text],{type:mime||'text/plain'})),link=document.createElement('a');link.href=href;link.download=file.name;link.click();setTimeout(()=>URL.revokeObjectURL(href),0);};
-    return <section className="workspace-files" aria-label="Files and previews">
+    return <section className="workspace-files" aria-label="Files">
       <nav className="workspace-file-list" aria-label="Available files">{files.length?files.map(item=><button type="button" key={item.id} aria-current={file?.id===item.id?'true':undefined} onClick={()=>setSelected(item.id)}><Icon name={item.kind==='image'?'FileImage':'FileDocument'} size={16}/><span>{item.name}</span></button>):<div className="workspace-empty"><Icon name="FileDocument" size={24}/><h3>No files yet</h3><p>Attachments and generated code from {chat?'this chat':'your library'} appear here.</p></div>}</nav>
       {file&&<div className="workspace-file-preview"><header><span>{file.name}</span>{html&&text&&<button type="button" onClick={()=>setSource(!source)}>{source?'Preview':'Source'}</button>}{url?<a href={url} download={file.name}>Download</a>:text&&<button type="button" onClick={downloadText}>Download</button>}</header>
         {image&&url?<img className="workspace-preview-image" src={url} alt={file.name}/>:html&&text&&!source?<iframe title={file.name+' preview'} sandbox="" referrerPolicy="no-referrer" srcDoc={text}/>:text?<pre tabIndex="0">{text}</pre>:pdf&&url?<iframe title={file.name+' preview'} sandbox="" referrerPolicy="no-referrer" src={url}/>:<div className="workspace-empty"><p>This file has no readable preview saved with it.</p>{url&&<a href={url} download={file.name}>Download file</a>}</div>}
@@ -67,7 +67,8 @@
     useEffect(()=>{if(visible&&state==='ready')requestAnimationFrame(()=>owner.current?.resize());},[visible,state]);
     return <section className="workspace-terminal" aria-label="Local terminal"><div className="workspace-terminal-mount" ref={mount}/>{state!=='ready'&&<div className="workspace-empty" role="status">{error||'Opening local shell…'}</div>}</section>;
   }
-  function WorkspaceDirectory({onEnvironment}){
+  function WorkspaceDirectory({onEnvironment,chat}){
+    const chatFiles=chat?collectWorkspaceFiles(chat):[];
     const [path,setPath]=useState(''),[page,setPage]=useState(null),[file,setFile]=useState(null),[pending,setPending]=useState(true),[error,setError]=useState(''),[retry,setRetry]=useState(0),revision=useRef(0);
     useEffect(()=>{
       const token=++revision.current;setPending(true);setError('');setFile(null);
@@ -76,27 +77,39 @@
     },[path,retry]);
     const read=async entry=>{if(entry.directory){setPath(entry.path);return;}const token=++revision.current;setPending(true);setError('');try{const next=await window.VellumDesktop.files.read({operation:'read',relativePath:entry.path});if(token===revision.current)setFile(next);}catch(failure){if(token===revision.current)setError(failure.message);}finally{if(token===revision.current)setPending(false);}};
     const parent=()=>setPath(path.split(/[\\/]/).slice(0,-1).join('/'));
-    return <section className="workspace-directory" aria-label="Workspace files"><header><button type="button" className="tbtn" aria-label="Parent folder" disabled={!path} onClick={parent}><Icon name="ArrowLeft"/></button><span title={page?.workspace_root}>{path||page?.workspace_root||'Workspace'}</span><button type="button" className="tbtn" aria-label="Refresh folder" onClick={()=>setRetry(value=>value+1)}><Icon name="ArrowRotateCw"/></button></header>
+    return <section className="workspace-directory" aria-label="Files"><header><button type="button" className="tbtn" aria-label="Parent folder" disabled={!path} onClick={parent}><Icon name="ArrowLeft"/></button><span title={page?.workspace_root}>{path||page?.workspace_root||'Workspace'}</span><button type="button" className="tbtn" aria-label="Refresh folder" onClick={()=>setRetry(value=>value+1)}><Icon name="ArrowRotateCw"/></button></header>
       {error&&<div className="workspace-file-error" role="alert">{error}<button type="button" onClick={()=>setRetry(value=>value+1)}>Retry folder</button></div>}
-      <div className="workspace-directory-columns"><nav aria-label="Workspace folder contents" aria-busy={pending}>{page?.entries.map(entry=><button type="button" key={entry.path} onClick={()=>read(entry)}><Icon name={entry.directory?'FolderOpen':'FileDocument'} size={17}/><span>{entry.name}</span></button>)}{pending&&<p role="status">Loading…</p>}{!pending&&!page?.entries.length&&<p>This folder is empty.</p>}{page?.truncated&&<p>Showing the first 500 entries.</p>}</nav>{file?<WorkspaceFiles records={[file]} selectedFile={file}/>:<div className="workspace-empty"><p>Select a file to preview it.</p></div>}</div>
+      <div className="workspace-directory-columns"><nav aria-label="Workspace folder contents" aria-busy={pending}>{!path&&chatFiles.length>0&&<><h3 className="workspace-directory-heading">This chat</h3>{chatFiles.map(entry=><button type="button" key={'chat:'+entry.id} onClick={()=>{revision.current++;setPending(false);setFile(entry);}}><Icon name={entry.kind==='image'?'FileImage':'FileDocument'} size={17}/><span>{entry.name}</span></button>)}<h3 className="workspace-directory-heading">Folder</h3></>}{page?.entries.map(entry=><button type="button" key={entry.path} onClick={()=>read(entry)}><Icon name={entry.directory?'FolderOpen':'FileDocument'} size={17}/><span>{entry.name}</span></button>)}{pending&&<p role="status">Loading…</p>}{!pending&&!error&&!page?.entries.length&&<p>This folder is empty.</p>}{page?.truncated&&<p>Showing the first 500 entries.</p>}</nav>{file?<WorkspaceFiles key={file.id} records={[file]} selectedFile={file}/>:<div className="workspace-empty"><p>Select a file to preview it.</p></div>}</div>
     </section>;
   }
-  function WorkspaceLauncher({item,browserAvailable,terminalAvailable,directoryAvailable,suggestions,onOpenTool,onOpenResource}){
-    const [address,setAddress]=useState('');
-    const open=(kind,reference)=>onOpenTool(kind,reference,item.id);
-    const tools=window.VellumUI.workspaceTools({browserAvailable,terminalAvailable,directoryAvailable,open});
-    const toolButton=tool=><button type="button" key={tool.id} onClick={tool.open}><Icon name={tool.kind==='chat'?'SideChat':tool.kind==='directory'?'Files':tool.icon} size={18}/><span>{tool.title}</span></button>;
-    return <section className="workspace-new-tab-page" aria-label="New tab">
-      {browserAvailable&&<form className="workspace-new-address" onSubmit={event=>{event.preventDefault();if(address.trim())open('browser',address.trim());}}><Icon name="Search" size={18}/><input aria-label="Search or enter a URL" placeholder="Search or enter a URL" value={address} onChange={event=>setAddress(event.target.value)}/><button type="submit" className="tbtn" aria-label="Open address" disabled={!address.trim()}><Icon name="ArrowRight" size={18}/></button></form>}
-      <div className="workspace-tool-section"><h2>Tools</h2><div className="workspace-tool-grid">{tools.map(toolButton)}</div></div>
-      {!!suggestions?.length&&<div className="workspace-tool-section"><h2>Suggested</h2><div className="workspace-suggestions">{suggestions.map(row=><button type="button" key={row.id} disabled={row.kind==='url'&&!browserAvailable} onClick={()=>onOpenResource(row,item.id)}><Icon name={row.icon} size={23}/><span>{row.label}</span>{row.meta&&<small>{row.meta}</small>}</button>)}</div></div>}
+  // An empty panel: what can open here. A letter opens it too.
+  function WorkspaceLauncher({item,active,browserAvailable,terminalAvailable,directoryAvailable,onOpenTool}){
+    const [modes,setModes]=useState(false);
+    const tools=window.VellumUI.workspaceTools({browserAvailable,terminalAvailable,directoryAvailable,open:(kind,reference)=>onOpenTool(kind,reference,item.id)});
+    const latest=useRef(tools);latest.current=tools;
+    useEffect(()=>{
+      if(!active)return;
+      const key=event=>{
+        if(event.defaultPrevented||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||event.target?.closest?.('input,textarea,select,[contenteditable="true"],[role=menu],[role=dialog],.browser-panel'))return;
+        const tool=latest.current.find(entry=>entry.key===event.key.toUpperCase());
+        if(tool){event.preventDefault();tool.open();}
+      };
+      document.addEventListener('keydown',key);
+      return()=>document.removeEventListener('keydown',key);
+    },[active]);
+    return <section className="workspace-surfaces" aria-label="Open a surface"><h2>Open a surface</h2>
+      <div className="workspace-surface-list">{tools.map(tool=><React.Fragment key={tool.id}>
+        <div className="workspace-surface-row"><button type="button" onClick={tool.open}><Icon name={tool.icon} size={16}/><span>{tool.title}</span></button>
+          {tool.modes?.length>0&&<button type="button" className="workspace-surface-more" aria-label={'Choose how to open '+tool.title} aria-expanded={modes} onClick={()=>setModes(!modes)}><Icon name="ChevronDown" size={13}/></button>}<kbd>{tool.key}</kbd></div>
+        {modes&&tool.modes?.map(mode=><div className="workspace-surface-row workspace-surface-mode" key={mode.id}><button type="button" onClick={mode.open}><Icon name={mode.icon} size={15}/><span>{mode.title}</span></button></div>)}
+      </React.Fragment>)}</div>
     </section>;
   }
-  function WorkspaceContent({items,activeId,visible,chats,library,renderChat,renderIntegration,browserAvailable,terminalAvailable,directoryAvailable,plugins=[],catalogState,suggestions,onOpenTool,onOpenResource,onEnvironment,fileFocus}){
+  function WorkspaceContent({items,activeId,visible,chats,library,renderChat,renderIntegration,activeChat,browser,browserAvailable,terminalAvailable,directoryAvailable,plugins=[],catalogState,suggestions,onOpenTool,onOpenResource,onEnvironment,fileFocus}){
     return <>{items.map(item=>{
       const active=item.id===activeId,chat=chats.find(chat=>chat.id===item.reference_id);
       return <div className="workspace-content-view" data-workspace-item={item.id} key={item.id} hidden={!active} inert={!active?'':undefined}>
-        {item.kind==='launcher'?<WorkspaceLauncher item={item} browserAvailable={browserAvailable} terminalAvailable={terminalAvailable} directoryAvailable={directoryAvailable} suggestions={suggestions} onOpenTool={onOpenTool} onOpenResource={onOpenResource}/>:item.kind==='directory'?(directoryAvailable?<WorkspaceDirectory onEnvironment={onEnvironment}/>:<div className="workspace-empty"><p>Workspace files are available in the desktop app.</p></div>):item.kind==='integration'?(plugins.some(plugin=>plugin.id===item.reference_id&&plugin.enabled&&plugin.installed)?renderIntegration(item):<div className="workspace-empty" role="status"><p>{catalogState?.loading?'Loading connected tools…':catalogState?.error||'This integration is no longer available.'}</p></div>):item.kind==='terminal'?<WorkspaceTerminal visible={visible&&active}/>:item.kind==='files'?<WorkspaceFiles chat={chat} library={item.reference_id==='library'?library:[]} selectedFile={fileFocus?.chatId===item.reference_id?fileFocus.file:null}/>:<section className="workspace-side-chat" aria-label="Side chat">
+        {item.kind==='launcher'?<WorkspaceLauncher item={item} active={visible&&active} browserAvailable={browserAvailable} terminalAvailable={terminalAvailable} directoryAvailable={directoryAvailable} onOpenTool={onOpenTool}/>:item.kind==='directory'?(directoryAvailable?<WorkspaceDirectory onEnvironment={onEnvironment} chat={activeChat}/>:<div className="workspace-empty"><p>Workspace files are available in the desktop app.</p></div>):item.kind==='integration'?(plugins.some(plugin=>plugin.id===item.reference_id&&plugin.enabled&&plugin.installed)?renderIntegration(item):<div className="workspace-empty" role="status"><p>{catalogState?.loading?'Loading connected tools…':catalogState?.error||'This integration is no longer available.'}</p></div>):item.kind==='terminal'?<WorkspaceTerminal visible={visible&&active}/>:item.kind==='files'?directoryAvailable&&fileFocus?.chatId!==item.reference_id&&!collectWorkspaceFiles(chat,item.reference_id==='library'?library:[]).length?<WorkspaceDirectory onEnvironment={onEnvironment} chat={activeChat}/>:<WorkspaceFiles chat={chat} library={item.reference_id==='library'?library:[]} selectedFile={fileFocus?.chatId===item.reference_id?fileFocus.file:null}/>:<section className="workspace-side-chat" aria-label="Side chat">
           {chat&&(chat.temporary_side_chat||chat.parent_conversation_id)
             ?renderChat(chat,item.id)
             :renderChat({id:'draft:'+item.id,title:'Side chat',messages:[],temporary_side_chat:true,store_to_memory:false},item.id)}

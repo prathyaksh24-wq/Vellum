@@ -155,7 +155,81 @@ def _reasoning_class():
                 generation.message.additional_kwargs["reasoning_content"] = thinking
             return generation
 
+        def _get_request_payload(self, input_, *, stop=None, **kwargs):
+            payload = super()._get_request_payload(input_, stop=stop, **kwargs)
+            if str(self.model_name or "").startswith("anthropic/"):
+                try:
+                    messages = self._convert_input(input_).to_messages()
+                except Exception:  # noqa: BLE001 - leave the request uncached
+                    return payload
+                mark_anthropic_cache(payload.get("messages") or [], messages)
+            return payload
+
     return ReasoningChatOpenAI
+
+
+def ollama_keep_alive() -> str:
+    """How long Ollama keeps a local model (and so its prompt cache) loaded."""
+    try:
+        from agent.config import get_settings
+
+        return str(get_settings().ollama_keep_alive or "1h")
+    except Exception:  # noqa: BLE001 - settings unavailable: still outlast Ollama's 5 min
+        return "1h"
+
+
+# Per-request layers Vellum appends after the conversation (see agent.graph.agent).
+TURN_LAYERS = frozenset({"personal_memory", "retrieved_history", "turn_context"})
+_EPHEMERAL = {"type": "ephemeral"}
+
+
+def mark_anthropic_cache(payload_messages: list[dict[str, Any]], messages: list[Any]) -> None:
+    """Add Anthropic cache breakpoints to an OpenAI-format request (via OpenRouter).
+
+    Claude caches only up to blocks marked ``cache_control``, unlike OpenAI and
+    DeepSeek, which cache prefixes automatically. Two marks: the end of the
+    system prompt (tools and instructions, shared by every chat), and the last
+    message before Vellum's per-request notes, so the next call reads the whole
+    conversation so far from the cache and pays only for what is new.
+    """
+    if not payload_messages:
+        return
+    stable_end = len(payload_messages) - 1
+    if len(messages) == len(payload_messages):
+        while stable_end > 0 and (getattr(messages[stable_end], "additional_kwargs", {}) or {}).get(
+                "vellum_context_layer") in TURN_LAYERS:
+            stable_end -= 1
+    marks = [i for i, m in enumerate(payload_messages) if m.get("role") in {"system", "developer"}][-1:]
+    marks.append(stable_end)
+    if len(messages) == len(payload_messages):
+        # While tools run, the notes sit mid-prompt after the user's message. The next
+        # message drops them, so what comes before them is what it can read back.
+        notes = [i for i, m in enumerate(messages)
+                 if (getattr(m, "additional_kwargs", {}) or {}).get("vellum_context_layer") in TURN_LAYERS]
+        if notes and 0 < notes[0] < stable_end:
+            marks.append(notes[0] - 1)
+    for index in sorted(set(marks)):
+        for position in range(index, -1, -1):  # an empty assistant tool call has no text to mark
+            if _mark_last_text(payload_messages[position]):
+                break
+
+
+def _mark_last_text(message: dict[str, Any]) -> bool:
+    content = message.get("content")
+    if isinstance(content, str):
+        if not content:
+            return False
+        message["content"] = [{"type": "text", "text": content, "cache_control": dict(_EPHEMERAL)}]
+        return True
+    if isinstance(content, list):
+        for position in range(len(content) - 1, -1, -1):
+            part = content[position]
+            if isinstance(part, dict) and part.get("type") == "text" and part.get("text"):
+                # Copy: the parts may be shared with the conversation's saved messages.
+                message["content"] = [*content[:position], {**part, "cache_control": dict(_EPHEMERAL)},
+                                      *content[position + 1:]]
+                return True
+    return False
 
 
 class OpenRouterAdapter:
@@ -268,6 +342,7 @@ class OllamaAdapter:
         reasoning_mode: Any = None,
         context_length: int | None = None,
         thinking_capable: bool = False,
+        thinking_by_default: bool = False,
         **kwargs: Any,
     ):
         del secret, policy, thread_id
@@ -298,6 +373,10 @@ class OllamaAdapter:
                 # used to compact and reserve space for this request.
                 params["options"]["num_ctx"] = self.num_ctx
                 params["options"]["num_predict"] = self.num_predict
+                if thinking_by_default and params.get("think"):
+                    # Ollama rejects `think: true` here; unset, the model thinks and
+                    # `reasoning` still reads it from the separate thinking channel.
+                    params["think"] = None
                 return params
 
             def _convert_messages_to_ollama_messages(self, messages):
@@ -333,6 +412,7 @@ class OllamaAdapter:
             # standard interactive mode answers directly; explicit reasoning
             # modes retain the provider's separate thinking channel.
             reasoning=bool(profile),
+            keep_alive=ollama_keep_alive(),
             client_kwargs={"timeout": self.request_timeout},
             **kwargs,
         )

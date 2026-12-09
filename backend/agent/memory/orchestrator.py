@@ -888,6 +888,43 @@ class MemoryOrchestrator:
             policy=profile.cache,
         )
 
+    def sync_external_turn(
+        self,
+        *,
+        thread_id: str,
+        query: str,
+        answer: str,
+        tools: list[dict[str, Any]] | None = None,
+        sources: list[str] | None = None,
+        confidence: float = 0.0,
+        agent_name: str = "VellumAgent",
+    ) -> list[dict[str, Any]]:
+        """Send one turn to Honcho and Hindsight, whose fact extraction runs on the chat model."""
+        query, answer = user_words(query), answer.strip()
+        if self.honcho is not None:
+            session_id = self.honcho.get_or_create_session(thread_id)
+            self.honcho.add_message(session_id, content=query, role="user")
+            self.honcho.add_message(session_id, content=answer, role="assistant")
+        if self.provider_extensions is None:
+            return []
+        external_sync = self.provider_extensions.sync_turn(
+            query,
+            answer,
+            session_id=thread_id,
+            metadata={
+                "agent_name": agent_name,
+                "tools": [_compact_tool(tool) for tool in tools or []],
+                "sources": [str(source) for source in sources or [] if str(source).strip()],
+                "confidence": confidence,
+            },
+        )
+        if self.store is not None:
+            # Turn documents are history: the retention job deletes them
+            # from the provider once they pass delete_after_days.
+            for synced in external_sync:
+                self.store.record_provider_doc(str(synced.get("doc_id") or ""), str(synced.get("provider")), "turn")
+        return external_sync
+
     def record_turn(
         self,
         *,
@@ -900,6 +937,7 @@ class MemoryOrchestrator:
         agent_name: str = "VellumAgent",
         external_query: str | None = None,
         external_answer: str | None = None,
+        sync_external: bool = True,
     ) -> dict[str, Any]:
         # History, Honcho and Hindsight learn from what the user said, never
         # from the context blocks the UI and graph append to the message.
@@ -933,29 +971,10 @@ class MemoryOrchestrator:
         # high-confidence turn must not create a second durable authority.
         memory_card_path = ""
 
-        if self.honcho is not None:
-            session_id = self.honcho.get_or_create_session(thread_id)
-            self.honcho.add_message(session_id, content=provider_query, role="user")
-            self.honcho.add_message(session_id, content=provider_answer, role="assistant")
-
-        external_sync = []
-        if self.provider_extensions is not None:
-            external_sync = self.provider_extensions.sync_turn(
-                provider_query,
-                provider_answer,
-                session_id=thread_id,
-                metadata={
-                    "agent_name": agent_name,
-                    "tools": compact_tools,
-                    "sources": source_list,
-                    "confidence": confidence,
-                },
-            )
-            if self.store is not None:
-                # Turn documents are history: the retention job deletes them
-                # from the provider once they pass delete_after_days.
-                for synced in external_sync:
-                    self.store.record_provider_doc(str(synced.get("doc_id") or ""), str(synced.get("provider")), "turn")
+        external_sync = self.sync_external_turn(
+            thread_id=thread_id, query=provider_query, answer=provider_answer, tools=tools,
+            sources=source_list, confidence=confidence, agent_name=agent_name,
+        ) if sync_external else []
 
         knowledge_core_result: dict[str, Any] = {"stored": False, "reason": "knowledge_core_unavailable"}
         if self.knowledge_core is not None:
@@ -1035,7 +1054,10 @@ class MemoryOrchestrator:
         honcho_context = ""
         if live_honcho and self.honcho is not None and (not strict_profile_scope or "user_profile" in scopes):
             try:
-                honcho_context = str(self.honcho.chat(session_id=thread_id, query=clean_query) or "")
+                from agent.memory.engines.model_gate import chat_waits_for_engine
+
+                with chat_waits_for_engine():
+                    honcho_context = str(self.honcho.chat(session_id=thread_id, query=clean_query) or "")
             except Exception:
                 honcho_context = ""
         docs = docs or (

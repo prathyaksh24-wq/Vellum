@@ -25,7 +25,7 @@ function fixture({openExternal,onWorkspaceClose}={}){
   }
   const host=createDesktopHost({BrowserWindow:Window,ipcMain:{handle(channel,fn){if(channel==='vellum:desktop')invoke=fn;}},screen:{},
     dialog:{showMessageBox(_window,options){prompts.push(options);return Promise.resolve({response:0});}},shell:{openExternal(url){external.push(url);return openExternal?openExternal(url):Promise.resolve();}}},
-    {workspace,showWindows:false,onWorkspaceClose});
+    {workspace,showWindows:true,onWorkspaceClose});
   const owner=host.openWorkspace();
   return {host,owner,instances,prompts,external,workspace,invoke:(command,args)=>invoke({sender:owner.webContents,senderFrame:owner.webContents.mainFrame},command,args)};
 }
@@ -69,6 +69,29 @@ test('sign-in IPC rejects arbitrary links and unregistered flow entries',async()
     await assert.rejects(f.invoke('open_plugin_oauth',{url}));
   }
   assert.deepEqual(f.external,[]);f.owner.close();
+});
+
+test('a browser sign-in that returns to this computer brings Vellum back',async t=>{
+  const real=globalThis.fetch,asked=[];let returned=false;
+  t.after(()=>{globalThis.fetch=real;});
+  t.mock.timers.enable({apis:['setTimeout']});
+  globalThis.fetch=async url=>{asked.push(String(url));return {ok:true,json:async()=>({returned})};};
+  const settle=async()=>{for(let i=0;i<10;i++)await Promise.resolve();};
+  for(const auth of ['https://accounts.google.com/o/oauth2/v2/auth','https://accounts.spotify.com/authorize','https://twitter.com/i/oauth2/authorize']){
+    returned=false;asked.length=0;
+    const f=fixture(),url=auth+'?state='+'s'.repeat(43)+'&redirect_uri='+encodeURIComponent('http://127.0.0.1:8000/callback');
+    f.owner.setAlwaysOnTop=()=>{};
+    f.owner.openHandler({url});assert.deepEqual(f.external,[url]);
+    t.mock.timers.tick(1500);await settle();assert.equal(f.owner.focused,0);
+    returned=true;t.mock.timers.tick(1500);await settle();
+    assert.equal(f.owner.focused,1);assert.equal(asked.length,2);
+    assert.ok(asked.every(value=>!value.includes('sss')));
+    t.mock.timers.tick(5000);await settle();assert.equal(asked.length,2);f.owner.close();
+  }
+  asked.length=0;
+  const f=fixture();
+  f.owner.openHandler({url:'https://example.com/?state='+'s'.repeat(43)+'&redirect_uri='+encodeURIComponent('https://example.com/cb')});
+  t.mock.timers.tick(5000);await settle();assert.deepEqual(asked,[]);f.owner.close();
 });
 
 test('arbitrary origins, extra parameters and ambiguous flow IDs cannot create auth children',()=>{
