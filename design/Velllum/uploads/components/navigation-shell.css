@@ -29,6 +29,8 @@
 .app-shell .sb-head{min-height:48px;padding:0 2px;margin-bottom:10px;gap:4px}
 .app-shell .sb-primary{padding:0 0 16px;border:0}
 .app-shell .sb-scroll{overscroll-behavior:contain;scrollbar-gutter:stable}
+.app-shell .main-sidebar-slot .sb-scroll{scrollbar-width:none;scrollbar-gutter:auto}
+.app-shell .main-sidebar-slot .sb-scroll::-webkit-scrollbar{display:none}
 .app-shell .sb-row,.app-shell .chat-row{min-height:35px;border-radius:var(--shell-row-radius);font-size:13px;line-height:1.4}
 .app-shell .sb-row{padding:8px 10px;gap:10px}
 .app-shell .chat-row{padding:7px 8px;gap:7px;position:relative}

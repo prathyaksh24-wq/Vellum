@@ -8,6 +8,10 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-09
+  area: sidebar
+  summary: The main chat sidebar no longer shows a scrollbar. The chat and project list still scrolls normally.
+  where: Main chat sidebar.
 - date: 2026-12-08
   area: models
   summary: The user's own AI subscriptions answer in Vellum's chat. Claude, ChatGPT through Codex, and agents from the ACP Registry each have their own icon in the model picker, with their models and effort levels. Settings has a Providers page to sign in, choose models, add or remove providers and see this computer's name. Chats they answer show the computer's name in the sidebar.

@@ -6,6 +6,8 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 
 ## [Unreleased]
 
+- The main chat sidebar no longer shows a bright scrollbar; the chat and project list still scrolls normally.
+
 - Use your own AI subscriptions in Vellum's chat, as in T3 Code: Claude, ChatGPT through Codex, and agents that speak the Agent Client Protocol (from the ACP Registry or a command). Vellum runs each provider's own app, signed in with your account, and never reads its tokens. Their models are in the model picker (`cli/<instance>/<model>`) with their own effort levels, can use Vellum's tools, and ask before running commands under the composer's approval setting. Settings › Providers lists and sets them up, names this computer, and adds more (`/api/ai-providers`, `providers.*` App Actions). Chats they answer show the computer's name in the sidebar.
 - Browser: pages load straight from the address bar, links and sign-in windows open where they should, and signing in happens on the page instead of in Brave. New tab opens one tab, Files lists the workspace, and the menu gains Stop, Copy address, Save screenshot and Keep cookies. The desktop debugging port is now a random numbered port on loopback.
 - Browser tabs open, switch and close in the desktop window itself instead of waiting for the backend. New tabs stay in the strip when you leave them, Ctrl+T keeps the full view, and opening a page from the homepage no longer flashes. When Google refuses sign-in inside the app, Vellum offers to sign in through an installed Brave, Chrome or Edge and copies that Google session across.
