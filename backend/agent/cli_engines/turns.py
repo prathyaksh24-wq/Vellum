@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-from agent.cli_engines import accounts, acp_registry, protocols
+from agent.cli_engines import accounts, acp_registry, protocols, turn_changes
 from agent.cli_engines.process import AppGone, RpcError
 from agent.cli_engines.protocols import Turn
 from agent.contracts.ai_providers import TurnEvent
@@ -111,7 +111,7 @@ async def _ask(stop: threading.Event, title: str, details: dict[str, Any]) -> bo
 
 
 async def stream_turn(model: str, message: str, thread_id: str, *, history: list[tuple[str, str]], persona: str = "", effort: str | None = None,
-                      images: list[tuple[str, str]] | None = None, mcp: dict[str, str] | None = None) -> AsyncIterator[TurnEvent]:
+                      images: list[tuple[str, str]] | None = None, mcp: dict[str, str] | None = None, asked: str = "") -> AsyncIterator[TurnEvent]:
     from agent.terminal.approval import get_mode
 
     try:
@@ -124,6 +124,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     offered = next(([e.id for e in m.efforts] for m in shown.models if m.slug == slug), [])
     saved = get_session(instance_id, thread_id)
     session, access, stop = str(saved.get("session") or ""), get_mode(), threading.Event()
+    changes = turn_changes.Recorder(app.cwd)
     if history and int(saved.get("seen") or 0) > len(history):
         session = ""  # the chat was cut back since: begin again from what it says now
 
@@ -140,6 +141,8 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
                     if kind == "session":
                         if value:
                             set_session(instance_id, thread_id, value, len(history) + 2)
+                    elif kind == "changes":
+                        await asyncio.to_thread(changes.event, value)
                     elif kind == "error":
                         problem = value
                     else:
@@ -161,3 +164,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
             return
     finally:
         stop.set()
+        try:
+            await asyncio.to_thread(lambda: turn_changes.save(thread_id, asked or message, changes.files()))
+        except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
+            _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)

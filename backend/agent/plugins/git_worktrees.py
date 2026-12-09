@@ -523,6 +523,29 @@ class Worktrees:
         return c.GitHubFiles(files=files[:MAX_FILES], truncated=len(files) >= MAX_FILES)
 
 
+    def commits(self, path: str) -> c.FolderCommits:
+        """The branch's own commits, or the folder's latest ones when it is on its default branch."""
+        _, row = self.find(path)
+        folder = row["path"]
+        if not self._has(folder, "HEAD"):
+            return c.FolderCommits()
+        base = self._base(folder) or self._default_branch(folder)
+        since = self._since(folder, base)
+        own = since != "HEAD" and git(folder, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip() != base
+        span = [f"{since}..HEAD", "-n", "100"] if own else ["-n", "30"]
+        text = git(folder, "log", "--no-color", "--format=%H%x1f%s%x1f%an%x1f%aI", *span, check=False)
+        rows = [line.split("\x1f") for line in text.splitlines()]
+        return c.FolderCommits(commits=[c.FolderCommit(sha=r[0], subject=r[1], author=r[2], at=r[3]) for r in rows if len(r) == 4], since=base if own else "")
+
+    def commit_diff(self, path: str, sha: str) -> c.GitHubFiles:
+        _, row = self.find(path)
+        if not re.fullmatch(r"[0-9a-fA-F]{7,40}", sha):
+            raise GitHubWorkspaceError("That isn't a commit.")
+        text = git(row["path"], "show", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--format=", "--src-prefix=a/", "--dst-prefix=b/", sha, timeout=60)
+        files = parse_diff(text)
+        return c.GitHubFiles(files=files[:MAX_FILES], truncated=len(files) >= MAX_FILES)
+
+
 def _new_file(folder: Path, name: str) -> c.GitHubFile:
     path = folder / name
     try:

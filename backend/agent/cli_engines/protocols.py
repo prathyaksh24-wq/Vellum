@@ -174,7 +174,7 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
     content: list[dict[str, Any]] = [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}} for mime, data in turn.images]
     content.append({"type": "text", "text": turn.prompt(bool(turn.session))})
     await process.send({"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": content}})
-    paragraphs, block, streamed, plan = _Paragraphs(), 0, False, ClaudePlan()
+    paragraphs, block, streamed, plan, editing = _Paragraphs(), 0, False, ClaudePlan(), {}
     while True:
         message = await process.receive(IDLE_SECONDS)
         if message is None:
@@ -215,6 +215,10 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
                     if shown:
                         yield ("plan", shown)
                 elif part.get("type") == "tool_use":
+                    target = claude_edit_target(str(part.get("name") or ""), part.get("input"))
+                    if target:
+                        editing[str(part.get("id"))] = target
+                        yield ("changes", {"before": [target]})
                     yield ("tool", {"id": str(part.get("id")), "name": str(part.get("name") or "tool").removeprefix("mcp__vellum__"),
                                     "status": "in_progress", "input": _clip(part.get("input") or {})})
                 elif part.get("type") == "text" and part.get("text"):
@@ -232,6 +236,9 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
                     if shown:
                         yield ("plan", shown)
                 elif isinstance(part, dict) and part.get("type") == "tool_result":
+                    target = editing.pop(str(part.get("tool_use_id")), "")
+                    if target and not part.get("is_error"):
+                        yield ("changes", {"after": [target]})
                     yield ("tool", {"id": str(part.get("tool_use_id")), "status": "failed" if part.get("is_error") else "completed",
                                     "output": _clip(_result_text(part.get("content")))})
         elif kind == "result":
@@ -241,6 +248,13 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
                 reasons = message.get("errors") or []
                 yield ("error", str(message.get("result") or (reasons[0] if reasons else "") or "Claude Code stopped with an error."))
             return
+
+
+def claude_edit_target(name: str, given: Any) -> str:
+    """The file a Claude Code edit tool changes, or empty."""
+    if name not in _CLAUDE_EDIT or not isinstance(given, dict):
+        return ""
+    return str(given.get("file_path") or given.get("notebook_path") or "")
 
 
 def _result_text(content: Any) -> str:
@@ -374,6 +388,9 @@ async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
                 done = method == "item/completed"
                 if done and item.get("type") == "agentMessage" and item.get("text") and item.get("id") not in streamed:
                     yield ("text", paragraphs.add(item.get("id"), str(item["text"])))
+                changed = codex_changes(item, done=done)
+                if changed:
+                    yield ("changes", changed)
                 tool = codex_tool(item, done=done)
                 if tool:
                     yield ("tool", tool)
@@ -386,6 +403,19 @@ async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
                 if finished.get("status") == "failed":
                     yield ("error", str((finished.get("error") or {}).get("message") or error or "Codex stopped with an error."))
                 return
+
+
+def codex_changes(item: dict[str, Any], *, done: bool) -> dict[str, Any] | None:
+    """The files a Codex file change is about to change, or has: Vellum reads them before and after."""
+    if item.get("type") != "fileChange":
+        return None
+    paths: list[str] = []
+    for change in item.get("changes") or []:
+        kind = change.get("kind") if isinstance(change.get("kind"), dict) else {}
+        paths += [str(p) for p in (change.get("path"), kind.get("move_path") or kind.get("movePath")) if p]
+    if not paths or (done and item.get("status") in ("failed", "declined")):
+        return None
+    return {"after" if done else "before": paths}
 
 
 def codex_tool(item: dict[str, Any], *, done: bool) -> dict[str, Any] | None:
@@ -593,10 +623,22 @@ async def acp_turn(turn: Turn) -> AsyncIterator[Event]:
             elif kind == "plan" and plan_steps(update.get("entries")):
                 yield ("plan", {"intro": "", "steps": plan_steps(update.get("entries"))})
             elif kind in ("tool_call", "tool_call_update"):
+                changed = acp_changes(update)
+                if changed:
+                    yield ("changes", changed)
                 tool = _acp_tool(update, seen)
                 if tool:
                     block += 1
                     yield ("tool", tool)
+
+
+def acp_changes(update: dict[str, Any]) -> dict[str, Any] | None:
+    """Both texts of each file an ACP tool call reports it changed."""
+    if update.get("status") == "failed":
+        return None
+    given = [{"path": str(c["path"]), "old": c.get("oldText"), "new": c.get("newText")} for c in update.get("content") or []
+             if isinstance(c, dict) and c.get("type") == "diff" and c.get("path") and isinstance(c.get("newText"), str)]
+    return {"given": given} if given else None
 
 
 def _acp_tool(update: dict[str, Any], seen: set[str]) -> dict[str, Any] | None:

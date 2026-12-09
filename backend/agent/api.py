@@ -5363,7 +5363,7 @@ async def _account_turn_events(*, message: str, shown_message: str, thread_id: s
     async with _agent_turns.hold(thread_id):
         try:
             with tools_session(thread_id, model) as mcp:
-                async for event in turns.stream_turn(model, prompt, thread_id, history=history, persona=_account_persona(thread_id), effort=reasoning_mode, images=images, mcp=mcp):
+                async for event in turns.stream_turn(model, prompt, thread_id, history=history, persona=_account_persona(thread_id), effort=reasoning_mode, images=images, mcp=mcp, asked=shown_message):
                     if event.kind == "thought":
                         thought_id = thought_id or _stream_id("thought")
                         thought += event.text

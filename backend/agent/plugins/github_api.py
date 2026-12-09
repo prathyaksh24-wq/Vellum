@@ -198,6 +198,30 @@ def workspace_diff(path: str, uncommitted: bool = False):
     return _workspace(lambda: worktrees().diff(path, uncommitted))
 
 
+@router.get("/workspace/worktrees/commits", response_model=workspace.FolderCommits)
+def workspace_commits(path: str):
+    from agent.plugins.git_worktrees import worktrees
+    return _workspace(lambda: worktrees().commits(path))
+
+
+@router.get("/workspace/worktrees/commit", response_model=workspace.GitHubFiles)
+def workspace_commit(path: str, sha: str):
+    from agent.plugins.git_worktrees import worktrees
+    return _workspace(lambda: worktrees().commit_diff(path, sha))
+
+
+@router.get("/workspace/chat-turns", response_model=workspace.ChatTurns)
+def workspace_chat_turns(conversation_id: str):
+    from agent.cli_engines import turn_changes
+    return _workspace(lambda: turn_changes.turns(conversation_id))
+
+
+@router.get("/workspace/chat-turn", response_model=workspace.GitHubFiles)
+def workspace_chat_turn(conversation_id: str, number: int):
+    from agent.cli_engines import turn_changes
+    return _workspace(lambda: turn_changes.turn(conversation_id, number))
+
+
 @oauth_router.get("/oauth/return")
 def oauth_return(flow_id: str):
     from html import escape

@@ -584,6 +584,49 @@
       <div className="gh-tab-body gh-tab-code"><Diff data={diff} error={error} viewKey=""/></div></article>;
   }
 
+  // What a chat changed, as T3 Code's Diff panel shows it: each reply's own changes (recorded as the coding app made
+  // them, so they stay after a commit and push, and need no project), the folder's uncommitted work, and its commits.
+  function ChatChanges({chatId,card,start}){
+    const [turns,setTurns]=useState(null),[scope,setScope]=useState(start?{kind:'folder'}:null),[open,setOpen]=useState(false),ref=useRef(null);
+    const [diff,setDiff]=useState(null),[error,setError]=useState(''),[commits,setCommits]=useState(null);
+    const folder=card?.folder,uncommitted=!card?.compared;
+    const loadTurns=useCallback(()=>api().chatTurns(chatId).then(value=>setTurns(value.turns),()=>setTurns(current=>current||[])),[chatId]);
+    useEffect(()=>{setTurns(null);loadTurns();const timer=setInterval(()=>{if(!document.hidden)loadTurns();},10000);return()=>clearInterval(timer);},[loadTurns]);
+    useEffect(()=>{if(start)setScope({kind:'folder'});},[start]);
+    // Until one is chosen: the latest turn, else the folder's own changes.
+    const shown=scope||(turns?.length?{kind:'turn',number:turns[0].number,latest:true}:folder?{kind:'folder'}:null);
+    const key=shown?shown.kind+(shown.number||'')+(shown.sha||''):'';
+    const load=useCallback(()=>{
+      if(!shown)return;
+      const ask=shown.kind==='turn'?api().chatTurn(chatId,shown.number):shown.kind==='commit'?api().commit(folder,shown.sha):shown.kind==='commits'?api().commits(folder):api().diff(folder,uncommitted);
+      ask.then(value=>{if(shown.kind==='commits')setCommits(value);else setDiff(value);setError('');},failure=>setError(problem(failure)));
+    },[key,chatId,folder,uncommitted]);
+    useEffect(()=>{setDiff(null);setCommits(null);setError('');load();if(shown?.kind!=='folder')return;const timer=setInterval(()=>{if(!document.hidden)load();},10000);return()=>clearInterval(timer);},[load]);
+    useEffect(()=>{if(!open)return;const close=event=>{if(event.type==='keydown'?event.key==='Escape':!ref.current?.contains(event.target))setOpen(false);};document.addEventListener('pointerdown',close);document.addEventListener('keydown',close);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',close);};},[open]);
+    if(!turns&&!folder)return <Loading/>;
+    if(!shown)return <Empty icon="file" title="No changes yet" text="Files a coding app changes in this chat appear here, one reply at a time."/>;
+    const latest=turns?.[0]?.number,turn=shown.kind==='turn'&&turns?.find(item=>item.number===shown.number);
+    const folderLabel=uncommitted?'Uncommitted changes':'Compared with '+card.compared;
+    const label=shown.kind==='turn'?(shown.number===latest?'Latest turn':'Turn '+shown.number):shown.kind==='folder'?folderLabel:shown.kind==='commits'?'Commits':'Commit '+shown.sha.slice(0,7);
+    const pick=next=>{setOpen(false);setScope(next);};
+    const choices=[
+      ...(turns||[]).slice(0,20).map(item=>({id:'t'+item.number,label:item.number===latest?'Latest turn':'Turn '+item.number,hint:item.prompt||plural(item.files,'file'),on:shown.kind==='turn'&&shown.number===item.number,run:()=>pick({kind:'turn',number:item.number})})),
+      ...(folder?[{id:'folder',label:folderLabel,hint:card.branch,on:shown.kind==='folder',run:()=>pick({kind:'folder'})},{id:'commits',label:'Commits',hint:card.branch,on:shown.kind==='commits'||shown.kind==='commit',run:()=>pick({kind:'commits'})}]:[]),
+    ];
+    const note=shown.kind==='turn'?(turn?.prompt||''):shown.kind==='commit'?shown.subject:shown.kind==='commits'?(commits?.since?'On '+card.branch+' since '+commits.since:card.branch?'Latest on '+card.branch:''):card.branch;
+    return <article className="gh-detail"><header className="gh-detail-head">
+        {shown.kind==='commit'&&<button type="button" className="gh-ghost gh-back" aria-label="Back to the commits" onClick={()=>pick({kind:'commits'})}><Icon name="back"/></button>}
+        <div className="gh-menu" ref={ref}><button type="button" className="gh-button gh-scope" aria-haspopup="menu" aria-expanded={open} aria-label={'Diff scope: '+label} onClick={()=>setOpen(!open)}><Icon name={shown.kind==='turn'?'chat':shown.kind==='folder'?'branch':'commit'} size={13}/>{label}<Icon name="down" size={12}/></button>
+          {open&&<div className="gh-menu-list gh-menu-left" role="menu">{choices.map(item=><button type="button" role="menuitemradio" aria-checked={item.on} key={item.id} onClick={item.run}><span className="gh-scope-row">{item.label}{item.on&&<Icon name="check" size={13}/>}</span>{item.hint&&<small>{item.hint}</small>}</button>)}</div>}</div>
+        <span className="gh-quiet gh-changes-name gh-scope-note" title={note}>{note}</span><span className="gh-grow"/>
+        {shown.kind==='turn'&&turn&&<time className="gh-quiet">{ago(turn.at)}</time>}
+        <button type="button" className="gh-ghost" aria-label="Refresh" onClick={()=>{loadTurns();load();}}><Icon name="refresh"/></button></header>
+      <div className="gh-tab-body gh-tab-code">{shown.kind==='commits'
+        ?(error?<p className="gh-problem" role="alert">{error}</p>:!commits?<Loading label="Loading commits"/>:!commits.commits.length?<p className="gh-empty">No commits on this branch.</p>
+          :<ul className="gh-commits">{commits.commits.map(item=><li key={item.sha}><button type="button" onClick={()=>pick({kind:'commit',sha:item.sha,subject:item.subject})}><Icon name="commit" size={13} className="gh-dim"/><span className="gh-commit-subject">{item.subject}</span><code>{item.sha.slice(0,7)}</code><time>{ago(item.at)}</time></button></li>)}</ul>)
+        :<Diff data={diff} error={error} viewKey=""/>}</div></article>;
+  }
+
   // ---- the pages ----
   const PAGES={pull:'Pull requests',issue:'Issues'};
   function GitHubPage({host,kind:only,compact=false}){
@@ -628,9 +671,10 @@
       const tell=event=>open(event.detail);
       window.addEventListener('vellum:github-open',tell);return()=>window.removeEventListener('vellum:github-open',tell);
     },[which]);
-    const own=card?.folder&&(which==='diff'?{kind:'changes',path:card.folder,branch:card.branch,base:card.compared,uncommitted:!card.compared}:card.pull&&{kind:'pull',repo:card.pull.repo,number:card.pull.number});
+    const own=card?.folder&&which!=='diff'&&card.pull&&{kind:'pull',repo:card.pull.repo,number:card.pull.number};
     const target=picked?.chat===chatId?picked:own;
-    const body=target?(which==='diff'?<Changes key={target.path+target.uncommitted} target={target}/>:<Detail key={target.repo+target.number} target={target} host={host} onChanged={refreshPulls}/>)
+    const body=which==='diff'&&chatId?(card?<ChatChanges key={chatId} chatId={chatId} card={card} start={target}/>:<Loading/>)
+      :target?(which==='diff'?<Changes key={target.path+target.uncommitted} target={target}/>:<Detail key={target.repo+target.number} target={target} host={host} onChanged={refreshPulls}/>)
       :!chatId?<Empty icon={which==='diff'?'file':'pull'} title="No chat open" text={'Open a chat to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
       :!card?<Loading/>
       :!card.folder?<Empty icon="folder" title="No project" text={'This chat has no project. Choose one in its details to see its '+(which==='diff'?'changes':'pull request')+'.'}/>

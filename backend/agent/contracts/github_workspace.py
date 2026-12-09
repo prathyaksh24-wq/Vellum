@@ -118,6 +118,32 @@ class GitHubFiles(BaseModel):
     truncated: bool = False
 
 
+class ChatTurn(BaseModel):
+    """One reply that changed files, as the Diff tab lists it."""
+    number: int
+    at: str = ""
+    prompt: str = ""
+    files: int = 0
+    additions: int = 0
+    deletions: int = 0
+
+
+class ChatTurns(BaseModel):
+    turns: list[ChatTurn] = []  # newest first
+
+
+class FolderCommit(BaseModel):
+    sha: str
+    subject: str = ""
+    author: str = ""
+    at: str = ""
+
+
+class FolderCommits(BaseModel):
+    commits: list[FolderCommit] = []  # newest first
+    since: str = ""  # the branch they are on top of; empty: the folder's latest commits
+
+
 class GitHubLog(BaseModel):
     text: str = ""
     truncated: bool = False

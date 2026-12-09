@@ -32,6 +32,10 @@
     details: function (conversationId) { return read('/details', {conversation_id: conversationId}); },
     changed: function (path) { return read('/changed', {path: path}); },
     branchMenu: function (path) { return read('/branches', {path: path}); },
+    commits: function (path) { return read('/worktrees/commits', {path: path}); },
+    commit: function (path, sha) { return read('/worktrees/commit', {path: path, sha: sha}); },
+    chatTurns: function (conversationId) { return read('/chat-turns', {conversation_id: conversationId}); },
+    chatTurn: function (conversationId, number) { return read('/chat-turn', {conversation_id: conversationId, number: number}); },
     diff: function (path, uncommitted) { return read('/worktrees/diff', {path: path, uncommitted: uncommitted ? 'true' : ''}); },
   };
 })();

@@ -99,6 +99,18 @@
 .gh-empty-page p{margin:0;max-width:340px}
 .gh-empty-page .gh-button{height:34px;margin-top:12px}
 .gh-changes-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--txt2)}
+/* the Diff tab's scope: a turn, the folder's changes, or its commits */
+.gh-scope{height:27px;padding:0 9px;font-size:12.5px;flex:none}
+.gh-menu-list.gh-menu-left{left:0;right:auto;max-height:min(420px,60vh);overflow-y:auto;min-width:240px;max-width:340px}
+.gh-menu-left button{white-space:normal}
+.gh-menu-left small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gh-scope-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gh-changes-name.gh-scope-note{font-weight:400;color:var(--dim)}
+.gh-commits{margin:0;padding:6px;list-style:none}
+.gh-commits button{display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer}
+.gh-commits button:hover{background:var(--active)}
+.gh-commit-subject{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt2)}
+.gh-commits code,.gh-commits time{flex:none;color:var(--dim);font-size:12px}
 
 /* panels that open from a button */
 .gh-pop{position:fixed;z-index:30010;box-sizing:border-box;display:flex;flex-direction:column;padding:5px;overflow-y:auto;border:1px solid var(--line2);border-radius:12px;background:var(--menu-solid,var(--modal,#1b1819));background:rgb(from var(--menu-solid,var(--modal,#1b1819)) r g b / 1);box-shadow:0 14px 38px rgba(0,0,0,.32);scrollbar-width:thin}
