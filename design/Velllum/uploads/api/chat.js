@@ -4,14 +4,40 @@
   function parseSseBlock(block) {
     var event = "message";
     var data = "";
+    var id = null;
     block.split(/\r?\n/).forEach(function (line) {
       if (line.indexOf("event:") === 0) event = line.slice(6).trim();
       else if (line.indexOf("data:") === 0) data += (data ? "\n" : "") + line.slice(5).trimStart();
+      else if (line.indexOf("id:") === 0) id = Number(line.slice(3).trim());
     });
     if (!data) return null;
-    try { return { event: event, data: JSON.parse(data) }; }
+    try { return { event: event, data: JSON.parse(data), id: Number.isFinite(id) ? id : null }; }
     catch (_) { return null; }
   }
+
+  // A reply runs on the server, not on this page (as in T3 Code). Each event carries its number in the chat's log,
+  // so a stream that drops, or a page that comes back, asks for what came after the last number it saw.
+  function runPath(threadId, tail) {
+    return client.backendBase() + "/api/chat/runs/" + encodeURIComponent(threadId) + (tail || "");
+  }
+  function runEvents(threadId, runId, after, signal) {
+    const query = new URLSearchParams();
+    if (runId) query.set("run_id", runId);
+    if (after != null) query.set("after", String(after));
+    return fetch(runPath(threadId, "/events?" + query), {headers:{Accept:"text/event-stream"}, cache:"no-store", signal});
+  }
+  function stopRun(threadId, runId) {
+    const query = runId ? "?run_id=" + encodeURIComponent(runId) : "";
+    return fetch(runPath(threadId, "/stop" + query), {method:"POST", keepalive:true}).catch(() => null);
+  }
+  const runs = {
+    status: threadId => client.request("/api/chat/runs/" + encodeURIComponent(threadId)),
+    next: (threadId, after, signal) => client.request("/api/chat/runs/" + encodeURIComponent(threadId) + "/next?after=" + Math.max(0, Number(after) || 0) + "&timeout=25", {signal}),
+    claim: (threadId, runId) => client.request("/api/chat/runs/" + encodeURIComponent(threadId) + "/claim?run_id=" + encodeURIComponent(runId), {method:"POST"}),
+    stop: stopRun,
+  };
+  const RECONNECTS = 6;
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 
   function activityFromItem(item) {
     if (!item) return null;
@@ -120,15 +146,23 @@
     })};
   }
 
-  async function streamOnce(payload, handlers = {}) {
+  async function streamOnce(payload, handlers = {}, attach = null) {
     const controller = new AbortController();
     if (handlers.controller) handlers.controller(controller);
     if (handlers.playbackRequest) await handlers.playbackRequest.ready;
     if (controller.signal.aborted) throw new DOMException('Stopped.', 'AbortError');
-    const options=client.jsonOptions("POST", requestPayload(payload), controller.signal);
-    options.headers={...options.headers,Accept:'text/event-stream'};
-    options.cache='no-store';
-    const response = await fetch(client.backendBase() + "/api/chat/stream", options);
+    let runId = attach && attach.run_id || null, lastSeq = null;
+    // Stop ends the reply on the server too. Leaving or reloading the page only stops listening (detach).
+    let detached = false;
+    controller.signal.addEventListener('abort', () => { if (!detached) stopRun(payload.thread_id, runId); });
+    let response;
+    if (attach) response = await runEvents(payload.thread_id, runId, attach.after ?? null, controller.signal);
+    else {
+      const options=client.jsonOptions("POST", requestPayload(payload), controller.signal);
+      options.headers={...options.headers,Accept:'text/event-stream'};
+      options.cache='no-store';
+      response = await fetch(client.backendBase() + "/api/chat/stream", options);
+    }
     if (!response.ok || !response.body) {
       const failure = new Error("Backend stream failed: HTTP " + response.status);
       failure.vellumHttpStatus = response.status;
@@ -140,7 +174,7 @@
       }
       throw failure;
     }
-    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let reader = response.body.getReader(), decoder = new TextDecoder();
     let buffer = '', text = '', sources = [], tools = [], activity = [];
     let terminal = false, semanticText = false, semanticActivity = false, threadId = payload.thread_id;
     const trace = {model:payload.model || '',status:'thinking', startedAt:Date.now(), completedAt:null, elapsedSeconds:0,
@@ -217,6 +251,27 @@
       const parsed = parseSseBlock(block);
       if (!parsed) return;
       const ev = parsed.event, data = parsed.data;
+      if (parsed.id != null) lastSeq = parsed.id;
+      if (ev === 'run.started') {
+        runId = data.run_id || runId;
+        if (handlers.run) handlers.run({...data, seq:lastSeq});
+        return;
+      }
+      if (ev === 'run.waiting') {
+        // The app is still doing work in the background and may answer again by itself when it ends.
+        if (handlers.waiting) handlers.waiting({tasks:data.tasks || [], thread_id:data.thread_id || threadId, seq:lastSeq});
+        return;
+      }
+      if (ev === 'run.missing') {
+        fail('This reply is no longer running. Any text already shown stays in this chat.');
+        return;
+      }
+      if (ev === 'run.cancelled' || ev === 'run.ended') {
+        if (terminal) return;
+        if (ev === 'run.cancelled' || data.status === 'cancelled') settle('cancelled');
+        else fail(interruptedMessage());
+        return;
+      }
       // Receipts are independent of response rendering and retain their original ordering.
       if (ev === 'app.action.requested') {
         if (handlers.actionRequested) handlers.actionRequested(data.request || data, {turn_kind:data.turn_kind || 'action'});
@@ -301,16 +356,41 @@
       }
     }
     emitTrace();
+    async function reconnect() {
+      // The reply carries on on the server: pick it up from the last event this page saw.
+      for (let attempt = 1; attempt <= RECONNECTS && !controller.signal.aborted; attempt++) {
+        await pause(Math.min(4000, 400 * attempt));
+        if (controller.signal.aborted) break;
+        try {
+          const next = await runEvents(payload.thread_id, runId, lastSeq, controller.signal);
+          if (next.ok && next.body) return next;
+        } catch (error) { if (controller.signal.aborted) throw error; }
+      }
+      return null;
+    }
     try {
       while (!terminal) {
-        const chunk = await reader.read();
+        let chunk;
+        try { chunk = await reader.read(); }
+        catch (error) {
+          if (controller.signal.aborted || !runId) throw error;
+          chunk = {done:true, dropped:true};
+        }
         buffer += chunk.done ? decoder.decode() : decoder.decode(chunk.value, {stream:true});
         let separator;
         while ((separator = /\r?\n\r?\n/.exec(buffer))) {
           const block = buffer.slice(0, separator.index); buffer = buffer.slice(separator.index + separator[0].length);
           receive(block);
         }
-        if (chunk.done) {if (buffer.trim()) receive(buffer); break;}
+        if (chunk.done) {
+          if (buffer.trim() && !chunk.dropped) receive(buffer);
+          buffer = '';
+          if (terminal || !runId) break;
+          const next = await reconnect();
+          if (!next) break;
+          await reader.cancel().catch(() => {}); try { reader.releaseLock(); } catch (_) {}
+          reader = next.body.getReader(); decoder = new TextDecoder();
+        }
       }
       if (!terminal) fail(interruptedMessage());
     } catch (error) {
@@ -322,9 +402,9 @@
       if (!terminal) settle(controller.signal.aborted ? 'cancelled' : 'error', error.vellumDisplayMessage || error.message);
       throw error;
     } finally {
-      await reader.cancel().catch(() => {}); reader.releaseLock();
+      await reader.cancel().catch(() => {}); try { reader.releaseLock(); } catch (_) {}
     }
-    return {abort:() => controller.abort()};
+    return {abort:() => controller.abort(), detach:() => { detached = true; controller.abort(); }, runId, lastSeq};
   }
 
   function failureMessage(error) {
@@ -344,6 +424,12 @@
     try { return await streamOnce(payload, handlers); }
     finally { activeStreams = Math.max(0, activeStreams - 1); }
   }
+  // Show a reply already running on the server (or one the app began by itself), from its first event.
+  async function attach(target, handlers = {}) {
+    activeStreams++;
+    try { return await streamOnce({thread_id:target.thread_id, model:target.model || ''}, handlers, {run_id:target.run_id, after:target.after}); }
+    finally { activeStreams = Math.max(0, activeStreams - 1); }
+  }
   // Follow-ups for a running turn (Codex turn/steer). "pending" means the next
   // model step reads it; "no_active_turn" means send it as a normal message.
   function steer(body) {
@@ -352,5 +438,5 @@
   function reclaimSteer(body) {
     return client.request('/api/chat/steer/reclaim', client.jsonOptions('POST', body));
   }
-  window.VellumApi.chat = { stream: stream, steer: steer, reclaimSteer: reclaimSteer, failureMessage: failureMessage, get activeStreams() { return activeStreams; } };
+  window.VellumApi.chat = { stream: stream, attach: attach, runs: runs, steer: steer, reclaimSteer: reclaimSteer, failureMessage: failureMessage, parseSseBlock: parseSseBlock, get activeStreams() { return activeStreams; } };
 })();

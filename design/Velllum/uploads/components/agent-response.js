@@ -560,6 +560,9 @@
         h('span',{className:'agent-detail-label'},'From '+(source.title || 'the book')),h('blockquote',null,source.evidence.quote))),
       !msg.streaming && reveal.pending && h('button',{type:'button',className:'agent-show-full',onClick:reveal.finish},'Show full response'),
       msg.error && h('div',{className:'agent-response-error',role:'alert'},h(Icon,{kind:'error'}),msg.error),
+      !msg.streaming && (msg.backgroundWork || []).length>0 && h('div',{className:'agent-background-work',role:'status'},
+        h('span',{className:'agent-background-dot','aria-hidden':true}),
+        h('span',null,'Still running in the background: '+msg.backgroundWork.slice(0,3).join(', ')+(msg.backgroundWork.length>3?' and '+(msg.backgroundWork.length-3)+' more':'')+'. It answers here when done.')),
       !msg.streaming && h(MemoryRecall,{msg}),
       h(Citations,{sources:shownSources,idPrefix:prefix,activeId,onActivate:setActiveId}),
       !msg.streaming && !reveal.pending && h('div',{className:'agent-response-actions'},actions));

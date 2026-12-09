@@ -43,6 +43,7 @@ class LineProcess:
         self._loop = asyncio.get_running_loop()
         self._queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         self._errors: deque[str] = deque(maxlen=40)
+        self._back: deque[dict[str, Any] | None] = deque()
         self._write_lock = threading.Lock()
         self._closed = False
         try:
@@ -100,8 +101,21 @@ class LineProcess:
         except (OSError, ValueError) as exc:
             raise AppGone(self.last_error() or "It closed unexpectedly.") from exc
 
+    @property
+    def alive(self) -> bool:
+        return not self._closed and self.proc.poll() is None
+
+    def unget(self, message: dict[str, Any] | None) -> None:
+        """Put a message back to be read first: a held app's first word after a quiet spell."""
+        self._back.append(message)
+
     async def receive(self, timeout: float) -> dict[str, Any] | None:
         """The next message, or None once the app has closed. Raises TimeoutError."""
+        if self._back:
+            message = self._back.popleft()
+            if message is None:
+                self._back.append(None)
+            return message
         message = await asyncio.wait_for(self._queue.get(), timeout)
         if message is None:
             self._queue.put_nowait(None)  # stays closed for every later read

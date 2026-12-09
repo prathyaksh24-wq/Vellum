@@ -39,7 +39,7 @@
 <script type="text/babel" data-presets="react" src="components/onboarding.jsx"></script>
 <link rel="stylesheet" href="components/welcome.css"/>
 <script type="text/babel" data-presets="react" src="components/welcome.jsx"></script>
-<script src="api/chat.js?v=20261204-syntaxfix"></script>
+<script src="api/chat.js?v=20261209-runs1"></script>
 <script src="api/voice.js"></script>
 <script src="api/app-actions.js"></script>
 <script src="api/setup.js"></script>
@@ -113,12 +113,12 @@
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
 <script src="components/answer-markdown.js?v=20261021-streaming-v5"></script>
-<link rel="stylesheet" href="components/agent-response.css?v=20261202-stream2"/>
+<link rel="stylesheet" href="components/agent-response.css?v=20261209-runs1"/>
 <script src="components/morphic-ui.js?v=20261030-morphic-3"></script>
-<script src="components/streaming-text.js?v=20261030-orbs"></script>
+<script src="components/streaming-text.js?v=20261209-runs1"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
 <script src="components/response-progress.js?v=20261207-follow1"></script>
-<script src="components/agent-response.js?v=20261207-follow1"></script>
+<script src="components/agent-response.js?v=20261209-runs1"></script>
 <script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
@@ -9270,6 +9270,8 @@ const App = ({setupHandoff = null} = {}) => {
   const [agentCfg, setAgentCfg] = useState(() => Object.fromEntries(AGENTS.map(a => [a.id, {model: DEFAULT_MODEL, autonomy: 'ask', tone: '', enabled: true, memory: true}])));
   const [createOpen, setCreateOpen] = useState(false);
   const [chats, setChats] = useState([]);
+  const chatsRef = useRef(chats);
+  chatsRef.current = chats;
   const [conversationLibrary, setConversationLibrary] = useState({spaces: [], smart_views: [], conversations: []});
   const [library, setLibrary] = useState(()=>FEATURE_FLAGS.realConversations?[]:SEED_LIBRARY);
   const [librarySection,setLibrarySection]=useState('all');
@@ -10830,10 +10832,23 @@ const [slashSkills, setSlashSkills] = useState([]);
     updateTurn(chatId,assistantId,m=>({...m,responseModel:responseModelSnapshot(modelId,allModels)}));
     activeRunsRef.current.add(chatId);
     let turnAborted = false;
+    // opts.attach: show a reply already running on the server (after a reload, or one the app began by itself).
+    const resumed = !!opts.attach;
+    const keepShown = (shown, text) => resumed && shown && shown.length > text.length && shown.startsWith(text) ? shown : text;
     try {
-      await API.chat.stream(
-        {message, action_message: opts.submittedText || message, thread_id: threadId || chatId, model: modelId, reasoning_mode: opts.reasoningMode || null, store: opts.storeToMemory !== false, attachments, force_web_search: !!opts.forceWebSearch, action_context: workspaceActionRuntimeRef.current.context('nlp', chatId), ...(scheduledChat ? {scheduled_chat:scheduledChat} : {})},
+      await (resumed ? API.chat.attach.bind(null, {thread_id: threadId || chatId, model: modelId, run_id: opts.attach.run_id}) : API.chat.stream.bind(null,
+        {message, action_message: opts.submittedText || message, thread_id: threadId || chatId, model: modelId, reasoning_mode: opts.reasoningMode || null, store: opts.storeToMemory !== false, attachments, force_web_search: !!opts.forceWebSearch, action_context: workspaceActionRuntimeRef.current.context('nlp', chatId), ...(scheduledChat ? {scheduled_chat:scheduledChat} : {})}))(
         {
+          run: run => {
+            const ctl = turnCtl.current[assistantId] || {chatId, timers: []};
+            ctl.runId = run.run_id;
+            turnCtl.current[assistantId] = ctl;
+            updateTurn(chatId, assistantId, m => ({...m, runId: run.run_id}));
+          },
+          waiting: info => {
+            markBackground(chatId, info.tasks);
+            if ((info.tasks || []).length) watchWakes(chatId, threadId || chatId, info.seq, modelId);
+          },
           playbackRequest: opts.playbackRequest,
           steerAccepted: data => acceptSteers(chatId, assistantId, data.steers || []),
           controller: controller => {
@@ -10918,7 +10933,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             clearTurnTimers(assistantId);
             updateTurn(chatId, assistantId, m => ({
               ...m,
-              text,
+              text: keepShown(m.text, text),
               phase: 'answering',
               refShown: FEATURE_FLAGS.realChat ? 0 : (m.refLines || []).length,
               refLines: FEATURE_FLAGS.realChat ? [] : m.refLines,
@@ -10982,6 +10997,88 @@ const [slashSkills, setSlashSkills] = useState([]);
   const [followUps, setFollowUps] = useState({});
   const followUpsRef = useRef({});
   const activeRunsRef = useRef(new Set());
+  // Replies run on the server (as in T3 Code). A chat whose app is still doing work in the background listens for
+  // the reply the app begins by itself when that work ends, and opening a chat picks up a reply still running.
+  const wakeWatchers = useRef({});
+  // Background work shows under the chat's latest reply until the app answers again.
+  const markBackground = (chatId, tasks) => updateChat(chatId, c => {
+    const list = tasks || [];
+    if (!list.length && !(c.backgroundWork || []).length) return c;
+    let last = -1;
+    (c.messages || []).forEach((m, i) => { if (m.role === 'assistant') last = i; });
+    return {...c, backgroundWork: list, messages: (c.messages || []).map((m, i) => i === last ? {...m, backgroundWork: list} : (m.backgroundWork?.length ? {...m, backgroundWork: []} : m))};
+  });
+  const showServerRun = (chatId, threadId, run, modelId) => {
+    if (!run || !run.run_id || activeRunsRef.current.has(chatId)) return false;
+    const chat = chatsRef.current.find(c => c.id === chatId);
+    if (!chat) return false;
+    const left = [...(chat.messages || [])].reverse().find(m => m.role === 'assistant' && (m.runId === run.run_id || (m.streaming && !m.queued && run.kind !== 'wake')));
+    const known = (chat.messages || []).find(m => m.runId === run.run_id && !m.streaming);
+    if (known) { if (run.kind === 'wake') API.chat.runs.claim(threadId, run.run_id).catch(() => {}); return false; }
+    const model = modelId || chat.model || selModel;
+    let assistantId = left && left.id;
+    if (!assistantId) {
+      assistantId = uid();
+      const reply = {id: assistantId, role: 'assistant', runId: run.run_id, responseModel: responseModelSnapshot(model, allModels), text: '', streaming: true,
+        activity: [], sources: [], tools: [], phase: 'thinking', refShown: 0, refLines: [], steps: [], wake: run.kind === 'wake'};
+      updateChat(chatId, c => ({...c, messages: [...c.messages, reply]}));
+    } else updateTurn(chatId, assistantId, m => ({...m, runId: run.run_id, streaming: true, responseStatus: 'thinking', phase: m.text ? 'answering' : 'thinking'}));
+    if (run.kind === 'wake') API.chat.runs.claim(threadId, run.run_id).catch(() => {});
+    void streamBackendReply(chatId, assistantId, '', threadId, [], {attach: {run_id: run.run_id}}, model);
+    return true;
+  };
+  const watchWakes = (chatId, threadId, after, modelId) => {
+    if (wakeWatchers.current[chatId]) return;
+    const watcher = {after: Number(after) || 0, stopped: false};
+    wakeWatchers.current[chatId] = watcher;
+    (async () => {
+      try {
+        for (let failures = 0; !watcher.stopped && failures < 5;) {
+          let next;
+          try { next = await API.chat.runs.next(threadId, watcher.after); failures = 0; }
+          catch (_) { failures++; await new Promise(resolve => setTimeout(resolve, 3000 * failures)); continue; }
+          if (!next || next.status === 'idle') break;
+          if (next.status === 'waiting') { markBackground(chatId, next.waiting); continue; }
+          if (next.status === 'started') {
+            watcher.after = Math.max(watcher.after, Number(next.start_seq) || 0);
+            if (next.kind === 'wake' && !activeRunsRef.current.has(chatId)) {
+              markBackground(chatId, []);
+              showServerRun(chatId, threadId, next, modelId);
+              if (window.VellumNotify?.away()) window.VellumNotify.push({kind:'done', source:'Vellum', title:'Background work finished', body: String(next.detail || '').slice(0, 160), target:'chat:' + chatId, actionLabel:'Open chat'});
+            }
+            break;  // the reply that started says whether there is more to wait for
+          }
+        }
+      } finally {
+        if (wakeWatchers.current[chatId] === watcher) delete wakeWatchers.current[chatId];
+        if (!activeRunsRef.current.has(chatId)) markBackground(chatId, []);
+      }
+    })();
+  };
+  const resumeServerRuns = async chatId => {
+    const chat = chatsRef.current.find(c => c.id === chatId);
+    if (!FEATURE_FLAGS.realChat || !chat || activeRunsRef.current.has(chatId)) return;
+    const threadId = threadRef.current[chatId] || chat.thread_id || chatId;
+    let state;
+    try { state = await API.chat.runs.status(threadId); } catch (_) { return; }
+    if (!state) return;
+    const shown = state.active && showServerRun(chatId, threadId, state.active);
+    (state.unclaimed || []).filter(run => run.run_id !== state.active?.run_id).forEach(run => showServerRun(chatId, threadId, run));
+    if (!shown) {
+      // A reply left running when the page went away and no longer on the server: it ended while nobody watched.
+      const stale = (chat.messages || []).filter(m => m.role === 'assistant' && m.streaming && !m.queued && !turnCtl.current[m.id]);
+      stale.forEach(m => updateTurn(chatId, m.id, x => ({...x, streaming: false, phase: 'done', responseStatus: x.text ? 'done' : 'cancelled'}), true));
+    }
+    if ((state.waiting || []).length) {
+      markBackground(chatId, state.waiting);
+      watchWakes(chatId, threadId, state.seq);
+    }
+  };
+  const activeChatLoaded = !!(chats.find(c => c.id === activeChatId)?.messages || []).length;
+  useEffect(() => {
+    if (activeChatId && activeChatLoaded) void resumeServerRuns(activeChatId);
+  }, [activeChatId, activeChatLoaded]);
+  useEffect(() => () => { Object.values(wakeWatchers.current).forEach(watcher => { watcher.stopped = true; }); }, []);
   const followUpThread = chatId => threadRef.current[chatId] || chats.find(c => c.id === chatId)?.thread_id || chatId;
   const setChatFollowUps = (chatId, update) => {
     const next = {...followUpsRef.current, [chatId]: update(followUpsRef.current[chatId] || [])};
