@@ -15,8 +15,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, AsyncIterator, Awaitable, Callable
 
+from agent.cli_engines.plans import ClaudePlan
 from agent.cli_engines.process import AppGone, LineProcess, RpcError, RpcPeer
 from agent.contracts.ai_providers import AccountAuth
+from agent.tools.task_plan import plan_steps
 
 IDLE_SECONDS = 15 * 60
 PROBE_SECONDS = 45
@@ -87,7 +89,7 @@ class _Paragraphs:
 
 # ---------------------------------------------------------------- Claude Code
 
-_CLAUDE_READ = {"Read", "Glob", "Grep", "LS", "WebSearch", "WebFetch", "TodoWrite", "Task", "Agent", "Skill", "ToolSearch", "NotebookRead"}
+_CLAUDE_READ = {"Read", "Glob", "Grep", "LS", "WebSearch", "WebFetch", "TodoWrite", "TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "Task", "Agent", "Skill", "ToolSearch", "NotebookRead"}
 _CLAUDE_EDIT = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
 
@@ -172,7 +174,7 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
     content: list[dict[str, Any]] = [{"type": "image", "source": {"type": "base64", "media_type": mime, "data": data}} for mime, data in turn.images]
     content.append({"type": "text", "text": turn.prompt(bool(turn.session))})
     await process.send({"type": "user", "session_id": "", "parent_tool_use_id": None, "message": {"role": "user", "content": content}})
-    paragraphs, block, streamed = _Paragraphs(), 0, False
+    paragraphs, block, streamed, plan = _Paragraphs(), 0, False, ClaudePlan()
     while True:
         message = await process.receive(IDLE_SECONDS)
         if message is None:
@@ -208,7 +210,11 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
             for part in (message.get("message") or {}).get("content") or []:
                 if not isinstance(part, dict):
                     continue
-                if part.get("type") == "tool_use":
+                if part.get("type") == "tool_use" and plan.owns(str(part.get("name") or "")):
+                    shown = plan.use(str(part.get("id")), str(part.get("name")), part.get("input") or {})
+                    if shown:
+                        yield ("plan", shown)
+                elif part.get("type") == "tool_use":
                     yield ("tool", {"id": str(part.get("id")), "name": str(part.get("name") or "tool").removeprefix("mcp__vellum__"),
                                     "status": "in_progress", "input": _clip(part.get("input") or {})})
                 elif part.get("type") == "text" and part.get("text"):
@@ -221,7 +227,11 @@ async def _claude_events(process: LineProcess, turn: Turn) -> AsyncIterator[Even
         elif kind == "user":
             parts = (message.get("message") or {}).get("content")
             for part in parts if isinstance(parts, list) else []:
-                if isinstance(part, dict) and part.get("type") == "tool_result":
+                if isinstance(part, dict) and part.get("type") == "tool_result" and plan.knows(str(part.get("tool_use_id"))):
+                    shown = plan.result(str(part.get("tool_use_id")), _result_text(part.get("content")))
+                    if shown:
+                        yield ("plan", shown)
+                elif isinstance(part, dict) and part.get("type") == "tool_result":
                     yield ("tool", {"id": str(part.get("tool_use_id")), "status": "failed" if part.get("is_error") else "completed",
                                     "output": _clip(_result_text(part.get("content")))})
         elif kind == "result":
@@ -367,6 +377,8 @@ async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
                 tool = codex_tool(item, done=done)
                 if tool:
                     yield ("tool", tool)
+            elif method == "turn/plan/updated" and plan_steps(params.get("plan")):
+                yield ("plan", {"intro": str(params.get("explanation") or ""), "steps": plan_steps(params.get("plan"))})
             elif method == "error" and not params.get("willRetry"):
                 error = str((params.get("error") or {}).get("message") or "")
             elif method == "turn/completed":
@@ -578,6 +590,8 @@ async def acp_turn(turn: Turn) -> AsyncIterator[Event]:
                     yield ("text", paragraphs.add(block, piece))
                 elif piece:
                     yield ("thought", piece)
+            elif kind == "plan" and plan_steps(update.get("entries")):
+                yield ("plan", {"intro": "", "steps": plan_steps(update.get("entries"))})
             elif kind in ("tool_call", "tool_call_update"):
                 tool = _acp_tool(update, seen)
                 if tool:

@@ -40,6 +40,11 @@ def effort_for(mode: str | None, offered: list[str]) -> str:
 
 
 def thread_folder(thread_id: str) -> Path:
+    from agent.plugins.git_worktrees import chat_folder
+
+    worktree = chat_folder(thread_id)
+    if worktree:
+        return Path(worktree)
     folder = acp_registry.data_dir() / "threads" / hashlib.sha256(thread_id.encode()).hexdigest()[:16]
     folder.mkdir(parents=True, exist_ok=True)
     return folder
@@ -139,7 +144,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
                         problem = value
                     else:
                         said = True
-                        yield TurnEvent(kind="tool", tool=value) if kind == "tool" else TurnEvent(kind=kind, text=value)
+                        yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan") else TurnEvent(kind=kind, text=value)
             except TimeoutError:
                 problem = "It stopped answering."
             except (AppGone, RpcError, OSError) as exc:

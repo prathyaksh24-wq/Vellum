@@ -486,6 +486,26 @@
           expanded && h('div',{id:idPrefix+'-'+id+'-detail',className:'agent-citation-detail'},h(SourceDetails,{source})));
       })));
   }
+  // The agent's checklist: the step it is on turns, done ones are ticked.
+  function TaskPlan({msg}) {
+    const plan=window.VellumUI.taskPlan(msg);
+    const [folded,setFolded]=window.React.useState(null);
+    if(!plan)return null;
+    // One step is current: the one the agent named, or else the first that isn't done.
+    const named=plan.steps.findIndex(step=>step.status==='in_progress'),current=named>=0?named:plan.steps.findIndex(step=>step.status!=='completed');
+    const live=!!msg.streaming,done=plan.steps.filter(step=>step.status==='completed').length;
+    const open=folded===null?live || done<plan.steps.length || plan.steps.length<=8:!folded;
+    const mark=status=>status==='completed'?h('svg',{viewBox:'0 0 16 16',className:'task-mark'},h('circle',{cx:8,cy:8,r:6.4}),h('path',{d:'m5.2 8.2 2 2 3.7-4.2'}))
+      :h('svg',{viewBox:'0 0 16 16',className:'task-mark'},h('circle',{cx:8,cy:8,r:6.4}));
+    return h('section',{className:'task-plan','aria-label':'Task list'},
+      h('button',{type:'button',className:'task-plan-head','aria-expanded':open,onClick:()=>setFolded(open)},h('strong',null,plan.intro || (done===plan.steps.length?'Done':'Working through it')),
+        h('span',{className:'task-plan-count'},done+' of '+plan.steps.length)),
+      open && h('ol',null,plan.steps.map((step,index)=>{
+        const status=index===current?(live?'in_progress':'stopped'):step.status==='in_progress'?'pending':step.status;
+        return h('li',{key:index,'data-status':status,'aria-current':status==='in_progress'?'step':undefined},mark(status),h('span',null,step.content),
+          h('span',{className:'agent-sr-only'},status==='completed'?' (done)':status==='in_progress'?' (working on it)':''));
+      })));
+  }
   // Text between steps at least this long is an answer, not a remark about the work.
   const ANSWER_LENGTH=240;
   function StreamingResponse({msg,actions,onOpenActivity}) {
@@ -530,7 +550,8 @@
       body.push(textBlock(ending,'text-end',reveal.animated));
     }
     const workAt=body.findIndex(node=>node && node.key==='work');
-    body.splice(workAt+1,0,h(TerminalCards,{key:'terminals',msg}));
+    if(window.VellumUI.taskPlan?.(msg))body.splice(workAt,0,h(TaskPlan,{key:'plan',msg}));
+    body.splice(body.findIndex(node=>node && node.key==='work')+1,0,h(TerminalCards,{key:'terminals',msg}));
     body.push(h(BrowserPreviewCard,{key:'browser-card',previews,onOpen:setViewer}));
     if(viewer!==null)body.push(h(PreviewViewer,{key:'viewer',previews,index:Math.min(viewer,previews.length-1),onIndex:setViewer,onClose:()=>setViewer(null)}));
     return h('div',{className:'agent-response',ref:responseRef,'data-status':status},
@@ -549,5 +570,5 @@
     return h('div',{className:'agent-response'},h(AgentActivity,{msg,defaultOpen:true}),
       h(Citations,{sources:msg.sources || msg.trace?.sources || [],idPrefix:prefix,activeId,onActivate:setActiveId}));
   }
-  window.VellumUI={...window.VellumUI,AgentActivity,StreamingResponse,Citations,ActivityInspector,MemoryRecall,activityItems,responseSources,recalledMemories,responsePreviews};
+  window.VellumUI={...window.VellumUI,TaskPlan,AgentActivity,StreamingResponse,Citations,ActivityInspector,MemoryRecall,activityItems,responseSources,recalledMemories,responsePreviews};
 })();

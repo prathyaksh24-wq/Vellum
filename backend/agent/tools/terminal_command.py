@@ -103,7 +103,8 @@ def run_command(
     Status "denied" means the user said no: do not retry it. Status
     "awaiting_confirmation" means a card is waiting for the user: say so and stop.
 
-    Use an absolute `cwd`; it defaults to the user's home folder. Commands cannot read
+    Use an absolute `cwd`; it defaults to this chat's git worktree when it
+    has one, otherwise the user's home folder. Commands cannot read
     keyboard input, so pass flags such as --yes. Never use this to read or print secrets,
     passwords or keys. If the user pastes a skill install command (`npx skills add ...`,
     `clawhub install ...`), pass it unchanged: Vellum installs that skill into its own
@@ -111,13 +112,17 @@ def run_command(
     """
     from agent.tools.app_actions import _SESSION, app_action
 
+    session = _SESSION.get()
+    conversation_id = str(getattr(getattr(session, "context", None), "invocation_conversation_id", "") or "")
+    if not cwd.strip() and conversation_id:
+        from agent.plugins.git_worktrees import chat_folder
+
+        cwd = chat_folder(conversation_id)
     arguments = {"command": command, "cwd": cwd, "shell": shell, "timeout_seconds": timeout_seconds}
     try:
         normalized = normalize_arguments(arguments)
     except TerminalCommandError as exc:
         return json.dumps({"status": "failed", "message": str(exc)})
-    session = _SESSION.get()
-    conversation_id = str(getattr(getattr(session, "context", None), "invocation_conversation_id", "") or "")
     finished = terminal_results().take(command_key(conversation_id, normalized))
     if finished is not None:
         return json.dumps({"status": "completed", **finished})

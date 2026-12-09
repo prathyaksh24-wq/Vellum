@@ -91,6 +91,8 @@ export const SOURCE_FILES = [
   "design/Velllum/uploads/components/product-hunt.jsx",
   "design/Velllum/uploads/components/linear.jsx",
   "design/Velllum/uploads/components/github.jsx",
+  "design/Velllum/uploads/components/github-workspace.jsx",
+  "design/Velllum/uploads/components/github-details.jsx",
   "design/Velllum/uploads/components/airtable.jsx",
   "design/Velllum/uploads/components/notion.jsx",
   "design/Velllum/uploads/components/firecrawl.jsx",

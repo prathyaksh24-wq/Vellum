@@ -33,6 +33,8 @@ export function createTerminalWorkspace(root, options = {}) {
   let activeTab = null;
   let tabCounter = 0;
   let disposed = false;
+  // A project script: the first tab opens in its folder and runs it once.
+  let start = options.start || null;
 
   function renderShell() {
     root.innerHTML = `
@@ -95,14 +97,21 @@ export function createTerminalWorkspace(root, options = {}) {
 
   function attachSocket(tab) {
     tab.socket = socketFactory(tab.profile);
+    let script = start?.command || "";
+    const cwd = start?.cwd || undefined;
+    start = null;
     tab.socket.onopen = () => {
       if(disposed)return;
-      tab.socket.send(JSON.stringify({ type: "start", profile: tab.profile, cols: tab.terminal.cols || 120, rows: tab.terminal.rows || 32 }));
+      tab.socket.send(JSON.stringify({ type: "start", profile: tab.profile, cwd, cols: tab.terminal.cols || 120, rows: tab.terminal.rows || 32 }));
       renderStatus(`${activeProfileLabel(tab.profile)} - connecting`);
     };
     tab.socket.onmessage = (event) => {
       const message = JSON.parse(event.data);
-      if (message.type === "ready") renderStatus(`${activeProfileLabel(tab.profile)} - ready`);
+      if (message.type === "ready") {
+        renderStatus(`${activeProfileLabel(tab.profile)} - ready`);
+        if (script) tab.socket.send(JSON.stringify({ type: "input", data: `${script}\r` }));
+        script = "";
+      }
       if (message.type === "output") tab.terminal.write(message.data);
       if (message.type === "error") tab.terminal.writeln(`\r\n${message.message}`);
       if (message.type === "exit") renderStatus(`${activeProfileLabel(tab.profile)} - exited`);
@@ -110,7 +119,7 @@ export function createTerminalWorkspace(root, options = {}) {
     tab.socket.onerror = () => renderStatus('Terminal connection failed. Close this terminal and open it again.');
     tab.socket.onclose = () => {if(!disposed && activeTab===tab)renderStatus('Terminal disconnected');};
     if (tab.socket.readyState === WebSocket.OPEN) {
-      tab.socket.send(JSON.stringify({ type: "start", profile: tab.profile, cols: 120, rows: 32 }));
+      tab.socket.send(JSON.stringify({ type: "start", profile: tab.profile, cwd, cols: 120, rows: 32 }));
     }
   }
 

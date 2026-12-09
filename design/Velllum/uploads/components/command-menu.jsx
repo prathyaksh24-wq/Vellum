@@ -39,7 +39,7 @@
     useEffect(()=>{const update=()=>setReady(true);window.addEventListener('vellum:commands-ready',update);return()=>window.removeEventListener('vellum:commands-ready',update);},[]);
     if(!ready)return <p>Loading shortcuts…</p>;
     const registry=window.VellumCommands;
-    const entries=registry.commands.filter(command=>!command.hidden&&(!query||(command.label+' '+command.keys.join(' ')).toLowerCase().includes(query.toLowerCase())));
+    const entries=registry.commands.filter(command=>!command.hidden&&command.keys.length&&(!query||(command.label+' '+command.keys.join(' ')).toLowerCase().includes(query.toLowerCase())));
     const groups=[...new Set(entries.map(entry=>entry.group))];
     return <div className="shortcut-reference"><label className="shortcut-search"><Icon name="Search" size={16}/><input aria-label="Search keyboard shortcuts" placeholder="Search shortcuts" value={query} onChange={event=>setQuery(event.target.value)}/></label>
       <div className="shortcut-number-choice"><div><strong>Number keys</strong><p>Use 1–8 for a position and 9 for the last item.</p></div>{onNumberPrimary?<window.VellumUI.VSelect sharedLayout ariaLabel="Number shortcut preference" value={numberPrimary} options={[{value:'tabs',label:'Tabs primary'},{value:'chats',label:'Chats primary'}]} onValueChange={onNumberPrimary}/>:<span>{numberPrimary==='tabs'?'Tabs primary':'Chats primary'}</span>}</div>

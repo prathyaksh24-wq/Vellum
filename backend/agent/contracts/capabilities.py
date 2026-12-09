@@ -156,6 +156,23 @@ def build_capability_contract() -> CapabilityContract:
                     "search": "/api/plugins/spotify/search",
                 },
             ),
+            "github": FeatureContract(
+                enabled=True,
+                source="plugins/connectors/github",
+                plugin_owned=True,
+                endpoints={
+                    "items": "/api/plugins/github/workspace/items",
+                    "repositories": "/api/plugins/github/workspace/repositories",
+                    "pull": "/api/plugins/github/workspace/pulls/{owner}/{name}/{number}",
+                    "issue": "/api/plugins/github/workspace/issues/{owner}/{name}/{number}",
+                    "chat": "/api/plugins/github/workspace/chat",
+                    "chat_pulls": "/api/plugins/github/workspace/chat-pulls",
+                    "auto_fix": "/api/plugins/github/workspace/auto-fix/claim",
+                    "worktrees": "/api/plugins/github/workspace/worktrees",
+                    "projects": "/api/plugins/github/workspace/projects",
+                    "details": "/api/plugins/github/workspace/details",
+                },
+            ),
             "youtube": FeatureContract(
                 enabled=True,
                 source="plugins/connectors/youtube",

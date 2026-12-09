@@ -15,6 +15,21 @@ capabilities:
   - github.connection.verify
   - github.connection.disconnect
   - github.mcp.execute
+  - github.pull.merge
+  - github.item.update
+  - github.worktree.create
+  - github.worktree.attach
+  - github.worktree.remove
+  - github.repository.add
+  - github.repository.forget
+  - github.repository.publish
+  - github.project.link
+  - github.folder.open
+  - github.scripts.save
+  - github.branch.switch
+  - github.changes.pull
+  - github.changes.publish
+  - github.chat.link
 provides_tools:
   - github_read
   - github_write

@@ -17,10 +17,19 @@
   };
   const commandInput=item=>item.metadata?.input?.arguments || item.metadata?.input || {};
   const isCommand=item=>item.name==='run_command' || item.name==='tool_call' && item.metadata?.input?.name==='run_command';
+  // The checklist has its own card; its updates are not steps of the work.
+  const PLAN_TOOLS=/^(?:update_plan|TodoWrite|TaskCreate|TaskUpdate|TaskList|TaskGet)$/;
+  const isPlan=item=>item.type==='task_plan' || PLAN_TOOLS.test(item.name || '') || item.name==='tool_call' && PLAN_TOOLS.test(item.metadata?.input?.name || item.metadata?.input?.tool_name || '');
+  function taskPlan(msg) {
+    const found=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(item=>item?.type==='task_plan' && Array.isArray(item.metadata?.steps)).sort((a,b)=>stamp(a)-stamp(b)).at(-1);
+    if(!found)return null;
+    const steps=found.metadata.steps.filter(step=>step && step.content);
+    return steps.length?{intro:String(found.metadata.intro || ''),steps}:null;
+  }
   function workItems(msg) {
     const entries=new Map();
     for(const item of [...(msg.trace?.steps || []),...(msg.activity || [])]) {
-      if(!item || internal.test(item.type || '') || item.id==='thinking')continue;
+      if(!item || internal.test(item.type || '') || item.id==='thinking' || isPlan(item))continue;
       const id=item.id || item.type+'-'+(item.name || '');
       entries.set(id,{...entries.get(id),...item});
     }
@@ -39,6 +48,30 @@
       else rows.push({...item,id:item.id || 'work-'+rows.length,workKey:key});
     }
     return rows;
+  }
+  // The coding apps' own tools (Claude Code, Codex) in plain words, with what they acted on.
+  function codingLabel(name,input,done) {
+    let given=input;
+    if(typeof given==='string')try{given=JSON.parse(given);}catch{given={command:given};}
+    given=given && typeof given==='object'?given:{};
+    const file=String(given.file_path || given.path || given.notebook_path || '').split(/[\\/]/).at(-1);
+    const short=value=>String(value || '').split('\n')[0].slice(0,70);
+    const size=()=>{
+      const pairs=Array.isArray(given.edits)?given.edits:[given],lines=key=>pairs.reduce((sum,edit)=>sum+(edit?.[key]?String(edit[key]).split('\n').length:0),0);
+      return given.old_string===undefined && !given.edits?'':' +'+lines('new_string')+' −'+lines('old_string');
+    };
+    switch(name) {
+      case 'Bash': case 'PowerShell': case 'command': case 'shell': return (done?'Ran ':'Running ')+(short(given.description || given.command) || 'a command');
+      case 'Read': return (done?'Read ':'Reading ')+(file || 'a file');
+      case 'Edit': case 'MultiEdit': case 'NotebookEdit': return (done?'Edited ':'Editing ')+(file || 'a file')+size();
+      case 'file change': {const paths=Array.isArray(given)?given:[];return (done?'Edited ':'Editing ')+(paths.length>1?paths.length+' files':String(paths[0]?.path || 'a file').split(/[\\/]/).at(-1));}
+      case 'Write': return (done?'Wrote ':'Writing ')+(file || 'a file');
+      case 'Grep': case 'Glob': return (done?'Searched for ':'Searching for ')+(short(given.pattern) || 'files');
+      case 'WebFetch': return (done?'Read ':'Reading ')+(short(given.url) || 'a page');
+      case 'WebSearch': return (done?'Searched the web for ':'Searching the web for ')+short(given.query);
+      case 'Task': case 'Agent': return short(given.description) || '';
+      default: return '';
+    }
   }
   function workLabel(item) {
     const failed=['failed','error','blocked'].includes(item.status), done=ended(item.status);
@@ -65,6 +98,8 @@
       const inner=item.metadata?.input?.name || item.metadata?.input?.tool_name;
       if(inner)return workLabel({...item,name:inner});
     }
+    const coding=codingLabel(name,item.metadata?.input,done);
+    if(coding)return coding;
     if(name==='cronjob')return done?'Updated scheduled task':'Scheduling task';
     if(name==='agent_desktop' || name==='computer_use') {
       const command=item.metadata?.input?.command;
@@ -165,5 +200,5 @@
     followers.set(box,follower);
     return follower;
   }
-  window.VellumUI={...window.VellumUI,chatFollower,responseProgress,responseModel,workItems,workLabel};
+  window.VellumUI={...window.VellumUI,chatFollower,responseProgress,responseModel,workItems,workLabel,taskPlan};
 })();

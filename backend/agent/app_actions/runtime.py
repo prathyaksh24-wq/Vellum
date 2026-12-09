@@ -2210,6 +2210,16 @@ class AppActionRuntime:
                         message=binding['message'], binding=binding)
                     receipt.result['github_review'] = binding['preview']
                     return receipt
+                if request.action_id in {'github.pull.merge', 'github.worktree.remove', 'github.item.update', 'github.repository.publish', 'github.changes.publish'}:
+                    from agent.plugins.github_controls import prepare_workspace_change
+                    try:
+                        message = prepare_workspace_change(request.action_id, request.arguments)
+                    except (ValueError, RuntimeError) as exc:
+                        return self._error_receipt(request=request, context=context, status='failed',
+                            access_class=definition.access_class, error_code='GITHUB_REVIEW_FAILED',
+                            message=_prepare_reason(exc), authorized=True)
+                    return self._domain_confirmation_receipt(request, context, definition,
+                        target_kind='github_operation', target_reference='github:' + request.action_id, message=message)
                 if request.action_id == 'linear.mcp.execute':
                     from agent.plugins.linear_controls import prepare_linear_mcp
                     try:

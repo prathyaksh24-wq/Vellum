@@ -14,7 +14,7 @@
       code:message.role==='assistant'?[...text(message.text).matchAll(/```([\w.+-]*)[^\n]*\n([\s\S]*?)```/g)]:[],
       sources:window.VellumUI.responseSources?.(message)||list(message.sources).concat(list(message.trace?.sources)),
       activity:window.VellumUI.activityItems?.(message)||list(message.activity).concat(list(message.trace?.steps)),
-      plan:Array.isArray(message.plan)?message.plan:list(message.plan?.steps)};
+      plan:(window.VellumUI.taskPlan?.(message)?.steps.map(step=>({...step,label:step.content})))||(Array.isArray(message.plan)?message.plan:list(message.plan?.steps))};
     messageCache.set(message,value);return value;
   }
   function taskResources(chat,{chats=[],automations=[],browser={},environment=null,sideChatIds=[]}={}){
@@ -63,6 +63,7 @@
       modes:window.VellumDesktop?.browser?.navigate?[{id:'default',title:'Default',icon:'Globe',open:()=>open('browser')},{id:'incognito',title:'Incognito',icon:'Incognito',open:()=>open('incognito')}]:[]});
     if(terminalAvailable)tools.push({id:'terminal',title:'Terminal',icon:'Terminal',kind:'terminal',key:'T',open:()=>open('terminal')});
     tools.push(directoryAvailable?{id:'directory',title:'Files',icon:'Files',kind:'directory',key:'F',open:()=>open('directory','workspace')}:{id:'files',title:'Files',icon:'Files',kind:'files',key:'F',open:()=>open('files')});
+    if(window.VellumUI.GitHubPage)tools.push({id:'github',title:'GitHub',icon:'GitHub',kind:'github',key:'G',open:()=>open('github')});
     tools.push({id:'chat',title:'Side chat',icon:'SideChat',kind:'chat',key:'S',open:()=>open('chat')});
     return tools;
   }
@@ -81,6 +82,7 @@
       Full:[['path',{d:'M9.5 3H13v3.5M6.5 13H3V9.5'}]],
       Split:[['path',{d:'M13 6.5H9.5V3M3 9.5h3.5V13'}]],
     };
+    if(name==='GitHub'&&window.VellumUI.GitHubIcon)return h(window.VellumUI.GitHubIcon,{name:'mark',size});
     if(!parts[name])return h(window.VellumUI.AppIcon,{name,size,...props});
     return h('svg',{width:size,height:size,viewBox:'0 0 16 16',fill:'none',stroke:'currentColor',strokeWidth:1.05,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,...props},...parts[name].map(([tag,attrs],i)=>h(tag,{...attrs,key:i})));
   }

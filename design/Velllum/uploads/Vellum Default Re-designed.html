@@ -50,6 +50,10 @@
 <script type="text/babel" data-presets="react" src="components/google-connections.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/linear.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/github.jsx"></script>
+<link rel="stylesheet" href="components/github-workspace.css"/>
+<script src="components/github-diff.js"></script>
+<script type="text/babel" data-presets="react" src="components/github-workspace.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/github-details.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/slack.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/airtable.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/notion.jsx"></script>
@@ -119,6 +123,7 @@
 <script src="components/bot-face.js"></script>
 <script src="api/bots.js"></script>
 <script src="api/engines.js"></script>
+<script src="api/github.js"></script>
 <script src="api/providers.js"></script>
 <script src="api/inbox.js"></script>
 <script type="text/babel" data-presets="react" src="components/bots-shell.jsx"></script>
@@ -3571,6 +3576,7 @@ const ChatRow = ({chat, project, active, renaming, nested, showMeta = false, onO
         <button type="button" className="chat-dots" title="Options" aria-label={'Options for '+chat.title} disabled={!!pendingAction}
           onClick={event=>{event.stopPropagation();dismissCard();onMenu(event);}}><IcDots size={14}/></button>
       </div>
+      <window.VellumUI.ChatPullBadge chat={chat}/>
       {hoverCard&&!renaming&&<window.VellumUI.ChatHoverCard chat={chat} project={project} anchor={rowRef} hoverId={hover.id} hoverCardRef={hover.popup} onDismiss={dismissCard} onOpen={event=>{event?.stopPropagation();dismissCard();onOpen();}} onEnter={hover.keep} onClose={closeCard}/>}
     </div>
   );
@@ -4007,6 +4013,10 @@ const Sidebar = ({shellMode='vellum', onShellMode, chats, conversationLibrary, p
         </SidebarSection>
         <SidebarSection id="recents" dropZone="recents" label="Recents" open={secOpen.recents!==false} onToggle={()=>onToggleSec('recents')} actions={<><Menu label="Recent chat organization" groups={[{label:'Show chats',value:recentFilter,onChange:setRecentFilter,options:[['unassigned','Outside projects'],['all','All chats'],['attention','Needs attention']]},{label:'Sort chats',value:manualChats?'manual':recentSort,onChange:sortChats,options:[['recent','Recently updated'],['name','Name'],['manual','Manual order']]}]}/><button type="button" className="tbtn" aria-label="New chat from Recents" title="New chat" data-command="chat.new" onClick={onNewChat}><IcPencilSq size={15}/></button></>}>{rows.slice(0,recentLimit).map(recentRow)}{rows.length>recentLimit&&<button type="button" className="sb-row shell-show-more" onClick={()=>setRecentLimit(count=>count+20)}>Show more</button>}{!rows.length&&<p className="sb-empty">Your conversations will appear here.</p>}</SidebarSection>
       </>}
+    </div>
+    <div className="sb-foot">
+      {['pulls','issues'].includes(view)&&<button type="button" className="sb-row sb-back" onClick={()=>onNav('chat')}><span className="sb-ic"><window.VellumUI.AppIcon name="ArrowLeft" size={16}/></span>Back</button>}
+      <span className="sb-foot-icons">{[['pulls','Pull requests','pull'],['issues','Issues','issue']].map(([id,label,icon])=><button type="button" key={id} className="tbtn" aria-label={label} data-tip={label} data-command={id+'.open'} aria-current={view===id?'page':undefined} onClick={()=>onNav(id)}><window.VellumUI.GitHubIcon name={icon} size={17}/></button>)}</span>
     </div>
   </aside></window.VellumUI.SidebarHoverProvider>;
 };
@@ -6059,7 +6069,7 @@ const ActivityPanel = ({msg, onClose}) => (
   </div>
 );
 
-const ChatView = ({chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, sideChat=false, hidePreviewRail=false}) => {
+const ChatView = ({chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, sideChat=false, hidePreviewRail=false, githubBar=null}) => {
   const [text, setText] = useState('');
   const endRef = useRef(null);
   const msgs = chat ? chat.messages : [];
@@ -6109,6 +6119,7 @@ const ChatView = ({chat, project, model, setModel, models = MODELS, onSend, onSt
           <div ref={endRef}/>
         </div>
       </div>
+      {githubBar}
       <div className="composer-dock">
         <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} onViewImage={onViewImage} {...composerExtras}/>
       </div>
@@ -8720,7 +8731,7 @@ const PetdexTab = ({manifest, loading, error, installed = [], active, size, hidd
     </React.Fragment>
   );
 };
-const APP_VIEW_IDS = new Set(['chat','library','projects','project','scheduled','ledger','skills','apps','music','youtube','memory','archive','agent']);
+const APP_VIEW_IDS = new Set(['chat','library','projects','project','scheduled','ledger','skills','apps','music','youtube','pulls','issues','memory','archive','agent']);
 const isNotFoundLocation = () => {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -10945,7 +10956,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       ]);
     }
     if (!chatId) {
-      chatId = uid();
+      chatId = opts.newChatId || uid();
       const title = text.length > 28 ? text.slice(0, 28).trimEnd() + '…' : text;
       autoTitleChats.current.add(chatId);
       const record = {id: chatId, thread_id: chatId, model: turnModel, reasoning_mode:turnReasoningMode, title, pinned: false, archived: false, projectId: opts.projectId === undefined ? draftProjectId : opts.projectId, created: 'Today', appIds: [...draftApps], messages: [userMsg, aMsg]};
@@ -10974,6 +10985,78 @@ const [slashSkills, setSlashSkills] = useState([]);
     }
     return chatId;
   };
+
+  // ---- GitHub: work that its page, the chat's pull-request bar and Auto-fix send to chats ----
+  const githubRef = useRef({});
+  githubRef.current = {chats, sendMessage};
+  const githubChat = id => githubRef.current.chats.find(chat => chat.id === id || chat.thread_id === id);
+  const githubExpected = change => {
+    let ids = [];
+    try { ids = JSON.parse(localStorage.getItem('vellum-github-expected') || '[]'); } catch {}
+    if (change) { ids = change(ids).slice(-50); try { localStorage.setItem('vellum-github-expected', JSON.stringify(ids)); } catch {} }
+    return ids;
+  };
+  const githubSend = async (text, id, {show = true} = {}) => {
+    const chat = githubChat(id);
+    if (!chat) {
+      githubRef.current.sendMessage(text, [], {forceNew:true, newChatId:id, projectId:null, background:!show});
+    } else {
+      // The list holds summaries: load the conversation before adding to it.
+      if ((chat.messages || []).length < Number(chat.message_count || 0)) {
+        const receipt = await dispatchConversationAction('conversation.open', {conversation_id:chat.id}, {applyNavigation:false, notify:false});
+        if (receipt?.status !== 'applied') throw new Error('That chat could not be opened.');
+        await new Promise(resolve => setTimeout(resolve, 60));
+      }
+      githubRef.current.sendMessage(text, [], {conversationId:chat.id, background:!show});
+      if (show && chat.id !== activeChatId) { openChat(chat.id); return; }
+    }
+    if (show) { if (shellMode === 'bots') setShellMode('vellum'); setView('chat'); }
+  };
+  const githubHost = {
+    newId: window.VellumUI.githubNewId,
+    hasChat: id => !!githubChat(id),
+    busyChats: () => githubRef.current.chats.filter(chat => (chat.messages || []).some(message => message.streaming)).map(chat => chat.thread_id || chat.id),
+    openChat: id => { const chat = githubChat(id); if (chat) openChat(chat.id); },
+    send: githubSend,
+    expect: id => githubExpected(ids => [...ids, id]),
+    toast: message => pushToast(message),
+    openPlugins: () => appNavRef.current?.('apps'),
+    // A folder the user adds is a project in the sidebar too, so its chats work in it.
+    makeProject: async path => {
+      const name = path.split(/[\\/]/).filter(Boolean).at(-1).slice(0, 80);
+      let id = projects.find(project => project.name.toLowerCase() === name.toLowerCase())?.id;
+      if (!id) id = (await dispatchConversationAction('project.create', {name, memory:'default'}, {notify:false}))?.result?.project?.id;
+      if (id) await API.appActions.dispatch({request_id:'github_' + crypto.randomUUID(), action_id:'github.project.link', arguments:{project_id:id, path}}, {source:'ui'});
+    },
+    runScript: script => {
+      const id = crypto.randomUUID();
+      (window.VellumUI.terminalStarts ||= new Map()).set(id, script);
+      return openWorkspace('terminal', 'split', id);
+    },
+    checkNow: () => setTimeout(() => window.dispatchEvent(new Event('vellum:github-check')), 400),
+    autoFix: async event => {
+      const id = event.conversation_id;
+      if (!githubChat(id) && !githubExpected().includes(id)) {
+        const receipt = await dispatchConversationAction('conversation.open', {conversation_id:id}, {applyNavigation:false, notify:false});
+        if (receipt?.status !== 'applied') {
+          // Its chat was deleted, so there is nowhere to work.
+          if (receipt) await API.appActions.dispatch({request_id:'github_' + crypto.randomUUID(), action_id:'github.chat.link', arguments:{conversation_id:id, unlink:true}}, {source:'ui'});
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 60));
+      }
+      githubExpected(ids => ids.filter(entry => entry !== id));
+      await githubSend(event.prompt, id, {show:false});
+      pushToast(event.title + '. Vellum is on it.');
+    },
+  };
+  window.VellumUI.useGitHubAutoFix(githubHost);
+  window.VellumUI.useChatPulls();
+  useEffect(() => {
+    const show = event => { window.VellumUI.openGitHub(event.detail); appNavRef.current?.(event.detail?.kind === 'issue' ? 'issues' : 'pulls'); };
+    window.addEventListener('vellum:github-show', show);
+    return () => window.removeEventListener('vellum:github-show', show);
+  }, []);
 
   const sendInProject = projId => (text, attach, opts = {}) => {
     sendMessage(text, attach, {...opts, forceNew: true, projectId: projId});
@@ -11927,14 +12010,14 @@ const [slashSkills, setSlashSkills] = useState([]);
   });
   // Browser tabs never wait behind other workspace views.
   const openWorkspace=(kind,mode='split',referenceId,replaceId)=>['browser','incognito'].includes(kind)?openWorkspaceBrowser(mode,referenceId,kind==='incognito'):runWorkspace(async()=>{
-    if(!['launcher','chat','files','terminal','directory','integration'].includes(kind))return;
+    if(!['launcher','chat','files','terminal','directory','integration','github'].includes(kind))return;
     if(kind==='directory'&&!directoryAvailable)throw new Error('Workspace files require the desktop app.');
     if(kind==='integration'&&!apps.some(app=>app.id===referenceId&&app.enabled&&app.installed))throw new Error('This plugin is no longer available.');
     if(kind==='terminal'&&!workspaceTerminalAvailable)throw new Error('Local terminal support is unavailable. Restart the updated backend.');
     if(kind==='chat'&&referenceId&&!isSideChat(chats.find(chat=>chat.id===referenceId)))return;
     const properties=getWorkspacePresentation().properties,items=(properties.items||[]).filter(item=>item.id!==replaceId&&(kind==='launcher'||item.kind!=='launcher'));
-    const reference=referenceId || (kind==='files'?(activeChatId||'library'):['launcher','directory'].includes(kind)?'workspace':'');
-    let item=items.find(item=>item.kind===kind && (['launcher','files','directory','integration','chat'].includes(kind)&&reference&&item.reference_id===reference));
+    const reference=referenceId || (kind==='files'?(activeChatId||'library'):['launcher','directory','github'].includes(kind)?'workspace':'');
+    let item=items.find(item=>item.kind===kind && (['launcher','files','directory','integration','chat','github'].includes(kind)&&reference&&item.reference_id===reference));
     if(!item){
       if(items.length>=12)throw new Error('Close a workspace view before opening another.');
       let chat,opening;
@@ -11952,7 +12035,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         setChats(previous=>previous.some(row=>row.id===chat.id)?previous:[chat,...previous]);
         } finally {finishOpening();}
       }
-      item={id:opening?.id||'view:'+crypto.randomUUID(),kind,reference_id:chat?.id||(kind==='terminal'?crypto.randomUUID():reference),title:kind==='launcher'?'New tab':kind==='chat'?'Side chat':kind==='terminal'?'Terminal '+(items.filter(row=>row.kind==='terminal').length+1):kind==='directory'?'Files':kind==='integration'?(apps.find(app=>app.id===reference)?.name||'Plugin'):'Files'};
+      item={id:opening?.id||'view:'+crypto.randomUUID(),kind,reference_id:chat?.id||(kind==='terminal'?referenceId||crypto.randomUUID():reference),title:kind==='launcher'?'New tab':kind==='chat'?'Side chat':kind==='terminal'?window.VellumUI?.terminalStarts?.get(referenceId)?.name||'Terminal '+(items.filter(row=>row.kind==='terminal').length+1):kind==='directory'?'Files':kind==='github'?'GitHub':kind==='integration'?(apps.find(app=>app.id===reference)?.name||'Plugin'):'Files'};
       try {
         await setWorkspace({items:[...items,item],content:'workspace',active_item:item.id,layout:mode});
       } catch (error) {
@@ -12058,6 +12141,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if(row.kind==='automation'){nav('scheduled');return;}
     if(row.messageId)document.getElementById('m-'+row.messageId)?.scrollIntoView({behavior:window.matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth',block:'start'});
   };
+  const openGitHubPanel=target=>{window.VellumUI.openGitHub({...target,panel:true});return openWorkspace('github','split');};
   const closeWorkspaceSummary=()=>{setActivityMsg(null);configureChatDetails({visible:false},{notify:false,persistence:'session'});requestAnimationFrame(()=>document.querySelector('.workspace-summary-toggle')?.focus({preventScroll:true}));};
   // Starting the browser shows its first tab at once.
   const pendingBrowserTabs=Math.max(usePendingBrowserTabs(),workspaceBrowserVisible&&!browserState.tabs?.length?1:0);
@@ -12138,7 +12222,9 @@ const [slashSkills, setSlashSkills] = useState([]);
     'chat.archive':()=>chatMenuAction(activeChatId,'archive'),'chat.delete':deleteActiveChat,
     'chat.previous':()=>visitSidebarChat(-1),'chat.next':()=>visitSidebarChat(1),'chat.attention':()=>visitSidebarChat(1,true),
     'chat.number':(_state,index)=>selectNumber(visibleChats(chats),index,chat=>openChat(chat.id)),
-    'project.picker':()=>setCommandScope('projects'),'library.open':()=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});nav('library');},'skills.open':()=>nav('skills'),
+    'project.picker':()=>setCommandScope('projects'),
+    ...Object.fromEntries(['pulls','issues'].map(id=>[id+'.open',()=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});railNav(id);}])),
+    'library.open':()=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});nav('library');},'skills.open':()=>nav('skills'),
     'memory.open':()=>nav('memory'),'analytics.open':()=>navigateFromControl('ledger'),'instructions.open':()=>setCustomInstrOpen(true),
     'model.open':()=>window.dispatchEvent(new CustomEvent('vellum-composer',{detail:'model'})),
     'files.add':()=>window.dispatchEvent(new CustomEvent('vellum-composer',{detail:'addfiles'})),
@@ -12283,7 +12369,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenChat={id => runShellMotion('push-back', () => { setShellMode('vellum'); openChat(id); })}
               onOpenAutomation={id => { const task = (automations || []).find(item => item.id === id); if (task) openTriggerInVellum(task); }}
               onClose={() => setBotsInboxOpen(false)}/>}
-            {view === 'chat' && <ChatView hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
+            {view === 'chat' && <ChatView githubBar={activeChat && <window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
               onFork={messageId => dispatchConversationAction('conversation.fork', {conversation_id:activeChatId, through_message_id:messageId})}
@@ -12317,6 +12403,8 @@ const [slashSkills, setSlashSkills] = useState([]);
             {/* Stays mounted once opened: a video keeps playing while other pages are used. */}
             {youtubeOpened.current && <div className="yt-host" data-active={view === 'youtube'}><window.VellumUI.YouTubePage active={view === 'youtube'} onShow={() => nav('youtube')} onWeb={() => { void openBrowser({mode:'split',newTab:true}); }}/></div>}
             {pluginPage(view) && <window.VellumHarness.VellumSlot name="shell.view" entryKey={view} props={{app:{view, nav, analyticsControl:observabilityControl, onAnalyticsAction:dispatchObservabilityAction}}}/>}
+            {view === 'pulls' && <window.VellumUI.GitHubPage kind="pull" host={githubHost}/>}
+            {view === 'issues' && <window.VellumUI.GitHubPage kind="issue" host={githubHost}/>}
             {view === 'memory' && <window.VellumUI.MemoryPage onMemoryAction={dispatchMemoryAction} onOpenSettings={() => {setSettingsTab('Personalization');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}}/>}
             {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={composerModels} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
           </div>
@@ -12335,6 +12423,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             <window.VellumUI.WorkspaceContent items={workspaceItems} activeId={workspaceBrowserSelected?'':workspaceProperties.active_item} visible={workspacePanelVisible}
               chats={chats} library={libraryProjection} browserAvailable={browserFeature} terminalAvailable={workspaceTerminalAvailable}
               directoryAvailable={directoryAvailable} activeChat={workspaceConversation} browser={browserState} plugins={apps} catalogState={pluginCatalog} suggestions={workspaceResources.outputs} onOpenResource={openWorkspaceResource} onEnvironment={setWorkspaceEnvironment} fileFocus={workspaceFileFocus}
+              renderGitHub={() => <window.VellumUI.GitHubPage compact host={githubHost}/>}
               renderIntegration={item=><BackendConnectorsView key={item.reference_id} sidebarVisible={false} initialRoute={{v:'detail',p:item.reference_id}} apps={apps} catalogState={pluginCatalog} onRetry={refreshPlugins} onPluginState={(pluginId,enabled)=>dispatchKnowledgeAction('plugin.state.set',{plugin_id:pluginId,enabled})} onAdd={dispatchKnowledgeAction} onConfirmAdd={confirmAppAction} onCancelAdd={cancelAppAction} onSkillAction={dispatchSkillAction} onTry={tryPlugin} onManage={target=>{setSettingsPluginTarget(target);setSettingsTab('Plugins');dispatchSurfacePresentation('settings',{visible:true});}}/>}
               onOpenTool={(kind,referenceId,replaceId)=>openWorkspace(kind,workspaceMode,referenceId,replaceId)}
               renderChat={(chat,itemId)=><ChatView key={itemId} sideChat chat={chat} model={resolveModel(chat.model)} setModel={id=>updateSideSession(chat,{model:id},'model.select',{model_id:id})} models={sourceModels[modelSource(chat.id,resolveModel(chat.model))] || models}
@@ -12351,7 +12440,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           </window.VellumUI.BrowserSplitView>
           {workspaceDetailsVisible && <window.VellumUI.WorkspaceDetails chat={workspaceConversation} activity={activityMsg} pinned={!!chatDetails.properties.pinned} resources={workspaceResources} onOpen={openWorkspaceResource} tabsVisible={workspacePanelVisible}
             onPin={()=>configureChatDetails({properties:{pinned:!chatDetails.properties.pinned}},{notify:false})}
-            onClose={closeWorkspaceSummary}/>}
+            onClose={closeWorkspaceSummary} card={workspaceConversation&&<window.VellumUI.ChatDetails key={workspaceConversation.id} chat={workspaceConversation} host={githubHost} onClose={closeWorkspaceSummary} pinned={!!chatDetails.properties.pinned} onPin={()=>configureChatDetails({properties:{pinned:!chatDetails.properties.pinned}},{notify:false})} onOpen={target=>{if(!chatDetails.properties.pinned)closeWorkspaceSummary();return openGitHubPanel(target);}}/>}/>}
           </div>
           </div>
         </div>
