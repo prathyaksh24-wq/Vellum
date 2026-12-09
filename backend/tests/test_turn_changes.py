@@ -64,7 +64,9 @@ def test_each_app_says_which_files_it_changes():
     assert protocols.claude_edit_target("Read", {"file_path": "C:/r/a.css"}) == ""
     item = {"type": "fileChange", "changes": [{"path": "a.css", "kind": {"type": "update", "move_path": "b.css"}}]}
     assert protocols.codex_changes(item, done=False) == {"before": ["a.css", "b.css"]}
-    assert protocols.codex_changes({**item, "status": "completed"}, done=True) == {"after": ["a.css", "b.css"]}
+    assert protocols.codex_changes({**item, "status": "completed"}, done=True) == {"after": ["a.css", "b.css"], "patches": []}
+    reported = {"type": "fileChange", "status": "completed", "changes": [{"path": "a.css", "kind": {"type": "update"}, "diff": "@@ -1 +1 @@\n-a\n+b"}]}
+    assert protocols.codex_changes(reported, done=True)["patches"] == [{"path": "a.css", "kind": "update", "diff": "@@ -1 +1 @@\n-a\n+b"}]
     assert protocols.codex_changes({**item, "status": "declined"}, done=True) is None
     update = {"status": "completed", "content": [{"type": "diff", "path": "/r/a.css", "oldText": "a", "newText": "b"}, {"type": "content"}]}
     assert protocols.acp_changes(update) == {"given": [{"path": "/r/a.css", "old": "a", "new": "b"}]}
@@ -120,3 +122,52 @@ def test_a_claude_reply_records_its_edit(tmp_path):
 
     events = asyncio.run(collect())
     assert events == [("changes", {"before": [str(target)]}), ("changes", {"after": [str(target)]})]
+
+
+def test_codex_s_own_diff_counts_when_vellum_did_not_see_the_file_before(tmp_path):
+    record = turn_changes.Recorder(str(tmp_path))
+    record.event({"turn": "t-1"})
+    record.event({"after": ["a.css"], "patches": [{"path": "a.css", "kind": "update", "diff": "@@ -1,2 +1,2 @@\r\n x\r\n-a\r\n+b\r\n"}]})
+    [only] = record.files()
+    assert (record.source, only.path, only.status, only.additions, only.deletions) == ("t-1", "a.css", "modified", 1, 1)
+    assert "\r" not in only.patch
+
+
+CODEX_LOG = [
+    {"type": "turn_context", "payload": {"turn_id": "t1", "cwd": "C:/chat"}},
+    {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "t1"}},
+    {"type": "event_msg", "payload": {"type": "item_completed", "turn_id": "t1", "item": {"type": "UserMessage", "content": [
+        {"type": "text", "text": "<about_the_user>\nprivate\n</about_the_user>\n\nremove the white   scroller"}]}}},
+    {"type": "event_msg", "payload": {"type": "item_completed", "turn_id": "t1", "item": {"type": "FileChange", "changes": {
+        "C:/chat/side.css": {"type": "update", "unified_diff": "@@ -31,2 +31,3 @@\r\n .a{}\r\n+.b{}\r\n"},
+        "C:/chat/new.md": {"type": "add", "content": "hi\nthere\n"}}}}},
+    {"timestamp": "2026-12-09T14:05:00Z", "type": "event_msg", "payload": {"type": "task_complete", "turn_id": "t1"}},
+    {"type": "event_msg", "payload": {"type": "task_started", "turn_id": "t2"}},
+    {"timestamp": "2026-12-09T14:06:00Z", "type": "event_msg", "payload": {"type": "task_complete", "turn_id": "t2"}},
+]
+
+
+def test_a_codex_log_gives_each_reply_that_changed_files():
+    import json
+    [turn] = turn_changes.codex_turns(json.dumps(line) for line in CODEX_LOG)
+    assert (turn["source"], turn["at"], turn["prompt"]) == ("t1", "2026-12-09T14:05:00Z", "remove the white scroller")
+    files = {f["path"]: f for f in turn["files"]}
+    assert (files["side.css"]["status"], files["side.css"]["additions"]) == ("modified", 1)
+    assert (files["new.md"]["status"], files["new.md"]["additions"]) == ("added", 2)
+
+
+def test_replies_vellum_did_not_record_come_from_codex_s_log_once(store, tmp_path, monkeypatch):
+    import json
+    log = tmp_path / "rollout-x-s1.jsonl"
+    log.write_text("\n".join(json.dumps(line) for line in CODEX_LOG), encoding="utf-8")
+    monkeypatch.setattr(turn_changes, "_codex_logs", lambda thread: [log] if thread == "chat" else [])
+    record = turn_changes.Recorder(str(tmp_path))
+    record.event({"given": [{"path": "later.txt", "old": "", "new": "x\n"}]})
+    turn_changes.save("chat", "a later reply", record.files(), "t9")
+    listed = turn_changes.turns("chat").turns
+    assert [(t.number, t.prompt) for t in listed] == [(2, "a later reply"), (1, "remove the white scroller")]
+    turn_changes.save("chat", "the same reply again", record.files(), "t1")  # Vellum recorded one the log has too
+    assert [t.prompt for t in turn_changes.turns("chat").turns] == ["the same reply again", "a later reply"]
+    assert turn_changes.turns("chat").turns[0].files == 1  # read from the log once, not again
+
+

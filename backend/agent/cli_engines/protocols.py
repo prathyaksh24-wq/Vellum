@@ -652,8 +652,10 @@ async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
             begin["model"] = turn.model
         if turn.effort:
             begin["effort"] = turn.effort
-        started_turn = await peer.call("turn/start", begin)
-        held.extra["turn_id"] = str((started_turn.get("turn") or {}).get("id") or "")
+        begun = await peer.call("turn/start", begin) or {}
+        held.extra["turn_id"] = str((begun.get("turn") or {}).get("id") or "")
+        if held.extra["turn_id"]:
+            yield ("changes", {"turn": held.extra["turn_id"]})  # so Codex's own log of this reply isn't added twice
         async for event in _codex_events(held, turn):
             yield event
         finished = True
@@ -685,6 +687,8 @@ async def _codex_events(held: _Held, turn: Turn, *, wake: bool = False) -> Async
         if method == "turn/started":
             in_turn = True
             held.extra["turn_id"] = str((params.get("turn") or {}).get("id") or held.extra.get("turn_id") or "")
+            if wake and held.extra["turn_id"]:
+                yield ("changes", {"turn": held.extra["turn_id"]})  # a turn Codex began itself: its Diff tab record
         elif method == "item/agentMessage/delta" and params.get("delta"):
             streamed.add(params.get("itemId"))
             yield ("text", paragraphs.add(params.get("itemId"), str(params["delta"])))
@@ -732,12 +736,16 @@ def codex_changes(item: dict[str, Any], *, done: bool) -> dict[str, Any] | None:
     if item.get("type") != "fileChange":
         return None
     paths: list[str] = []
+    patches: list[dict[str, str]] = []
     for change in item.get("changes") or []:
         kind = change.get("kind") if isinstance(change.get("kind"), dict) else {}
         paths += [str(p) for p in (change.get("path"), kind.get("move_path") or kind.get("movePath")) if p]
+        if change.get("path") and isinstance(change.get("diff"), str):
+            patches.append({"path": str(change["path"]), "kind": str(kind.get("type") or ""), "diff": change["diff"]})
     if not paths or (done and item.get("status") in ("failed", "declined")):
         return None
-    return {"after" if done else "before": paths}
+    # Its own diff counts when Vellum didn't see the file before the change.
+    return {"after": paths, "patches": patches} if done else {"before": paths}
 
 
 def codex_tool(item: dict[str, Any], *, done: bool) -> dict[str, Any] | None:

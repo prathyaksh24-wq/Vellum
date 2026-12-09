@@ -166,7 +166,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     finally:
         stop.set()
         try:
-            await asyncio.to_thread(lambda: turn_changes.save(thread_id, asked or message, changes.files()))
+            await asyncio.to_thread(lambda: turn_changes.save(thread_id, asked or message, changes.files(), changes.source))
         except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
             _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
 
@@ -227,7 +227,7 @@ async def wake_turn(model: str, thread_id: str) -> AsyncIterator[TurnEvent]:
         stop.set()
         if changes is not None:
             try:  # what it changed on its own shows in the Diff tab like any reply's changes
-                await asyncio.to_thread(lambda: turn_changes.save(thread_id, "Finished background work", changes.files()))
+                await asyncio.to_thread(lambda: turn_changes.save(thread_id, "Finished background work", changes.files(), changes.source))
             except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
                 _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
 
