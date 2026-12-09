@@ -9,6 +9,10 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-09
+  area: chat
+  summary: A chat has an Activity panel, as in the Claude desktop app. It shows background work, terminals and previews; the chat's changes and pull request; how full the context window is; the instruction files the answering app reads; Vellum's memory; connectors; and the computer, folder, branch and model. Sections can be dragged into any order. Instructions open an editor for everyone on the project, only the user, or personal instructions, with Draft for me; Memory opens a list where saved memories can be edited or deleted.
+  where: The Activity button at the top right of a chat, beside the chat details button.
+- date: 2026-12-09
   area: sidebar
   summary: The main chat sidebar no longer shows a scrollbar. The chat and project list still scrolls normally.
   where: Main chat sidebar.
