@@ -31,7 +31,7 @@ class WorkspaceContentTab(BaseModel):
     """Presentation references only; content stays with its existing owner."""
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=160, pattern=r"^[A-Za-z0-9:_-]+$")
-    kind: Literal["launcher", "chat", "files", "terminal", "directory", "integration"]
+    kind: Literal["launcher", "chat", "files", "terminal", "directory", "integration", "github"]
     reference_id: str = Field(default="", max_length=200)
     title: str = Field(min_length=1, max_length=100)
 

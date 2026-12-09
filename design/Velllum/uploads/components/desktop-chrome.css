@@ -29,5 +29,5 @@
 .desktop-chrome-on .stage>.bg-orb,.desktop-chrome-on .stage>.cursor-glow,.desktop-chrome-on .stage::after{display:none}
 .desktop-chrome-on .win>.settings-page{top:var(--desktop-chrome-height);background:rgb(from var(--settings-bg,var(--bg,#171413)) r g b / 1)}
 .desktop-chrome-on .win>.settings-page>.set-nav{background:rgb(from var(--settings-bg,var(--bg,#171413)) r g b / 1)}
-.desktop-chrome-on .win>.settings-page>.set-body{background:transparent}
+.desktop-chrome-on .win>.settings-page>.set-body,.desktop-chrome-on .win>.settings-page>.set-main>.set-body{background:transparent}
 .desktop-chrome-on .body.browser-active>.workspace-split>.main[data-main-sidebar=closed] .chat-head{padding-left:54px}

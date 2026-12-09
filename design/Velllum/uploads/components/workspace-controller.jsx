@@ -148,7 +148,7 @@
   }
   function WorkspaceToolbar({controller:c,workspace:w,sidebar,title,titlePrefix=null,conversation,project,sidebarVisible=true,onNewChat,onOpenProject,onDetails,detailsOpen,onOptions,onRename,contextMeter=null}) {
     const full=w.mode==='full'&&w.tabs.length>0;
-    const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
+    const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='github'?(tab.reference_id==='pull'?'PullRequest':tab.reference_id==='diff'?'Diff':'GitHub'):tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
     const count=w.tabs.filter(tab=>!(tab.kind==='browser'&&(!tab.url||tab.url==='about:blank'))).length,showRetained=!w.visible&&w.seen!==false&&count>0;
     const fullSideChat=full&&w.visible&&w.tabs.some(tab=>tab.id===w.activeId&&tab.kind==='chat');
     const newTab=<button ref={c.trigger} type="button" className="tbtn workspace-new-tab" aria-label={showRetained?'Show tabs':'New workspace tab'} data-tip={showRetained?'Show tabs':'New tab'} {...pressAction(()=>showRetained?w.reveal():w.open('launcher','split'))}>
@@ -156,7 +156,7 @@
     </button>;
     const actions=<div className="workspace-header-actions">
       {full&&!fullSideChat&&<><button type="button" className="tbtn" aria-label="Restore split view" data-tip="Restore split view" onClick={()=>w.layout('split')}><Icon name="Restore" size={17}/></button><button type="button" className="tbtn" aria-label="Hide workspace views" onClick={w.hide}><Icon name="X" size={17}/></button></>}
-      {conversation&&!fullSideChat&&<>{contextMeter}<button type="button" className="tbtn" aria-label="Chat options" data-tip="Chat options" onClick={onOptions}><Icon name="DotsHorizontal" size={18}/></button><button type="button" className="tbtn workspace-summary-toggle" data-tip="Toggle summary" data-command="workspace.summary" aria-label="Toggle summary" aria-pressed={detailsOpen} aria-expanded={detailsOpen} aria-controls="workspace-summary" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" onClick={onDetails}><Icon name="Summary" size={18}/></button></>}
+      {conversation&&!fullSideChat&&<>{contextMeter}<button type="button" className="tbtn" aria-label="Chat options" data-tip="Chat options" onClick={onOptions}><Icon name="DotsHorizontal" size={18}/></button><button type="button" className="tbtn workspace-summary-toggle" data-tip="Toggle chat details" data-command="workspace.summary" aria-label="Toggle chat details" aria-pressed={detailsOpen} aria-expanded={detailsOpen} aria-controls="workspace-summary" aria-keyshortcuts="Control+Shift+S Meta+Shift+S" onClick={onDetails}><Icon name="Summary" size={18}/></button></>}
       {!full&&!w.visible&&<>{conversation&&<span className="workspace-control-divider"/>}{newTab}</>}
     </div>;
     return <header className={'workspace-header'+(full?' workspace-unified-tabs':'')} aria-label="Workspace controls">
@@ -164,7 +164,7 @@
         if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
         const tabs=[...event.currentTarget.querySelectorAll('[role=tab]')],index=tabs.indexOf(document.activeElement);
         if(index<0)return;event.preventDefault();tabs[event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length].focus();
-      }}><WorkspaceTab tab={{id:'main',kind:'main',title:title||'Current chat'}} active={!w.visible} icon="Chat" onSelect={w.showMain}/>{w.tabs.map(tab=><WorkspaceTab key={tab.id} tab={tab} active={w.visible&&w.activeId===tab.id} icon={tabIcon(tab)} onSelect={w.select} onClose={w.close}/>)}</div>{showRetained?newTab:<NewTabMenu workspace={w} controller={c} mode="full"/>}</div>:<div className="workspace-header-start">{sidebar}{conversation&&!sidebarVisible&&<button type="button" className="tbtn" aria-label="New chat" data-command="chat.new" onClick={onNewChat}><Icon name="PencilSquare" size={18}/></button>}{conversation&&project&&!sidebarVisible&&<button type="button" className="tbtn workspace-project-context" aria-label={'Project: '+project.name} onClick={()=>onOpenProject(project.id)}><Icon name="Folder" size={17}/></button>}{titlePrefix}<WorkspaceTitle key={conversation?.id||'none'} title={title} onRename={conversation?onRename:undefined}/></div>}
+      }}><WorkspaceTab tab={{id:'main',kind:'main',title:title||'Current chat'}} active={!w.visible} icon="Chat" onSelect={w.showMain}/>{w.tabs.map(tab=><WorkspaceTab key={tab.id} tab={tab} active={w.visible&&w.activeId===tab.id} icon={tabIcon(tab)} onSelect={w.select} onClose={w.close}/>)}</div>{showRetained?newTab:<NewTabMenu workspace={w} controller={c} mode="full"/>}</div>:<div className="workspace-header-start">{sidebar}{conversation&&!sidebarVisible&&<button type="button" className="tbtn" aria-label="New chat" data-command="chat.new" onClick={onNewChat}><Icon name="PencilSquare" size={18}/></button>}{conversation&&project&&!sidebarVisible&&!titlePrefix&&<button type="button" className="tbtn workspace-project-context" aria-label={'Project: '+project.name} onClick={()=>onOpenProject(project.id)}><Icon name="Folder" size={17}/></button>}{titlePrefix}<WorkspaceTitle key={conversation?.id||'none'} title={title} onRename={conversation?onRename:undefined}/></div>}
       {full&&<button type="button" className="tbtn" aria-label={w.visible?'Enter split view':'Enter full view'} data-tip={w.visible?'Enter split view':'Enter full view'} onClick={()=>w.layout(w.visible?'split':'full')}><Icon name={w.visible?'Split':'Full'} size={18}/></button>}
       {actions}{(c.error||w.error)&&<div className="workspace-control-error" role="alert">{w.error||c.error}</div>}
     </header>;
@@ -211,21 +211,21 @@
       else if(event.key==='ArrowRight'&&document.activeElement?.hasAttribute('aria-haspopup')){setModes(true);requestAnimationFrame(()=>menu.current?.querySelector('[data-mode]')?.focus());}
       else if(event.key==='ArrowLeft'&&modes){setModes(false);rows[0]?.focus();}
       else if(event.ctrlKey||event.metaKey||event.altKey)return;
-      else {const tool=tools.find(entry=>entry.key===event.key.toUpperCase());if(!tool)return;tool.open();}
+      else {const tool=tools.find(entry=>entry.key===event.key.toUpperCase()&&!entry.disabled);if(!tool)return;tool.open();}
       event.preventDefault();event.stopPropagation();
     };
     return <>
       <button type="button" ref={node=>{button.current=node;if(c?.trigger)c.trigger.current=node;}} className="tbtn workspace-new-tab" aria-label="New workspace tab" aria-haspopup="menu" aria-expanded={!!place} {...pressAction(()=>place?close():show())}><Icon name="Plus" size={18}/></button>
       {place&&ReactDOM.createPortal(<div ref={menu} className="workspace-new-menu" role="menu" aria-label="Open" data-shell-overlay="true" style={place} onKeyDown={keys}>
         {tools.map(tool=><div key={tool.id} className="workspace-new-menu-entry" onPointerEnter={()=>setModes(!!tool.modes?.length)}>
-          <button type="button" role="menuitem" tabIndex={-1} aria-haspopup={tool.modes?.length?'menu':undefined} aria-expanded={tool.modes?.length?modes:undefined} onClick={tool.open}><Icon name={tool.icon} size={16}/><span>{tool.title}</span><kbd>{tool.key}</kbd>{tool.modes?.length>0&&<Icon name="ChevronRight" size={12}/>}</button>
+          <button type="button" role="menuitem" tabIndex={-1} disabled={tool.disabled} title={tool.hint||undefined} aria-haspopup={tool.modes?.length?'menu':undefined} aria-expanded={tool.modes?.length?modes:undefined} onClick={tool.open}><Icon name={tool.icon} size={16}/><span>{tool.title}</span><kbd>{tool.key}</kbd>{tool.modes?.length>0&&<Icon name="ChevronRight" size={12}/>}</button>
           {modes&&tool.modes?.length>0&&<div className="workspace-new-menu workspace-new-submenu" data-shell-overlay="true" role="menu" aria-label={'Open '+tool.title} style={{[place.left+376>innerWidth?'right':'left']:'calc(100% - 2px)'}}>{tool.modes.map(entry=><button type="button" role="menuitem" data-mode={entry.id} tabIndex={-1} key={entry.id} onClick={entry.open}><Icon name={entry.icon} size={16}/><span>{entry.title}</span></button>)}</div>}
         </div>)}
       </div>,document.body)}
     </>;
   }
   function WorkspacePaneTabs({workspace:w,controller:c}){
-    const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
+    const tabIcon=tab=>tab.kind==='chat'?'Chat':['files','directory'].includes(tab.kind)?'Files':tab.kind==='terminal'?'Terminal':tab.kind==='github'?(tab.reference_id==='pull'?'PullRequest':tab.reference_id==='diff'?'Diff':'GitHub'):tab.kind==='integration'?'ConnectApps':tab.kind==='launcher'?'Tabs':'Globe';
     const sideChatActive=w.tabs.some(tab=>tab.id===w.activeId&&tab.kind==='chat');
     return <header className="workspace-pane-tabs">
       <div className="workspace-view-tabs" role="tablist" aria-label="Open workspace views">
@@ -249,7 +249,7 @@
       </button>)}{rows.length>6&&<button type="button" className="workspace-summary-view-all" onClick={()=>setAll(!all)}>{all?'Show less':'View all '+rows.length}</button>}</div>}
     </section>;
   }
-  function WorkspaceDetails({chat,activity,pinned,onPin,onClose,resources,onOpen,tabsVisible=false}) {
+  function WorkspaceDetails({chat,activity,pinned,onPin,onClose,resources,onOpen,tabsVisible=false,card=null}) {
     const panel=useRef(null),[mode,setMode]=useState('overlay');
     useLayoutEffect(()=>{
       const root=panel.current?.closest('.workspace-content');if(!root)return;
@@ -258,18 +258,17 @@
     },[pinned,tabsVisible]);
     useEffect(()=>{
       const key=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}};
-      const outside=event=>{if(!pinned&&!panel.current?.contains(event.target)&&!event.target.closest?.('.workspace-summary-toggle'))onClose();};
+      const outside=event=>{if(!pinned&&!panel.current?.contains(event.target)&&!event.target.closest?.('.workspace-summary-toggle,[data-card-popup]'))onClose();};
       document.addEventListener('keydown',key);document.addEventListener('pointerdown',outside);
       return()=>{document.removeEventListener('keydown',key);document.removeEventListener('pointerdown',outside);};
     },[pinned,onClose]);
     const sections=resources||window.VellumUI.taskResources(chat),titles={progress:'Progress',outputs:'Outputs',inputs:'Inputs',sources:'Sources',chats:'Side chats',agents:'Subagents',browser:'Browser activity',automations:'Scheduled tasks',environment:'Environment'};
     const hasContent=Object.values(sections).some(rows=>rows.length);
-    return <aside ref={panel} id="workspace-summary" className="workspace-details workspace-task-summary" data-mode={mode} data-pinned={pinned} data-ui-reference="chat-details" aria-label="Task summary">
-      <div className="workspace-details-heading"><h2>Summary</h2><button type="button" className="tbtn" aria-label={pinned?'Unpin summary':'Pin summary'} aria-pressed={pinned} onClick={onPin}><Icon name="Pin" size={16}/></button><button type="button" className="tbtn" aria-label="Close summary" onClick={onClose}><Icon name="X" size={16}/></button></div>
-      <div className="workspace-details-body">{activity&&<div className="workspace-summary-activity"><window.VellumUI.ActivityInspector msg={activity}/></div>}
+    return <aside ref={panel} id="workspace-summary" className="workspace-details workspace-task-summary" data-mode={mode} data-pinned={pinned} data-ui-reference="chat-details" aria-label="Chat details">
+      {card}{!card&&<div className="workspace-details-heading"><h2>Activity</h2><button type="button" className="tbtn" aria-label={pinned?'Unpin details':'Pin details'} aria-pressed={pinned} onClick={onPin}><Icon name="Pin" size={16}/></button><button type="button" className="tbtn" aria-label="Close details" onClick={onClose}><Icon name="X" size={16}/></button></div>}
+      {(hasContent||activity)&&<div className="workspace-details-body">{activity&&<div className="workspace-summary-activity"><window.VellumUI.ActivityInspector msg={activity}/></div>}
         {Object.entries(titles).map(([id,title])=><SummarySection key={chat?.id+':'+id} id={id} title={title} rows={sections[id]||[]} chatId={chat?.id||'task'} onOpen={onOpen}/>)}
-        {!hasContent&&!activity&&<p className="workspace-detail-meta">Resources and task progress will appear here as you work.</p>}
-      </div>
+      </div>}
     </aside>;
   }
   window.VellumUI=Object.assign(window.VellumUI||{}, {useWorkspaceController,WorkspaceToolbar,WorkspacePaneTabs,WorkspaceDetails});

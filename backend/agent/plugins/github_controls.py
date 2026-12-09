@@ -1,5 +1,6 @@
 """GitHub connection and write controls owned by canonical App Actions."""
 from agent.app_actions.models import AppActionDefinition
+from agent.contracts import github_workspace as c
 from agent.contracts.github_connection import GitHubConnectionRequest, GitHubMcpOperation
 from agent.plugins.contributions import PluginActionContribution, PluginContribution, PluginContributionActionError
 from agent.plugins.github_connection import github_service
@@ -50,4 +51,83 @@ def github_contribution(*, service=None):
             argument_schema=schema, result_schema={"type": "object"}, required_permissions=[identifier]),
             adapter=lambda payload, op=operation: execute(payload, op),
             allowed_agents=frozenset({"VellumAgent", "VellumUI"}) if operation == "mcp" else frozenset({"VellumUI"})))
+    actions.extend(_workspace_actions())
     return PluginContribution(owner="github", actions=tuple(actions))
+
+
+def prepare_workspace_change(action_id, arguments):
+    """What a confirmation says, or why the change can't be made."""
+    if action_id == "github.worktree.remove":
+        from agent.plugins.git_worktrees import worktrees
+        return worktrees().describe_removal(c.WorktreeRemove.model_validate(arguments))
+    if action_id == "github.item.update":
+        args = c.ItemUpdate.model_validate(arguments)
+        said = {"comment": "Post this comment on {}?", "approve": "Approve {}?", "request_changes": "Request changes on {}?", "ready": "Mark {} ready for review?", "draft": "Change {} to a draft?",
+                "close": "Close {}?", "reopen": "Reopen {}?", "update_branch": "Update the branch of {}?", "rerun_checks": "Run the failed checks of {} again?"}
+        return said[args.change].format(f"{args.repo}#{args.number}")
+    if action_id == "github.repository.publish":
+        args = c.RepositoryPublish.model_validate(arguments)
+        return f"Publish {args.name} on GitHub as a {'private' if args.private else 'public'} repository?"
+    if action_id == "github.changes.publish":
+        from agent.plugins.git_worktrees import git, worktrees
+        args = c.ChangesPublish.model_validate(arguments)
+        branch = args.branch or ("a new branch" if args.new_branch else git(worktrees().find(args.path)[1]["path"], "branch", "--show-current").strip())
+        steps = [word for word, on in (("commit", args.commit), ("push", args.push), ("open a pull request", args.pull_request)) if on]
+        return " and ".join(filter(None, (", ".join(steps[:-1]), *steps[-1:]))).capitalize() + f" on {branch}?"
+    args = c.PullMerge.model_validate(arguments)
+    from agent.plugins.github_workspace import github_workspace
+    pull = github_workspace().pull(args.repo, args.number)
+    if pull.head_sha != args.head_sha:
+        raise ValueError("New commits were pushed since you looked. Refresh and check them first.")
+    failing = sum(row.state == "failing" for row in pull.check_list)
+    warn = f" {failing} check{'s are' if failing != 1 else ' is'} failing." if failing else ""
+    return f"Merge {args.repo}#{args.number} into {pull.base}?{warn}"
+
+
+def _workspace_actions():
+    from agent.plugins.git_projects import projects
+    from agent.plugins.git_worktrees import worktrees
+    from agent.plugins.github_workspace import GitHubWorkspaceError, github_workspace
+
+    def create(args, payload):
+        if not args.conversation_id:
+            args.conversation_id = str(getattr(payload.get("context"), "invocation_conversation_id", "") or "")
+        pull = github_workspace().pull(args.repo, args.pull) if args.pull else None
+        return worktrees().create(args, pull=pull)
+
+    both, ui = frozenset({"VellumAgent", "VellumUI"}), frozenset({"VellumUI"})
+    table = (
+        ("github.pull.merge", "Merge a pull request", "external_write", "operation_bound", ui, c.PullMerge, lambda args, _: github_workspace().merge(args)),
+        ("github.item.update", "Update a pull request or issue", "external_write", "operation_bound", ui, c.ItemUpdate, lambda args, _: github_workspace().update(args)),
+        ("github.worktree.create", "Work in a git worktree", "write", "none", both, c.WorktreeCreate, create),
+        ("github.worktree.attach", "Work in an existing git worktree", "write", "none", ui, c.WorktreeAttach, lambda args, _: worktrees().attach(args)),
+        ("github.worktree.remove", "Remove a git worktree", "destructive", "operation_bound", both, c.WorktreeRemove, lambda args, _: worktrees().remove(args)),
+        ("github.repository.add", "Add a project", "write", "none", ui, c.RepositoryAdd, lambda args, _: projects().add(args)),
+        ("github.repository.publish", "Publish a project to GitHub", "external_write", "operation_bound", ui, c.RepositoryPublish, lambda args, _: projects().publish_repository(args)),
+        ("github.project.link", "Give a project its folder", "write", "none", ui, c.ProjectLink, lambda args, _: projects().link_project(args)),
+        ("github.folder.open", "Open a project's folder", "write", "none", ui, c.FolderOpen, lambda args, _: projects().open(args)),
+        ("github.scripts.save", "Save a project's scripts", "write", "none", ui, c.ScriptsSave, lambda args, _: projects().save_scripts(args)),
+        ("github.branch.switch", "Switch branch", "write", "none", ui, c.BranchSwitch, lambda args, _: projects().switch(args)),
+        ("github.changes.pull", "Pull a branch", "write", "none", ui, c.FolderTarget, lambda args, _: projects().update(args)),
+        ("github.changes.publish", "Commit, push and open a pull request", "external_write", "operation_bound", ui, c.ChangesPublish, lambda args, _: projects().publish(args)),
+        ("github.repository.forget", "Take a project off the list", "write", "none", ui, c.RepositoryForget, lambda args, _: worktrees().forget(args)),
+        ("github.chat.link", "Follow a pull request in a chat", "write", "none", ui, c.LinkChange, lambda args, _: worktrees().change_link(args)),
+    )
+    described = {"github.worktree.create": "Give this chat its own git worktree: a separate folder and branch of one of the user's repositories, for a pull request or new work. "
+                 "Commands then run there by default. Use it when the user asks to work in a worktree or on a branch without touching their own folder."}
+
+    def adapter(model, run):
+        def call(payload):
+            try:
+                return run(model.model_validate(payload.get("arguments") or {}), payload)
+            except GitHubWorkspaceError as exc:
+                raise PluginContributionActionError("GITHUB_OPERATION_FAILED", str(exc)) from None
+            except ValueError:
+                raise PluginContributionActionError("GITHUB_OPERATION_FAILED", "GitHub could not use those details.") from None
+        return call
+
+    return [PluginActionContribution(definition=AppActionDefinition(id=identifier, version="1", owner="github", plugin_id="github", title=title,
+                description=described.get(identifier, title + "."), scope="user", access_class=access, confirmation_rule=confirmation, executor_location="server", supports_undo=False,
+                idempotent=False, ui_reference="github.workspace", audit_label=identifier, argument_schema=model.model_json_schema(), result_schema={"type": "object"},
+                required_permissions=[identifier]), adapter=adapter(model, run), allowed_agents=agents)
+            for identifier, title, access, confirmation, agents, model, run in table]

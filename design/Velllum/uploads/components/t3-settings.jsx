@@ -1,0 +1,658 @@
+/* Settings pages laid out after T3 Code's (its section and row order and much of its wording were read from the
+   shipped T3 Code app). Each page is headed sections over a card of rows: a title, a short note, and one control.
+   UI first: choices without a backend yet are kept on this device (localStorage 'vellum-settings-prefs').
+   Exposes window.VellumUI.T3Set = {Switch, Select, Segmented, Section, Row, Input, Stepper, Button, usePrefs, Crumb}
+   and window.VellumUI.T3Pages = {Keybindings, SnapShots, General, Appearance, Chat, Diffs, Projects, SourceControl, Worktrees,
+   Maintenance, Labs, About, Archived}. */
+(function(){
+  const {useEffect,useRef,useState,useSyncExternalStore}=React;
+
+  // ---- choices kept on this device ----
+  const KEY='vellum-settings-prefs';
+  const DEFAULTS={
+    projectGrouping:'repository',projectOrder:'recent',workingSection:true,navEntries:['search','library','music','memory','scheduled','plugins'],
+    threadNotifications:'system',inAppNotifications:true,language:'system',timeFormat:'system',
+    confirmUnpin:false,confirmArchive:true,confirmDelete:true,confirmTerminalClose:true,quitShortcut:'hold',
+    colorScheme:'',contrast:100,glassOpacity:70,chatWidth:'default',sidebarRows:'comfortable',threadDetails:'branch',effortDisplay:'label',renderMath:true,
+    panelAnimations:'full',interfaceFont:'geist',interfaceSize:'14',codeFont:'geist-mono',codeSize:'13',fontSmoothing:true,wordWrap:false,composerContext:'show',
+    toolCalls:'all',richComposer:true,sendShortcut:'enter',slashSkills:true,sideChats:'panel',screenReader:'status',screenReaderTitle:false,
+    diffColors:'red-green',diffLayout:'stacked',diffWhitespace:false,diffFiles:'expanded',diffProactive:true,openPullsInApp:true,
+    autoPull:false,removeCredits:false,separateWriter:false,writerModel:'',prTemplates:true,writerInstructions:'',
+    reviewGuides:false,reviewInstructions:'',
+    worktreeLocation:'',branchNaming:'model',branchPrefix:'vellum/',branchInstructions:'',startFromRemote:true,submodules:false,worktreeCleanup:'archive',cleanupDeleted:false,cleanupMerged:false,cleanupInactiveDays:0,artifactDays:0,logDays:0,mergeMethod:'last',scGit:true,scHosts:{github:true},
+    providerUpdates:true,continueAfterRestart:true,keepAwake:true,backgroundActivity:'balanced',logRetention:'30',
+    labGroupSidebar:false,labTwoLineRows:false,labSuggestPrompt:false,labWorkflows:false,labFastCheckout:false,labAgentFeedback:'off',
+    updateTrack:'stable',snapshots:true,snapAppText:true,snapShortcut:'Ctrl+Shift+S',snapSound:'whoosh',snapFlash:true,snapAnimations:true,environmentScope:'',favoriteModels:[],projectPins:[],projectActions:[{name:'Dev server',command:'npm run dev'},{name:'Test',command:'npm test'}],
+  };
+  const watchers=new Set();
+  const read=()=>{try{return {...DEFAULTS,...JSON.parse(localStorage.getItem(KEY)||'{}')};}catch{return {...DEFAULTS};}};
+  let snapshot=JSON.stringify(read());
+  const write=next=>{try{localStorage.setItem(KEY,JSON.stringify(next));}catch{}snapshot=JSON.stringify(next);watchers.forEach(tell=>tell());};
+  const setPrefs=patch=>write({...read(),...patch});
+  const resetPrefs=keys=>{const next=read();keys.forEach(key=>{next[key]=DEFAULTS[key];});write(next);};
+  function usePrefs(){
+    const prefs=JSON.parse(useSyncExternalStore(tell=>{watchers.add(tell);return()=>watchers.delete(tell);},()=>snapshot));
+    return [prefs,setPrefs];
+  }
+  const changed=(prefs,keys)=>keys.some(key=>JSON.stringify(prefs[key])!==JSON.stringify(DEFAULTS[key]));
+  const resetFor=(prefs,keys)=>changed(prefs,keys)?()=>resetPrefs(keys):null;
+
+  // ---- icons ----
+  const PATHS={
+    reset:'M3 12a9 9 0 1 0 3-6.7M3 4v5h5',chev:'M9 6l6 6-6 6',plus:'M12 5v14M5 12h14',x:'M6 6l12 12M18 6L6 18',
+    folder:'M3 19V5h6l2 2h10v12z',pin:'M12 17v5M8 3h8l-1 6 3 3H6l3-3z',server:'M3 4h18v7H3zM3 13h18v7H3zM7 7.5h.01M7 16.5h.01',
+    trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',restore:'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2',archive:'M3 4h18v4H3zM5 8v12h14V8M10 12h4',
+    out:'M14 4h6v6M20 4l-9 9M18 14v6H4V6h6',play:'M7 4v16l13-8z',flask:'M9 3h6M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2L14 9V3',
+    undo:'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',check:'M5 12l5 5L20 7',search:'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3',
+    star:'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',gauge:'M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0',grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+    git:'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9',
+  };
+  const Ic=({n,s=14})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[n]}/></svg>;
+
+  // ---- T3 Code's settings pieces ----
+  function Switch({on,label,onChange,disabled}){return <button type="button" role="switch" aria-checked={!!on} aria-label={label} disabled={disabled} className={'t3s-switch'+(on?' on':'')} onClick={()=>onChange(!on)}><span/></button>;}
+  function Select({label,value,options,onChange,width=220,disabled,placeholder}){
+    const list=options.map(option=>Array.isArray(option)?{value:option[0],label:option[1]}:option);
+    return <window.VellumUI.VSelect ariaLabel={label} value={value} className="t3s-select" menuWidth={width} options={list} onValueChange={onChange} disabled={disabled} placeholder={placeholder}/>;
+  }
+  // T3 Code shows two-way choices as a dropdown too, so this keeps the old name and renders one.
+  function Segmented({label,value,options,onChange}){return <Select label={label} value={value} options={options} width={180} onChange={onChange}/>;}
+  function Section({title,children,onReset,action,note,bare}){
+    return <section className="t3s-section" aria-label={title}>
+      <div className="t3s-section-head"><h3>{title}</h3>{onReset&&<button type="button" className="t3s-reset-all" onClick={onReset}><Ic n="reset" s={11}/>Reset all</button>}{action}</div>
+      {note&&<p className="t3s-section-note">{note}</p>}
+      {bare?children:<div className="t3s-card">{children}</div>}
+    </section>;
+  }
+  // Title with T3 Code's reset arrow right after it (shown once the value differs from the default), the note, then the control.
+  function Row({title,note,children,reset,onReset,stack,badge,className}){
+    return <div className={'t3s-row'+(stack?' stack':'')+(className?' '+className:'')}><div className="t3s-row-t"><div className="t3s-row-h"><b>{title}</b>{badge&&<span className="t3s-badge">{badge}</span>}
+      {onReset&&<button type="button" className="t3s-reset" aria-label={reset||'Reset to default'} title={reset||'Reset to default'} onClick={onReset}><Ic n="undo" s={12}/></button>}</div>{note&&<p>{note}</p>}</div>
+      {children!=null&&children!==false&&<div className="t3s-row-c">{children}</div>}</div>;
+  }
+  // A text field that saves when it loses focus or Enter is pressed.
+  function Input({label,value,onSave,placeholder,width,area,rows=2,maxLength}){
+    const [draft,setDraft]=useState(value||'');
+    useEffect(()=>setDraft(value||''),[value]);
+    const props={className:'t3s-input'+(area?' t3s-textarea':''),value:draft,placeholder,'aria-label':label,spellCheck:false,maxLength,style:width?{width}:undefined,
+      onChange:event=>setDraft(event.target.value),onBlur:()=>{if(draft.trim()!==(value||''))onSave(draft.trim());}};
+    return area?<textarea rows={rows} {...props}/>:<input {...props} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>;
+  }
+  function Stepper({label,value,min=0,max=999,step=1,unit,onChange}){
+    const set=next=>onChange(Math.max(min,Math.min(max,next)));
+    return <span className="t3s-stepper" role="group" aria-label={label}><button type="button" aria-label={'Decrease '+label.toLowerCase()} disabled={value<=min} onClick={()=>set(value-step)}>−</button><b>{value}{unit}</b><button type="button" aria-label={'Increase '+label.toLowerCase()} disabled={value>=max} onClick={()=>set(value+step)}>+</button></span>;
+  }
+  function Button({children,onClick,kind,disabled,icon,title}){return <button type="button" className={'t3s-btn'+(kind?' '+kind:'')} disabled={disabled} title={title} onClick={onClick}>{icon&&<Ic n={icon} s={13}/>}{children}</button>;}
+  // A value pill and slider, like T3 Code's Contrast and Glass opacity.
+  function Range({label,value,min,max,step=1,onChange}){
+    return <><span className="t3s-range-v">{value}%</span><input className="t3s-range" type="range" min={min} max={max} step={step} value={value} aria-label={label} onChange={event=>onChange(Number(event.target.value))}/></>;
+  }
+  // A chip that opens a menu below it; Escape or a click outside closes it.
+  function Pop({label,chip,children,menuClass='',disabled}){
+    const [open,setOpen]=useState(false),root=useRef(null);
+    useEffect(()=>{
+      if(!open)return;
+      const node=root.current;
+      const away=event=>{if(!node?.contains(event.target))setOpen(false);};
+      const key=event=>{if(event.key==='Escape'){event.stopPropagation();setOpen(false);node?.querySelector('.t3s-chip')?.focus();}};
+      document.addEventListener('pointerdown',away);node?.addEventListener('keydown',key);
+      return()=>{document.removeEventListener('pointerdown',away);node?.removeEventListener('keydown',key);};
+    },[open]);
+    return <span className="t3s-pop" ref={root}><button type="button" className="t3s-chip" aria-label={label} aria-haspopup="menu" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(!open)}>{chip}</button>
+      {open&&<div className={'t3s-pop-menu '+menuClass} role="menu" aria-label={label}>{children(()=>setOpen(false))}</div>}</span>;
+  }
+  // Same rule as VSelect: monochrome vendor marks are drawn as a mask in the text colour.
+  const iconOf=icon=>!icon?null:typeof icon!=='string'?icon:/google-deepmind|ollama-color/.test(icon)?<span className="model-vendor-icon model-monochrome-mark" style={{maskImage:'url('+icon+')',WebkitMaskImage:'url('+icon+')'}} aria-hidden="true"/>:<img src={icon} alt=""/>;
+  // T3 Code's model chip: provider icon and name. Its picker has a rail (favorites, then each provider), search,
+  // and rows with a check on the chosen model and a star to keep it in favorites.
+  function ModelChip({label,value,options=[],onChange,none,disabled}){
+    const [prefs,set]=usePrefs(),favorites=prefs.favoriteModels||[];
+    const chosen=options.find(option=>option.value===value);
+    const [query,setQuery]=useState(''),[provider,setProvider]=useState(chosen?.provider||'');
+    const providers=[...new Map(options.filter(option=>option.provider).map(option=>[option.provider,option])).values()];
+    const inRail=option=>provider==='*'?favorites.includes(option.value):!provider||option.provider===provider;
+    const shown=options.filter(option=>(query?true:inRail(option))&&(!query||(option.label+' '+(option.provider||'')).toLowerCase().includes(query.toLowerCase())));
+    const star=id=>set({favoriteModels:favorites.includes(id)?favorites.filter(item=>item!==id):[...favorites,id]});
+    return <Pop label={label} disabled={disabled} menuClass="t3s-models" chip={chosen?<>{iconOf(chosen.icon)}<span>{chosen.label}</span></>:<span>{none||'None'}</span>}>{close=><>
+      <div className="t3s-models-rail">
+        <button type="button" aria-pressed={provider==='*'} title="Favorites" aria-label="Favorites" onClick={()=>setProvider('*')}><Ic n="star" s={15}/></button>
+        {providers.length>1&&<button type="button" aria-pressed={!provider} title="All providers" aria-label="All providers" onClick={()=>setProvider('')}><Ic n="grid" s={14}/></button>}
+        {providers.map(option=><button type="button" key={option.provider} aria-pressed={provider===option.provider} title={option.provider} aria-label={option.provider} onClick={()=>setProvider(option.provider)}>{iconOf(option.icon)||option.provider.slice(0,1)}</button>)}
+      </div>
+      <div className="t3s-models-main">
+        <label className="t3s-models-search"><Ic n="search" s={14}/><input autoFocus placeholder="Search models..." aria-label="Search models" value={query} onChange={event=>setQuery(event.target.value)}/></label>
+        <div className="t3s-models-list">
+          {none&&!query&&provider!=='*'&&<div className="t3s-model-row"><button type="button" role="menuitemradio" aria-checked={!value} className="t3s-pop-item" onClick={()=>{onChange('');close();}}><span>{none}</span>{!value&&<span className="t3s-pop-check"><Ic n="check" s={13}/></span>}</button></div>}
+          {shown.map(option=><div className="t3s-model-row" key={option.value}><button type="button" role="menuitemradio" aria-checked={option.value===value} className="t3s-pop-item" onClick={()=>{onChange(option.value);close();}}>{iconOf(option.icon)}<span>{option.label}</span>{option.value===value&&<span className="t3s-pop-check"><Ic n="check" s={13}/></span>}</button>
+            <button type="button" className={'t3s-star'+(favorites.includes(option.value)?' on':'')} aria-pressed={favorites.includes(option.value)} aria-label={(favorites.includes(option.value)?'Remove ':'Add ')+option.label+(favorites.includes(option.value)?' from':' to')+' favorites'} onClick={()=>star(option.value)}><Ic n="star" s={13}/></button></div>)}
+          {!shown.length&&<p className="t3s-models-empty">{provider==='*'&&!query?'Star a model to keep it here.':'No models match.'}</p>}
+        </div>
+      </div></>}</Pop>;
+  }
+  // T3 Code's effort chip: a gauge, the effort, and a menu grouped under Reasoning with Default marked.
+  function EffortChip({label,value,options,onChange}){
+    const chosen=options.find(option=>option.value===value)||options[0];
+    return <Pop label={label} chip={<><Ic n="gauge" s={14}/><span>{chosen.label}</span></>}>{close=><>
+      <h4>Reasoning</h4>
+      {options.map(option=><button type="button" role="menuitemradio" key={option.value} aria-checked={option.value===value} className="t3s-pop-item" onClick={()=>{onChange(option.value);close();}}><span>{option.label}</span>{option.value===''&&<span className="t3s-badge">Default</span>}{option.value===value&&<span className="t3s-pop-check"><Ic n="check" s={14}/></span>}</button>)}
+    </>}</Pop>;
+  }
+  // The bar over every page: "Settings / Page", and Restore defaults once anything on the page differs from its default.
+  const PAGE_KEYS={
+    SnapShots:['snapshots','snapAppText','snapShortcut','snapSound','snapFlash','snapAnimations'],
+    General:['projectGrouping','projectOrder','workingSection','navEntries','threadNotifications','inAppNotifications','language','timeFormat','confirmUnpin','confirmArchive','confirmDelete','confirmTerminalClose','quitShortcut'],
+    Appearance:['colorScheme','contrast','glassOpacity','chatWidth','sidebarRows','threadDetails','effortDisplay','renderMath','panelAnimations','interfaceFont','interfaceSize','codeFont','codeSize','fontSmoothing','wordWrap','composerContext'],
+    Chat:['toolCalls','richComposer','sendShortcut','slashSkills','sideChats','screenReader','screenReaderTitle'],
+    'Diffs & pull requests':['diffColors','diffLayout','diffWhitespace','diffFiles','diffProactive','openPullsInApp'],
+    'Source control & issues':['autoPull','mergeMethod','scGit','scHosts','removeCredits','separateWriter','writerModel','prTemplates','writerInstructions','reviewGuides','reviewInstructions'],
+    Worktrees:['worktreeLocation','branchNaming','branchPrefix','branchInstructions','startFromRemote','submodules','cleanupDeleted','cleanupMerged','cleanupInactiveDays'],
+    Maintenance:['providerUpdates','continueAfterRestart','keepAwake','backgroundActivity','artifactDays','logDays'],
+    Labs:['labGroupSidebar','labTwoLineRows','labSuggestPrompt','labWorkflows','labFastCheckout','labAgentFeedback'],
+  };
+  function TopBar({page}){
+    const [prefs]=usePrefs(),keys=PAGE_KEYS[page]||[],restore=keys.length?resetFor(prefs,keys):null;
+    return <div className="t3s-topbar"><span>Settings</span><i>/</i><b>{page}</b>
+      {restore&&<button type="button" className="t3s-restore" onClick={restore}><Ic n="undo" s={13}/>{page==='General'?'Restore device defaults':'Restore defaults'}</button>}</div>;
+  }
+  const Crumb=TopBar;
+  const later=()=>window.VellumUI.toast?.('This needs the backend, which comes next.');
+
+  // Shorthand rows bound to a preference.
+  function useBind(){
+    const [prefs,set]=usePrefs();
+    const reset=key=>JSON.stringify(prefs[key])!==JSON.stringify(DEFAULTS[key])?()=>set({[key]:DEFAULTS[key]}):null;
+    const toggle=(key,title,note,extra={})=><Row title={title} note={note} reset={'Reset '+title.toLowerCase()+' to default'} onReset={reset(key)} {...extra}><Switch on={prefs[key]} label={title} onChange={on=>set({[key]:on})}/></Row>;
+    const choose=(key,title,note,options,width,extra={})=><Row title={title} note={note} reset={'Reset '+title.toLowerCase()+' to default'} onReset={reset(key)} {...extra}><Select label={title} value={prefs[key]} options={options} width={width} onChange={value=>set({[key]:value})}/></Row>;
+    const segment=(key,title,note,options,extra={})=><Row title={title} note={note} reset={'Reset '+title.toLowerCase()+' to default'} onReset={reset(key)} {...extra}><Segmented label={title} value={prefs[key]} options={options} onChange={value=>set({[key]:value})}/></Row>;
+    return {prefs,set,reset,toggle,choose,segment,sectionReset:keys=>resetFor(prefs,keys)};
+  }
+
+  // ---- General ----
+  const NAV_ENTRIES=[['search','Search'],['library','Library'],['music','Music'],['memory','Memory'],['scheduled','Scheduled'],['plugins','Plugins'],['bots','Bots']];
+  // T3 Code's multi-choice dropdown: "3 of 7 on", with a check per entry.
+  function CheckMenu({label,items,value=[],onChange}){
+    return <Pop label={label} chip={<><span>{items.filter(([key])=>value.includes(key)).length} of {items.length} on</span><window.VellumUI.AppIcon name="ChevronDown" size={13}/></>}>{()=>items.map(([key,text])=>{const on=value.includes(key);
+      return <button type="button" role="menuitemcheckbox" key={key} aria-checked={on} className="t3s-pop-item" onClick={()=>onChange(on?value.filter(item=>item!==key):[...value,key])}><span>{text}</span>{on&&<span className="t3s-pop-check"><Ic n="check" s={14}/></span>}</button>;})}</Pop>;
+  }
+  function General(){
+    const {prefs,set,toggle,choose,sectionReset,reset}=useBind();
+    return <div className="t3s-page">
+      <Section title="Notifications" onReset={sectionReset(['threadNotifications','inAppNotifications'])}>
+        {choose('threadNotifications','Thread notifications','System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Vellum is open.',[['system','System alerts'],['sound','Sound only'],['off','Off']],200)}
+        {toggle('inAppNotifications','In-app notifications','Show a toast when another thread finishes, fails, or needs input or approval while Vellum has focus.')}
+      </Section>
+      <Section title="Sidebar" onReset={sectionReset(['projectGrouping','projectOrder','workingSection','navEntries'])}>
+        <Row title="Navigation entries" note="Choose which links appear in the sidebar. Settings always stays visible. Saved on this device." reset="Reset navigation entries to default" onReset={reset('navEntries')}>
+          <CheckMenu label="Navigation entries" items={NAV_ENTRIES} value={prefs.navEntries||[]} onChange={list=>set({navEntries:list})}/>
+        </Row>
+        {choose('projectGrouping','Project grouping','Group sidebar threads by the repository they work in, by folder, or not at all.',[['repository','By repository'],['folder','By folder'],['none','Don’t group']],200)}
+        {choose('projectOrder','Project order','Order of projects in the sidebar project picker and command palette.',[['recent','Last user message'],['created','Recently added'],['name','Name'],['manual','Manual']],200)}
+        {toggle('workingSection','Working section','Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you.')}
+      </Section>
+      <Section title="Confirmations" onReset={sectionReset(['confirmUnpin','confirmArchive','confirmDelete','confirmTerminalClose','quitShortcut'])}>
+        {toggle('confirmUnpin','Unpin confirmation','Ask before unpinning a thread from the pinned section.')}
+        {toggle('confirmArchive','Archive confirmation','Require a second click on the inline archive action before a thread is archived.')}
+        {toggle('confirmDelete','Delete confirmation','Ask before deleting a thread and its chat history.')}
+        {toggle('confirmTerminalClose','Terminal close confirmation','Ask before closing terminals and stopping their running processes.')}
+        {choose('quitShortcut','Quit shortcut','Hold mode also quits on two quick presses.',[['hold','Hold'],['twice','Press twice'],['immediate','Quit at once']],180)}
+      </Section>
+      <Section title="Display" onReset={sectionReset(['language','timeFormat'])}>
+        {choose('language','Language','System default follows your browser or OS language.',[['system','System default'],['en','English'],['es','Español'],['fr','Français'],['de','Deutsch'],['hi','हिन्दी'],['ja','日本語']],200)}
+        {choose('timeFormat','Time format','System default follows your browser or OS clock preference.',[['system','System default'],['12h','12-hour'],['24h','24-hour']],200)}
+      </Section>
+    </div>;
+  }
+
+  // ---- Appearance ----
+  const SCHEME_LOOK={light:{bg:'#f6f5f4',side:'#ebe9e7',bar:'#d9d6d3',accent:'#3b7cf6'},dark:{bg:'#161515',side:'#1f1d1d',bar:'#343131',accent:'#3b7cf6'}};
+  function MiniWindow({look,half}){
+    return <span className={half?'half':''} style={{background:look.bg}}><span style={{background:look.side}}><i style={{background:look.bar,width:'80%'}}/><i style={{background:look.bar}}/><i style={{background:look.bar,width:'60%'}}/></span>
+      <span><i style={{background:look.bar,width:'38%',marginLeft:'auto'}}/><i style={{background:look.bar,width:'70%'}}/><i style={{background:look.bar,width:'48%'}}/><i style={{background:look.accent,width:'22%',marginTop:'auto',marginLeft:'auto'}}/></span></span>;
+  }
+  const orb=tokens=>({background:'radial-gradient(circle at 34% 28%, '+(tokens.foreground||'#fff')+' 0, '+(tokens.primary||tokens.accent||'#888')+' 42%, '+(tokens.background||'#111')+' 100%)'});
+  function ThemeCards({appearance,onDeviceSettings}){
+    const themes=window.VellumUI.AppThemes,[all,setAll]=useState(false),[saving,setSaving]=useState(false);
+    if(!themes)return null;
+    const current=themes.normalize(appearance).dark_theme;
+    const pick=async id=>{if(saving||!onDeviceSettings)return;setSaving(true);try{await onDeviceSettings({appearance:{light_theme:id,dark_theme:id}});}finally{setSaving(false);}};
+    const vellum={id:'default',name:'Vellum',tagline:'Your background, glass panels',light:{background:'#f6f5f4',primary:'#c9b8a8',foreground:'#ffffff'},dark:{background:'#121111',primary:'#5a4a40',foreground:'#d8cfc8'}};
+    const list=[vellum,...[...themes.presets].sort((x,y)=>x.name.localeCompare(y.name))];
+    const shown=all||list.slice(0,6).some(item=>item.id===current)?(all?list:list.slice(0,6)):[...list.slice(0,5),list.find(item=>item.id===current)].filter(Boolean);
+    return <><div className="t3s-themes" role="radiogroup" aria-label="Themes">{shown.map(item=><button type="button" role="radio" key={item.id} aria-checked={current===item.id} className="t3s-theme" title={item.tagline||item.name} disabled={saving||!onDeviceSettings} onClick={()=>pick(item.id)}>
+        <span className="t3s-orbs"><span className="t3s-orb" style={orb(item.light||item.dark)}/><span className="t3s-orb" style={orb(item.dark||item.light)}/></span>
+        <b>{item.name}</b></button>)}</div>
+      {list.length>6&&<button type="button" className="t3s-add" aria-expanded={all} onClick={()=>setAll(!all)}><window.VellumUI.AppIcon name={all?'ChevronDown':'ChevronRight'} size={13}/>{all?'Show fewer themes':'Show all '+list.length+' themes'}</button>}</>;
+  }
+  // T3 Code's monospace sample: a file header with change counts, then numbered lines with one change.
+  function CodePreview({colors,size}){
+    const lines=[['1','','export function formatUser(user: User) {'],['2','del','  return user.name.toUpperCase();'],['2','add','  return `${user.name} <${user.email}>`;'],['3','','}']];
+    return <div className={'t3s-code '+colors} style={{fontSize:size+'px'}} aria-hidden="true">
+      <div className="t3s-code-head"><span><Ic n="server" s={12}/>src/formatUser.ts</span><b className="d">−1</b><b className="a">+1</b></div>
+      {lines.map(([number,kind,text],index)=><div key={index} className={'t3s-code-line '+kind}><i>{number}</i><span>{text}</span></div>)}
+    </div>;
+  }
+  function Folded({label='Advanced',children}){
+    const [open,setOpen]=useState(false);
+    return <><button type="button" className="t3s-advanced" aria-expanded={open} onClick={()=>setOpen(!open)}><window.VellumUI.AppIcon name={open?'ChevronDown':'ChevronRight'} size={13}/>{label}</button>{open&&children}</>;
+  }
+  const SIZES=[11,12,13,14,15,16,17,18].map(size=>[String(size),size+' px']);
+  function Appearance({theme,onTheme,appearance,dockPosition,onDockPosition,dockLocked,onDockLocked,previewRail,onDeviceSettings,children}){
+    const {prefs,set,toggle,choose,sectionReset,reset}=useBind();
+    const scheme=prefs.colorScheme==='system'?'system':theme;
+    const chooseScheme=value=>{
+      set({colorScheme:value==='system'?'system':''});
+      const next=value==='system'?(window.matchMedia?.('(prefers-color-scheme: light)').matches?'light':'dark'):value;
+      if(next!==theme)onTheme?.(next);
+    };
+    const contrast=typeof prefs.contrast==='number'?prefs.contrast:100;
+    return <div className="t3s-page">
+      <Section title="Color scheme" bare>
+        <div className="t3s-schemes" role="radiogroup" aria-label="Color scheme">{[['system','System'],['light','Light'],['dark','Dark']].map(([key,label])=><button type="button" role="radio" key={key} aria-checked={scheme===key} className="t3s-card-pick" onClick={()=>{if(scheme!==key)chooseScheme(key);}}>
+          <span className="t3s-mini"><MiniWindow look={SCHEME_LOOK[key==='dark'?'dark':'light']}/>{key==='system'&&<MiniWindow look={SCHEME_LOOK.dark} half/>}</span>{label}</button>)}</div>
+      </Section>
+      <Section title="Themes" note="A theme replaces the background with its own colors. Light and Dark above switch its appearance." bare>
+        <ThemeCards appearance={appearance} onDeviceSettings={onDeviceSettings}/>
+      </Section>
+      <Section title="Interface" onReset={sectionReset(['contrast','glassOpacity','chatWidth','threadDetails','sidebarRows','effortDisplay','renderMath','panelAnimations','composerContext'])}>
+        <Row title="Contrast" note="Adjust the contrast of colors and borders across the interface." reset="Reset contrast to default" onReset={contrast!==100?()=>set({contrast:100}):null}>
+          <Range label="Contrast" value={contrast} min={50} max={150} step={5} onChange={value=>set({contrast:value})}/>
+        </Row>
+        <Row title="Glass opacity" note="Higher values make menus, dialogs, and the composer more solid." reset="Reset glass opacity to default" onReset={reset('glassOpacity')}>
+          <Range label="Glass opacity" value={prefs.glassOpacity} min={20} max={100} step={5} onChange={value=>set({glassOpacity:value})}/>
+        </Row>
+        {choose('chatWidth','Chat width','Set how wide messages and the composer can grow on large screens.',[['narrow','Narrow'],['default','Comfortable'],['wide','Wide'],['full','Full width']],180)}
+        {choose('threadDetails','Thread details','Choose what shows under a thread’s title in the sidebar.',[['branch','Branch'],['project','Project'],['model','Model'],['none','Nothing']],180)}
+        {choose('sidebarRows','Sidebar thread rows','Choose how much each sidebar thread row shows.',[['compact','Compact'],['comfortable','Comfortable'],['two-line','Two lines']],180)}
+        {choose('effortDisplay','Effort display','Show reasoning effort in the composer as its name, such as High, or as bars.',[['label','Name'],['bars','Bars'],['hidden','Hidden']],180)}
+        {toggle('renderMath','Render math','Typeset LaTeX math in messages and Markdown previews. The composer keeps TeX source editable.')}
+        <Folded>
+          {choose('panelAnimations','Panel animations','Motion when panels open, close, and resize.',[['full','Full'],['reduced','Reduced'],['off','Off']],180)}
+          {choose('composerContext','Composer context','Show the project, branch, and context use under the message box.',[['show','Show'],['hover','On hover'],['hide','Hide']],180)}
+        </Folded>
+      </Section>
+      <Section title="Typography" onReset={sectionReset(['interfaceFont','interfaceSize','codeFont','codeSize','wordWrap','fontSmoothing'])}>
+        <Row title="Interface font" note="Everything outside code blocks and the terminal." reset="Reset interface font to default" onReset={resetFor(prefs,['interfaceFont','interfaceSize'])}>
+          <Select label="Interface font" value={prefs.interfaceFont} width={190} options={[['geist','Geist'],['inter','Inter Variable'],['system','System font']]} onChange={value=>set({interfaceFont:value})}/>
+          <Select label="Interface font size" value={String(prefs.interfaceSize)} width={110} options={SIZES} onChange={value=>set({interfaceSize:value})}/>
+        </Row>
+        <div className="t3s-row t3s-preview-row"><p className="t3s-font-preview" style={{fontSize:Number(prefs.interfaceSize)+'px'}}>Ask Vellum to fix the flaky test in <code>surface.test.ts</code> and align the header with <code>SettingsPanels.tsx</code> before shipping.</p></div>
+        <Row title="Monospace font" note="Code blocks, diffs, file previews, and the terminal." reset="Reset monospace font to default" onReset={resetFor(prefs,['codeFont','codeSize'])}>
+          <Select label="Monospace font" value={prefs.codeFont} width={190} options={[['geist-mono','Geist Mono'],['jetbrains','JetBrains Mono'],['cascadia','Cascadia Code'],['consolas','Consolas'],['system','System monospace']]} onChange={value=>set({codeFont:value})}/>
+          <Select label="Monospace font size" value={String(prefs.codeSize)} width={110} options={SIZES} onChange={value=>set({codeSize:value})}/>
+        </Row>
+        <div className="t3s-row t3s-preview-row"><CodePreview colors={prefs.diffColors} size={Number(prefs.codeSize)}/></div>
+        {toggle('wordWrap','Word wrap','Wrap long lines in code blocks, diffs, and file previews by default.')}
+        <Folded>{toggle('fontSmoothing','Font smoothing','Smooth text edges. Turn it off for crisper text on some screens.')}</Folded>
+      </Section>
+      <Section title="Dock and preview rail">
+        <Row title="Dock position" note="Auto uses the top in conversations and the right edge in tools.">
+          <Select label="Dock position" value={dockPosition} width={180} options={[['auto','Auto'],['top','Top'],['right','Right'],['bottom','Bottom'],['left','Left']]} onChange={onDockPosition}/>
+        </Row>
+        <Row title="Keep dock visible" note="Turn this off to reveal the dock only when you approach its edge."><Switch on={dockLocked} label="Keep dock visible" onChange={onDockLocked}/></Row>
+        {previewRail&&<Row title="Preview rail position" note="Which side of a thread shows prompt markers.">
+          <Select label="Preview rail position" value={previewRail.position} width={180} options={[['left','Left'],['right','Right']]} onChange={position=>onDeviceSettings({preview_rail_position:position})}/>
+        </Row>}
+        {previewRail&&<Row title="Preview rail visibility" note="When prompt markers appear in threads.">
+          <Select label="Preview rail visibility" value={previewRail.visibility} width={180} options={[['visible','Always visible'],['hover','On hover'],['hidden','Hidden']]} onChange={visibility=>onDeviceSettings({preview_rail_visibility:visibility})}/>
+        </Row>}
+      </Section>
+      {children&&<Section title="Backgrounds" note="Vellum’s own look: a face color, droplets, and live or static backgrounds. Choosing one replaces the theme." bare><div className="t3s-legacy">{children}</div></Section>}
+    </div>;
+  }
+
+  // ---- Chat ----
+  function Chat({followUpMode='steer',onDeviceSettings}){
+    const {toggle,choose,sectionReset}=useBind();
+    return <div className="t3s-page">
+      <Section title="Composer" onReset={sectionReset(['richComposer','sendShortcut','slashSkills'])}>
+        {toggle('richComposer','Rich text composer','Show formatted Markdown as you type.')}
+        {choose('sendShortcut','Send shortcut','Choose when Enter sends a prompt or inserts a new line.',[['enter','Enter'],['ctrl-enter','Ctrl + Enter']],180)}
+        <Folded>{toggle('slashSkills','Show skills in slash menu','Also include skills in the / command menu. Skills always appear when you type $.')}</Folded>
+      </Section>
+      <Section title="Follow-ups">
+        <Row title="Follow-up behavior" note="Queue follow-ups while the agent runs or steer the current run. Press Ctrl + Enter to do the opposite for one message.">
+          <Select label="Follow-up behavior" value={followUpMode} width={180} options={[['queue','Queue'],['steer','Steer']]} onChange={value=>onDeviceSettings?.({follow_up_mode:value})}/>
+        </Row>
+      </Section>
+      <Section title="Subagents and side chats" onReset={sectionReset(['sideChats'])}>
+        {choose('sideChats','Open subagents and side chats in','Where a click opens a subagent or a side chat. Ctrl-click or middle-click opens it in the main view instead.',[['panel','Side panel'],['main','Main view']],180)}
+      </Section>
+      <Section title="Activity" onReset={sectionReset(['toolCalls'])}>
+        {choose('toolCalls','Tool calls in chat','Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.',[['all','Show all'],['failures','Hide successful'],['hide','Hide'],['zen','Zen']],180)}
+      </Section>
+      <Section title="Screen reader" onReset={sectionReset(['screenReader','screenReaderTitle'])}>
+        {choose('screenReader','Screen reader announcements','What a screen reader hears from the open thread: a turn starting, needing you, and ending. Status and messages adds what the agent writes before its last message. Everything adds each step.',[['off','Off'],['status','Status only'],['messages','Status and messages'],['all','Everything']],200)}
+        {toggle('screenReaderTitle','Screen reader window title','Start the window title with the thread’s status, like Needs approval, and its name, so screen readers read them first when you switch apps. Taskbars and shared screens see it too.')}
+      </Section>
+    </div>;
+  }
+
+  // ---- Diffs ----
+  function DiffPreview({colors,size}){
+    return <div className={'t3s-diff-preview '+colors} style={size?{fontSize:size+'px'}:undefined} aria-hidden="true">
+      <div className="del"><span>−</span>const answer = await fetch(url);</div>
+      <div className="add"><span>+</span>const answer = await fetch(url, {'{'} signal {'}'});</div>
+      <div className="counts"><b className="a">+12</b><b className="d">−4</b></div>
+    </div>;
+  }
+  function Diffs(){
+    const {toggle,choose,sectionReset}=useBind();
+    const dots=(a,b)=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="8" viewBox="0 0 16 8"><circle cx="4" cy="4" r="3" fill="'+a+'"/><circle cx="12" cy="4" r="3" fill="'+b+'"/></svg>');
+    const colors=[{value:'red-green',label:'Red & green',icon:dots('#e5484d','#3dbb7c')},{value:'blue-orange',label:'Blue & orange',icon:dots('#f7861f','#5b93f8')}];
+    return <div className="t3s-page">
+      <Section title="Diffs" onReset={sectionReset(['diffColors','diffLayout','diffWhitespace','diffFiles'])}>
+        {choose('diffLayout','Diff layout','Show diffs stacked or side by side. The toggle in the diff toolbar changes this too.',[['stacked','Stacked'],['split','Side by side']],180)}
+        {toggle('diffWhitespace','Hide whitespace changes','Set whether the diff panel ignores whitespace-only edits by default.')}
+        {choose('diffFiles','Default diff file state','Start with files expanded or collapsed when opening diffs or a pull request’s Code tab.',[['expanded','Expanded'],['collapsed','Collapsed']],180)}
+        {choose('diffColors','Diff colors','Choose colors for additions and deletions, including change counts.',colors,180)}
+      </Section>
+      <Section title="Pull requests" onReset={sectionReset(['diffProactive','openPullsInApp'])}>
+        {toggle('diffProactive','Open pull requests and changes panels proactively','Open linked pull requests first. Otherwise, open Changes for edits to at least 3 files or 50 lines.')}
+        {toggle('openPullsInApp','Open pull requests in Vellum','Clicking a pull request link opens it in Vellum. Turn off to open pull request links like any other link, on your git host.')}
+      </Section>
+    </div>;
+  }
+
+  // ---- Keybindings: Vellum's shortcuts, listed the way T3 Code lists its keybindings ----
+  const Keys=({text})=><span className="t3s-kbd">{String(text).split('+').map((part,index)=><kbd key={index}>{part}</kbd>)}</span>;
+  function Keybindings({dictation={},numberPrimary='tabs',onNumberPrimary}){
+    const [query,setQuery]=useState(''),[ready,setReady]=useState(!!window.VellumCommands);
+    useEffect(()=>{const update=()=>setReady(true);window.addEventListener('vellum:commands-ready',update);return()=>window.removeEventListener('vellum:commands-ready',update);},[]);
+    const registry=ready?window.VellumCommands:null,needle=query.trim().toLowerCase();
+    const entries=registry?registry.commands.filter(command=>!command.hidden&&command.keys.length&&(!needle||(command.group+' '+command.label+' '+command.keys.join(' ')).toLowerCase().includes(needle))):[];
+    const groups=[...new Set(entries.map(entry=>entry.group))];
+    const editing=[['Toggle dictation',dictation.toggle_shortcut],['Hold to dictate',dictation.hold_shortcut],['Send message','Enter'],['New line','Shift+Enter']].filter(([label])=>!needle||label.toLowerCase().includes(needle));
+    return <div className="t3s-page">
+      <Scope/>
+      <Section title="Keybindings">
+        <div className="t3s-row t3s-key-search"><label className="t3s-search wide"><Ic n="search" s={13}/><input type="search" aria-label="Search keybindings" placeholder="Search keybindings" value={query} onChange={event=>setQuery(event.target.value)}/></label>
+          <Button icon="plus" onClick={later}>Add keybinding</Button></div>
+        <Row title="Number keys" note={'Ctrl+1–9 switches '+(numberPrimary==='tabs'?'browser tabs':'sidebar chats')+'; Alt+1–9 switches '+(numberPrimary==='tabs'?'sidebar chats':'browser tabs')+'. 1–8 pick a position and 9 the last item.'}>
+          <Select label="Number shortcut preference" value={numberPrimary} width={180} disabled={!onNumberPrimary} options={[['tabs','Tabs primary'],['chats','Chats primary']]} onChange={value=>onNumberPrimary?.(value)}/>
+        </Row>
+      </Section>
+      {!registry&&<p className="t3s-section-note">Loading shortcuts…</p>}
+      {groups.map(group=><Section key={group} title={group}><div className="t3s-keys">{entries.filter(entry=>entry.group===group).map(entry=><Row key={entry.id} title={entry.label} note={<>When <code className="t3s-when">{entry.scope==='browser'?'browserFocus':'always'}</code></>}>
+        {entry.keys.map(key=><Keys key={key} text={registry.displayKey(key)}/>)}</Row>)}</div></Section>)}
+      {editing.length>0&&<Section title="Dictation and editing"><div className="t3s-keys">{editing.map(([label,key])=><Row key={label} title={label}>{key?<Keys text={key}/>:<span className="t3s-at">Not assigned</span>}</Row>)}</div></Section>}
+      {registry&&!needle&&registry.unavailable?.length>0&&<Section title="Not available yet"><div className="t3s-keys">{registry.unavailable.map(item=><Row key={item.label} title={item.label} note={item.reason}/>)}</div></Section>}
+      {registry&&needle&&!entries.length&&!editing.length&&<p className="t3s-section-note" role="status">No keybindings match.</p>}
+      <p className="t3s-section-note">Press Ctrl + / anytime to bring this up.</p>
+    </div>;
+  }
+
+  // ---- SnapShots: capture a window into the current draft, after T3 Code's SnapShots page ----
+  const SOUNDS=[['whoosh','Whoosh (Default)'],['shutter','Shutter'],['click','Click'],['none','None']];
+  function SnapShots(){
+    const {prefs,set,toggle,choose}=useBind();
+    const [recording,setRecording]=useState(false);
+    useEffect(()=>{
+      if(!recording)return;
+      const key=event=>{
+        if(['Control','Shift','Alt','Meta'].includes(event.key))return;
+        event.preventDefault();event.stopPropagation();
+        if(event.key==='Escape'){setRecording(false);return;}
+        const parts=[event.ctrlKey&&'Ctrl',event.altKey&&'Alt',event.shiftKey&&'Shift',event.metaKey&&'Win',event.key.length===1?event.key.toUpperCase():event.key].filter(Boolean);
+        set({snapShortcut:parts.join('+')});setRecording(false);
+      };
+      window.addEventListener('keydown',key,true);
+      return()=>window.removeEventListener('keydown',key,true);
+    },[recording]);
+    return <div className="t3s-page">
+      <Section title="SnapShots">
+        {toggle('snapshots','SnapShots',<>Capture a window and attach it to your current draft.<br/>{prefs.snapShortcut?'Shortcut saved':'No shortcut set'}</>)}
+        {toggle('snapAppText','Include app text','Include text and controls when the app makes them available.')}
+        <Row title="Capture shortcut" note={<>Capture the window you’re using without switching apps.<br/>{recording?'Press the new shortcut. Esc cancels.':prefs.snapShortcut?'Shortcut saved.':'No shortcut set.'}</>}>
+          <button type="button" className={'t3s-shortcut'+(recording?' recording':'')} aria-label={'Capture shortcut'+(prefs.snapShortcut?': '+prefs.snapShortcut:'')} onClick={()=>setRecording(!recording)}>
+            {recording?<span>Recording…</span>:prefs.snapShortcut?<Keys text={prefs.snapShortcut}/>:<span>Set shortcut</span>}</button>
+        </Row>
+        {choose('snapSound','Capture sound','Choose the sound played when capture starts.',SOUNDS,190)}
+        {toggle('snapFlash','Capture flash','Show a gentle cue on the captured window.')}
+        {toggle('snapAnimations','Capture animations','Animate captured windows into your draft.')}
+      </Section>
+    </div>;
+  }
+
+  // "Applying settings for [All projects] across [All environments]" above a page, like T3 Code.
+  // Choices are kept per device for now; the environment list is this computer until remote environments arrive.
+  const ENVIRONMENTS=[{value:'',label:'All environments'},{value:'local',label:'This computer'}];
+  function ScopeBar({project,projects=[],onProject,children}){
+    const [prefs,set]=usePrefs();
+    return <div className="t3s-scope"><span>Applying settings for</span>
+      <Select label="Applying settings for" value={projects.some(item=>item.path===project)?project:''} width={300} options={[{value:'',label:'All projects'},...projects.map(item=>({value:item.path,label:item.name,sub:item.path}))]} onChange={onProject}/>
+      <span>across</span>
+      <Select label="Across environments" value={prefs.environmentScope||''} width={200} options={ENVIRONMENTS} onChange={environmentScope=>set({environmentScope})}/>
+      {children}</div>;
+  }
+  function Scope(){
+    const [prefs,set]=usePrefs(),parts=window.VellumUI.githubParts,{data}=parts?.useProjects?parts.useProjects():{data:null};
+    return <ScopeBar project={prefs.scope} projects={data?.projects||[]} onProject={scope=>set({scope})}/>;
+  }
+  // A brand tile for services Vellum has no logo for yet.
+  const Tile=({text,color})=><span className="t3s-tile" style={{background:color}} aria-hidden="true">{text}</span>;
+  const Off=({on})=>on?null:<span className="t3s-off">Off</span>;
+
+  // ---- Projects ----
+  function Projects(){
+    const {prefs,set}=useBind();
+    const parts=window.VellumUI.githubParts,{data,error}=parts?.useProjects?parts.useProjects():{data:null,error:''};
+    const pins=prefs.projectPins||[],projects=[...(data?.projects||[])].sort((a,b)=>pins.includes(b.path)-pins.includes(a.path));
+    const actions=prefs.projectActions||[];
+    const setAction=(index,patch)=>set({projectActions:actions.map((item,i)=>i===index?{...item,...patch}:item)});
+    return <div className="t3s-page">
+      <Scope/>
+      <Section title="Actions">
+        <Row title="Actions" note="Commands that run in this project’s checkout or its worktree, with optional shortcuts."><Button icon="plus" kind="small" disabled={actions.length>=8} onClick={()=>set({projectActions:[...actions,{name:'',command:''}]})}>Add action</Button></Row>
+        {!actions.length&&<div className="t3s-row t3s-plain">No actions configured.</div>}
+        {actions.map((action,index)=><div className="t3s-row t3s-action" key={index}>
+          <span className="t3s-item-icon"><Ic n="play" s={12}/></span>
+          <Input label="Action name" value={action.name} placeholder="Name" width={170} onSave={name=>setAction(index,{name})}/>
+          <Input label="Command" value={action.command} placeholder="npm run dev" onSave={command=>setAction(index,{command})}/>
+          <button type="button" className="t3s-reset" aria-label="Remove this action" onClick={()=>set({projectActions:actions.filter((_,i)=>i!==index)})}><Ic n="x" s={13}/></button>
+        </div>)}
+      </Section>
+      <section className="t3s-section" aria-label="Projects">
+        <p className="t3s-section-note t3s-lead">Choose a project to manage its name, icon, checkouts and actions.</p>
+        <div className="t3s-card">
+          {!data&&!error&&<div className="t3s-row t3s-plain">Loading projects…</div>}
+          {error&&<div className="t3s-row t3s-plain">Projects could not be loaded. {error}</div>}
+          {data&&!projects.length&&<div className="t3s-row t3s-plain">No projects yet. Add one from the sidebar.</div>}
+          {projects.map(project=>{const pinned=pins.includes(project.path);return <div className="t3s-row t3s-item t3s-project" key={project.path}>
+            <span className="t3s-glyph"><Ic n={project.repo?'git':'folder'} s={15}/></span>
+            <div className="t3s-row-t"><b>{project.name}</b><p className="t3s-clip">{project.path}</p></div>
+            <div className="t3s-row-c"><button type="button" className={'t3s-pin'+(pinned?' on':'')} aria-pressed={pinned} aria-label={(pinned?'Unpin ':'Pin ')+project.name} title={pinned?'Unpin':'Pin'} onClick={()=>set({projectPins:pinned?pins.filter(path=>path!==project.path):[...pins,project.path]})}><Ic n="pin" s={13}/></button><span className="t3s-chev"><Ic n="chev" s={14}/></span></div>
+          </div>;})}
+        </div>
+      </section>
+    </div>;
+  }
+
+  // ---- Source control & issues ----
+  const HOSTS=[
+    {id:'github',name:'GitHub',tile:['GH','#24292f'],note:'Pull requests, issues, and branches for your projects.',ready:true},
+    {id:'gitlab',name:'GitLab',tile:['GL','#e24329'],note:'Not available on this computer: install the GitLab command-line tool (glab), then run glab auth login.'},
+    {id:'bitbucket',name:'Bitbucket',tile:['B','#2684ff'],note:'Available. Add a Bitbucket token to list pull requests.',badge:'Not authenticated'},
+    {id:'azure',name:'Azure DevOps',tile:['A','#0078d4'],note:'Not available on this computer: install the Azure command-line tools (az), then add the azure-devops extension.'},
+    {id:'forgejo',name:'Forgejo / Gitea',tile:['F','#d1531d'],note:'Not available on this computer: install fj or tea, then sign in to your server.'},
+  ];
+  const TRACKERS=[{id:'linear',name:'Linear',tile:['L','#5e6ad2'],note:'Not connected. Add your personal API key to list its issues.'},{id:'jira',name:'Jira',tile:['J','#2684ff'],note:'Not connected. Add your API token to list its issues.'}];
+  function SourceControl({models=[]}){
+    const {prefs,set,toggle,choose,reset}=useBind();
+    const hosts=prefs.scHosts||{github:true},vcs=prefs.scGit!==false;
+    const modelOptions=[{value:'',label:'Text generation model'},...models.map(model=>({value:model.id,label:model.label||model.id}))];
+    return <div className="t3s-page">
+      <Scope/>
+      <Section title="Repositories">
+        {toggle('autoPull','Automatically pull','Keeps the default branch current when the checkout has no local changes or commits. Projects can override it.')}
+        {toggle('removeCredits','Remove agent credits when merging','Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge.')}
+        {choose('mergeMethod','Default merge method','Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.',[['last','Last selected'],['squash','Squash and merge'],['merge','Create a merge commit'],['rebase','Rebase and merge']],200)}
+      </Section>
+      <Section title="Version Control">
+        <Row title={<><Tile text="G" color="#f05133"/>Git<code className="t3s-ver">git</code></>} note="Available"><Switch on={vcs} label="Git" onChange={on=>set({scGit:on})}/></Row>
+        <Row title={<><Tile text="jj" color="#3a7bd5"/>Jujutsu</>} badge="Coming soon" note="Support for Jujutsu is coming soon."/>
+      </Section>
+      <Section title="Source control providers">
+        {HOSTS.map(host=><div className="t3s-row t3s-item" key={host.id}>
+          <div className="t3s-row-t"><div className="t3s-row-h"><Tile text={host.tile[0]} color={host.tile[1]}/><b>{host.name}</b>{host.badge&&<span className="t3s-badge muted">{host.badge}</span>}</div><p>{host.id==='github'?(hosts.github?'Signed in with the GitHub connection under Plugins.':'Off. Turn on to use GitHub pull requests and issues.'):host.note}</p></div>
+          <div className="t3s-row-c">{host.ready&&<span className="t3s-chev down"><window.VellumUI.AppIcon name="ChevronDown" size={13}/></span>}<Switch on={!!hosts[host.id]} label={host.name} onChange={on=>set({scHosts:{...hosts,[host.id]:on}})}/></div></div>)}
+      </Section>
+      <Section title="Issue trackers">
+        {TRACKERS.map(tracker=><div className="t3s-row t3s-item" key={tracker.id}>
+          <div className="t3s-row-t"><div className="t3s-row-h"><Tile text={tracker.tile[0]} color={tracker.tile[1]}/><b>{tracker.name}</b></div><p>{tracker.note}</p></div>
+          <div className="t3s-row-c"><span className="t3s-chev down"><window.VellumUI.AppIcon name="ChevronDown" size={13}/></span></div></div>)}
+      </Section>
+      <Section title="Commits & pull requests">
+        {choose('prTemplates','Commit and pull request writing','Commit messages and pull request titles and descriptions match each project’s history.',[[true,'Repository conventions'],[false,'Plain defaults']],220)}
+        {toggle('reviewGuides','Review guides (beta)','Add a Guide tab to pull requests. An agent explains the changes and points out decisions that need review.')}
+        {prefs.reviewGuides&&<Row stack title="Review guide instructions" note="What to show first, dwell on, or skip. The guide’s format stays the same." reset="Reset review guide instructions to default" onReset={reset('reviewInstructions')}>
+          <Input area label="Review guide instructions" value={prefs.reviewInstructions} maxLength={600} placeholder="Show service interfaces before implementations. Skip test files unless they change behavior." onSave={reviewInstructions=>set({reviewInstructions})}/>
+        </Row>}
+        <Folded>
+          <Row title="Source control writer model" note="Model for commit messages, pull request text, and branch names. When off, Vellum uses the text generation model from Threads." reset="Reset writer model to default" onReset={reset('separateWriter')}>
+            {prefs.separateWriter&&<Select label="Source control writer model" value={prefs.writerModel} width={260} options={modelOptions} onChange={writerModel=>set({writerModel})}/>}
+            <Switch on={prefs.separateWriter} label="Use a separate source control writer model" onChange={separateWriter=>set({separateWriter})}/>
+          </Row>
+          <Row stack title="Commit and pull request instructions" note="Added to what the model is asked when it writes commit messages and pull requests." reset="Reset commit and pull request instructions to default" onReset={reset('writerInstructions')}>
+            <Input area label="Commit and pull request instructions" value={prefs.writerInstructions} maxLength={600} placeholder="Keep commit subjects under 60 characters. Keep pull request descriptions short and plain." onSave={writerInstructions=>set({writerInstructions})}/>
+          </Row>
+        </Folded>
+      </Section>
+    </div>;
+  }
+
+  // ---- Worktrees ----
+  function Worktrees(){
+    const {prefs,set,toggle,choose,reset}=useBind();
+    const days=(key,title,note)=><Row title={title} note={note} reset={'Reset '+title.toLowerCase()+' to default'} onReset={reset(key)}>
+      {prefs[key]>0&&<Stepper label={title} value={prefs[key]} min={1} max={365} unit=" d" onChange={value=>set({[key]:value})}/>}<Off on={prefs[key]>0}/><Switch on={prefs[key]>0} label={title} onChange={on=>set({[key]:on?30:0})}/></Row>;
+    return <div className="t3s-page">
+      <Scope/>
+      <Section title="Creation">
+        <Row title="Worktree location" note="Folder where new worktrees are created, on any drive, such as D:\worktrees. Existing worktrees stay where they are. Leave empty to use Vellum’s folder." reset="Reset worktree location to default" onReset={reset('worktreeLocation')}>
+          <Input label="Worktree location" value={prefs.worktreeLocation} placeholder="Default" width={200} onSave={worktreeLocation=>set({worktreeLocation})}/>
+        </Row>
+        {toggle('startFromRemote','Start from remote','Uses the latest commit of the base branch’s tracked remote branch, even if its name differs. Otherwise uses the same-named branch on origin. Uses your local branch if that remote branch is missing.')}
+        <Folded>{toggle('submodules','Submodules','Check out submodules in new worktrees.')}</Folded>
+      </Section>
+      <Section title="Branches">
+        {choose('branchNaming','Worktree branch naming','Choose how new worktree branches are named from your first message.',[['model','Model chooses a prefix'],['prefix','Static prefix'],['custom','Custom instructions']],200)}
+        {prefs.branchNaming==='prefix'&&<Row title="Branch prefix" note="For example, vellum or vellum/ produces vellum/add-search. Leave empty for no prefix." reset="Reset branch prefix to default" onReset={reset('branchPrefix')}>
+          <Input label="Branch prefix" value={prefs.branchPrefix} placeholder="No prefix" width={200} onSave={branchPrefix=>set({branchPrefix})}/>
+        </Row>}
+        {prefs.branchNaming==='custom'&&<Row stack title="Branch naming instructions" note="Appended to the naming prompt. The model returns the complete branch name; no prefix or suffix is added." reset="Reset branch naming instructions to default" onReset={reset('branchInstructions')}>
+          <Input area label="Branch naming instructions" value={prefs.branchInstructions} maxLength={300} placeholder="Use your initials followed by the issue ID and a short description." onSave={branchInstructions=>set({branchInstructions})}/>
+        </Row>}
+      </Section>
+      <Section title="Cleanup">
+        {toggle('cleanupDeleted','Delete worktrees with deleted threads','Remove unused worktrees when active or archived threads are deleted. Worktrees with local changes are kept.')}
+        {toggle('cleanupMerged','Delete merged worktrees','Remove worktrees whose pull request is merged and whose commits are included in the default branch.')}
+        {days('cleanupInactiveDays','Delete inactive worktrees','Remove worktrees after their threads have been inactive for this many days. Branches and thread history are kept.')}
+      </Section>
+    </div>;
+  }
+
+  // ---- Maintenance ----
+  function Maintenance(){
+    const {prefs,set,toggle,choose,reset}=useBind();
+    const [cleared,setCleared]=useState(false);
+    const days=(key,title,note)=><Row title={title} note={note} reset={'Reset '+title.toLowerCase()+' to default'} onReset={reset(key)}>
+      {prefs[key]>0&&<Stepper label={title} value={prefs[key]} min={1} max={365} unit=" d" onChange={value=>set({[key]:value})}/>}<Off on={prefs[key]>0}/><Switch on={prefs[key]>0} label={title} onChange={on=>set({[key]:on?30:0})}/></Row>;
+    return <div className="t3s-page">
+      <Scope/>
+      <Section title="Updates">
+        {toggle('providerUpdates','Provider update checks','Check installed provider apps for newer available versions and fetch model catalog updates. When off, new models may not appear.')}
+        {toggle('continueAfterRestart','Continue threads after restarts','Automatically resume interrupted threads after an update, crash, or restart of this computer.')}
+      </Section>
+      <Section title="Background activity">
+        {choose('backgroundActivity','Background activity','Pauses probes for idle clients, locked screens, or low power mode.',[['performance','Performance'],['balanced','Balanced'],['battery','Battery saver']],180)}
+        {toggle('keepAwake','Keep awake while agents work','Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.')}
+      </Section>
+      <Section title="Artifacts and logs">
+        {days('artifactDays','Delete old browser artifacts','Delete saved browser captures after this many days. Older capture links will no longer open.')}
+        {days('logDays','Delete old rotated logs','Delete inactive rotated log files after this many days. Current logs are kept.')}
+      </Section>
+      <Section title="Cleanup">
+        <Row title="Delete now" note={cleared?'Old artifacts and logs were cleared.':prefs.artifactDays>0||prefs.logDays>0?'Run the cleanup rules above now.':'Turn on a cleanup rule to use this.'}><Button kind="small" disabled={cleared||!(prefs.artifactDays>0||prefs.logDays>0)} onClick={()=>{setCleared(true);later();}}>Delete now</Button></Row>
+      </Section>
+    </div>;
+  }
+
+  // ---- Labs ----
+  function Labs(){
+    const {toggle,choose}=useBind();
+    return <div className="t3s-page">
+      <Scope/>
+      <Section title="Beta">
+        {toggle('labGroupSidebar','Boring sidebar (group by project)','Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.')}
+        {toggle('labTwoLineRows','Two-line folder rows','Show folder threads on two lines: the title, then the details you choose under Appearance.')}
+        {toggle('labWorkflows','Workflows','Run multi-step workflows from files in Vellum’s workflows folder. Open them from the command palette. While off, nothing in that folder runs.')}
+        {toggle('labSuggestPrompt','Suggest next prompt','Show a predicted next message in the empty composer after a turn. Tab uses it. Each is an extra cached request on your plan.')}
+        {toggle('labFastCheckout','Fast worktree checkout','Make new worktrees from a cached checkout instead of writing every file. Turning it off deletes the cache.')}
+        {choose('labAgentFeedback','Agent feedback','Agents send no feedback to the Vellum team.',[['off','Off'],['ask','Ask first'],['on','On']],180)}
+      </Section>
+    </div>;
+  }
+
+  // ---- About ----
+  function About(){
+    const {choose,sectionReset}=useBind();
+    const updates=window.VellumDesktop?.updates;
+    const [state,setState]=useState(null),[checking,setChecking]=useState(false);
+    useEffect(()=>{if(!updates)return;let live=true;updates.get?.().then(next=>{if(live)setState(next);}).catch(()=>{});const stop=updates.subscribe?.(next=>setState(next));return()=>{live=false;stop?.();};},[updates]);
+    const version=state?.current_version||state?.currentVersion||window.VellumDesktop?.version||'Web preview';
+    const status=state?.status;
+    const check=()=>{if(!updates?.check){later();return;}setChecking(true);updates.check().then(setState).catch(()=>{}).finally(()=>setChecking(false));};
+    return <div className="t3s-page">
+      <Section title="Vellum">
+        <Row title="Version" note={status==='ready'?'Update available. Install it from the rail.':status==='installing'?'Installing update…':'Current version of the application.'}>
+          <code className="t3s-version">{version}</code>
+          {status==='ready'?<Button kind="primary" onClick={()=>updates?.install?.()}>Install</Button>:<Button disabled={checking} onClick={check}>{checking?'Checking…':'Check for updates'}</Button>}
+        </Row>
+        {choose('updateTrack','Update track','Stable gets tested releases. Beta gets new features first.',[['stable','Stable'],['beta','Beta']],160)}
+      </Section>
+      <Section title="Legal">
+        <Row title="Privacy" note="Your memory, notes, and keys stay on this computer. Only scrubbed queries reach a model provider."><Button icon="out" onClick={later}>Privacy policy</Button></Row>
+        <Row title="Open source licenses" note="Notices for dependencies, fonts, and assets used by Vellum."><Button icon="out" onClick={later}>View licenses</Button></Row>
+      </Section>
+    </div>;
+  }
+
+  // ---- Archived threads ----
+  function when(chat){
+    const at=Date.parse(chat.archived_at||chat.updated_at||chat.created_at||'');
+    if(!at)return '';
+    const days=Math.floor((Date.now()-at)/86400000);
+    return days<1?'today':days===1?'yesterday':days<30?days+' days ago':new Date(at).toLocaleDateString([], {month:'short',day:'numeric',year:'numeric'});
+  }
+  function Archived({chats=[],onRestore,onDelete,onDeleteAll}){
+    const archived=chats.filter(chat=>chat.archived);
+    const [confirmAll,setConfirmAll]=useState(false),[deleting,setDeleting]=useState(false),[query,setQuery]=useState('');
+    useEffect(()=>{if(!archived.length)setConfirmAll(false);},[archived.length]);
+    const shown=archived.filter(chat=>(chat.title||'').toLowerCase().includes(query.trim().toLowerCase()));
+    const deleteAll=async()=>{
+      if(!confirmAll){setConfirmAll(true);return;}
+      setDeleting(true);
+      try{await onDeleteAll?.(archived.map(chat=>chat.id));}finally{setDeleting(false);setConfirmAll(false);}
+    };
+    const action=archived.length>0&&<span className="t3s-head-actions">
+      <label className="t3s-search"><input type="search" value={query} placeholder="Search archived threads" aria-label="Search archived threads" onChange={event=>setQuery(event.target.value)}/></label>
+      {onDeleteAll&&confirmAll&&!deleting&&<Button onClick={()=>setConfirmAll(false)}>Cancel</Button>}
+      {onDeleteAll&&<Button kind="danger" disabled={deleting} onClick={deleteAll}>{deleting?'Deleting…':confirmAll?'Delete '+archived.length+' threads permanently':'Delete all'}</Button>}
+    </span>;
+    return <div className="t3s-page">
+      <Section title="Archived threads" action={action}>
+        {!archived.length&&<div className="t3s-empty"><Ic n="archive" s={18}/><b>No archived threads</b><span>Archived threads will appear here.</span></div>}
+        {archived.length>0&&!shown.length&&<div className="t3s-empty"><b>No archived threads match “{query}”.</b></div>}
+        {shown.map(chat=><div className="t3s-row t3s-item" key={chat.id}>
+          <span className="t3s-item-icon"><Ic n="archive" s={14}/></span>
+          <div className="t3s-row-t"><b>{chat.title||'Untitled thread'}</b>{when(chat)&&<p>Archived {when(chat)}</p>}</div>
+          <div className="t3s-row-c"><Button icon="restore" onClick={()=>onRestore?.(chat.id)}>Restore</Button><Button kind="danger" icon="trash" onClick={()=>onDelete?.(chat.id)}>Delete</Button></div>
+        </div>)}
+      </Section>
+    </div>;
+  }
+
+  window.VellumUI=window.VellumUI||{};
+  window.VellumUI.T3Set={ScopeBar,Switch,Select,Segmented,Section,Row,Input,Stepper,Button,Range,Pop,ModelChip,EffortChip,TopBar,Crumb,usePrefs,setPrefs,resetFor};
+  window.VellumUI.T3Pages={Keybindings,SnapShots,General,Appearance,Chat,Diffs,Projects,SourceControl,Worktrees,Maintenance,Labs,About,Archived};
+})();

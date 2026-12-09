@@ -12,6 +12,14 @@
   area: sidebar
   summary: The main chat sidebar no longer shows a scrollbar. The chat and project list still scrolls normally.
   where: Main chat sidebar.
+- date: 2026-12-09
+  area: github
+  summary: Vellum has Pull requests and Issues pages for the projects the user adds (a new folder, a local folder, a Git URL or a GitHub repository). A pull request shows its changes, checks and logs, review comments and timeline; it can be reviewed, approved, merged, or handed to a chat to fix failing checks, conflicts and comments. Auto-fix does that by itself while Vellum is open. Such chats work in their own worktree. A chat's details card shows its project, branch and changes; there the user opens the folder, runs project scripts, switches branch or worktree, and commits, pushes and opens a pull request. A bar above the message box appears only when the chat's pull request needs something. In the sidebar, a chat with a pull request has an icon for its state; hovering shows its title and size, and clicking opens it.
+  where: The two icons at the bottom of the sidebar, the details button at the top right of a chat, or the + menu of the panel beside a chat.
+- date: 2026-12-09
+  area: chat
+  summary: Multi-step work shows a checklist card in the reply. Steps are ticked one by one as they are finished.
+  where: In replies to tasks with several steps.
 - date: 2026-12-08
   area: models
   summary: The user's own AI subscriptions answer in Vellum's chat. Claude, ChatGPT through Codex, and agents from the ACP Registry each have their own icon in the model picker, with their models and effort levels. Settings has a Providers page to sign in, choose models, add or remove providers and see this computer's name. Chats they answer show the computer's name in the sidebar.

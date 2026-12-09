@@ -14,7 +14,7 @@
       code:message.role==='assistant'?[...text(message.text).matchAll(/```([\w.+-]*)[^\n]*\n([\s\S]*?)```/g)]:[],
       sources:window.VellumUI.responseSources?.(message)||list(message.sources).concat(list(message.trace?.sources)),
       activity:window.VellumUI.activityItems?.(message)||list(message.activity).concat(list(message.trace?.steps)),
-      plan:Array.isArray(message.plan)?message.plan:list(message.plan?.steps)};
+      plan:(window.VellumUI.taskPlan?.(message)?.steps.map(step=>({...step,label:step.content})))||(Array.isArray(message.plan)?message.plan:list(message.plan?.steps))};
     messageCache.set(message,value);return value;
   }
   function taskResources(chat,{chats=[],automations=[],browser={},environment=null,sideChatIds=[]}={}){
@@ -63,6 +63,12 @@
       modes:window.VellumDesktop?.browser?.navigate?[{id:'default',title:'Default',icon:'Globe',open:()=>open('browser')},{id:'incognito',title:'Incognito',icon:'Incognito',open:()=>open('incognito')}]:[]});
     if(terminalAvailable)tools.push({id:'terminal',title:'Terminal',icon:'Terminal',kind:'terminal',key:'T',open:()=>open('terminal')});
     tools.push(directoryAvailable?{id:'directory',title:'Files',icon:'Files',kind:'directory',key:'F',open:()=>open('directory','workspace')}:{id:'files',title:'Files',icon:'Files',kind:'files',key:'F',open:()=>open('files')});
+    // T3 Code's Diff and Pull request, for the chat beside them.
+    if(window.VellumUI.GitHubSurface){
+      const card=window.VellumUI.chatCard?.(window.VellumUI.activeChatCardId);
+      tools.push({id:'diff',title:'Diff',icon:'Diff',kind:'github',key:'D',open:()=>open('github','diff')});
+      tools.push({id:'pull',title:'Pull request',icon:'PullRequest',kind:'github',key:'P',disabled:!card?.pull,hint:card?.pull?'':'This chat has no pull request yet',open:()=>open('github','pull')});
+    }
     tools.push({id:'chat',title:'Side chat',icon:'SideChat',kind:'chat',key:'S',open:()=>open('chat')});
     return tools;
   }
@@ -76,11 +82,15 @@
       Incognito:[['path',{d:'M1.8 7.6h12.4M4 7.6l1-4.3 1.8.6h2.4l1.8-.6 1 4.3M6.7 11.3c.8-.5 1.8-.5 2.6 0'}],['circle',{cx:4.7,cy:11.4,r:2}],['circle',{cx:11.3,cy:11.4,r:2}]],
       Minus:[['path',{d:'M3 8h10'}]],
       Tabs:[['rect',{x:2,y:2,width:12,height:12,rx:2}]],
+      NoProject:[['rect',{x:2.6,y:2.6,width:10.8,height:10.8,rx:1.6,strokeDasharray:'2.2 1.8'}]],
+      Diff:[['path',{d:'M3.5 1.8h6l3 3v9.4h-9zM9.5 1.8v3h3M8 6.3v3.6M6.2 8.1h3.6M6.2 11.9h3.6'}]],
       Files:[['path',{d:'M2 5V3a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V11M1.5 7h4l1.5 1.5h5v5h-11z'}]],
       SideChat:[['path',{d:'M13.2 10.5a5.6 5.6 0 1 0-2.7 2.7l3 .8zM8 5v5M5.5 7.5h5'}]],
       Full:[['path',{d:'M9.5 3H13v3.5M6.5 13H3V9.5'}]],
       Split:[['path',{d:'M13 6.5H9.5V3M3 9.5h3.5V13'}]],
     };
+    if(name==='GitHub'&&window.VellumUI.GitHubIcon)return h(window.VellumUI.GitHubIcon,{name:'mark',size});
+    if(name==='PullRequest'&&window.VellumUI.GitHubIcon)return h(window.VellumUI.GitHubIcon,{name:'pull',size});
     if(!parts[name])return h(window.VellumUI.AppIcon,{name,size,...props});
     return h('svg',{width:size,height:size,viewBox:'0 0 16 16',fill:'none',stroke:'currentColor',strokeWidth:1.05,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true,...props},...parts[name].map(([tag,attrs],i)=>h(tag,{...attrs,key:i})));
   }

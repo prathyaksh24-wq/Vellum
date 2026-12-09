@@ -1,8 +1,11 @@
 """Local GitHub management API. Provider callbacks reuse account OAuth routing."""
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from agent.account_api import trusted_view, local_client, AccountRoute
+from agent.contracts import github_workspace as workspace
 from agent.contracts.github_connection import GitHubConnectionStatus, GitHubFlowStatus, GitHubMcpCatalog, GitHubMcpOperation, GitHubMcpResult
 from agent.plugins.github_connection import GitHubConnectionError, github_service
 
@@ -40,6 +43,183 @@ def read(operation: GitHubMcpOperation):
         raise HTTPException(400, str(exc)) from None
     except Exception:
         raise HTTPException(400, "GitHub could not complete this read. Verify the connection and tool arguments.") from None
+
+
+def _workspace(call):
+    from agent.plugins.github_workspace import GitHubWorkspaceError
+    try:
+        return call()
+    except GitHubWorkspaceError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@router.get("/workspace/items", response_model=workspace.GitHubItemList)
+def workspace_items(kind: Literal["pull", "issue"] = "pull", scope: Literal["involved", "mine", "review", "assigned", "mentioned", "all"] = "all",
+                    state: Literal["open", "closed", "merged", "all"] = "open", repo: str = "", q: str = "", cursor: str = "",
+                    sort: Literal["updated", "created", "oldest"] = "updated", draft: Literal["", "only", "hide"] = "",
+                    review: Literal["", "approved", "changes", "required", "none"] = "", checks: Literal["", "passing", "failing", "pending"] = ""):
+    """Pull requests or issues of the user's own projects."""
+    from agent.plugins.git_projects import projects
+    from agent.plugins.github_workspace import github_workspace
+
+    def read():
+        repos = [repo] if repo else projects().repos()[:40]
+        if not repos:
+            return workspace.GitHubItemList()
+        return github_workspace().items(kind, scope=scope, state=state, repos=repos, q=q, sort=sort, draft=draft, review=review, checks=checks, cursor=cursor)
+    return _workspace(read)
+
+
+@router.get("/workspace/projects", response_model=workspace.ProjectList)
+def workspace_projects():
+    from agent.plugins.git_projects import projects
+    return _workspace(projects().all)
+
+
+@router.get("/workspace/found-projects", response_model=workspace.FoundProjects)
+def workspace_found_projects():
+    """Find my projects (first-run setup): folders from the user's Claude Code and Codex session history."""
+    from agent.plugins.git_projects import projects
+    return _workspace(projects().found)
+
+
+@router.get("/workspace/folders", response_model=workspace.FolderList)
+def workspace_folders(path: str = ""):
+    from agent.plugins.git_projects import projects
+    return _workspace(lambda: projects().folders(path))
+
+
+@router.get("/workspace/details", response_model=workspace.ChatDetails)
+def workspace_details(conversation_id: str):
+    from agent.plugins.git_projects import projects
+    return _workspace(lambda: projects().details(conversation_id))
+
+
+@router.get("/workspace/changed", response_model=workspace.ChangedFiles)
+def workspace_changed(path: str):
+    from agent.plugins.git_projects import projects
+    return _workspace(lambda: projects().changed(path))
+
+
+@router.get("/workspace/branches", response_model=workspace.BranchMenu)
+def workspace_branch_menu(path: str):
+    from agent.plugins.git_projects import projects
+    return _workspace(lambda: projects().branches(path))
+
+
+@router.get("/workspace/repositories", response_model=workspace.GitHubRepositories)
+def workspace_repositories(q: str = ""):
+    from agent.plugins.github_workspace import github_workspace
+    return _workspace(lambda: workspace.GitHubRepositories(repositories=github_workspace().repositories(q)))
+
+
+@router.get("/workspace/repo-branches", response_model=workspace.GitHubBranches)
+def workspace_repo_branches(repo: str):
+    from agent.plugins.github_workspace import github_workspace
+    return _workspace(lambda: github_workspace().branches_of(repo))
+
+
+@router.get("/workspace/pulls/{owner}/{name}/{number}", response_model=workspace.GitHubDetail)
+def workspace_pull(owner: str, name: str, number: int):
+    from agent.plugins.github_workspace import github_workspace
+    return _workspace(lambda: github_workspace().pull(f"{owner}/{name}", number))
+
+
+@router.get("/workspace/pulls/{owner}/{name}/{number}/files", response_model=workspace.GitHubFiles)
+def workspace_files(owner: str, name: str, number: int):
+    from agent.plugins.github_workspace import github_workspace
+    return _workspace(lambda: github_workspace().files(f"{owner}/{name}", number))
+
+
+@router.get("/workspace/issues/{owner}/{name}/{number}", response_model=workspace.GitHubDetail)
+def workspace_issue(owner: str, name: str, number: int):
+    from agent.plugins.github_workspace import github_workspace
+    return _workspace(lambda: github_workspace().issue(f"{owner}/{name}", number))
+
+
+@router.get("/workspace/logs/{owner}/{name}/{job_id}", response_model=workspace.GitHubLog)
+def workspace_log(owner: str, name: str, job_id: int):
+    from agent.plugins.github_workspace import github_workspace
+    return _workspace(lambda: github_workspace().log(f"{owner}/{name}", job_id))
+
+
+@router.get("/workspace/prompt", response_model=workspace.PromptText)
+def workspace_prompt(kind: workspace.PromptKind, repo: str = "", number: int = 0, conversation_id: str = ""):
+    from agent.plugins.github_autofix import chat_pulls
+    return _workspace(lambda: workspace.PromptText(prompt=chat_pulls.prompt(kind, repo, number, conversation_id)))
+
+
+@router.get("/workspace/links", response_model=workspace.ChatLinks)
+def workspace_links():
+    from agent.plugins.github_autofix import chat_pulls
+    return _workspace(chat_pulls.links)
+
+
+@router.get("/workspace/chat-pulls", response_model=workspace.ChatPullList)
+def workspace_chat_pulls():
+    from agent.plugins.github_autofix import chat_pulls
+    return _workspace(chat_pulls.pulls)
+
+
+@router.get("/workspace/chat", response_model=workspace.ChatStatus)
+def workspace_chat(conversation_id: str, repo: str = "", number: int = 0):
+    from agent.plugins.github_autofix import chat_pulls
+    return _workspace(lambda: chat_pulls.status(conversation_id, repo, number))
+
+
+@router.post("/workspace/auto-fix/claim", response_model=workspace.AutoFixEvents)
+def workspace_claim(request: workspace.ClaimRequest):
+    """Hands each new problem to the app once, so two windows never both act on it."""
+    from agent.plugins.github_autofix import chat_pulls
+    return _workspace(lambda: chat_pulls.claim(request.busy))
+
+
+@router.get("/workspace/worktrees", response_model=workspace.WorktreeList)
+def workspace_worktrees():
+    from agent.plugins.git_worktrees import worktrees
+    return _workspace(worktrees().all)
+
+
+@router.get("/workspace/worktrees/found", response_model=workspace.FoundRepositories)
+def workspace_found():
+    from agent.plugins.git_worktrees import worktrees
+    return _workspace(lambda: workspace.FoundRepositories(found=worktrees().found()))
+
+
+@router.get("/workspace/worktrees/branches", response_model=workspace.BranchList)
+def workspace_branches(path: str):
+    from agent.plugins.git_worktrees import worktrees
+    return _workspace(lambda: worktrees().branches(path))
+
+
+@router.get("/workspace/worktrees/diff", response_model=workspace.GitHubFiles)
+def workspace_diff(path: str, uncommitted: bool = False):
+    from agent.plugins.git_worktrees import worktrees
+    return _workspace(lambda: worktrees().diff(path, uncommitted))
+
+
+@router.get("/workspace/worktrees/commits", response_model=workspace.FolderCommits)
+def workspace_commits(path: str):
+    from agent.plugins.git_worktrees import worktrees
+    return _workspace(lambda: worktrees().commits(path))
+
+
+@router.get("/workspace/worktrees/commit", response_model=workspace.GitHubFiles)
+def workspace_commit(path: str, sha: str):
+    from agent.plugins.git_worktrees import worktrees
+    return _workspace(lambda: worktrees().commit_diff(path, sha))
+
+
+@router.get("/workspace/chat-turns", response_model=workspace.ChatTurns)
+def workspace_chat_turns(conversation_id: str):
+    from agent.cli_engines import turn_changes
+    return _workspace(lambda: turn_changes.turns(conversation_id))
+
+
+@router.get("/workspace/chat-turn", response_model=workspace.GitHubFiles)
+def workspace_chat_turn(conversation_id: str, number: int):
+    from agent.cli_engines import turn_changes
+    return _workspace(lambda: turn_changes.turn(conversation_id, number))
 
 
 @oauth_router.get("/oauth/return")

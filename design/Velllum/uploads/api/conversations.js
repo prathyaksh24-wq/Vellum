@@ -12,8 +12,9 @@
       });
       return client.request("/api/conversations/search?" + params.toString());
     },
-    suggestTitle: function (message, reply) {
-      return client.request("/api/conversations/title-suggestion", client.jsonOptions("POST", { message: message, reply: reply || "" }));
+    suggestTitle: function (message, reply, options) {
+      var extra = options || {};
+      return client.request("/api/conversations/title-suggestion", client.jsonOptions("POST", { message: message, reply: reply || "", writer: extra.writer || "model", instructions: extra.instructions || "" }));
     },
     get: function (id) { return client.request("/api/conversations/" + encodeURIComponent(id)); },
     save: function (conversation) {

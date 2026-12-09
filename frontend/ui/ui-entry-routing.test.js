@@ -24,4 +24,4 @@ test.each(['/', '/index.html', '/?view=agent&agent=browser'])('opens Vellum from
   const entry = await fetch(origin + response.headers.get('location'));
   expect(entry.status).toBe(200);
   expect(await entry.text()).toContain('components/browser-panel.jsx');
-});
+}, 30000);

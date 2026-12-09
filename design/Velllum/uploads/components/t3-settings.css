@@ -1,0 +1,273 @@
+/* Settings pages after T3 Code's, in Vellum's colours: a top bar with the breadcrumb, then a centred column of
+   headed sections over rounded cards of rows. Sizes follow T3 Code's settings (14px titles, 12.5px notes, 28px controls). */
+.t3s-page{--t3-blue:#3b7cf6;--t3-ctl:28px;display:flex;flex-direction:column;gap:34px;max-width:850px;margin:0 auto;padding:0 0 56px;font-family:var(--font-ui);font-size:13px;color:var(--txt)}
+.t3s-page button,.t3s-page input,.t3s-page textarea{font-family:inherit}
+.settings-page .settings-content:has(>.t3s-page){max-width:850px}
+
+/* Top bar: "Settings / Page" and the page's restore button, pinned while the page scrolls. */
+.t3s-topbar{position:relative;z-index:30;display:flex;align-items:center;flex:none;gap:8px;min-height:44px;padding:0 18px;border-bottom:1px solid var(--line);font-family:var(--font-ui);font-size:13.5px;color:var(--dim)}
+.t3s-topbar>b{font-weight:500;color:var(--txt2)}
+.t3s-topbar>i{font-style:normal;opacity:.6}
+.t3s-restore{display:inline-flex;align-items:center;gap:6px;margin-left:auto;padding:5px 8px;border:0;border-radius:7px;background:transparent;color:var(--txt2);font:inherit;font-size:12.5px;font-weight:500;cursor:pointer}
+.t3s-restore:hover{background:var(--hover)}
+
+/* Section: a heading inset to the card's text, then the card. */
+.t3s-section-head{display:flex;align-items:center;gap:8px;min-height:28px;margin:0 0 8px 14px}
+.t3s-section-head>h3{flex:1;min-width:0;margin:0;font-family:var(--font-ui);font-size:15.5px;font-weight:600;line-height:1.3;letter-spacing:0;color:var(--txt2)}
+.t3s-section-note{margin:-4px 0 10px 14px;font-size:12.5px;line-height:1.5;color:var(--dim)}
+.t3s-reset-all{display:inline-flex;align-items:center;gap:5px;padding:4px 7px;border:0;border-radius:6px;background:transparent;color:var(--dim);font:inherit;font-size:12px;cursor:pointer;opacity:0;transition:opacity .15s}
+.t3s-section:hover .t3s-reset-all,.t3s-reset-all:focus-visible{opacity:1}
+.t3s-reset-all:hover{background:var(--hover);color:var(--txt2)}
+.t3s-card{border:1px solid var(--line2);border-radius:10px;background:var(--panel)}
+
+/* Row: title (with T3's inline reset arrow) and note on the left, one control on the right. */
+.t3s-row{display:flex;align-items:center;flex-wrap:nowrap;gap:10px 24px;min-height:58px;padding:12px 14px;box-sizing:border-box}
+.t3s-card>*+.t3s-row,.t3s-card>*+.t3s-advanced{border-top:1px solid var(--line)}
+.t3s-row-t{flex:1 1 auto;min-width:0}
+.t3s-row-h{display:flex;align-items:center;gap:6px;min-height:20px}
+.t3s-row-h>b{font-size:14px;font-weight:600;color:var(--txt2);line-height:1.4}
+.t3s-row-t p{margin:2px 0 0;font-size:12.5px;line-height:1.5;color:var(--dim)}
+.t3s-row-c{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;flex:none;margin-left:auto;max-width:100%}
+.t3s-row.stack{flex-direction:column;align-items:stretch}
+.t3s-row.stack .t3s-row-t{flex:none}
+.t3s-row.stack .t3s-row-c{justify-content:flex-start;margin-left:0}
+.t3s-reset{display:inline-grid;place-items:center;flex:none;width:20px;height:20px;padding:0;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:pointer}
+.t3s-reset:hover{background:var(--hover);color:var(--txt2)}
+.t3s-badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;background:color-mix(in srgb,#3b7cf6 18%,transparent);color:color-mix(in srgb,#3b7cf6 50%,var(--txt2));font-size:11px;font-weight:600}
+
+/* Controls: switch, select, input, stepper, button, chip. */
+.t3s-switch{position:relative;flex:none;width:32px;height:18px;padding:0;border:0;border-radius:999px;background:var(--line2);cursor:pointer;transition:background .15s}
+.t3s-switch span{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .15s}
+.t3s-switch.on{background:#3b7cf6}
+.t3s-switch.on span{transform:translateX(14px)}
+.t3s-switch:disabled{opacity:.5;cursor:default}
+.v-select.t3s-select{min-width:0}
+.t3s-select .v-select-trigger{min-height:28px;height:28px;padding:0 7px 0 9px;gap:8px;border:1px solid var(--line2);border-radius:7px;background:var(--input);color:var(--txt2);font-size:13.5px;font-weight:500}
+.t3s-select .v-select-trigger:hover{background:var(--hover)}
+.t3s-select .v-select-chevron svg{width:13px;height:13px}
+.t3s-select .v-select-value{display:flex;align-items:center;gap:7px}
+.t3s-select .v-select-value img{width:15px;height:15px}
+.t3s-select .v-select-content{left:auto;right:0;border-radius:10px}
+.t3s-select .v-select-option{padding:6px 8px;font-size:13px}
+.t3s-page .v-select:not(.open) .v-select-content{display:none}
+.t3s-input{height:28px;width:260px;max-width:100%;padding:0 9px;box-sizing:border-box;border:1px solid var(--line2);border-radius:7px;background:var(--input);color:var(--txt2);font:inherit;font-size:13px}
+.t3s-input::placeholder{color:var(--dim)}
+.t3s-input:focus{outline:none;border-color:color-mix(in srgb,#3b7cf6 70%,var(--line2))}
+.t3s-number{width:90px}
+.t3s-time{width:118px}
+.t3s-textarea{width:100%;height:auto;min-height:58px;padding:7px 9px;line-height:1.5;resize:vertical}
+.t3s-stepper{display:inline-flex;align-items:center;height:28px;border:1px solid var(--line2);border-radius:7px;background:var(--input);overflow:hidden}
+.t3s-stepper button{width:28px;height:100%;padding:0;border:0;background:transparent;color:var(--txt2);font-size:15px;cursor:pointer}
+.t3s-stepper button:hover:not(:disabled){background:var(--hover)}
+.t3s-stepper button:disabled{opacity:.4;cursor:default}
+.t3s-stepper b{min-width:30px;text-align:center;font-weight:500;font-size:13px;color:var(--txt2)}
+.t3s-btn,.t3s-chip{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--line2);border-radius:7px;background:var(--input);color:var(--txt2);font:inherit;font-size:13px;font-weight:500;white-space:nowrap;cursor:pointer}
+.t3s-btn:hover:not(:disabled),.t3s-chip:hover:not(:disabled),.t3s-chip[aria-expanded=true]{background:var(--hover)}
+.t3s-btn:disabled,.t3s-chip:disabled{opacity:.5;cursor:default}
+.t3s-btn.primary{border-color:transparent;background:var(--txt2);color:var(--bg)}
+.t3s-btn.primary:hover:not(:disabled){background:var(--txt2);opacity:.88}
+.t3s-btn.danger{color:var(--danger,#e5484d)}
+.t3s-chip{max-width:260px}
+.t3s-chip>span{overflow:hidden;text-overflow:ellipsis}
+.t3s-chip img{flex:none;width:15px;height:15px;object-fit:contain}
+.t3s-page :is(.t3s-switch,.t3s-btn,.t3s-chip,.t3s-reset,.t3s-reset-all,.t3s-card-pick,.t3s-theme,.t3s-pin,.t3s-add,.t3s-advanced):focus-visible,.t3s-restore:focus-visible{outline:2px solid #3b7cf6;outline-offset:2px}
+
+/* Popover menus for the model and effort chips. */
+.t3s-pop{position:relative;display:inline-flex}
+.t3s-pop-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:600;min-width:210px;padding:4px;border:1px solid var(--line2);border-radius:10px;background:var(--menu-solid,var(--bg));box-shadow:0 18px 48px rgba(0,0,0,.5)}
+.t3s-pop-menu h4{margin:6px 8px 4px;font-size:11.5px;font-weight:500;color:var(--dim)}
+.t3s-pop-item{display:flex;align-items:center;gap:8px;width:100%;min-height:30px;padding:5px 8px;border:0;border-radius:7px;background:transparent;color:var(--txt);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.t3s-pop-item:hover,.t3s-pop-item:focus-visible{background:var(--hover);color:var(--txt2);outline:none}
+.t3s-pop-item[aria-checked=true]{color:var(--txt2)}
+.t3s-pop-item>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t3s-pop-item img{width:16px;height:16px;object-fit:contain;flex:none}
+.t3s-pop-check{flex:none;color:#3b7cf6}
+.t3s-pop-menu.t3s-models{left:0;right:auto;display:grid;grid-template-columns:42px minmax(0,1fr);width:min(340px,80vw);min-height:210px;max-height:min(360px,60vh);padding:0;overflow:hidden}
+.t3s-models-rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0;border-right:1px solid var(--line);overflow-y:auto}
+.t3s-models-rail button{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--dim);cursor:pointer}
+.t3s-models-rail button:hover,.t3s-models-rail button[aria-pressed=true]{background:var(--hover);color:var(--txt2)}
+.t3s-models-rail img{width:17px;height:17px;object-fit:contain}
+.t3s-models-main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.t3s-models-search{display:flex;align-items:center;gap:7px;padding:9px 10px;border-bottom:1px solid var(--line);color:var(--dim)}
+.t3s-models-search input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--txt2);font:inherit;font-size:13px}
+.t3s-models-list{flex:1;min-height:0;overflow-y:auto;padding:4px}
+.t3s-models-empty{padding:18px 10px;font-size:12.5px;color:var(--dim);text-align:center}
+
+/* "Applying settings for [All projects]", inline above the page. */
+.t3s-scope{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:0 0 -12px 14px;font-size:13.5px;color:var(--dim)}
+.t3s-scope .t3s-select .v-select-trigger{height:26px;min-height:26px;padding:0 6px 0 8px;font-size:13px}
+.t3s-scope .t3s-select .v-select-content{left:0;right:auto}
+.t3s-scope>p{flex-basis:100%;margin:0;font-size:12px;color:var(--dim)}
+
+/* Chips that toggle, like navigation entries. */
+.t3s-chips{display:flex;flex-wrap:wrap;gap:6px}
+.t3s-chips button{height:26px;padding:0 10px;border:1px solid var(--line2);border-radius:999px;background:transparent;color:var(--dim);font:inherit;font-size:12.5px;cursor:pointer}
+.t3s-chips button[aria-pressed=true]{border-color:transparent;background:color-mix(in srgb,#3b7cf6 22%,transparent);color:var(--txt2)}
+.t3s-chips button:focus-visible{outline:2px solid #3b7cf6;outline-offset:2px}
+
+/* Range with T3's value pill. */
+.t3s-range-v{min-width:38px;padding:3px 6px;box-sizing:border-box;border:1px solid var(--line2);border-radius:6px;background:var(--input);text-align:center;font-family:var(--font-m);font-size:11px;color:var(--txt2);font-variant-numeric:tabular-nums}
+.t3s-range{width:120px;accent-color:#3b7cf6}
+
+/* Appearance: colour scheme previews and theme cards with light and dark orbs. */
+.t3s-schemes,.t3s-themes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.t3s-card-pick{display:flex;flex-direction:column;gap:7px;padding:6px 6px 8px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);color:var(--dim);font:inherit;font-size:12px;cursor:pointer;text-align:center}
+.t3s-card-pick:hover,.t3s-theme:hover{border-color:color-mix(in srgb,var(--txt) 26%,var(--line2))}
+.t3s-card-pick[aria-checked=true],.t3s-theme[aria-checked=true]{border-color:#3b7cf6;box-shadow:0 0 0 1px #3b7cf6;color:var(--txt2)}
+.t3s-card-pick[aria-checked=true]{font-weight:600}
+.t3s-mini{position:relative;display:block;height:96px;border-radius:6px;overflow:hidden}
+.t3s-mini>span{position:absolute;inset:0;display:grid;grid-template-columns:28% 1fr}
+.t3s-mini>span.half{clip-path:inset(0 0 0 50%)}
+.t3s-mini span span{display:flex;flex-direction:column;gap:5px;padding:9px 7px}
+.t3s-mini i{display:block;height:5px;border-radius:3px}
+.t3s-theme{display:flex;flex-direction:column;gap:12px;min-width:0;padding:14px 12px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);color:var(--txt2);font:inherit;text-align:left;cursor:pointer}
+.t3s-orbs{display:flex;justify-content:center;gap:14px}
+.t3s-orb{width:40px;height:40px;border-radius:50%;box-shadow:inset 0 -6px 14px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.08)}
+.t3s-theme b{display:block;font-size:13px;font-weight:600}
+.t3s-theme small{display:block;margin-top:1px;font-size:11.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* List rows: MCP servers, projects, archived threads, actions. */
+.t3s-item{flex-wrap:nowrap}
+.t3s-item .t3s-row-t{flex:1 1 auto}
+.t3s-item .t3s-row-t p.t3s-clip{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.t3s-item code,.t3s-version{font-family:var(--font-m);font-size:11.5px;color:var(--dim)}
+.t3s-version{padding:3px 7px;border:1px solid var(--line2);border-radius:6px}
+.t3s-item-icon{display:grid;place-items:center;flex:none;width:28px;height:28px;border:1px solid var(--line2);border-radius:7px;color:var(--dim)}
+.t3s-pin{display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dim);cursor:pointer;opacity:.6}
+.t3s-pin:hover{opacity:1;background:var(--hover)}
+.t3s-pin.on{opacity:1;color:var(--txt2)}
+.t3s-pin.on svg{fill:currentColor}
+.t3s-action{gap:8px;flex-wrap:nowrap}
+.t3s-action .t3s-input:not([style]){flex:1;width:auto;min-width:0;font-family:var(--font-m);font-size:12px}
+.t3s-empty{display:flex;flex-direction:column;align-items:center;gap:4px;padding:30px 18px;text-align:center;color:var(--dim);font-size:12.5px}
+.t3s-empty b{color:var(--txt2);font-size:14px;font-weight:600}
+.t3s-empty svg{margin-bottom:4px;opacity:.7}
+.t3s-head-actions{display:flex;align-items:center;gap:6px}
+.t3s-section-head .t3s-btn{height:26px;font-size:12.5px}
+.t3s-search input{height:26px;width:200px;padding:0 9px;box-sizing:border-box;border:1px solid var(--line2);border-radius:7px;background:var(--input);color:var(--txt2);font:inherit;font-size:12.5px}
+.t3s-search input:focus{outline:none;border-color:color-mix(in srgb,#3b7cf6 70%,var(--line2))}
+
+/* Add an MCP server. */
+.t3s-form{display:flex;flex-direction:column;gap:10px;padding:14px;border-bottom:1px solid var(--line)}
+.t3s-form-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.t3s-form-grid label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--dim)}
+.t3s-form-grid label.wide{grid-column:1/-1}
+.t3s-form-grid .t3s-input,.t3s-form-grid .t3s-select,.t3s-form-grid .t3s-select .v-select-trigger{width:100%}
+.t3s-form-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:6px;align-items:center}
+.t3s-form-pair .t3s-input{width:100%}
+.t3s-form-actions{display:flex;align-items:center;gap:6px}
+.t3s-form-actions>span{flex:1}
+
+/* Diff colours preview. */
+.t3s-card>.t3s-row.t3s-preview-row{min-height:0;padding-top:0;border-top:0}
+.t3s-diff-preview{position:relative;flex:1;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-family:var(--font-m);font-size:11.5px;color:var(--txt)}
+.t3s-diff-preview>div{display:flex;gap:10px;padding:4px 10px}
+.t3s-diff-preview span{opacity:.7}
+.t3s-diff-preview .counts{position:absolute;top:3px;right:8px;gap:8px;padding:0;font-size:11px}
+.t3s-diff-preview.red-green .del{background:rgba(229,72,77,.14)}.t3s-diff-preview.red-green .add{background:rgba(48,164,108,.14)}
+.t3s-diff-preview.red-green .a{color:#3dbb7c}.t3s-diff-preview.red-green .d{color:#e5484d}
+.t3s-diff-preview.blue-orange .del{background:rgba(247,107,21,.14)}.t3s-diff-preview.blue-orange .add{background:rgba(59,124,246,.16)}
+.t3s-diff-preview.blue-orange .a{color:#5b93f8}.t3s-diff-preview.blue-orange .d{color:#f7861f}
+
+/* Threads: snooze options and the folded Advanced row. */
+.t3s-snooze{display:flex;flex-direction:column;gap:6px}
+.t3s-snooze-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.t3s-snooze-row .t3s-select{width:130px}
+.t3s-snooze-row .t3s-select .v-select-trigger{width:100%}
+.t3s-at{color:var(--dim);font-size:12.5px}
+.t3s-snooze-when{margin-left:auto;font-size:12.5px;color:var(--dim);white-space:nowrap}
+.t3s-snooze-when b{color:var(--txt2);font-weight:600}
+.t3s-menu-now{margin:2px 0 0;font-size:12px;color:var(--dim)}
+.t3s-add{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:var(--txt);font:inherit;font-size:13px;cursor:pointer}
+.t3s-add:hover:not(:disabled){background:var(--hover);color:var(--txt2)}
+.t3s-add:disabled{opacity:.5;cursor:default}
+.t3s-advanced{display:flex;align-items:center;gap:6px;width:100%;padding:11px 14px;border:0;background:transparent;color:var(--dim);font:inherit;font-size:12.5px;cursor:pointer;text-align:left}
+.t3s-advanced:hover{color:var(--txt2)}
+
+/* Keybindings, as T3 Code lists them: command, then its keys. */
+.t3s-keys>.t3s-row{min-height:42px;padding-top:8px;padding-bottom:8px}
+.t3s-keys .t3s-row-h>b{font-size:13px;font-weight:500}
+.t3s-kbd{display:inline-flex;gap:3px}
+.t3s-kbd kbd{min-width:20px;height:22px;padding:0 6px;box-sizing:border-box;border:1px solid var(--line2);border-radius:5px;background:var(--input);font-family:var(--font-ui);font-size:11.5px;line-height:20px;color:var(--txt2);text-align:center}
+
+/* The existing background pickers, set inside the Appearance page. */
+.t3s-legacy{padding:4px 2px 0}
+.t3s-legacy>.set-row:first-child{border-top:0}
+
+@media(max-width:650px){
+  .t3s-section-head,.t3s-section-note,.t3s-scope{margin-left:4px}
+  .t3s-form-grid,.t3s-schemes,.t3s-themes{grid-template-columns:1fr 1fr}
+  .t3s-search input{width:140px}
+  .t3s-item{flex-wrap:wrap}
+  .t3s-head-actions{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){.t3s-switch,.t3s-switch span,.t3s-reset-all{transition:none}}
+
+/* Settings nav: groups whose heading T3 Code hides keep it for screen readers; the last one sits apart at the bottom. */
+.settings-nav-group .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.settings-nav-group.heading-hidden:last-child{margin-top:8px;padding-top:14px;border-top:1px solid var(--line)}
+@media(max-width:650px){.settings-nav-group.heading-hidden:last-child{margin-top:0;padding-top:0;border-top:0}}
+.t3s-font-preview{flex:1;margin:0;padding:9px 11px;border:1px solid var(--line);border-radius:8px;line-height:1.55;color:var(--txt2)}
+.t3s-font-preview code{font-family:var(--font-m);font-size:.9em;color:color-mix(in srgb,#3b7cf6 60%,var(--txt2))}
+.t3s-page .model-vendor-icon.model-monochrome-mark{width:15px;height:15px;flex:none}
+.t3s-models-rail .model-vendor-icon.model-monochrome-mark{width:17px;height:17px}
+.t3s-key-search{min-height:0;flex-wrap:nowrap;gap:8px}
+.t3s-search.wide{display:flex;align-items:center;gap:7px;flex:1;min-width:0;height:28px;padding:0 9px;border:1px solid var(--line2);border-radius:7px;background:var(--input);color:var(--dim)}
+.t3s-search.wide input{flex:1;width:auto;height:auto;min-width:0;padding:0;border:0;background:transparent}
+.t3s-search.wide:focus-within{border-color:color-mix(in srgb,#3b7cf6 70%,var(--line2))}
+.t3s-search.wide input:focus{outline:none}
+.t3s-keys>.t3s-row+.t3s-row{border-top:1px solid var(--line)}
+
+/* The page column under the top bar: the bar stays put while the page below it scrolls. */
+.settings-page .set-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.settings-page .set-main>.set-body{flex:1;min-height:0;padding-top:28px}
+.settings-page.settings-plugins .set-main>.set-body{padding-top:0}
+@media(max-width:560px){.t3s-row{flex-wrap:wrap}.t3s-row-t{flex-basis:220px}}
+.t3s-models-rail button[aria-pressed=true]{position:relative}
+.t3s-models-rail button[aria-pressed=true]::after{content:"";position:absolute;right:-5px;top:8px;bottom:8px;width:2px;border-radius:2px;background:#3b7cf6}
+.t3s-models-search{margin:6px 6px 2px;padding:6px 4px;border-bottom:1px solid color-mix(in srgb,#3b7cf6 55%,var(--line))}
+.t3s-model-row{display:flex;align-items:center;gap:2px}
+.t3s-model-row .t3s-pop-item{flex:1;min-width:0}
+.t3s-star{display:grid;place-items:center;flex:none;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:transparent;color:var(--dim);cursor:pointer;opacity:0}
+.t3s-model-row:hover .t3s-star,.t3s-star:focus-visible,.t3s-star.on{opacity:1}
+.t3s-star:hover{color:var(--txt2);background:var(--hover)}
+.t3s-star.on{color:#e8b339}
+.t3s-star.on svg{fill:currentColor}
+.t3s-models-rail button:first-child[aria-pressed=true] svg,.t3s-models-rail button:first-child:hover svg{fill:currentColor}
+
+/* Pieces for list rows: plain text rows, brand tiles, chevrons, "Off" labels. */
+.t3s-row-t>b{display:block;font-size:14px;font-weight:600;line-height:1.4;color:var(--txt2)}
+.t3s-row-h>b code.t3s-ver{margin-left:6px;font-family:var(--font-m);font-size:11px;font-weight:400;color:var(--dim)}
+.t3s-row.t3s-plain{min-height:44px;font-size:13px;color:var(--txt)}
+.t3s-section-note.t3s-lead{margin:0 0 10px 14px;font-size:13px;color:var(--txt)}
+.t3s-glyph{display:grid;place-items:center;flex:none;width:20px;color:var(--dim)}
+.t3s-chev{display:grid;place-items:center;width:20px;color:var(--dim)}
+.t3s-project{cursor:default}
+.t3s-project:hover{background:var(--hover)}
+.t3s-tile{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:5px;color:#fff;font-size:9.5px;font-weight:700;letter-spacing:-.02em}
+.t3s-off{font-size:12px;color:var(--dim)}
+.t3s-badge.muted{background:var(--hover);color:var(--txt)}
+.t3s-btn.small{height:24px;padding:0 8px;font-size:12px}
+.t3s-row-h>b{display:inline-flex;align-items:center;gap:7px}
+.t3s-row-h .t3s-tile{margin-right:1px}
+.t3s-project{gap:12px}
+.t3s-badge{background:color-mix(in srgb,#e8b339 22%,transparent);color:color-mix(in srgb,#e8b339 70%,var(--txt2))}
+.t3s-code{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;font-family:var(--font-m);line-height:1.7;color:var(--txt)}
+.t3s-code-head{display:flex;align-items:center;gap:8px;padding:5px 10px;border-bottom:1px solid var(--line);font-family:var(--font-ui);font-size:12px;color:var(--txt2)}
+.t3s-code-head span{display:inline-flex;align-items:center;gap:6px;flex:1;min-width:0}
+.t3s-code-head svg{color:#3b7cf6}
+.t3s-code-head b{font-family:var(--font-m);font-size:11px;font-weight:500}
+.t3s-code-line{display:flex;gap:12px;padding:0 10px;white-space:pre;overflow:hidden}
+.t3s-code-line i{width:14px;flex:none;font-style:normal;text-align:right;color:var(--dim)}
+.t3s-code.red-green .del{background:rgba(229,72,77,.16)}.t3s-code.red-green .add{background:rgba(48,164,108,.16)}
+.t3s-code.blue-orange .del{background:rgba(247,107,21,.16)}.t3s-code.blue-orange .add{background:rgba(59,124,246,.18)}
+.t3s-code.red-green .a{color:#3dbb7c}.t3s-code.red-green .d{color:#e5484d}
+.t3s-code.blue-orange .a{color:#5b93f8}.t3s-code.blue-orange .d{color:#f7861f}
+.t3s-when{margin-left:4px;font-family:var(--font-m);font-size:11px;color:var(--txt)}
+.t3s-row.t3s-item{gap:12px}
+.t3s-shortcut{display:inline-flex;align-items:center;min-height:28px;padding:0 4px;border:1px solid var(--line2);border-radius:7px;background:var(--input);color:var(--dim);font:inherit;font-size:12px;cursor:pointer}
+.t3s-shortcut>span{padding:0 6px}
+.t3s-shortcut:hover{background:var(--hover)}
+.t3s-shortcut.recording{border-color:#3b7cf6;color:var(--txt2)}
+.t3s-shortcut:focus-visible{outline:2px solid #3b7cf6;outline-offset:2px}
+.t3s-shortcut .t3s-kbd kbd{height:20px;line-height:18px}

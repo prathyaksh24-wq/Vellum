@@ -29,9 +29,11 @@ async def passthrough(stream, _audit):
 def parse_sse(payload: str) -> list[tuple[str, dict]]:
     events = []
     for block in payload.split("\n\n"):
-        if not block.strip():
+        if not block.strip() or block.startswith(":"):
             continue
         event = next(line[6:].strip() for line in block.splitlines() if line.startswith("event:"))
+        if event.startswith("run."):
+            continue  # the server-side run's own envelope (started, waiting, ended), not the reply
         data = next(line[5:].strip() for line in block.splitlines() if line.startswith("data:"))
         events.append((event, json.loads(data)))
     return events

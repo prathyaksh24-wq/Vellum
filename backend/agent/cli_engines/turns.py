@@ -13,7 +13,7 @@ import threading
 from pathlib import Path
 from typing import Any, AsyncIterator
 
-from agent.cli_engines import accounts, acp_registry, protocols
+from agent.cli_engines import accounts, acp_registry, protocols, turn_changes
 from agent.cli_engines.process import AppGone, RpcError
 from agent.cli_engines.protocols import Turn
 from agent.contracts.ai_providers import TurnEvent
@@ -40,6 +40,11 @@ def effort_for(mode: str | None, offered: list[str]) -> str:
 
 
 def thread_folder(thread_id: str) -> Path:
+    from agent.plugins.git_worktrees import chat_folder
+
+    worktree = chat_folder(thread_id)
+    if worktree:
+        return Path(worktree)
     folder = acp_registry.data_dir() / "threads" / hashlib.sha256(thread_id.encode()).hexdigest()[:16]
     folder.mkdir(parents=True, exist_ok=True)
     return folder
@@ -106,12 +111,13 @@ async def _ask(stop: threading.Event, title: str, details: dict[str, Any]) -> bo
 
 
 async def stream_turn(model: str, message: str, thread_id: str, *, history: list[tuple[str, str]], persona: str = "", effort: str | None = None,
-                      images: list[tuple[str, str]] | None = None, mcp: dict[str, str] | None = None) -> AsyncIterator[TurnEvent]:
+                      images: list[tuple[str, str]] | None = None, mcp: dict[str, str] | None = None, asked: str = "") -> AsyncIterator[TurnEvent]:
     from agent.terminal.approval import get_mode
 
     try:
         instance_id, rec, slug = accounts.account_for_model(model)
-        app = accounts.app_for(instance_id, rec, str(thread_folder(thread_id)))
+        folder = str(thread_folder(thread_id))
+        app = accounts.app_for(instance_id, rec, folder)
     except (accounts.AccountError, OSError) as exc:
         yield TurnEvent(kind="error", text=str(exc))
         return
@@ -119,6 +125,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     offered = next(([e.id for e in m.efforts] for m in shown.models if m.slug == slug), [])
     saved = get_session(instance_id, thread_id)
     session, access, stop = str(saved.get("session") or ""), get_mode(), threading.Event()
+    changes = turn_changes.Recorder(folder)
     if history and int(saved.get("seen") or 0) > len(history):
         session = ""  # the chat was cut back since: begin again from what it says now
 
@@ -128,18 +135,21 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     try:
         for attempt in range(2):
             turn = Turn(app=app, model="" if slug == "default" else slug, prompt=prompt, ask=lambda t, d: _ask(stop, t, d), effort=effort_for(effort, offered),
-                        persona=persona, session=session, access=access, images=images or [], mcp=mcp if rec.get("vellum_tools", True) else None)
+                        persona=persona, session=session, access=access, images=images or [], mcp=mcp if rec.get("vellum_tools", True) else None,
+                        hold=_hold_key(instance_id, thread_id) if driver.protocol == "claude" else "")
             said, problem = False, ""
             try:
                 async for kind, value in protocols.TURNS[driver.protocol](turn):
                     if kind == "session":
                         if value:
                             set_session(instance_id, thread_id, value, len(history) + 2)
+                    elif kind == "changes":
+                        await asyncio.to_thread(changes.event, value)
                     elif kind == "error":
                         problem = value
                     else:
                         said = True
-                        yield TurnEvent(kind="tool", tool=value) if kind == "tool" else TurnEvent(kind=kind, text=value)
+                        yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan") else TurnEvent(kind=kind, text=value)
             except TimeoutError:
                 problem = "It stopped answering."
             except (AppGone, RpcError, OSError) as exc:
@@ -156,3 +166,71 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
             return
     finally:
         stop.set()
+        try:
+            await asyncio.to_thread(lambda: turn_changes.save(thread_id, asked or message, changes.files(), changes.source))
+        except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
+            _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
+
+
+# ---------------------------------------------------------------- held apps and wakes
+
+def _hold_key(instance_id: str, thread_id: str) -> str:
+    return f"{instance_id}:{thread_id}"
+
+
+def hold_key(model: str, thread_id: str) -> str:
+    """The key an account's app is kept open under for this chat, or "" when its app isn't kept open."""
+    try:
+        instance_id, rec, _slug = accounts.account_for_model(model)
+    except accounts.AccountError:
+        return ""
+    return _hold_key(instance_id, thread_id) if accounts.driver_for(rec).protocol == "claude" else ""
+
+
+def background(model: str, thread_id: str) -> list[str]:
+    """What the chat's open app is still doing in the background."""
+    key = hold_key(model, thread_id)
+    return protocols.claude_background(key) if key else []
+
+
+async def wait_wake(model: str, thread_id: str) -> bool:
+    """Wait for the chat's open app to begin a reply by itself. False once there is nothing more to wait for."""
+    key = hold_key(model, thread_id)
+    return bool(key) and await protocols.claude_wait_wake(key)
+
+
+async def wake_turn(model: str, thread_id: str) -> AsyncIterator[TurnEvent]:
+    """The reply the app began by itself (after wait_wake). Vellum's copy of the chat gains it as an answer the
+    app has seen, so the next prompt doesn't repeat it."""
+    key, stop = hold_key(model, thread_id), threading.Event()
+    instance_id = key.split(":", 1)[0]
+    seen = int(get_session(instance_id, thread_id).get("seen") or 0) + 1  # its own reply, once, however often it names the session
+    held = protocols._HELD.get(key)
+    changes = turn_changes.Recorder(held.turn.app.cwd) if held is not None else None
+    try:
+        async for kind, value in protocols.claude_wake(key, lambda t, d: _ask(stop, t, d)):
+            if kind == "session":
+                if value:
+                    set_session(instance_id, thread_id, value, seen)
+            elif kind == "changes":
+                if changes is not None:
+                    await asyncio.to_thread(changes.event, value)
+            else:
+                yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan") else TurnEvent(kind=kind, text=value)
+    except TimeoutError:
+        yield TurnEvent(kind="error", text="It stopped answering.")
+    except (AppGone, RpcError, OSError) as exc:
+        yield TurnEvent(kind="error", text=str(exc) or "It stopped unexpectedly.")
+    finally:
+        stop.set()
+        if changes is not None:
+            try:  # what it changed on its own shows in the Diff tab like any reply's changes
+                await asyncio.to_thread(lambda: turn_changes.save(thread_id, "Finished background work", changes.files()))
+            except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
+                _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
+
+
+def release(model: str, thread_id: str) -> None:
+    key = hold_key(model, thread_id)
+    if key:
+        protocols.claude_release(key)

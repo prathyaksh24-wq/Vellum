@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1152,
-      "sha256": "9a3d2f3c0b665708dac96504dbfd8e00feb0c43aaa2d7530f9d07f8427fb69f6"
+      "count": 1193,
+      "sha256": "48ac06394286e305321d82d997638aa3e54dce6b34d3e10353b3fa97fe208cf8"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -231,15 +231,15 @@
     },
     "design/Velllum/uploads/components/settings-overview.jsx": {
       "count": 20,
-      "sha256": "aa421933da7fcaad79794270b6e13e47a05646a87a42f7fbd767473cc322866f"
+      "sha256": "8a4cc4089ca492df5c5a7e19fa1598671ceb201649cefcad1c36cd74e9a6cbad"
     },
     "design/Velllum/uploads/components/agent-response.js": {
-      "count": 49,
-      "sha256": "17a60b84610c46dcd5a6bdd0466e473b7a3fff0d05f9d8382d0581df9672eb31"
+      "count": 50,
+      "sha256": "2129ee16ab98707fca5c377acfcce735b6249d84554d89318e393b2389bd3a12"
     },
     "design/Velllum/uploads/components/streaming-text.js": {
-      "count": 11,
-      "sha256": "c126eb21dd72ba4378b29c3c145d96a2455cb4b5b57894e5264d1341e704d565"
+      "count": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/thinking-orbs.jsx": {
       "count": 0,
@@ -263,7 +263,7 @@
     },
     "design/Velllum/uploads/components/composer-editor.js": {
       "count": 19,
-      "sha256": "5532eda19c28f26f13d2cf173c24b4c2af4906c98d3b04d5f72d622284b4be1c"
+      "sha256": "cf2a8002049e4dddc9c2a4a21494c0b96bf094a8edba410eff014d897bf62be1"
     },
     "design/Velllum/uploads/components/composer-providers.js": {
       "count": 0,
@@ -294,12 +294,12 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/command-menu.jsx": {
-      "count": 12,
-      "sha256": "f22e86949597afa18b5545553aa344e136f9fda91573b5288161f96028b07263"
+      "count": 13,
+      "sha256": "d9b20c2e573c2a990333656f371e8c118201e43943a0bc52d85e47337b9a91e2"
     },
     "design/Velllum/uploads/components/navigation-shell.jsx": {
-      "count": 75,
-      "sha256": "117032463196863760356679f8d9e29a1321a8fdfe1fe7888a8e79a30d77fc41"
+      "count": 81,
+      "sha256": "405dbae682a40846e169b1a83331bab2ed722417b321e160b2b82b1b8db5f593"
     },
     "design/Velllum/uploads/commands-entry.js": {
       "count": 0,
@@ -396,6 +396,22 @@
     "design/Velllum/uploads/components/providers-settings.jsx": {
       "count": 72,
       "sha256": "5c333bfa8fde121527a84df9b60c7b6b46439a2dc66b63b6508998c0c9653f00"
+    },
+    "design/Velllum/uploads/components/github-workspace.jsx": {
+      "count": 93,
+      "sha256": "5650d1fa25a3f6baac52356d418e9f948693e4720d8e53790aebe51e03752a3f"
+    },
+    "design/Velllum/uploads/components/github-details.jsx": {
+      "count": 102,
+      "sha256": "7d4edcc0e997d63ab29a7aff729792218bd503157ff4e333ac1dbbb372317c37"
+    },
+    "design/Velllum/uploads/components/welcome.jsx": {
+      "count": 21,
+      "sha256": "96631efa686fdbf1cd1e02210ab43e904d6b60903116d0c2f686e54b2c8c57e4"
+    },
+    "design/Velllum/uploads/components/t3-settings.jsx": {
+      "count": 104,
+      "sha256": "450a5589228aa66a45c54b8584f4eaf5a2935cb19cb12c23288fa409622abd1d"
     }
   },
   "covered": [
@@ -3008,6 +3024,141 @@
         "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
         "text": "window.VellumUI.ProvidersSettings.signIn(id)"
       }
+    },
+    {
+      "surface": "GitHub",
+      "name": "merge a pull request",
+      "actionId": "github.pull.merge",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-workspace.jsx",
+        "text": "github.pull.merge"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "comment, approve, close, reopen, update branch, rerun checks",
+      "actionId": "github.item.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-workspace.jsx",
+        "text": "github.item.update"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "new worktree or start work in one",
+      "actionId": "github.worktree.create",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-workspace.jsx",
+        "text": "github.worktree.create"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "choose a project, worktree or the current checkout for a chat",
+      "actionId": "github.worktree.attach",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-details.jsx",
+        "text": "github.worktree.attach"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "remove a worktree",
+      "actionId": "github.worktree.remove",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-details.jsx",
+        "text": "github.worktree.remove"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "add a project",
+      "actionId": "github.repository.add",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-workspace.jsx",
+        "text": "github.repository.add"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "take a project off the list",
+      "actionId": "github.repository.forget",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-workspace.jsx",
+        "text": "github.repository.forget"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "Auto-fix switch",
+      "actionId": "github.chat.link",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-workspace.jsx",
+        "text": "github.chat.link"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "publish a project to GitHub",
+      "actionId": "github.repository.publish",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-details.jsx",
+        "text": "github.repository.publish"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "give a sidebar project its folder",
+      "actionId": "github.project.link",
+      "probe": {
+        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
+        "text": "github.project.link"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "open a chat's folder",
+      "actionId": "github.folder.open",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-details.jsx",
+        "text": "github.folder.open"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "save or delete project scripts",
+      "actionId": "github.scripts.save",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-details.jsx",
+        "text": "github.scripts.save"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "switch or create a branch",
+      "actionId": "github.branch.switch",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-details.jsx",
+        "text": "github.branch.switch"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "pull",
+      "actionId": "github.changes.pull",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-details.jsx",
+        "text": "github.changes.pull"
+      }
+    },
+    {
+      "surface": "GitHub",
+      "name": "commit, push and open a pull request",
+      "actionId": "github.changes.publish",
+      "probe": {
+        "path": "design/Velllum/uploads/components/github-details.jsx",
+        "text": "github.changes.publish"
+      }
     }
   ],
   "exemptions": [
@@ -3346,6 +3497,14 @@
     {
       "scope": "Settings: Providers: choosing which provider to look at, the Add provider dialog's steps and search, and typing a sensitive variable's value",
       "reason": "The first three are presentation. A sensitive value goes straight to this computer's credential store (POST /api/ai-providers/{id}/secret) so it never appears in an App Action's arguments or receipt; adding and removing the variable is providers.update, which only the user may use for variables (test_ai_accounts.py)."
+    },
+    {
+      "scope": "GitHub page tabs, filters, selection, diff layout, Viewed marks, check logs, hiding the chat bar, and folding the reply checklist, and opening a chat’s pull request from the sidebar",
+      "reason": "Local presentation and read-only views. Changes to GitHub, worktrees and Auto-fix use the github.* App Actions; Fix, Review and Create PR send an ordinary chat message."
+    },
+    {
+      "scope": "GitHub list search, sort, filters, saved views, the detail panel toggle, sidebar page icons and running a saved script in a terminal tab",
+      "reason": "List presentation is kept on this device. The sidebar icons are navigation, and a script opens the existing terminal tab the user could type it in."
     }
   ],
   "deferred": [
@@ -3388,6 +3547,10 @@
     {
       "surface": "YouTube player page (step 1): YouTube rail destination, paste-a-link field, Play and the video element",
       "reason": "Opening the YouTube page and playing a pasted link have no App Action definitions yet; youtube.player actions (open, play, pause, seek) arrive with the YouTube-style controls in step 3 of docs/youtube-player-plan.md. The page stores only the last pasted link in localStorage; resolution and the media relay are covered by backend tests in test_youtube_player.py."
+    },
+    {
+      "surface": "Settings pages after T3 Code (General, Appearance, Chat, Diffs & pull requests, Keybindings, SnapShots, Projects, Source control & issues, Worktrees, Maintenance, Labs, About, Archived) and the Threads model and effort chips",
+      "reason": "Design-first: these choices are kept on this device in localStorage (vellum-settings-prefs and the thread settings store) and have no App Action definitions yet. Existing backed controls keep their actions: theme and follow-up mode use settings.device.update, permissions use terminal.approval.set, and archived threads keep their existing restore and delete handlers."
     }
   ]
 }

@@ -16,7 +16,7 @@
 [data-app-theme]:not([data-app-theme="default"]) .stage::after { display: none; }
 [data-app-theme]:not([data-app-theme="default"]) :is(.set-modal,.settings-page,.profile-card,.bubble,.preview-rail-card) { text-shadow: none; }
 [data-app-theme]:not([data-app-theme="default"]) :is(pre,.code-block) { background-color: var(--code-bg); color: var(--code-ink); }
-[data-app-theme]:not([data-app-theme="default"]) .land-mark { background: none; color: var(--txt2); -webkit-text-fill-color: currentColor; text-shadow: none; }
+html[data-app-theme]:not([data-app-theme="default"]) .landing .land-mark, [data-app-theme]:not([data-app-theme="default"]) .land-mark { background: none; color: var(--txt2); -webkit-text-fill-color: currentColor; text-shadow: none; }
 [data-app-theme]:not([data-app-theme="default"]) ::selection { background: var(--ember); color: var(--onember); }
 [data-app-theme]:not([data-app-theme="default"]) :is(.btn,.cfg-input,.v-select-trigger) { border-radius: var(--ui-control-radius); }
 @media (max-width: 560px) {

@@ -32,16 +32,26 @@ class _Session:
 
 
 _sessions: dict[str, _Session] = {}
+_kept: dict[str, str] = {}
 
 
 @contextlib.contextmanager
-def tools_session(thread_id: str, model: str) -> Iterator[dict[str, str]]:
-    token = secrets.token_urlsafe(32)
+def tools_session(thread_id: str, model: str, *, keep: str = "") -> Iterator[dict[str, str]]:
+    """``keep``: the key of an app held open between replies (agent.cli_engines.protocols). Its token stays the
+    same, so the open app keeps its tools, and follows each reply's context until release(keep)."""
+    token = (_kept.get(keep) if keep else None) or secrets.token_urlsafe(32)
     _sessions[token] = _Session(contextvars.copy_context(), thread_id, model)
+    if keep:
+        _kept[keep] = token
     try:
         yield {"url": f"http://127.0.0.1:{os.environ.get('API_PORT') or 8000}{PATH}", "token": token}
     finally:
-        _sessions.pop(token, None)
+        if not keep:
+            _sessions.pop(token, None)
+
+
+def release(keep: str) -> None:
+    _sessions.pop(_kept.pop(keep, ""), None)
 
 
 def session_for(authorization: str | None) -> _Session | None:
