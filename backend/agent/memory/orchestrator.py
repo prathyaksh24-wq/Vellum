@@ -57,6 +57,10 @@ DEFAULT_MEMORY_SETTINGS: dict[str, bool | int] = {
     # A cloud model the user picked as Vellum's own brain may read private memories. Cloud coding agents
     # (Claude Code, Codex, ACP) never do: they only get shareable memories and the chat's project.
     "cloud_brain_private": True,
+    # When the local model can't do a task, a free cloud model finishes it (agent.handoffs), and Vellum
+    # saves the steps as a "Learned by Vellum" skill.
+    "handoff_enabled": True,
+    "learn_from_handoffs": True,
     # Retention: inferred memories and history archive after this many days,
     # then are distilled into a digest and permanently deleted.
     "archive_after_days": 30,

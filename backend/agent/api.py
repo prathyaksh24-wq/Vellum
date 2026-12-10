@@ -3532,6 +3532,24 @@ async def list_skills_catalog() -> dict[str, Any]:
     return _skill_surface().catalog()
 
 
+@router.get("/skills/learned")
+async def learned_skills_list() -> dict[str, Any]:
+    from agent import handoffs
+
+    skills = await asyncio.to_thread(handoffs.learned_skills)
+    return {"skills": skills, "local": await asyncio.to_thread(handoffs.local_label), "needed": handoffs.WINS_TO_GRADUATE}
+
+
+@router.get("/handoffs/{handoff_id}")
+async def handoff_detail(handoff_id: str) -> dict[str, Any]:
+    from agent import handoffs
+
+    record = await asyncio.to_thread(handoffs.handoff, handoff_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Hand-off not found")
+    return record
+
+
 @router.post("/skills/action")
 async def mutate_skill(payload: dict[str, Any]) -> dict[str, Any]:
     try:
@@ -7375,6 +7393,8 @@ class MemorySettingsRequest(BaseModel):
     use_archived_memories: bool | None = None
     include_sensitive: bool | None = None
     cloud_brain_private: bool | None = None
+    handoff_enabled: bool | None = None
+    learn_from_handoffs: bool | None = None
     archive_after_days: int | None = None
     delete_after_days: int | None = None
 
@@ -7719,6 +7739,12 @@ async def memory_growth() -> dict[str, Any]:
     def view() -> dict[str, Any]:
         body = dict(growth_view(_memory_orchestrator.store))
         body["dreams"] = journal(_memory_orchestrator.store)
+        try:
+            from agent import handoffs
+
+            body["handoffs"] = handoffs.growth()
+        except Exception:  # noqa: BLE001 - growth still shows without hand-offs
+            _LOGGER.warning("Hand-off growth failed", exc_info=True)
         return body
 
     return await asyncio.to_thread(view)

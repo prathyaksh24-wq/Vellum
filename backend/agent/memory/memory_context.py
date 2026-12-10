@@ -178,6 +178,8 @@ def build_memory_block(thread_id: str, *, query: str = "", active_project: str |
             "how you respond — their tone, depth, and what they care about. Do not recite it "
             "back unless they ask what you remember.\n\n" + user_model
         )
+    if audience == "cloud":
+        _record_sent(thread_id, orchestrator, user_model=bool(user_model), shareable_only=shareable_only, packet=None, query=query)
     if not needs_recall(query):
         return "\n\n".join(parts).strip()[:6000]  # "hi", "thanks": nothing to look up
     try:
@@ -196,6 +198,8 @@ def build_memory_block(thread_id: str, *, query: str = "", active_project: str |
         )
         if announce:
             _emit_recall(thread_id, query, status="completed", packet=packet)
+        if audience == "cloud":
+            _record_sent(thread_id, orchestrator, user_model=bool(user_model), shareable_only=shareable_only, packet=packet, query=query)
         packet_block = _format_memory_packet(packet)
         if packet_block:
             parts.append(packet_block)
@@ -204,6 +208,49 @@ def build_memory_block(thread_id: str, *, query: str = "", active_project: str |
     # Snapshots are derived from this same store. Do not inject a duplicate copy
     # (or silently revive a deleted fact from a stale generated file).
     return "\n\n".join(parts).strip()[:6000]
+
+
+# What the latest cloud-audience prompt of each chat carried, for the hand-off's "Shared" list.
+_SENT: dict[str, dict[str, Any]] = {}
+
+
+def _record_sent(thread_id: str, orchestrator, *, user_model: bool, shareable_only: bool,
+                 packet: dict[str, Any] | None, query: str = "") -> None:
+    memories = [item for item in (packet or {}).get("saved_memories") or [] if isinstance(item, dict)]
+    private_kept = 0
+    if shareable_only:
+        try:
+            with orchestrator.store._connect() as conn:  # noqa: SLF001 - one count, same store
+                private_kept = int(conn.execute(
+                    "SELECT COUNT(*) FROM memory_items WHERE status='saved' AND sensitivity='private'").fetchone()[0])
+        except Exception:  # noqa: BLE001 - a missing count only shortens the list
+            private_kept = 0
+    while len(_SENT) >= 200:
+        _SENT.pop(next(iter(_SENT)), None)
+    _SENT[str(thread_id)] = {
+        "profile": user_model,
+        "memories": [{"title": str(item.get("title") or item.get("text") or "")[:80],
+                      "private": item.get("sensitivity") == "private"} for item in memories],
+        "private_kept": private_kept, "shareable_only": shareable_only, "query": str(query or "")[:200],
+    }
+
+
+def sent_to_cloud(thread_id: str, query: str = "") -> tuple[list[str], list[str]]:
+    """(shared, kept): what a hand-off's cloud model was given from memory, and what stayed on this computer."""
+    sent = _SENT.get(str(thread_id)) or {}
+    if sent.get("query") != str(query or "")[:200]:
+        sent = {}  # memory was not loaded for this message
+    shared = ["This chat"]
+    if sent.get("profile"):
+        shared.append("What Vellum knows about you (summary)")
+    shared += [f"Memory: {item['title']}" + (" (private)" if item["private"] else "") for item in sent.get("memories", [])]
+    kept: list[str] = []
+    if sent.get("shareable_only"):
+        kept.append("What Vellum knows about you (summary)")
+        if sent.get("private_kept"):
+            count = sent["private_kept"]
+            kept.append(f"{count} private {'memory' if count == 1 else 'memories'}")
+    return shared, kept
 
 
 # Small talk never needs a memory lookup (or a "recalling" step in the chat).

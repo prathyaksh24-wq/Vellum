@@ -219,3 +219,25 @@ test('plugin switch responds immediately and unlocks after the receipt without w
   expect(toggle.disabled).toBe(false);
   expect(refresh).toHaveBeenCalledOnce();
 });
+
+test('skills Vellum learned from hand-offs are listed apart and changed through their App Action',async()=>{
+  const learned={name:'order-food-on-swiggy',title:'Order food on Swiggy',taught_by:'Nemotron 3 Ultra',created_at:'2026-12-10T08:00:00+00:00',status:'learning',
+    used:1,worked:1,failed:0,needed:3,stopped:false,sensitivity:'private',steps:['Search the restaurant with swiggy_search.','Confirm the total before placing the order.']};
+  window.VellumApi.plugins.learnedSkills=vi.fn(async()=>({skills:[learned],local:'Gemma',needed:3}));
+  window.VellumApi.appActions={dispatch:vi.fn(async()=>({status:'applied'}))};
+  window.VellumApi.plugins.skillsCatalog.mockResolvedValue({items:[{name:'order-food-on-swiggy',description:'Learned'},{name:'real-skill',description:'Actual description'}],next_cursor:null});
+  await render({initialRoute:{v:'skills'}});
+  expect(host.textContent).toContain('Learned by Vellum');
+  expect(host.textContent).toContain('Written when a cloud model finished a task Gemma couldn’t.');
+  const tile=[...host.querySelectorAll('.sk3')].find(node=>node.textContent.includes('Order food on Swiggy'));
+  expect(tile.querySelector('.lsk-pill').textContent).toBe('Learning');
+  // Learned skills are not listed again under Installed.
+  expect([...host.querySelectorAll('.sk3')].filter(node=>node.textContent.includes('order-food-on-swiggy'))).toHaveLength(0);
+  await click(tile);
+  expect(host.textContent).toContain('Steps Gemma follows');
+  expect(host.textContent).toContain('After 3 wins Gemma handles it without the cloud (1 of 3 so far).');
+  await click(button('Stop using'));
+  expect(window.VellumApi.appActions.dispatch).toHaveBeenCalledWith({action_id:'skills.learned.update',arguments:{name:'order-food-on-swiggy',change:'stop'}},{source:'ui'});
+  await click(button('Shareable'));
+  expect(window.VellumApi.appActions.dispatch).toHaveBeenLastCalledWith({action_id:'skills.learned.update',arguments:{name:'order-food-on-swiggy',change:'shareable'}},{source:'ui'});
+});

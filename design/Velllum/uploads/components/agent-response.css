@@ -290,3 +290,21 @@
 .agent-background-dot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.7;animation:agent-background-pulse 1.6s ease-in-out infinite}
 @keyframes agent-background-pulse{0%,100%{opacity:.25}50%{opacity:.85}}
 @media (prefers-reduced-motion: reduce){.agent-background-dot{animation:none}}
+/* Hand-offs and learned skills (agent/handoffs.py): chips under the answer, styled like "Recalled from memory". */
+.agent-handoff{font-size:13px;color:var(--agent-muted);margin-top:14px;display:grid;gap:2px}
+.agent-handoff+.agent-handoff{margin-top:0}
+.agent-handoff-chips{display:flex;flex-wrap:wrap;align-items:center;gap:2px 18px}
+.agent-handoff-chip{display:inline-flex;align-items:center;gap:7px;min-height:30px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+button.agent-handoff-chip{cursor:pointer}
+button.agent-handoff-chip:hover,button.agent-handoff-chip[aria-expanded="true"]{color:var(--t1,inherit)}
+button.agent-handoff-chip:focus-visible,.agent-handoff-rate button:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:3px;border-radius:4px}
+.agent-handoff-chip b{font-weight:500;color:var(--t1,inherit)}
+.agent-handoff-pending{opacity:.75}
+.agent-handoff-shared{margin:2px 0 6px;padding:10px 12px;border:1px solid var(--line,rgba(255,255,255,.075));border-radius:10px;max-width:560px;line-height:1.55;display:grid;gap:4px}
+.agent-handoff-shared ul{list-style:none;margin:0 0 6px;padding:0;color:var(--t1,inherit)}
+.agent-handoff-shared ul.agent-handoff-kept{color:var(--agent-muted)}
+.agent-handoff-shared li::before{content:"· ";color:var(--agent-muted)}
+.agent-handoff-rate{display:inline-flex;align-items:center;gap:6px}
+.agent-handoff-rate button{height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--line2,rgba(255,255,255,.13));background:none;color:inherit;font:inherit;font-size:12px;cursor:pointer}
+.agent-handoff-rate button:hover{color:var(--t1,inherit);background:var(--hover,rgba(255,255,255,.05))}
+.agent-handoff-rate button:disabled{opacity:.5;cursor:default}

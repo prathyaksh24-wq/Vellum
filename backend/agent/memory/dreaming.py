@@ -436,7 +436,8 @@ def _entry(ask: Callable[[str, str], str], changes: list[str]) -> str:
 
 def dream(store: Any, ask: Callable[[str, str], str], *, conversations: Callable[[], list[dict[str, Any]]] = list,
           budget_seconds: float = 1800.0, should_pause: Callable[[], bool] | None = None,
-          project_of: Callable[[str], str] | None = None, new_memories: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+          project_of: Callable[[str], str] | None = None, new_memories: list[dict[str, Any]] | None = None,
+          skill_news: Callable[[str], list[str]] | None = None) -> dict[str, Any]:
     """One night's model pass. Stops early, keeping what it did, when time runs out, the user comes back,
     or the model is away (result["paused"] says which); the next night carries on."""
     _ensure_tables(store)
@@ -459,6 +460,13 @@ def dream(store: Any, ask: Callable[[str, str], str], *, conversations: Callable
     changes = [f"New memory: {m.get('text')}" for m in (new_memories or [])[:8]]
     changes += [f"Lesson for myself: {text}" for text in lessons.get("examples", [])]
     changes += consolidated.get("examples", [])
+    news: list[str] = []
+    if skill_news is not None:
+        try:
+            news = list(skill_news(last_dream_at(store)))[:6]
+        except Exception as exc:  # noqa: BLE001 - the journal can be written without them
+            logger.warning("[MEMORY] learned-skill news failed: %s", exc)
+    changes += news
     if labeled.get("archived"):
         changes.append(f"Set aside {labeled['archived']} one-off requests that are not lasting memories.")
     if labeled.get("labeled"):
@@ -472,7 +480,7 @@ def dream(store: Any, ask: Callable[[str, str], str], *, conversations: Callable
             logger.warning("[MEMORY] dream journal entry failed: %s", exc)
     counts = {"new": len(new_memories or []), "labeled": labeled.get("labeled", 0),
               "set_aside": labeled.get("archived", 0), "merged": consolidated.get("merged", 0),
-              "outdated": consolidated.get("outdated", 0), "lessons": lessons.get("lessons", 0)}
+              "outdated": consolidated.get("outdated", 0), "lessons": lessons.get("lessons", 0), "skills": len(news)}
     result["counts"] = counts
     archived = [*consolidated.get("archived_ids", [])]
     if any(counts.values()) or result["entry"]:
@@ -481,6 +489,15 @@ def dream(store: Any, ask: Callable[[str, str], str], *, conversations: Callable
                 "INSERT INTO dream_journal (created_at, entry, counts, archived_ids, lesson_ids) VALUES (?, ?, ?, ?, ?)",
                 (_now(), result["entry"], json.dumps(counts), json.dumps(archived), json.dumps(lessons.get("lesson_ids", []))))
     return result
+
+
+def last_dream_at(store: Any) -> str:
+    """When the latest dream was written, or a day ago before the first one."""
+    _ensure_tables(store)
+    with store._connect() as conn:
+        row = conn.execute("SELECT MAX(created_at) FROM dream_journal").fetchone()
+    found = row[0] if row else None
+    return found or (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
 
 
 def default_dream(store: Any, *, budget_seconds: float = 1800.0,
@@ -495,5 +512,8 @@ def default_dream(store: Any, *, budget_seconds: float = 1800.0,
     from agent.memory.projects import project_of_thread
 
     lifecycle = ConversationLifecycle(path=Path(REPO_ROOT) / "data" / "ui" / "conversations.json")
+    from agent.handoffs import news as skill_news
+
     return dream(store, ask_model, conversations=lifecycle.list, budget_seconds=budget_seconds,
-                 should_pause=user_is_active, project_of=project_of_thread, new_memories=new_memories)
+                 should_pause=user_is_active, project_of=project_of_thread, new_memories=new_memories,
+                 skill_news=skill_news)

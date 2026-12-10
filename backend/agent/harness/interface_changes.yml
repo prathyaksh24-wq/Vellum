@@ -9,6 +9,11 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-10
+  area: chat
+  summary: When the local model can't do a task (it calls hand_off, or its tool calls keep failing), a free cloud model finishes the turn with the same tools. The live status line says "Handed to <model> · <why>". Under the answer, chips show who solved it, what was shared (opens Sent / Kept on this computer) and the skill Vellum saved from it. The saved skill is listed under Skills as "Learned by Vellum" (Learning, then "<local model> handles it" after three wins, or Retired when it keeps failing), and its detail can stop, resume, delete it or switch it Private / Shareable (private skills are never given to coding agents). When a later answer uses one, a "Used skill" chip asks Worked / Didn't work. The Memory Growth tab has a "What <local model> can do on its own" card, and the dream journal mentions new and graduated skills. The old escalate_to_cloud tool, which saved notes to the retired Obsidian vault, is gone.
+  where: A chat answer's footer; Plugins, Skills, Learned by Vellum; Memory page, Growth tab; Settings, Personalization, Memory (Hand off hard tasks, Learn skills from hand-offs).
+  removed: escalate_to_cloud tool
+- date: 2026-12-10
   area: memory
   summary: Dreaming now uses the memory model. Each night (2 AM, or "Consolidate memories now" on the Memory page, which carries on in the background) it labels new memories, folds duplicate memories into the clearest one, archives memories a newer one makes untrue (a guess never overrules what the user said; pinned memories are never touched), reads recent conversations where a reply failed or went back and forth and saves a standing lesson when one would have avoided it, then writes a short journal entry. It stops when the user comes back or the model is away and carries on the next night. Past-chat search also stays inside a chat's project now - a chat with no project only searches chats with no project.
   where: Memory page, Growth tab, Dream journal (with "Undo this night" on the latest entry); Memory page menu, Consolidate memories now; Automations, Memory dreaming.

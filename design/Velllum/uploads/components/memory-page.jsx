@@ -453,7 +453,7 @@
     </li>)}</ol>;
   }
 
-  const DREAM_COUNTS = [['new', 'new'], ['lessons', 'lesson', 'lessons'], ['merged', 'merged'], ['outdated', 'out of date'], ['labeled', 'sorted'], ['set_aside', 'set aside']];
+  const DREAM_COUNTS = [['new', 'new'], ['lessons', 'lesson', 'lessons'], ['skills', 'skill update', 'skill updates'], ['merged', 'merged'], ['outdated', 'out of date'], ['labeled', 'sorted'], ['set_aside', 'set aside']];
   function dreamCounts(counts) {
     return DREAM_COUNTS.filter(([key]) => counts && counts[key]).map(([key, one, many]) => `${counts[key]} ${counts[key] === 1 ? one : (many || one)}`).join(' · ');
   }
@@ -475,6 +475,32 @@
         </div>
       </li>)}</ol>
         : <p className="mp-muted">After each night’s dream, Vellum writes here what it merged, set aside and learned from its mistakes.</p>}
+    </section>;
+  }
+
+  // Hand-offs (backend agent/handoffs.py): per week, tasks the local model did alone with a learned skill
+  // versus tasks it handed to a cloud model, and the skills it now handles on its own.
+  function HandoffGrowth({handoffs}) {
+    const weeks = handoffs?.weeks || [], skills = handoffs?.skills || [];
+    const local = handoffs?.local || 'Your local model';
+    if (!skills.length && !weeks.some(week => week.handed_off || week.solo)) return null;
+    const most = Math.max(1, ...weeks.map(week => week.handed_off + week.solo));
+    const solo = skills.filter(skill => skill.status === 'solo');
+    const learning = skills.filter(skill => skill.status === 'learning');
+    return <section className="mp-growth-card mp-handoffs">
+      <h3>What {local} can do on its own <span className="mp-muted">fewer hand-offs as it learns</span></h3>
+      <div className="mp-handoff-bars" role="img" aria-label={weeks.map(week => `Week of ${shortDate(week.week)}: ${week.solo} on its own, ${week.handed_off} handed off`).join('; ')}>
+        {weeks.map(week => <div key={week.week} className="mp-handoff-week">
+          <span className="mp-handoff-stack">
+            {week.solo > 0 && <i className="solo" style={{height: `${week.solo / most * 100}%`}}/>}
+            {week.handed_off > 0 && <i className="cloud" style={{height: `${week.handed_off / most * 100}%`}}/>}
+          </span>
+          <span className="mp-muted">{shortDate(week.week)}</span>
+        </div>)}
+      </div>
+      <p className="mp-muted mp-handoff-key"><span className="solo"/>{local} on its own <span className="cloud"/>handed to a cloud model</p>
+      {solo.length > 0 && <ul className="mp-handoff-skills">{solo.map(skill => <li key={skill.name}><span>{skill.title}</span><span className="mp-muted">on its own since {shortDate(skill.graduated_at || skill.created_at)}</span></li>)}</ul>}
+      {learning.length > 0 && <ul className="mp-handoff-skills">{learning.map(skill => <li key={skill.name}><span>{skill.title}</span><span className="mp-muted">learning · {skill.worked} of {skill.needed} wins</span></li>)}</ul>}
     </section>;
   }
 
@@ -512,6 +538,7 @@
         <section className="mp-growth-card"><h3>What it knows</h3>{topics.length ? <TopicBars topics={topics}/> : <p className="mp-muted">No topics yet.</p>}</section>
         <section className="mp-growth-card"><h3>Most recalled</h3><MostRecalled recall={recall}/></section>
       </div>
+      <HandoffGrowth handoffs={growth.handoffs}/>
       <DreamJournal dreams={growth.dreams || []} onMemoryAction={onMemoryAction}/>
       <YouTubeLearning revision={revision}/>
       {Analytics && growth.ledger && <Analytics.ChangeLedger rows={growth.ledger} title="Ledger" subtitle="What changed in memory"/>}
@@ -583,6 +610,8 @@
     ['memory_enabled', 'Enable memory', 'Let Vellum personalize answers from your chats, files and connected apps.', 'When this is off, Vellum neither recalls nor saves memories. What it already knows stays until you delete it.', true],
     ['reference_history_enabled', 'Reference chat history', 'Let Vellum search your past chats when they help with a question.', 'Past chats are searched on this device only, and a turn that uses them shows “Searched past chats”.', true],
     ['save_new_memories', 'Generate memory from chats', 'Let Vellum save what it learns about you as you chat.', 'Things you state directly are saved right away and show “Saved to memory” with an Undo link. Guesses are marked Inferred.', true],
+    ['handoff_enabled', 'Hand off hard tasks', 'When your local model can’t do something, a free cloud model finishes it.', 'Vellum picks the strongest free OpenRouter model and never a paid one. The chat shows who took over and what it was given; private memories go along only when “Private memories for cloud models” is on.', true],
+    ['learn_from_handoffs', 'Learn skills from hand-offs', 'Save how the cloud model did it, so your local model can do it next time.', 'Learned skills are listed under Skills › Learned by Vellum. After three wins your local model handles the task on its own; skills that keep failing are retired.', true],
     ['cloud_brain_private', 'Private memories for cloud models', 'When a cloud model is Vellum’s brain, let it use your private memories too.', 'Your local model always can. Coding agents (Claude Code, Codex and other apps) never get private memories, only shareable ones and the project they work in. Mark any memory Private or Shareable from a chat’s Activity panel.', true],
     ['include_sensitive', 'Include sensitive topics', 'Like health conditions or religious beliefs.', 'When off, sensitive details are skipped when Vellum saves or imports memories.', false],
     ['auto_archive_enabled', 'Automatically manage memory', 'Archives guesses after 30 days, removes them after 90; keeps what you told Vellum.', 'Before removing, Vellum distils what still matters into a short digest. Pinned memories and corrections are never removed.', true],
@@ -682,5 +711,5 @@
   }
 
   window.VellumUI = window.VellumUI || {};
-  Object.assign(window.VellumUI, {MemoryPage, MemorySettings, parseSummaryMarkdown, relativeTime});
+  Object.assign(window.VellumUI, {MemoryPage, MemorySettings, HandoffGrowth, parseSummaryMarkdown, relativeTime});
 })();

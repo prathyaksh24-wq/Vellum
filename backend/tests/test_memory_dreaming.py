@@ -177,7 +177,7 @@ def test_a_night_stops_when_the_model_is_away_and_keeps_what_it_did(store):
 
 def test_a_night_with_nothing_to_do_writes_no_entry(store):
     result = dreaming.dream(store, lambda s, p: '{"lessons": []}', budget_seconds=60)
-    assert result["counts"] == {"new": 0, "labeled": 0, "set_aside": 0, "merged": 0, "outdated": 0, "lessons": 0}
+    assert result["counts"] == {"new": 0, "labeled": 0, "set_aside": 0, "merged": 0, "outdated": 0, "lessons": 0, "skills": 0}
     assert dreaming.journal(store) == []
 
 
@@ -193,3 +193,21 @@ def test_undo_runs_through_the_dreaming_app_action():
         memory_dream_undoer=lambda: undone.append(1) or {"restored": 2, "lessons_archived": 1})
     result = runtime._undo_memory_dream()
     assert undone and result["changed"] and result["restored"] == 2 and result["_message"] == "The last dream was undone."
+
+
+def test_learned_skill_news_goes_into_the_journal(store):
+    prompts, asked_since = [], []
+
+    def ask(system, prompt):
+        prompts.append(prompt)
+        return '{"entry": "Today I learned to order food on Swiggy with help, so next time I can try it myself."}' \
+            if "journal" in system else '{"lessons": []}'
+
+    def news(since):
+        asked_since.append(since)
+        return ["Learned a new skill from a cloud model: Order food on Swiggy."]
+
+    result = dreaming.dream(store, ask, budget_seconds=60, skill_news=news)
+    assert result["counts"]["skills"] == 1 and "Swiggy" in result["entry"]
+    assert asked_since and "Order food on Swiggy" in prompts[-1]
+    assert dreaming.journal(store)[0]["counts"]["skills"] == 1

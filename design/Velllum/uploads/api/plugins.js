@@ -197,6 +197,7 @@
     list: function () { return client.request("/api/plugins", {signal:AbortSignal.timeout(30000)}); },
     setEnabled: function (id, enabled) { return client.request("/api/plugins/" + encodeURIComponent(id) + "/state", client.jsonOptions("POST", {enabled:!!enabled})); },
     skills: function () { return client.request("/api/skills"); },
+    learnedSkills: function () { return client.request("/api/skills/learned"); },
     skillsOverview: function (signal) { return client.request("/api/skills/v2/overview", { signal: signal }); },
     skillsCatalog: function (params, signal) {
       var query = new URLSearchParams(params || {}).toString();

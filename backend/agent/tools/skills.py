@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import PurePosixPath, PureWindowsPath
 
@@ -47,7 +48,15 @@ def _visible_skill_names(registry=None) -> set[str]:
         specialist_owned = get_agent_catalog().specialist_skill_ids()
     except Exception:
         specialist_owned = frozenset()
-    return available - set(specialist_owned)
+    hidden: set[str] = set()
+    try:
+        from agent import handoffs
+
+        if handoffs.CODING_AGENT.get():
+            hidden = handoffs.private_skill_names()
+    except Exception:  # noqa: BLE001 - no learned skills yet
+        hidden = set()
+    return available - set(specialist_owned) - hidden
 
 
 @tool
@@ -106,6 +115,7 @@ def skill_view(name: str, path: str = "") -> str:
         _usage_store().increment_view(name)
         _usage_store().increment_use(name)
     record_current_activation(name, source="skill_view")
+    _note_learned_use(name)
     resolved = _config_store().resolve(package)
     safe_values = {key: _safe_config_value(key, value) for key, value in resolved["values"].items()}
     missing_environment = [
@@ -154,3 +164,23 @@ def _safe_config_value(key: str, value):
     if looks_like_path_key or looks_absolute or value.startswith("~"):
         return "[LOCAL_PATH_CONFIGURED]"
     return value
+
+
+def _note_learned_use(name: str) -> None:
+    """A "Learned by Vellum" skill shaped this turn: score it when the turn ends and show it in the chat."""
+    try:
+        from agent import handoffs
+        from langgraph.config import get_config
+
+        thread_id = str(((get_config() or {}).get("configurable") or {}).get("thread_id") or "")
+        use_id = handoffs.record_use(name, thread_id) if thread_id else ""
+        if not use_id:
+            return
+        skill = handoffs.learned_skill(name) or {}
+        from agent.observability.activity import emit_activity
+
+        emit_activity("skill_used", "skill_view", item_id=f"skill-use-{use_id}", status="completed",
+                      label=f"Used skill · {skill.get('title') or name}", use_id=use_id, skill=name,
+                      title=skill.get("title") or name, learned_at=skill.get("created_at") or "")
+    except Exception:  # noqa: BLE001 - scoring a skill never blocks loading it
+        logging.getLogger(__name__).debug("Recording a learned skill use failed", exc_info=True)

@@ -195,10 +195,10 @@ test('settings rows save each memory preference and the import dialog reviews be
   const onMemorySettings=vi.fn(),onOpenMemory=vi.fn();
   await render(React.createElement(window.VellumUI.MemorySettings,{settings:{memory_enabled:true,include_sensitive:false},onMemorySettings,onMemoryAction,onOpenMemory}));
   const switches=[...host.querySelectorAll('[role="switch"]')];
-  expect(switches.map(node=>node.getAttribute('aria-label'))).toEqual(['Enable memory','Reference chat history','Generate memory from chats','Private memories for cloud models','Include sensitive topics','Automatically manage memory']);
+  expect(switches.map(node=>node.getAttribute('aria-label'))).toEqual(['Enable memory','Reference chat history','Generate memory from chats','Hand off hard tasks','Learn skills from hand-offs','Private memories for cloud models','Include sensitive topics','Automatically manage memory']);
   expect(host.textContent).toContain('Archives guesses after 30 days, removes them after 90; keeps what you told Vellum');
-  await click(switches[0]);await click(switches[3]);await click(switches[4]);await click(switches[5]);
-  expect(onMemorySettings.mock.calls.map(call=>call[0])).toEqual([{memory_enabled:false},{cloud_brain_private:false},{include_sensitive:true},{auto_archive_enabled:false}]);
+  await click(switches[0]);await click(switches[3]);await click(switches[4]);await click(switches[5]);await click(switches[6]);await click(switches[7]);
+  expect(onMemorySettings.mock.calls.map(call=>call[0])).toEqual([{memory_enabled:false},{handoff_enabled:false},{learn_from_handoffs:false},{cloud_brain_private:false},{include_sensitive:true},{auto_archive_enabled:false}]);
   await click(button('Open'));
   expect(onOpenMemory).toHaveBeenCalled();
   await click(button('Start import'));
