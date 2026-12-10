@@ -128,6 +128,7 @@
 <script src="components/agent-catalog.js"></script>
 <script src="components/bot-face.js"></script>
 <script src="api/bots.js"></script>
+<script src="api/bot-routines.js"></script>
 <script src="api/engines.js"></script>
 <script src="api/github.js"></script>
 <script src="api/providers.js"></script>
@@ -10166,6 +10167,37 @@ const [slashSkills, setSlashSkills] = useState([]);
       }).catch(() => { botLoadingRef.current[convo.id] = false; });
     });
   }, [shellMode, agentConvos, activeConvo]);
+  // A bot's routine posts its report into the bot's chat on the server (agent.bots.routines): bring new
+  // reports into the chats loaded here, so the next autosave carries them and the chat shows them.
+  const routineReportsRef = useRef({since:Date.now() - 10 * 60000, seen:{}});
+  useEffect(() => {
+    if (!FEATURE_FLAGS.realConversations || shellMode !== 'bots' || !window.VellumApi?.botRoutines) return;
+    let stopped = false;
+    const pull = () => window.VellumApi.botRoutines.list().then(data => {
+      const state = routineReportsRef.current;
+      const fresh = (data?.runs || []).filter(run => run.report?.state === 'posted' && run.report.threadId && !state.seen[run.id] && (run.finishedAt || 0) >= state.since);
+      fresh.forEach(run => {
+        state.seen[run.id] = true;
+        API.conversations.get(run.report.threadId).then(result => {
+          const record = result?.conversation;
+          if (stopped || !record) return;
+          const agentId = String(record.agent_id || run.botId), serverMessages = Array.isArray(record.messages) ? record.messages : [];
+          setAgentConvos(current => {
+            const list = current[agentId] || [];
+            const convo = list.find(c => c.id === record.id);
+            if (!convo) return {...current, [agentId]: [{id:record.id, title:record.title || 'Chat', when:'', model:record.model || '', reasoning_mode:record.reasoning_mode || '', updated_at:record.updated_at || '', messages:serverMessages, history_loaded:true}, ...list]};
+            const have = new Set((convo.messages || []).map(m => m.id));
+            const add = serverMessages.filter(m => m && m.routine && !have.has(m.id));
+            if (!add.length) return current;
+            return {...current, [agentId]: list.map(c => c.id === convo.id ? {...c, messages:[...(c.messages || []), ...add]} : c)};
+          });
+        }).catch(() => { state.seen[run.id] = false; });
+      });
+    }).catch(() => {});
+    pull();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 15000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [shellMode]);
   // "@Bot" in a Vellum message hands the message to that bot and opens its chat in Bots mode.
   const handoffToBot = (reference, text, attach, opts = {}) => {
     const id = reference.id, label = reference.label || botDisplayName(availableAgents.find(a => a.id === id)?.name);

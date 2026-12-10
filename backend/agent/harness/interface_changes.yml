@@ -9,6 +9,10 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-10
+  area: bots
+  summary: Bots' routines now really run. A routine belongs to one bot and runs on its schedule (once, daily or weekdays, every N minutes, monthly, yearly or a cron rule) while Vellum is open; each run is an ordinary turn of that bot on its own engine, and its report is posted in the bot's chat (a run with nothing to tell posts nothing). After the computer slept, the newest missed run still goes if it is under 12 hours late and the rest show as one Missed row. A failed run is retried once, a run stops at its limit (3 hours by default), and a failed or missed run marks the routine Needs you until it is opened. Run now works. A bot can add, change, pause, run or delete its routines when asked in chat. Deleting a bot deletes its routines. Routines saved on this device before are moved into Vellum once. This is Bots mode only; Vellum's Scheduled tasks are unchanged.
+  where: Bots mode, Automations (list, calendar and the routine drawer); a bot's panel, Routines; or ask the bot in its chat.
+- date: 2026-12-10
   area: memory
   summary: Dreaming now uses the memory model. Each night (2 AM, or "Consolidate memories now" on the Memory page, which carries on in the background) it labels new memories, folds duplicate memories into the clearest one, archives memories a newer one makes untrue (a guess never overrules what the user said; pinned memories are never touched), reads recent conversations where a reply failed or went back and forth and saves a standing lesson when one would have avoided it, then writes a short journal entry. It stops when the user comes back or the model is away and carries on the next night. Past-chat search also stays inside a chat's project now - a chat with no project only searches chats with no project.
   where: Memory page, Growth tab, Dream journal (with "Undo this night" on the latest entry); Memory page menu, Consolidate memories now; Automations, Memory dreaming.

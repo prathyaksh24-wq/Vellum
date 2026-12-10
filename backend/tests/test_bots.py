@@ -115,10 +115,17 @@ def test_roles_include_starting_points_and_built_in_agents():
     assert "instructions" not in roles["books"]
 
 
+def _temp_routines(tmp_path, monkeypatch):
+    """Deleting a bot deletes its routines: keep those in the test's own folder."""
+    from agent.bots.routines import store as routines_module
+    monkeypatch.setattr(routines_module, "_instance", routines_module.RoutineStore(tmp_path / "routines.json"))
+
+
 def test_bots_api(tmp_path, monkeypatch):
     from agent import api
     store = BotStore(tmp_path / "bots.json")
     monkeypatch.setattr(store_module, "_instance", store)
+    _temp_routines(tmp_path, monkeypatch)
     app = FastAPI()
     app.include_router(api.router)
     client = TestClient(app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 50000))
@@ -158,6 +165,7 @@ def test_bot_app_actions_make_change_and_delete_after_confirming(tmp_path, monke
     from agent.app_actions.runtime import AppActionRuntime
     store = BotStore(tmp_path / "bots.json")
     monkeypatch.setattr(store_module, "_instance", store)
+    _temp_routines(tmp_path, monkeypatch)
     runtime = AppActionRuntime()
     context = AppActionContext(source="nlp", invocation_conversation_id="chat-1")
     run = (lambda action_id, **arguments: runtime.dispatch(AppActionRequest(action_id=action_id, arguments=arguments), context))

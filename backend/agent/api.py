@@ -1614,6 +1614,9 @@ async def lifespan(app: FastAPI):
         # Connector sign-ins renew themselves even when nobody uses them.
         from agent.plugins.grant_refresh import start_keep_alive
         app.state.connector_keep_alive = start_keep_alive()
+        # Bots-mode routines run on their own scheduler (Vellum's Scheduled tasks are separate).
+        from agent.bots.routines.runtime import start_routines
+        await start_routines()
     try:
         yield
     finally:
@@ -1624,6 +1627,8 @@ async def lifespan(app: FastAPI):
         warmup = getattr(app.state, "local_warmup", None)
         if warmup is not None:
             warmup.cancel()
+        from agent.bots.routines.runtime import stop_routines
+        await stop_routines()
         await _finish_waiting_memory_work()
         set_server_loop(None)
         if scheduler is not None:
@@ -4001,7 +4006,115 @@ async def delete_bot(bot_id: str) -> dict[str, Any]:
     """Delete a bot. Its chats stay as archived conversations (the UI archives them); its computer is kept
     until the user wipes it, because those files are theirs."""
     from agent.bots import bot_store
-    return await asyncio.to_thread(_bot_call, bot_store().delete, bot_id)
+    from agent.bots.routines import routine_store
+    result = await asyncio.to_thread(_bot_call, bot_store().delete, bot_id)
+    await asyncio.to_thread(_routine_call, routine_store().delete_for_bot, bot_id)  # its routines and runs go with it
+    return result
+
+
+# ---------- Bots-mode routines (after OpenMausBot / Grok Bot; Vellum's Scheduled tasks are separate) ----------
+
+def _routine_call(fn, *args):
+    from agent.bots.routines import RoutineError
+    try:
+        return fn(*args)
+    except RoutineError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bots/routines")
+async def list_bot_routines(bot_id: str | None = None, since: int | None = None) -> dict[str, Any]:
+    """Every routine of the user's bots (or one bot's) and their runs, newest last."""
+    from agent.bots.routines import routine_store
+    return await asyncio.to_thread(_routine_call, lambda: routine_store().view(bot_id=bot_id, since=since))
+
+
+@router.post("/bots/routines", status_code=201)
+async def create_bot_routine(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots import bot_store
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.runtime import routine_scheduler
+    if not await asyncio.to_thread(_bot_call, bot_store().get, str(payload.get("botId") or "")):
+        raise HTTPException(status_code=404, detail={"code": "BOT_NOT_FOUND", "message": "That bot doesn't exist."})
+    routine = await asyncio.to_thread(_routine_call, routine_store().create, payload)
+    routine_scheduler().poke()
+    return {"routine": routine}
+
+
+@router.patch("/bots/routines/{routine_id}")
+async def update_bot_routine(routine_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.runtime import routine_scheduler
+    routine = await asyncio.to_thread(_routine_call, routine_store().update, routine_id, payload)
+    routine_scheduler().poke()
+    return {"routine": routine}
+
+
+@router.delete("/bots/routines/{routine_id}")
+async def delete_bot_routine(routine_id: str) -> dict[str, Any]:
+    from agent.bots.routines import routine_store
+    if not await asyncio.to_thread(_routine_call, routine_store().delete, routine_id):
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "That routine doesn't exist."})
+    return {"ok": True}
+
+
+@router.post("/bots/routines/set-all")
+async def set_all_bot_routines(payload: dict[str, Any]) -> dict[str, Any]:
+    """Pause all or Resume all, for every bot or one (botId)."""
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.runtime import routine_scheduler
+    count = await asyncio.to_thread(_routine_call, lambda: routine_store().set_all(payload.get("enabled") is not False, bot_id=payload.get("botId")))
+    routine_scheduler().poke()
+    return {"count": count}
+
+
+@router.post("/bots/routines/{routine_id}/run", status_code=201)
+async def run_bot_routine_now(routine_id: str) -> dict[str, Any]:
+    """Run now: real work, separate from the schedule."""
+    from agent.bots.routines.runtime import routine_scheduler
+    run = _routine_call(routine_scheduler().run_now, routine_id)  # on the loop: it starts the run's task
+    if run is None:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "That routine doesn't exist."})
+    return {"run": run}
+
+
+@router.get("/bots/routines/wake")
+async def bot_routines_wake() -> dict[str, Any]:
+    """Whether to keep the computer awake: a run is working, or one comes due within the hour."""
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.store import ACTIVE
+    store = routine_store()
+    runs, routines = await asyncio.to_thread(lambda: (_routine_call(store.runs), _routine_call(store.routines)))
+    if any(run["status"] in ACTIVE for run in runs):
+        return {"hold": True, "reason": "running"}
+    import time as _time
+    now = int(_time.time() * 1000)
+    due = [r["nextRunAt"] for r in routines if r.get("enabled") and r.get("nextRunAt")]
+    soonest = min(due, default=None)
+    if soonest is not None and soonest - now <= 3_600_000:
+        return {"hold": True, "reason": "due", "at": soonest}
+    return {"hold": False}
+
+
+@router.post("/bots/routine-runs/seen-all")
+async def bot_routine_runs_seen_all() -> dict[str, Any]:
+    from agent.bots.routines import routine_store
+    return {"runs": await asyncio.to_thread(_routine_call, routine_store().mark_all_seen)}
+
+
+@router.post("/bots/routine-runs/{run_id}/{action}")
+async def bot_routine_run_action(run_id: str, action: str) -> dict[str, Any]:
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.runtime import routine_scheduler
+    if action == "cancel":
+        run = await routine_scheduler().cancel(run_id)
+    elif action == "seen":
+        run = await asyncio.to_thread(_routine_call, routine_store().mark_seen, run_id)
+    else:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Unknown run action."})
+    if run is None:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "No such active run."})
+    return {"run": run}
 
 
 def _inbox_call(fn, *args):
