@@ -424,3 +424,72 @@ def test_an_answer_written_without_tools_teaches_nothing(store):
     acting = [*messages[:3], AIMessage(content="", response_metadata={"vellum_handoff": handoff_id},
                                        tool_calls=[{"name": "app_action", "args": {"action_id": "notion.mcp.execute"}, "id": "n"}])]
     assert handoffs.acted(acting) and handoffs.tools_used(acting) == []
+
+
+def _after_handoff(handoff_id, follow_up):
+    """A chat whose previous answer came from a hand-off, then the user's next message."""
+    return [HumanMessage(content="add lunch to my calendar", id="h1"), _call("hand_off", {"reason": "no calendar skill"}, "a"),
+            ToolMessage(content="Handing this over.", tool_call_id="a"),
+            AIMessage(content="Added lunch at 1 pm.", response_metadata={"vellum_handoff": handoff_id}),
+            HumanMessage(content=follow_up, id="h2")]
+
+
+def test_a_follow_up_after_a_hand_off_tells_the_local_model_who_answered(store, monkeypatch):
+    monkeypatch.setattr(handoffs, "label", lambda model: {"nvidia/free-a:free": "Free A"}.get(model, model))
+    handoff_id, _ = handoffs.begin("t1", "h1", model="nvidia/free-a:free", reason="no calendar skill", shared=[], kept=[])
+    note = handoffs.followup_note(_after_handoff(handoff_id, "move it to 2 pm"))
+    assert note.startswith("Your previous answer in this chat was written by Free A: you handed that task to it (no calendar skill).")
+    assert "call hand_off right away" in note and "answer it yourself" in note
+    # Only the answer just before: once the local model answered a message itself, the note is gone.
+    later = [*_after_handoff(handoff_id, "thanks"), AIMessage(content="You're welcome."), HumanMessage(content="move it", id="h3")]
+    assert handoffs.followup_note(later) == ""
+    # A hand-off where every model stopped has nobody to go back to.
+    handoffs.give_up(handoff_id)
+    assert handoffs.followup_note(_after_handoff(handoff_id, "move it to 2 pm")) == ""
+
+
+def test_a_follow_up_hands_back_to_the_model_that_solved_it(store, chain):
+    assert handoffs.chain_for("t1")[0] == "cli/claude/claude-haiku-5-5"
+    handoff_id, _ = handoffs.begin("t1", "h1", model="cli/claude/claude-haiku-5-5", reason="r", shared=[], kept=[])
+    handoffs.switch(handoff_id, "nvidia/free-a:free")  # Haiku stopped and Free A finished it
+    assert handoffs.chain_for("t1") == ["nvidia/free-a:free", "cli/claude/claude-haiku-5-5", "cli/codex/gpt-6-luna", "nvidia/free-b:free"]
+    assert handoffs.target_model("t1") == "nvidia/free-a:free" and handoffs.target_model("other-chat") == "cli/claude/claude-haiku-5-5"
+    handoffs.give_up(handoff_id)
+    assert handoffs.chain_for("t1")[0] == "cli/claude/claude-haiku-5-5"
+
+
+def test_the_local_model_sees_the_follow_up_note_in_a_real_turn(store, monkeypatch):
+    from langchain_core.runnables import RunnableLambda
+    from langgraph.checkpoint.memory import InMemorySaver
+    from agent.graph import agent as graph
+
+    monkeypatch.setattr(graph, "_make_context_node", lambda **kw: RunnableLambda(lambda state: {}))
+    monkeypatch.setattr(graph, "vellum_prompt", lambda state, *a, **kw: list(state["messages"]))
+    monkeypatch.setattr(handoffs, "enabled", lambda: True)
+    monkeypatch.setattr(handoffs, "label", lambda model: "Free A")
+    from types import SimpleNamespace
+    entry = SimpleNamespace(id="ollama/test", provider="ollama", context=4096, tool_calling_compatibility="compatible")
+    monkeypatch.setattr(graph, "get_provider_registry", lambda: SimpleNamespace(resolve=lambda _: entry, current_model=lambda: entry))
+    handoff_id, _ = handoffs.begin("chat-1", "h1", model="nvidia/free-a:free", reason="no calendar skill", shared=[], kept=[])
+    seen = []
+
+    class Local:
+        max_tokens = 512
+
+        def bind_tools(self, *a, **kw):
+            return self
+
+        def invoke(self, messages, *a, **kw):
+            seen.append([str(m.content) for m in messages if m.type == "system"])
+            return AIMessage(content="Moved it to 2 pm.")
+
+    def look(when: str) -> str:
+        """Fixture tool."""
+        return when
+
+    from langchain_core.tools import StructuredTool
+    runtime = graph._build_agent_runtime(llm=Local(), tools=[StructuredTool.from_function(look, name="look", description="Fixture")],
+                                         checkpointer=InMemorySaver(), runtime_model="ollama/test", deferred_names=set())
+    history = _after_handoff(handoff_id, "move it to 2 pm")
+    runtime.invoke({"messages": history}, {"configurable": {"thread_id": "chat-1"}, "recursion_limit": 20})
+    assert any(note.startswith("Your previous answer in this chat was written by Free A") for note in seen[0])

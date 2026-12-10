@@ -10,6 +10,10 @@ when the local model finished without handing off (or the user said it worked), 
 handed off again (or the user said it didn't work). Three wins and the local model "handles it on its
 own"; failing more than winning (at least twice) retires the skill so the task is handed off again.
 
+The next message goes back to the local model, with the hand-off's answer in the chat. It is told who wrote that
+answer, so a follow-up on the same hard work is handed straight back (to the model that solved it) instead of
+failing first; anything it can do itself, it does.
+
 The chat shows all of this through activity items: ``handoff`` (who took over, why, what was shared) and
 ``skill_used`` (which learned skill shaped the answer, with Worked / Didn't work).
 """
@@ -253,10 +257,55 @@ def candidates() -> list[str]:
     return list(_cached("chain", 30, make))
 
 
-def target_model() -> str | None:
-    """The model that takes over first, or None when there is none (no coding agent, no OpenRouter key)."""
+def solver(thread_id: str) -> str:
+    """The model that finished this chat's latest hand-off, or "" (none yet, or every model stopped)."""
+    if not thread_id:
+        return ""
+    with closing(_connect()) as db:
+        row = db.execute("SELECT model, learn_state FROM handoffs WHERE thread_id=? ORDER BY created_at DESC LIMIT 1",
+                         (thread_id,)).fetchone()
+    return str(row["model"] or "") if row and row["learn_state"] != "gave_up" else ""
+
+
+def chain_for(thread_id: str = "") -> list[str]:
+    """candidates(), with the model that solved this chat's last hand-off first: a follow-up goes back to it."""
     chain = candidates()
+    last = solver(thread_id)
+    return [last, *[model for model in chain if model != last]] if last in chain else chain
+
+
+def target_model(thread_id: str = "") -> str | None:
+    """The model that takes over first, or None when there is none (no coding agent, no OpenRouter key)."""
+    chain = chain_for(thread_id)
     return chain[0] if chain else None
+
+
+def previous_handoff(messages: list[Any]) -> dict[str, Any] | None:
+    """The hand-off that wrote the answer to the user's previous message, if one did (and finished)."""
+    items = list(messages or [])
+    earlier = items[:len(items) - len(_turn_messages(items))][:-1]  # before the message the user just sent
+    for message in reversed(earlier):
+        if getattr(message, "type", "") in {"human", "user"} and not str(getattr(message, "id", "") or "").startswith("steer-"):
+            return None
+        handoff_id = (getattr(message, "response_metadata", None) or {}).get("vellum_handoff")
+        if handoff_id:
+            record = handoff(str(handoff_id))
+            usable = record and record["model"] and record["learn_state"] != "gave_up" and record["reason"] != "using the computer"
+            return record if usable else None
+    return None
+
+
+def followup_note(messages: list[Any]) -> str:
+    """For the local model, when its previous answer came from a hand-off: hand a follow-up on that same work
+    straight back instead of failing at it first, and keep everything else. The model decides which it is."""
+    record = previous_handoff(messages)
+    if record is None:
+        return ""
+    who = label(record["model"]) or "a cloud model"
+    return (f"Your previous answer in this chat was written by {who}: you handed that task to it ({record['reason']}). "
+            "If the user's new message continues that same work and needs what you couldn't do, call hand_off right away, "
+            "before trying it yourself, and give the reason. If it's something you can do (a question about that answer, "
+            "a summary, a small change, or something new), answer it yourself.")
 
 
 def label(model_id: str | None) -> str:

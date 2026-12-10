@@ -1069,6 +1069,11 @@ def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for
             target, reason = _handoff_target(state)
             if target and target != _GAVE_UP and not target.startswith("cli/"):
                 messages.append(SystemMessage(content=_handoff_note(target, reason)))
+            elif not target:
+                from agent import handoffs
+                note = handoffs.followup_note(state.get("messages", [])) if handoffs.enabled() else ""
+                if note:
+                    messages.append(SystemMessage(content=note))
         if final_answer:
             messages.append(SystemMessage(content=instruction or FINAL_ANSWER_INSTRUCTION))
         history = list(state.get("messages", []))
@@ -1573,8 +1578,9 @@ def _handoff_target(state) -> tuple[str | None, str]:
     reason = handoffs.wanted(messages) if handoffs.enabled() else ""
     if not reason:
         return None, ""
-    tried = {model for model, _ in _FAILED.get(_turn_key(state), [])}
-    target = next((model for model in handoffs.candidates() if model not in tried), None)
+    key = _turn_key(state)
+    tried = {model for model, _ in _FAILED.get(key, [])}
+    target = next((model for model in handoffs.chain_for(key[0]) if model not in tried), None)
     return (target or (_GAVE_UP if tried else None)), reason
 
 

@@ -21,7 +21,13 @@ def hand_off(reason: str) -> str:
         return "You are already a cloud model. Continue the task yourself."
     if not handoffs.enabled():
         return "Hand-offs are turned off in Settings > Memory. Continue the task yourself, or tell the user what you could not do."
-    target = handoffs.target_model()
+    try:
+        from langgraph.config import get_config
+
+        thread_id = str(((get_config() or {}).get("configurable") or {}).get("thread_id") or "")
+    except Exception:  # noqa: BLE001 - outside a graph run
+        thread_id = ""
+    target = handoffs.target_model(thread_id)
     if not target:
         return ("No model is available to hand this to (sign in to Claude Code or Codex, or add an OpenRouter key). "
                 "Continue the task yourself, or tell the user what you could not do.")
