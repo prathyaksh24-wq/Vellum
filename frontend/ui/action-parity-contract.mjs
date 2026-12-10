@@ -94,6 +94,7 @@ export const SOURCE_FILES = [
   "design/Velllum/uploads/components/github.jsx",
   "design/Velllum/uploads/components/github-workspace.jsx",
   "design/Velllum/uploads/components/github-details.jsx",
+  "design/Velllum/uploads/components/activity-panel.jsx",
   "design/Velllum/uploads/components/t3-settings.jsx",
   "design/Velllum/uploads/components/airtable.jsx",
   "design/Velllum/uploads/components/notion.jsx",

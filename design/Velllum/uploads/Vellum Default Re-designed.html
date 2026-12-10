@@ -19,7 +19,7 @@
 <script type="text/babel" data-presets="react" src="components/app-theme-settings.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/v-select.jsx"></script>
 <link rel="stylesheet" href="components/workspace-controller.css"/>
-<link rel="stylesheet" href="components/activity-panel.css?v=20261209-activity1"/>
+<link rel="stylesheet" href="components/activity-panel.css?v=20261210-activity2"/>
 <link rel="stylesheet" href="components/workspace-views.css"/>
 <script src="components/workspace-resources.js"></script>
 <script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261209-activity1"></script>
@@ -59,7 +59,7 @@
 <script src="components/github-diff.js"></script>
 <script type="text/babel" data-presets="react" src="components/github-workspace.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/github-details.jsx"></script>
-<script type="text/babel" data-presets="react" src="components/activity-panel.jsx?v=20261209-activity1"></script>
+<script type="text/babel" data-presets="react" src="components/activity-panel.jsx?v=20261210-activity2"></script>
 <script type="text/babel" data-presets="react" src="components/slack.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/airtable.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/notion.jsx"></script>
@@ -12773,7 +12773,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                   reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>}/>
           </aside>}
           </window.VellumUI.BrowserSplitView>
-          {activityOpen && workspaceConversation && shellMode!=='bots' && window.VellumUI.ActivityPanel && <window.VellumUI.ActivityPanel key={'activity:'+workspaceConversation.id}
+          {activityOpen && workspaceConversation && shellMode!=='bots' && window.VellumUI.ActivityPanel && <window.VellumUI.ActivityPanel key={'activity:'+workspaceConversation.id} Logo={ConnLogo} onMemoryAction={dispatchMemoryAction}
             chat={workspaceConversation} model={workspaceConversation.model || selModel}
             modelLabel={(allModels.find(entry=>entry.id===(workspaceConversation.model || selModel)) || {}).label || ''} workspace={workspaceViews}
             onClose={()=>toggleActivity(false)} onOpenDetails={()=>{setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}

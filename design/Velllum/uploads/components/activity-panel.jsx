@@ -137,10 +137,10 @@
     const pct = Math.round(fill * 100);
     return {head: <button type="button" className="activity-section-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span>Context</span><Glyph name={open ? 'down' : 'chevron'} size={14}/><span className="activity-spacer"/>
-        {!open && <><span className="activity-row-meta">{total ? pct + '%' : '—'}</span><span className="activity-mini-bar"><i style={{width: pct + '%'}}/></span></>}
+        {!open && (total ? <><span className="activity-row-meta">{pct + '%'}</span><span className="activity-mini-bar"><i style={{width: pct + '%'}}/></span></> : <span className="activity-row-meta">After the next reply</span>)}
       </button>,
       body: open && <div className="activity-context">
-        {!total ? <p className="activity-empty">Context shows after the first reply.</p> : <>
+        {!total ? <p className="activity-empty">Vellum records the context after the next reply in this chat.</p> : <>
           <div className="activity-context-head"><span>{pct}% used</span><span className="activity-row-meta">{tokens(used)} / {tokens(total)}</span></div>
           <div className="activity-bar" role="img" aria-label={pct + '% of the context window used'}>{rows.length ? rows.map(row => <i key={row.id} style={{width: (row.tokens / total * 100) + '%', background: row.color}}/>) : <i style={{width: pct + '%', background: '#4b8ef0'}}/>}</div>
           <ul className="activity-legend">
@@ -153,11 +153,17 @@
       </div>};
   }
 
-  function Connectors({onOpenPlugins}) {
+  const FOLDED = 6;
+  function Connectors({onOpenPlugins, Logo}) {
     const [data] = usePoll(() => window.VellumApi?.plugins?.list ? window.VellumApi.plugins.list() : null, 60000, []);
+    const [all, setAll] = useState(false);
     const plugins = (data?.plugins || []).filter(p => p.enabled !== false && (p.configured || p.connected || p.status === 'connected'));
     if (!plugins.length) return <Row icon="spark" label="No connectors on" hint="Add one in Plugins" onClick={onOpenPlugins}/>;
-    return plugins.slice(0, 12).map(p => <Row key={p.id} tile={p.icon_url || p.logo ? <img src={p.icon_url || p.logo} alt=""/> : String(p.name || p.id || '?').slice(0, 1).toUpperCase()} label={p.name || p.id} onClick={onOpenPlugins}/>);
+    const shown = all ? plugins : plugins.slice(0, FOLDED);
+    return <>
+      {shown.map(p => <Row key={p.id} tile={Logo ? <Logo c={p} size={20}/> : String(p.name || p.id || '?').slice(0, 1).toUpperCase()} label={p.name || p.id} onClick={onOpenPlugins}/>)}
+      {plugins.length > FOLDED && <button type="button" className="activity-more" aria-expanded={all} onClick={() => setAll(!all)}>{all ? 'Show less' : plugins.length - FOLDED + ' more'}</button>}
+    </>;
   }
 
   // ---------------------------------------------------------------- dialogs (as Claude's Instructions and Memory dialogs)
@@ -182,6 +188,8 @@
     const files = info?.files || [];
     const [scope, setScope] = useState(() => (files.find(f => f.scope !== 'personal' && f.exists) || files.find(f => f.scope !== 'personal') || files[0] || {}).scope || 'project');
     const file = files.find(f => f.scope === scope) || {};
+    const parts = window.VellumUI.githubParts;
+    const {run, dialog: asking} = parts ? parts.useActions() : {run: null, dialog: null};
     const [text, setText] = useState(file.text || ''), [state, setState] = useState(''), [drafting, setDrafting] = useState(false);
     useEffect(() => { setState(''); }, [scope]);
     useEffect(() => { setText(file.text || ''); }, [scope, info]);
@@ -191,7 +199,10 @@
     const usable = personal || !!info?.folder;
     const save = async () => {
       setState('saving');
-      try { onSaved(await window.VellumApi.github.saveInstructions(chatId, model, scope, text)); setState('saved'); }
+      try {
+        const saved = await run('github.instructions.save', {conversation_id: chatId || '', model: model || '', scope, text}, 'instructions');
+        if (saved) { onSaved(saved); setState('saved'); } else setState('');
+      }
       catch (error) { setState(String(error?.message || "Couldn't save.")); }
     };
     const draft = async () => {
@@ -223,14 +234,21 @@
         {state && state !== 'saving' && <span className={'activity-save-state' + (state === 'saved' ? '' : ' is-error')} role="status">{state === 'saved' ? 'Saved' : state}</span>}
         <button type="button" className="activity-primary" disabled={!dirty || state === 'saving' || !usable} onClick={save}>{state === 'saving' ? 'Saving\u2026' : 'Save'}</button>
       </div>
+      {asking}
     </Dialog>;
   }
 
-  function MemoryDialog({memories, onClose, onChanged, onOpenSettings}) {
+  function MemoryDialog({memories, onClose, onChanged, onOpenSettings, onMemoryAction}) {
     const [selected, setSelected] = useState(memories[0]?.id ?? null), [editing, setEditing] = useState(null), [error, setError] = useState('');
     const item = memories.find(m => m.id === selected) || memories[0];
-    const api = window.VellumApi?.settings;
-    const act = async work => { setError(''); try { await work(); await onChanged(); } catch (failure) { setError(String(failure?.message || "Couldn't change it.")); } };
+    const act = async (actionId, args) => {
+      setError('');
+      try {
+        const receipt = await onMemoryAction(actionId, args);
+        if (receipt && receipt.status === 'applied') { if (actionId === 'memory.entry.update') setEditing(null); await onChanged(); }
+        else if (receipt && receipt.status !== 'confirmation_required') setError(receipt.message || "Couldn't change it.");
+      } catch (failure) { setError(String(failure?.message || "Couldn't change it.")); }
+    };
     return <Dialog label="Memory" wide onClose={onClose}>
       <div className="activity-dialog-head"><div><h2>Memory</h2><p className="activity-dialog-sub">What Vellum remembers about you, used in every chat.</p></div>
         <button type="button" className="activity-icon-button" aria-label="Close" onClick={onClose}><Glyph name="x"/></button></div>
@@ -246,9 +264,9 @@
           <small>{[item.kind && item.kind.replace(/_/g, ' '), item.updated_at || item.created_at ? 'Saved ' + ago(item.updated_at || item.created_at) : ''].filter(Boolean).join(' · ')}</small>
           <div className="activity-memory-actions">
             {editing == null ? <button type="button" onClick={() => setEditing(item.text || '')}>Edit</button>
-              : <button type="button" onClick={() => act(async () => { await api.updateMemory(item.id, {text: editing}); setEditing(null); })}>Save</button>}
+              : <button type="button" disabled={!editing.trim()} onClick={() => act('memory.entry.update', {memory_id: item.id, text: editing.trim()})}>Save</button>}
             {editing != null ? <button type="button" onClick={() => setEditing(null)}>Cancel</button>
-              : <button type="button" onClick={() => act(() => api.deleteMemory(item.id))}>Delete</button>}
+              : <button type="button" onClick={() => act('memory.entry.delete', {memory_id: item.id})}>Delete</button>}
           </div>
           {error && <p className="activity-save-state is-error" role="alert">{error}</p>}
           {editing != null ? <textarea className="activity-editor" value={editing} onChange={event => setEditing(event.target.value)}/> : <div className="activity-memory-text">{item.text}</div>}
@@ -258,7 +276,7 @@
   }
 
   // ---------------------------------------------------------------- the panel
-  function ActivityPanel({chat, model, modelLabel, workspace, onClose, onOpenDetails, onOpenPull, onOpenDiff, onOpenPlugins, onOpenMemorySettings}) {
+  function ActivityPanel({chat, model, modelLabel, workspace, Logo, onClose, onOpenDetails, onOpenPull, onOpenDiff, onOpenPlugins, onOpenMemorySettings, onMemoryAction}) {
     const chatId = chat?.id || '', threadId = chat?.thread_id || chat?.id || '';
     const card = window.VellumUI.useChatCard ? window.VellumUI.useChatCard(chatId) : null;
     useEffect(() => { window.VellumUI.loadChatCard?.(chatId)?.catch?.(() => {}); }, [chatId]);
@@ -285,7 +303,7 @@
       context: context.body,
       instructions: <Row icon="note" label="Instructions" hint={instructionHint} meta={instructionHint ? null : <span className="activity-add">Add</span>} title="Edit instructions" onClick={() => setDialog('instructions')}/>,
       memory: <Row icon="brain" label="Memory" meta={memories ? memories.length : null} title="See what Vellum remembers" onClick={() => setDialog('memory')}/>,
-      connectors: <Connectors onOpenPlugins={onOpenPlugins}/>,
+      connectors: <Connectors onOpenPlugins={onOpenPlugins} Logo={Logo}/>,
       environment: <>
         <Row icon="laptop" label={card?.machine || 'This computer'}/>
         {card?.folder ? <Row icon="folder" label={card.name || 'Project'} hint={shortPath(card.folder)} title={card.folder} onClick={onOpenDetails}/> : <Row icon="folder" label="No project folder" hint="Choose one in Chat details" onClick={onOpenDetails}/>}
@@ -310,7 +328,7 @@
         </section>)}
       </div>
       {dialog === 'instructions' && <InstructionsDialog info={instructions} chatId={chatId} model={model} onClose={() => setDialog(null)} onSaved={setInstructions}/>}
-      {dialog === 'memory' && <MemoryDialog memories={memories || []} onClose={() => setDialog(null)} onOpenSettings={() => { setDialog(null); onOpenMemorySettings?.(); }}
+      {dialog === 'memory' && <MemoryDialog memories={memories || []} onMemoryAction={onMemoryAction} onClose={() => setDialog(null)} onOpenSettings={() => { setDialog(null); onOpenMemorySettings?.(); }}
         onChanged={async () => setMemories(await loadMemories())}/>}
     </aside>;
   }

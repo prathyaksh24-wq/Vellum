@@ -418,6 +418,15 @@ class ScriptsSave(FolderTarget):
     scripts: list[ProjectScript] = Field(max_length=30)
 
 
+class InstructionsSave(BaseModel):
+    """One of the instruction files the chat's app reads (CLAUDE.md, AGENTS.md...)."""
+    model_config = ConfigDict(extra="forbid")
+    conversation_id: str = Field(default="", max_length=200)
+    model: str = Field(default="", max_length=300)
+    scope: Literal["project", "local", "personal"]
+    text: str = Field(default="", max_length=262144)
+
+
 class BranchSwitch(FolderTarget):
     branch: str = Field(min_length=1, max_length=180)
     create: bool = False

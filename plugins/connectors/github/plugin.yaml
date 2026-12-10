@@ -26,6 +26,7 @@ capabilities:
   - github.project.link
   - github.folder.open
   - github.scripts.save
+  - github.instructions.save
   - github.branch.switch
   - github.changes.pull
   - github.changes.publish

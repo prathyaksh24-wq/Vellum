@@ -1,7 +1,12 @@
 /* The Activity panel, laid out as the Claude desktop app's: a docked rail of sections with a small muted title
    above each, 40px rows of 18px outline icons, and quiet right-aligned numbers. */
+.activity-panel,.activity-dialog{--activity-fill:color-mix(in srgb,var(--txt) 6%,transparent);--activity-fill-strong:color-mix(in srgb,var(--txt) 11%,transparent)}
 .activity-panel{display:flex;flex-direction:column;flex:0 0 360px;min-width:0;max-width:calc(100% - 32px);border-left:1px solid var(--line);background:var(--bg);color:var(--txt);z-index:130}
-.activity-scroll{flex:1;overflow:auto;padding:14px 20px 24px;scrollbar-width:thin}
+.activity-scroll{flex:1;overflow:auto;padding:14px 20px 24px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.workspace-content[data-toolbar=true] .activity-scroll{padding-top:52px;-webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent 40px,#000 54px);mask-image:linear-gradient(to bottom,transparent 0,transparent 40px,#000 54px)}
+.workspace-content[data-toolbar=true][data-panel-open=true][data-layout=split] .activity-scroll{padding-top:14px;-webkit-mask-image:none;mask-image:none}
+.activity-more{margin-top:2px;padding:4px 0;border:0;background:none;color:var(--dim);font:inherit;font-size:13px;cursor:pointer}
+.activity-more:hover{color:var(--txt)}
 .activity-section{position:relative;padding:14px 0 12px;border-bottom:1px solid var(--line)}
 .activity-section:last-child{border-bottom:0}
 .activity-section.is-dragging{opacity:.45}
@@ -19,7 +24,7 @@
 .activity-spacer{flex:1}
 .activity-row{display:flex;align-items:center;gap:12px;width:100%;min-height:40px;padding:0 8px;margin:0 -8px;border:0;border-radius:8px;background:none;color:var(--txt);font:inherit;font-size:14px;text-align:left;box-sizing:content-box}
 button.activity-row{cursor:pointer}
-button.activity-row:hover{background:var(--hover)}
+button.activity-row:hover{background:var(--activity-fill)}
 button.activity-row:focus-visible{outline:2px solid var(--ember);outline-offset:-2px}
 .activity-row-icon{display:flex;flex:0 0 auto;color:var(--txt)}
 .activity-row-icon[data-tone=busy]{color:var(--ember);animation:activity-spin 2.4s linear infinite}
@@ -36,24 +41,26 @@ button.activity-row:focus-visible{outline:2px solid var(--ember);outline-offset:
 .activity-row-tag{flex:0 0 auto;color:var(--dim);font-size:13px}
 .activity-add{color:var(--dim)}
 .activity-row-action{display:flex;padding:4px;border-radius:6px;color:var(--dim)}
-.activity-row-action:hover{background:var(--hover);color:var(--txt)}
-.activity-tile{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:22px;height:22px;border-radius:6px;background:var(--hover);color:var(--dim);font-size:11px;overflow:hidden}
+.activity-row-action:hover{background:var(--activity-fill);color:var(--txt)}
+.activity-tile{display:flex;align-items:center;justify-content:center;flex:0 0 auto;width:22px;height:22px;border-radius:6px;background:var(--activity-fill);color:var(--dim);font-size:11px;overflow:hidden}
+.activity-tile:has(img){background:none;border-radius:4px}
+.activity-tile .plugin-lettermark{display:flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:10px}
 .activity-tile img{width:100%;height:100%;object-fit:cover}
 .activity-diffstat{display:flex;gap:6px;flex:0 0 auto;font-size:13px;font-variant-numeric:tabular-nums}
 .activity-diffstat b{font-weight:400;color:#3fb26b}
 .activity-diffstat i{font-style:normal;color:var(--danger)}
-.activity-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;padding:4px 10px;border:0;border-radius:6px;background:var(--hover);color:var(--dim);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
-.activity-chip:hover{color:var(--txt);background:var(--active)}
+.activity-chip{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;padding:4px 10px;border:0;border-radius:6px;background:var(--activity-fill);color:var(--dim);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.activity-chip:hover{color:var(--txt);background:var(--activity-fill-strong)}
 .activity-chip[aria-disabled=true]{opacity:.5;pointer-events:none}
 .activity-chip.is-link{padding:5px 10px}
 .activity-empty{margin:4px 0;color:var(--dim);font-size:13px}
 .activity-note{margin:10px 0 0;color:var(--dim);font-size:13px}
 
 /* Context: a collapsed line with a small bar, or the full breakdown. */
-.activity-mini-bar{width:28px;height:6px;margin-left:8px;border-radius:3px;background:var(--hover);overflow:hidden}
+.activity-mini-bar{width:28px;height:6px;margin-left:8px;border-radius:3px;background:var(--activity-fill-strong);overflow:hidden}
 .activity-mini-bar i{display:block;height:100%;background:#4b8ef0;border-radius:3px}
 .activity-context-head{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;margin:2px 0 8px}
-.activity-bar{display:flex;gap:2px;height:6px;border-radius:3px;background:var(--hover);overflow:hidden;margin-bottom:14px}
+.activity-bar{display:flex;gap:2px;height:6px;border-radius:3px;background:var(--activity-fill-strong);overflow:hidden;margin-bottom:14px}
 .activity-bar i{display:block;height:100%;min-width:2px}
 .activity-legend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .activity-legend li{display:grid;grid-template-columns:12px minmax(0,1fr) auto 52px;align-items:center;gap:10px;min-height:28px;font-size:13px;color:var(--dim)}
@@ -63,7 +70,7 @@ button.activity-row:focus-visible{outline:2px solid var(--ember);outline-offset:
 .activity-legend li.is-gap{margin-top:8px}
 .activity-swatch{width:10px;height:10px;border-radius:2px}
 .activity-swatch.is-muted{background:var(--dim2,#777)}
-.activity-swatch.is-empty{background:var(--hover);box-shadow:inset 0 0 0 1px var(--line2)}
+.activity-swatch.is-empty{background:var(--activity-fill);box-shadow:inset 0 0 0 1px var(--line2)}
 
 /* Dialogs, as Claude's Instructions and Memory dialogs. */
 .activity-dialog-backdrop{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.45)}
@@ -75,44 +82,45 @@ button.activity-row:focus-visible{outline:2px solid var(--ember);outline-offset:
 .activity-dialog-sub{margin:0 0 14px;color:var(--dim);font-size:15px}
 .activity-dialog-head .activity-dialog-sub{margin:8px 0 0}
 .activity-icon-button{display:flex;padding:6px;border:0;border-radius:8px;background:none;color:var(--dim);cursor:pointer}
-.activity-icon-button:hover{background:var(--hover);color:var(--txt)}
-.activity-segmented{display:inline-flex;align-self:flex-start;gap:2px;padding:2px;margin-bottom:14px;border:1px solid var(--line);border-radius:8px;background:var(--hover)}
+.activity-icon-button:hover{background:var(--activity-fill);color:var(--txt)}
+.activity-segmented{display:inline-flex;align-self:flex-start;gap:2px;padding:2px;margin-bottom:14px;border:1px solid var(--line);border-radius:8px;background:var(--activity-fill)}
 .activity-segmented button{padding:6px 12px;border:0;border-radius:6px;background:none;color:var(--dim);font:inherit;font-size:15px;cursor:pointer}
-.activity-segmented button[aria-selected=true]{background:var(--active);color:var(--txt);box-shadow:0 0 0 1px var(--line2)}
+.activity-segmented button[aria-selected=true]{background:var(--activity-fill-strong);color:var(--txt);box-shadow:0 0 0 1px var(--line2)}
 .activity-editor-wrap{position:relative;display:flex;flex:1;min-height:0}
-.activity-editor{flex:1;width:100%;min-height:400px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--input,var(--hover));color:var(--txt);font:15px/1.65 var(--font-ui,inherit);resize:vertical;box-sizing:border-box}
+.activity-editor{flex:1;width:100%;min-height:400px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--activity-fill);color:var(--txt);font:15px/1.65 var(--font-ui,inherit);resize:vertical;box-sizing:border-box}
 .activity-editor:focus{outline:none;border-color:#4b8ef0}
 .activity-editor::placeholder{color:var(--dim)}
-.activity-draft{position:absolute;right:12px;bottom:12px;padding:6px 12px;border:0;border-radius:8px;background:var(--active);color:var(--txt);font:inherit;font-size:15px;cursor:pointer}
-.activity-draft:hover{background:var(--line2)}
+.activity-draft{position:absolute;right:12px;bottom:12px;padding:6px 12px;border:0;border-radius:8px;background:var(--activity-fill-strong);color:var(--txt);font:inherit;font-size:15px;cursor:pointer}
+.activity-draft:hover{background:color-mix(in srgb,var(--txt) 16%,transparent)}
 .activity-draft:disabled{opacity:.6;cursor:default}
 .activity-dialog-foot{display:flex;align-items:center;gap:14px;margin-top:14px;min-height:30px}
 .activity-dialog-foot code{font:13px var(--font-m,ui-monospace,monospace);color:var(--dim)}
 .activity-foot-note{color:var(--dim);font-size:14px}
 .activity-dialog-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;margin-top:18px}
 .activity-primary{padding:8px 14px;border:0;border-radius:8px;background:var(--txt);color:var(--bg);font:inherit;font-size:15px;cursor:pointer}
-.activity-primary:disabled{background:var(--hover);color:var(--dim);cursor:default}
+.activity-primary:disabled{background:var(--activity-fill);color:var(--dim);cursor:default}
 .activity-save-state{color:var(--dim);font-size:13px}
 .activity-save-state.is-error{color:var(--danger)}
 .activity-link{display:inline-flex;align-items:center;gap:2px;padding:0;border:0;background:none;color:var(--dim);font:inherit;text-decoration:underline;cursor:pointer}
 .activity-memory{display:grid;grid-template-columns:minmax(260px,420px) minmax(0,1fr);gap:24px;flex:1;min-height:0}
 .activity-memory-list{display:flex;flex-direction:column;gap:2px;min-height:0;overflow:auto;padding-right:8px;border-right:1px solid var(--line)}
-.activity-memory-list>small{padding:6px 10px;color:var(--dim);font-size:13px}
-.activity-memory-list>button{padding:10px;border:0;border-radius:8px;background:none;color:var(--txt);font:inherit;font-size:15px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-.activity-memory-list>button:hover{background:var(--hover)}
-.activity-memory-list>button[aria-current=true]{background:var(--active)}
-.activity-memory-foot{margin:auto 0 0;padding:14px 10px 0;border-top:1px solid var(--line);color:var(--dim);font-size:14px}
+.activity-memory-list>small{flex:0 0 auto;padding:6px 10px;color:var(--dim);font-size:13px}
+.activity-memory-list>button{flex:0 0 auto;padding:9px 10px;line-height:1.4;border:0;border-radius:8px;background:none;color:var(--txt);font:inherit;font-size:15px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.activity-memory-list>button:hover{background:var(--activity-fill)}
+.activity-memory-list>button[aria-current=true]{background:var(--activity-fill-strong)}
+.activity-memory-foot{flex:0 0 auto;margin:auto 0 0;padding:14px 10px 0;border-top:1px solid var(--line);color:var(--dim);font-size:14px}
 .activity-memory-detail{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
 .activity-memory-detail h3{margin:0;font-size:17px;font-weight:500;overflow-wrap:anywhere}
 .activity-memory-detail>small{color:var(--dim);font-size:13px}
 .activity-memory-actions{display:flex;gap:8px;margin:10px 0}
-.activity-memory-actions button{padding:6px 12px;border:0;border-radius:8px;background:var(--active);color:var(--txt);font:inherit;font-size:15px;cursor:pointer}
-.activity-memory-actions button:hover{background:var(--line2)}
-.activity-memory-text{flex:1;overflow:auto;padding:14px 16px;border-radius:10px;background:var(--hover);font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.activity-memory-actions button{padding:6px 12px;border:0;border-radius:8px;background:var(--activity-fill-strong);color:var(--txt);font:inherit;font-size:15px;cursor:pointer}
+.activity-memory-actions button:hover{background:color-mix(in srgb,var(--txt) 16%,transparent)}
+.activity-memory-actions button:disabled{opacity:.5;cursor:default}
+.activity-memory-text{flex:1;overflow:auto;padding:14px 16px;border-radius:10px;background:var(--activity-fill);font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 .activity-memory-detail .activity-editor{min-height:240px}
 
 /* The toolbar's Activity button, lit while the panel is open. */
-.workspace-activity-toggle[aria-pressed=true]{background:var(--active);color:var(--txt)}
+.workspace-activity-toggle[aria-pressed=true]{background:color-mix(in srgb,var(--txt) 11%,transparent);color:var(--txt)}
 .workspace-activity-toggle{position:relative}
 .workspace-activity-toggle .activity-badge{position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--ember);box-shadow:0 0 0 2px var(--bg)}
 @media (max-width:900px){.activity-panel{position:absolute;right:0;top:0;bottom:0;box-shadow:-12px 0 32px rgba(0,0,0,.25)}}
