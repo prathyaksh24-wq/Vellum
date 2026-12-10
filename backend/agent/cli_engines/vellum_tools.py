@@ -17,10 +17,12 @@ from typing import Any, Iterator
 
 _LOG = logging.getLogger(__name__)
 PATH = "/api/ai-providers/tools"
-# The user's apps, chats, specialists, schedule and the web. Not here: running commands and editing files,
-# which the app does itself under the same approval setting, and changing Vellum's own code.
-TOOLS = ("app_action", "web_search", "delegate_to_agent", "google_workspace_read", "cronjob", "vellum_chats", "conversation_history",
-         "spotify_listening", "plugins_list", "skills_list", "skill_view")
+# Every tool Vellum's own model has, listed the same way: the everyday ones by name, the rest (connectors such
+# as Slack, Linear, Notion and GitHub, skills, specialists) found with tool_search and run with tool_call.
+# Not here: what the app does itself under the same approval setting (commands, the chat's files, its own plan)
+# and Vellum's handling of its own context window, which the app manages for itself.
+APP_OWN = frozenset({"update_plan", "run_command", "dev_server", "read_file", "list_files",
+                     "context_status", "search_context", "decompress", "compress"})
 RESULT_CHARS = 40_000
 
 
@@ -58,10 +60,32 @@ def session_for(authorization: str | None) -> _Session | None:
     return _sessions.get((authorization or "").removeprefix("Bearer ").strip())
 
 
+@dataclass
+class _Toolset:
+    listed: dict[str, Any]  # what tools/list shows: the everyday tools and tool_search, tool_describe, tool_call
+    every: dict[str, Any]  # every tool the app may run, by name, the ones found with tool_search included
+
+
+def _toolset() -> _Toolset:
+    from agent.graph.agent import _all_runtime_tools, _source_labels_for
+    from agent.tools.tool_search import build_bridge_tools, build_deferred_catalog, to_openai_defs
+
+    runtime, deferred = _all_runtime_tools()
+    tools = [tool for tool in runtime if tool.name not in APP_OWN]
+    deferred = {name for name in deferred if name not in APP_OWN}
+    catalog = build_deferred_catalog(to_openai_defs(tools), deferred, _source_labels_for(deferred))
+    listed = {tool.name: tool for tool in tools if tool.name not in deferred}
+    bridges = {bridge.name: bridge for bridge in build_bridge_tools(tools, catalog)} if catalog else {}
+    return _Toolset({**listed, **bridges}, {tool.name: tool for tool in tools})
+
+
 def _tools() -> dict[str, Any]:
-    from agent.graph.agent import core_tools
-    found = {tool.name: tool for tool in core_tools()}
-    return {name: found[name] for name in TOOLS if name in found}
+    return _toolset().listed
+
+
+def _runnable() -> dict[str, Any]:
+    found = _toolset()
+    return {**found.every, **found.listed}
 
 
 def _schema(tool: Any) -> dict[str, Any]:
@@ -95,9 +119,25 @@ def _answer(text: str, *, error: bool = False) -> dict[str, Any]:
 
 
 async def _call(session: _Session, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    tool = _tools().get(name)
+    from agent.tools.tool_search import TOOL_CALL_NAME
+
+    tools = await asyncio.to_thread(session.context.copy().run, _runnable)
+    if name == TOOL_CALL_NAME and isinstance(arguments, dict):
+        # Run the tool it names straight away, as Vellum's own model does: with this reply's context and the
+        # same repair of loose arguments, and its result through the same gate.
+        # An app that has not loaded tool_call's schema yet guesses the field names ("query", "args").
+        name = str(next((arguments[key] for key in ("name", "tool_name", "tool", "query") if arguments.get(key)), ""))
+        arguments = next((arguments[key] for key in ("arguments", "args", "input") if key in arguments), {}) or {}
+        if isinstance(arguments, str):
+            with contextlib.suppress(ValueError):
+                arguments = json.loads(arguments)
+        if name in tools and isinstance(arguments, dict):
+            from agent.graph.tool_args import coerce_tool_args, repair_tool_args
+            with contextlib.suppress(Exception):  # the tool reports bad arguments better than a repair that failed
+                arguments = coerce_tool_args(tools[name], repair_tool_args(tools[name], arguments))
+    tool = tools.get(name)
     if tool is None or not isinstance(arguments, dict):
-        return _answer(f"Vellum has no tool called {name}.", error=True)
+        return _answer(f"Vellum has no tool called {name}. Use tool_search to find one.", error=True)
 
     async def run() -> Any:
         return await tool.ainvoke(arguments, config={"configurable": {"thread_id": session.thread_id}})

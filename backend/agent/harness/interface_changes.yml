@@ -8,6 +8,10 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-10
+  area: models
+  summary: Claude Code, Codex and ACP agents answering in Vellum now have every tool Vellum's own model has - connected services such as Slack, Linear, Notion, GitHub and Gmail, skills, specialists and computer use - instead of eleven. The everyday tools are listed; the rest are found with tool_search and run with tool_call. ACP agents that cannot reach Vellum over HTTP get the tools through a small local relay. They also answer as Vellum (or as the bot whose chat it is), saying which model and account they run on when asked, instead of calling themselves Claude Code or Codex.
+  where: Any chat answered by a Claude, ChatGPT (Codex) or ACP account.
 - date: 2026-12-09
   area: chat
   summary: A chat has an Activity panel, as in the Claude desktop app. It shows background work, terminals and previews; the chat's changes and pull request; how full the context window is; the instruction files the answering app reads; Vellum's memory; connectors; and the computer, folder, branch and model. Sections can be dragged into any order. Instructions open an editor for everyone on the project, only the user, or personal instructions, with Draft for me; Memory opens a list where saved memories can be edited or deleted.

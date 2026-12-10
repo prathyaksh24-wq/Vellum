@@ -3,6 +3,7 @@ change what, the three protocols against a pretend app, Vellum's tools over MCP,
 import asyncio
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -347,7 +348,7 @@ def test_a_tool_result_passes_the_disclosure_gate(monkeypatch):
     def refuse(*_a, **_k):
         raise DisclosureBlocked("no")
 
-    monkeypatch.setattr(vellum_tools, "_tools", lambda: {"web_search": Tool()})
+    monkeypatch.setattr(vellum_tools, "_runnable", lambda: {"web_search": Tool()})
     checked = []
     monkeypatch.setattr(vellum_tools, "disclose", lambda contents, *a: checked.append(contents))
 
@@ -362,6 +363,98 @@ def test_a_tool_result_passes_the_disclosure_gate(monkeypatch):
     monkeypatch.setattr(vellum_tools, "disclose", refuse)
     withheld = call("web_search")
     assert withheld["isError"] and "private" not in withheld["content"][0]["text"]
+
+
+def _fake_runtime(monkeypatch, ran):
+    from langchain_core.tools import StructuredTool
+
+    from agent.graph import agent as graph_agent
+
+    def make(name, doc):
+        def run(text: str = "") -> str:
+            ran.append((name, text))
+            return f"{name} did {text}"
+        return StructuredTool.from_function(run, name=name, description=doc)
+
+    tools = [make("app_action", "Open the user's apps."), make("run_command", "Run a shell command."),
+             make("read_file", "Read a file."), make("slack_send_message", "Send a Slack message to a channel."),
+             make("linear_create_issue", "Create a Linear issue.")]
+    monkeypatch.setattr(graph_agent, "_all_runtime_tools", lambda: (tools, {"slack_send_message", "linear_create_issue", "read_file"}))
+    monkeypatch.setattr(vellum_tools, "disclose", lambda *a, **k: None)
+
+
+def _ask_tools(message):
+    with vellum_tools.tools_session("t", "cli/claude/opus") as mcp:
+        return asyncio.run(vellum_tools.handle(vellum_tools.session_for(mcp["token"]), {"id": 1, **message}))["result"]
+
+
+def test_an_account_app_gets_every_tool_vellums_own_model_has(monkeypatch):
+    ran = []
+    _fake_runtime(monkeypatch, ran)
+    listed = {tool["name"] for tool in _ask_tools({"method": "tools/list"})["tools"]}
+    # The everyday tools by name, the rest through search; never what the app does itself.
+    assert listed == {"app_action", "tool_search", "tool_describe", "tool_call"}
+    found = json.loads(_ask_tools({"method": "tools/call", "params": {"name": "tool_search", "arguments": {"query": "send a slack message"}}})["content"][0]["text"])
+    assert found["matches"][0]["name"] == "slack_send_message"
+    assert all(match["name"] != "read_file" for match in found["matches"])
+
+
+def test_tool_call_runs_a_found_tool_in_the_reply(monkeypatch):
+    ran = []
+    _fake_runtime(monkeypatch, ran)
+    done = _ask_tools({"method": "tools/call", "params": {"name": "tool_call", "arguments": {"name": "linear_create_issue", "arguments": {"text": "Fix CI"}}}})
+    assert not done["isError"] and ran == [("linear_create_issue", "Fix CI")]
+    # Arguments sent as text, as some apps do.
+    _ask_tools({"method": "tools/call", "params": {"name": "tool_call", "arguments": {"name": "slack_send_message", "arguments": '{"text": "hi"}'}}})
+    assert ran[-1] == ("slack_send_message", "hi")
+    # Field names guessed by an app that has not loaded tool_call's schema yet.
+    _ask_tools({"method": "tools/call", "params": {"name": "tool_call", "arguments": {"query": "linear_create_issue"}}})
+    assert ran[-1] == ("linear_create_issue", "")
+    for name in ("run_command", "read_file"):
+        refused = _ask_tools({"method": "tools/call", "params": {"name": "tool_call", "arguments": {"name": name, "arguments": {}}}})
+        assert refused["isError"] and len(ran) == 3
+
+
+def test_an_acp_agent_gets_vellums_tools_over_http_or_a_stdio_relay(monkeypatch, tmp_path):
+    import contextlib
+    import shutil
+
+    turn = SimpleNamespace(mcp={"url": "http://127.0.0.1:8000/api/ai-providers/tools", "token": "secret"})
+    with contextlib.ExitStack() as cleanup:
+        http = protocols._acp_tools_servers(turn, {"mcpCapabilities": {"http": True}}, cleanup)
+        assert http[0]["type"] == "http" and http[0]["headers"][0]["value"] == "Bearer secret"
+        monkeypatch.setattr(shutil, "which", lambda name: "C:/node/node.exe" if name == "node" else None)
+        stdio, = protocols._acp_tools_servers(turn, {}, cleanup)
+        assert stdio["command"] == "C:/node/node.exe" and "secret" not in " ".join(stdio["args"])
+        assert {"name": "VELLUM_TOOLS_TOKEN", "value": "secret"} in stdio["env"]
+        relay = Path(stdio["args"][0])
+        assert relay.read_text(encoding="utf-8") == protocols._TOOLS_RELAY
+    assert not relay.exists()  # gone with the agent
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    with contextlib.ExitStack() as cleanup:
+        assert protocols._acp_tools_servers(turn, {}, cleanup) == []
+        assert protocols._acp_tools_servers(SimpleNamespace(mcp=None), {"mcpCapabilities": {"http": True}}, cleanup) == []
+
+
+def test_an_account_app_answers_as_vellum_and_names_its_model(monkeypatch):
+    from agent import api
+    from agent.bots.persona import bot_scope
+
+    shown = SimpleNamespace(name="Codex", models=[SimpleNamespace(slug="gpt-6-luna", name="GPT-6 Luna")])
+    monkeypatch.setattr(accounts, "account_for_model", lambda model: ("codex", {}, model.rsplit("/", 1)[-1]))
+    monkeypatch.setattr(accounts, "public", lambda *_a: shown)
+    said = api._account_identity("cli/codex/gpt-6-luna")
+    assert said.startswith("You are Vellum,") and "GPT-6 Luna, through the user's own Codex account" in said
+    assert "do not call yourself Claude Code, Codex" in said
+    persona = api._account_persona("", "cli/codex/gpt-6-luna")
+    assert persona.startswith("You are Vellum,") and "tool_search" in persona
+    with bot_scope({"name": "Atlas"}):
+        assert api._account_identity("cli/codex/gpt-6-luna").startswith("You are Atlas, one of the user's bots")
+
+    def gone(_model):
+        raise accounts.AccountError("That provider was removed.")
+    monkeypatch.setattr(accounts, "account_for_model", gone)
+    assert "running on the model the user picked." in api._account_identity("cli/old/x")
 
 
 def test_the_tools_endpoint_refuses_a_stranger(store):

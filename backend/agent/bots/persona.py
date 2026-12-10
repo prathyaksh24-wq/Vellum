@@ -28,6 +28,12 @@ def current_bot() -> dict[str, Any] | None:
     return _CURRENT.get()
 
 
+def current_bot_name() -> str:
+    """The name of the bot this reply is from, or "" outside a bot's chat."""
+    bot = _CURRENT.get()
+    return str(bot.get("name") or "") if bot else ""
+
+
 def bot_instructions() -> str:
     bot = _CURRENT.get()
     if not bot:

@@ -886,6 +886,48 @@ async def acp_sign_in(app: App, method: str) -> None:
         await peer.call("authenticate", {"methodId": method}, 600)
 
 
+# For an ACP agent that only starts MCP servers itself (stdio, which every ACP agent supports): it passes each
+# message on to Vellum's tools address and writes back the answer. The address and token come in its
+# environment, not its arguments, which other programs can read.
+_TOOLS_RELAY = r"""const readline = require("readline");
+const url = process.env.VELLUM_TOOLS_URL, token = process.env.VELLUM_TOOLS_TOKEN;
+const say = message => process.stdout.write(JSON.stringify(message) + "\n");
+readline.createInterface({input: process.stdin}).on("line", async line => {
+  if (!line.trim()) return;
+  let id;
+  try { id = JSON.parse(line).id; } catch { return; }
+  try {
+    const answer = await fetch(url, {method: "POST", body: line,
+      headers: {"Content-Type": "application/json", "Authorization": "Bearer " + token}});
+    if (answer.status === 202) return;
+    if (answer.ok) return say(await answer.json());
+    if (id !== undefined) say({jsonrpc: "2.0", id, error: {code: -32000, message: "Vellum answered " + answer.status}});
+  } catch {
+    if (id !== undefined) say({jsonrpc: "2.0", id, error: {code: -32000, message: "Vellum is not reachable"}});
+  }
+});
+"""
+
+
+def _acp_tools_servers(turn: Turn, able: dict[str, Any], cleanup: contextlib.ExitStack) -> list[dict[str, Any]]:
+    """Vellum's tools for an ACP agent: over HTTP when it can, else through a small stdio relay run with Node,
+    which an agent started with npx already has."""
+    if not turn.mcp:
+        return []
+    if (able.get("mcpCapabilities") or {}).get("http"):
+        return [{"type": "http", "name": "vellum", "url": turn.mcp["url"],
+                 "headers": [{"name": "Authorization", "value": f"Bearer {turn.mcp['token']}"}]}]
+    import shutil
+    node = shutil.which("node")
+    if not node:
+        return []
+    folder = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix="vellum-mcp-", ignore_cleanup_errors=True)))
+    relay = folder / "vellum-tools.js"
+    relay.write_text(_TOOLS_RELAY, encoding="utf-8")
+    return [{"name": "vellum", "command": node, "args": [str(relay)],
+             "env": [{"name": "VELLUM_TOOLS_URL", "value": turn.mcp["url"]}, {"name": "VELLUM_TOOLS_TOKEN", "value": turn.mcp["token"]}]}]
+
+
 def _acp_signature(turn: Turn) -> tuple:
     # The model and effort are set on the session before each reply; the rest is fixed when the session opens.
     return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.persona, turn.access, (turn.mcp or {}).get("token", ""))
@@ -906,11 +948,7 @@ async def acp_turn(turn: Turn) -> AsyncIterator[Event]:
             hello = await peer.call("initialize", {"protocolVersion": 1, "clientInfo": CLIENT,
                                                    "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}}, 180)
             able = hello.get("agentCapabilities") or {}
-            servers = []
-            if turn.mcp and (able.get("mcpCapabilities") or {}).get("http"):
-                servers = [{"type": "http", "name": "vellum", "url": turn.mcp["url"],
-                            "headers": [{"name": "Authorization", "value": f"Bearer {turn.mcp['token']}"}]}]
-            place = {"cwd": turn.app.cwd, "mcpServers": servers}
+            place = {"cwd": turn.app.cwd, "mcpServers": _acp_tools_servers(turn, able, held.cleanup)}
             session, resumed, opened = turn.session, False, {}
             method = "session/resume" if "resume" in (able.get("sessionCapabilities") or {}) else "session/load" if able.get("loadSession") else ""
             if session and method:
