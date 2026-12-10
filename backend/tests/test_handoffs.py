@@ -19,6 +19,13 @@ def _call(name, args, call_id):
     return AIMessage(content="", tool_calls=[{"name": name, "args": args, "id": call_id}])
 
 
+def _solved(handoff_id, text="x"):
+    """A turn the cloud model finished with a real tool call."""
+    return [HumanMessage(content=text, id="h1"), AIMessage(content="", response_metadata={"vellum_handoff": handoff_id},
+            tool_calls=[{"name": "swiggy_search", "args": {"q": "waffles"}, "id": "c"}]), ToolMessage(content="found", tool_call_id="c"),
+            AIMessage(content="Ready to place.", response_metadata={"vellum_handoff": handoff_id})]
+
+
 def _failed(call_id):
     return ToolMessage(content=json.dumps({"ok": False, "error": "cart required"}), tool_call_id=call_id)
 
@@ -54,8 +61,7 @@ def test_a_reply_without_reusable_steps_is_not_a_skill():
 def test_learning_saves_a_skill_package_and_the_hand_off_points_at_it(store):
     handoff_id, first = handoffs.begin("t1", "h1", model="free/model", reason="no skill", shared=["This chat"], kept=[])
     assert first and handoffs.begin("t1", "h1", model="free/model", reason="no skill", shared=[], kept=[]) == (handoff_id, False)
-    messages = [HumanMessage(content="order 2 waffles to 12 Park Street", id="h1"), _call("swiggy_search", {"q": "waffles"}, "c"),
-                ToolMessage(content="found", tool_call_id="c"), AIMessage(content="Ready to place.")]
+    messages = _solved(handoff_id, "order 2 waffles to 12 Park Street")
     seen = {}
 
     def ask(system, user):
@@ -74,7 +80,7 @@ def test_learning_saves_a_skill_package_and_the_hand_off_points_at_it(store):
 
 def test_three_wins_graduate_and_repeated_failures_retire(store):
     handoff_id, _ = handoffs.begin("t1", "h1", model="m", reason="r", shared=[], kept=[])
-    handoffs.learn(handoff_id, [HumanMessage(content="x", id="h1")], model="m", ask=lambda s, u: SKILL_REPLY)
+    handoffs.learn(handoff_id, _solved(handoff_id), model="m", ask=lambda s, u: SKILL_REPLY)
     name = "order-food-on-swiggy"
     assert handoffs.record_use("some-installed-skill", "t2") == ""
     for thread in ("t2", "t3", "t4"):
@@ -95,7 +101,7 @@ def test_three_wins_graduate_and_repeated_failures_retire(store):
 
 def test_feedback_overrides_the_automatic_score_and_resume_forgives(store):
     handoff_id, _ = handoffs.begin("t1", "h1", model="m", reason="r", shared=[], kept=[])
-    handoffs.learn(handoff_id, [HumanMessage(content="x", id="h1")], model="m", ask=lambda s, u: SKILL_REPLY)
+    handoffs.learn(handoff_id, _solved(handoff_id), model="m", ask=lambda s, u: SKILL_REPLY)
     name = "order-food-on-swiggy"
     uses = []
     for thread in ("a", "b"):
@@ -114,13 +120,14 @@ def test_private_learned_skills_are_hidden_from_coding_agents(store, monkeypatch
     from agent.tools import skills as skill_tools
 
     handoff_id, _ = handoffs.begin("t1", "h1", model="m", reason="r", shared=[], kept=[])
-    handoffs.learn(handoff_id, [HumanMessage(content="x", id="h1")], model="m", ask=lambda s, u: SKILL_REPLY)
+    handoffs.learn(handoff_id, _solved(handoff_id), model="m", ask=lambda s, u: SKILL_REPLY)
 
     class Registry:
         def list_skills(self, include_unavailable=False):
             return [type("Entry", (), {"name": "order-food-on-swiggy"})(), type("Entry", (), {"name": "notes-helper"})()]
 
     monkeypatch.setattr(skill_tools, "get_active_profile_policy", lambda: None)
+    monkeypatch.setattr(handoffs, "live_tool_names", lambda: {"swiggy_search"})  # Swiggy is connected
     assert "order-food-on-swiggy" in skill_tools._visible_skill_names(Registry())
     token = handoffs.CODING_AGENT.set(True)
     try:
@@ -355,7 +362,7 @@ def test_an_installed_skill_that_covers_the_task_is_used_instead_of_a_copy(store
     def ask(system, text):
         seen["text"] = text
         return json.dumps({"skip": True, "covered_by": "notion-calendar"})
-    assert handoffs.learn(handoff_id, [HumanMessage(content="add lunch", id="h1")], model="free/model", ask=ask) == ""
+    assert handoffs.learn(handoff_id, _solved(handoff_id, "add lunch"), model="free/model", ask=ask) == ""
     assert "Skills already installed:\n- notion-calendar" in seen["text"]
     record = handoffs.handoff(handoff_id)
     assert record["learn_state"] == "covered" and record["skill_title"] == "notion-calendar"
@@ -390,3 +397,30 @@ def test_the_hand_off_model_setting_takes_only_listed_choices(chain):
 
     assert _valid_handoff_model("") and _valid_handoff_model("cli/codex/gpt-6-luna") and _valid_handoff_model("anthropic/claude-sonnet")
     assert not _valid_handoff_model("made/up") and not _valid_handoff_model(True)
+
+
+def test_a_failed_app_action_receipt_counts_toward_handing_off(store):
+    """A connector call through App Actions fails with a receipt, not an error: three of them used to count as none."""
+    receipt = lambda call_id: ToolMessage(content=json.dumps({"receipt_id": "r", "action_id": "notion.mcp.execute", "status": "failed",
+                                                               "error": {"code": "NOTION_REVIEW_FAILED"}}), tool_call_id=call_id)
+    turn = [HumanMessage(content="add it to notion", id="h1"), _call("notion_tool_notion_create_pages", {}, "a"), receipt("a"),
+            _call("notion_tool_notion_create_pages", {"x": 1}, "b"), receipt("b")]
+    assert handoffs.wanted(turn) == "Gemma's tool calls kept failing"
+    refused = ToolMessage(content=json.dumps({"status": "failed", "error": {"code": "APPROVAL_DENIED"}}), tool_call_id="b")
+    assert handoffs.wanted([*turn[:3], turn[3], refused]) == ""
+
+
+def test_an_answer_written_without_tools_teaches_nothing(store):
+    handoff_id, _ = handoffs.begin("t1", "h1", model="free/model", reason="design a chess app", shared=[], kept=[])
+    messages = [HumanMessage(content="design a chess app", id="h1"), _call("hand_off", {"reason": "x"}, "a"),
+                ToolMessage(content="ok", tool_call_id="a"),
+                AIMessage(content="", response_metadata={"vellum_handoff": handoff_id}, tool_calls=[{"name": "skill_view", "args": {}, "id": "s"}]),
+                ToolMessage(content="{}", tool_call_id="s"),
+                AIMessage(content="Here is the architecture...", response_metadata={"vellum_handoff": handoff_id})]
+    asked = []
+    assert handoffs.learn(handoff_id, messages, model="free/model", ask=lambda s, u: asked.append(1) or SKILL_REPLY) == ""
+    assert asked == [] and handoffs.handoff(handoff_id)["learn_state"] == "skipped" and handoffs.learned_skills() == []
+    # Acting through App Actions is still acting, even though app_action names no connector tool to record.
+    acting = [*messages[:3], AIMessage(content="", response_metadata={"vellum_handoff": handoff_id},
+                                       tool_calls=[{"name": "app_action", "args": {"action_id": "notion.mcp.execute"}, "id": "n"}])]
+    assert handoffs.acted(acting) and handoffs.tools_used(acting) == []

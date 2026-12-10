@@ -86,18 +86,25 @@ def _call_name(call: dict[str, Any]) -> str:
 
 
 def _failed(message: Any) -> bool:
+    """A failed tool result, judged as the graph's failure budget judges it: an App Action receipt with
+    "status": "failed" counts (a connector call that keeps failing), the user's own refusal or pause does not."""
     if getattr(message, "type", "") != "tool":
         return False
     if getattr(message, "status", "") == "error":
         return True
-    text = str(getattr(message, "content", "") or "")[:400].lstrip()
+    text = str(getattr(message, "content", "") or "").lstrip()
     if text.startswith("{"):
         try:
-            data = json.loads(text if len(text) < 400 else str(getattr(message, "content", "")))
+            data = json.loads(text)
         except ValueError:
             return False
-        return isinstance(data, dict) and (data.get("ok") is False or bool(data.get("error")))
-    return text.lower().startswith(("error", "failed", "tool error"))
+        if not isinstance(data, dict):
+            return False
+        error = data.get("error")
+        if isinstance(error, dict) and str(error.get("code", "")).startswith(("APPROVAL_", "STOPPED_BY_USER", "PAUSED")):
+            return False
+        return bool(error) or data.get("ok") is False or data.get("success") is False or data.get("status") in {"failed", "error"}
+    return text[:400].lower().startswith(("error", "failed", "tool error"))
 
 
 def wanted(messages: list[Any]) -> str:
@@ -514,8 +521,24 @@ GENERIC_TOOLS = frozenset({HANDOFF_TOOL, "skill_view", "skills_list", "skill_man
                            "memory_orchestrator", "harness_inspect", "app_action", "plugins_list", "workspace_files"})
 
 
+# Lookups: calling only these means the model answered from what it knows and what Vellum already had.
+LOOKUP_TOOLS = frozenset({HANDOFF_TOOL, "skill_view", "skills_list", "tool_search", "update_plan", "conversation_history",
+                          "vellum_chats", "context_status", "search_context", "decompress", "compress", "memory_orchestrator",
+                          "harness_inspect", "plugins_list"})
+
+
 def tools_used(messages: list[Any]) -> list[str]:
     """The tools the cloud model called to finish the task (a coding agent's included), without generic ones."""
+    return [name for name in _handoff_calls(messages) if name not in GENERIC_TOOLS][:12]
+
+
+def acted(messages: list[Any]) -> bool:
+    """Whether the model that took over did anything with tools beyond looking things up."""
+    return any(name not in LOOKUP_TOOLS for name in _handoff_calls(messages))
+
+
+def _handoff_calls(messages: list[Any]) -> list[str]:
+    """Every tool the model that took over called in this turn, by name, once each."""
     names: list[str] = []
     handed = False
     for message in _turn_messages(messages):
@@ -530,9 +553,9 @@ def tools_used(messages: list[Any]) -> list[str]:
             name = re.sub(r"^mcp__[a-z0-9_-]+__", "", name)
             if name == "tool_call" and isinstance(args, dict):
                 name = str(args.get("name") or args.get("tool") or "")
-            if name and name not in GENERIC_TOOLS:
+            if name:
                 names.append(name)
-    return list(dict.fromkeys(names))[:12]
+    return list(dict.fromkeys(names))
 
 
 def _installed_skills(limit: int = 150) -> str:
@@ -556,6 +579,11 @@ def learn(handoff_id: str, messages: list[Any], *, model: str, ask: Callable[[st
         return ""
     if not learning_enabled():
         _set_learn_state(handoff_id, "off")
+        return ""
+    if not acted(messages):
+        # It answered from what it knows (an essay, a design, an explanation): there are no steps for the local
+        # model to follow next time, so there is nothing to learn.
+        _set_learn_state(handoff_id, "skipped")
         return ""
     installed = _installed_skills()
     text = transcript(messages) + (f"\n\nSkills already installed:\n{installed}" if installed else "")
