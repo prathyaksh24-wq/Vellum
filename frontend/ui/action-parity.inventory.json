@@ -414,8 +414,8 @@
       "sha256": "450a5589228aa66a45c54b8584f4eaf5a2935cb19cb12c23288fa409622abd1d"
     },
     "design/Velllum/uploads/components/activity-panel.jsx": {
-      "count": 50,
-      "sha256": "d0206b31eaca3a8114bf9c2ef7353f212973e73302195ea6e7963eb84e365424"
+      "count": 51,
+      "sha256": "df4da92ec37e9748d9d10ed4c3983465a4041f818c6db8970dda299e70900862"
     }
   },
   "covered": [
@@ -3171,6 +3171,15 @@
       "probe": {
         "path": "design/Velllum/uploads/components/activity-panel.jsx",
         "text": "act('memory.entry.update'"
+      }
+    },
+    {
+      "surface": "Activity panel",
+      "name": "mark a memory private or shareable",
+      "actionId": "memory.entry.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/activity-panel.jsx",
+        "text": "act('memory.entry.update', {memory_id: item.id, sensitivity: id})"
       }
     },
     {

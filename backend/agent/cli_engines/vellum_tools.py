@@ -23,6 +23,9 @@ PATH = "/api/ai-providers/tools"
 # and Vellum's handling of its own context window, which the app manages for itself.
 APP_OWN = frozenset({"update_plan", "run_command", "dev_server", "read_file", "list_files",
                      "context_status", "search_context", "decompress", "compress"})
+# Never for a cloud coding agent: it reads saved memories whatever their label. The agent gets the chat's
+# shareable memories with its prompt instead, and Vellum learns from the conversation afterwards.
+PRIVATE_TO_VELLUM = frozenset({"memory_orchestrator"})
 RESULT_CHARS = 40_000
 
 
@@ -71,8 +74,9 @@ def _toolset() -> _Toolset:
     from agent.tools.tool_search import build_bridge_tools, build_deferred_catalog, to_openai_defs
 
     runtime, deferred = _all_runtime_tools()
-    tools = [tool for tool in runtime if tool.name not in APP_OWN]
-    deferred = {name for name in deferred if name not in APP_OWN}
+    left_out = APP_OWN | PRIVATE_TO_VELLUM
+    tools = [tool for tool in runtime if tool.name not in left_out]
+    deferred = {name for name in deferred if name not in left_out}
     catalog = build_deferred_catalog(to_openai_defs(tools), deferred, _source_labels_for(deferred))
     listed = {tool.name: tool for tool in tools if tool.name not in deferred}
     bridges = {bridge.name: bridge for bridge in build_bridge_tools(tools, catalog)} if catalog else {}

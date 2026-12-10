@@ -133,21 +133,44 @@ def _refresh_user_model_now(thread_id: str, honcho) -> None:
         logger.warning("[MEMORY] user-model refresh failed: %s", exc)
 
 
+# Who reads the block. A local brain reads everything; a cloud brain the user picked reads everything unless
+# Memory settings turn that off; a cloud coding agent (Claude Code, Codex, ACP) only ever reads shareable
+# memories and the chat's project.
+AUDIENCES = ("local", "cloud", "agent")
+
+
+def shareable_only_for(audience: str, settings: dict) -> bool:
+    if audience == "agent":
+        return True
+    if audience == "cloud":
+        return not settings.get("cloud_brain_private", True)
+    return False
+
+
 def build_memory_block(thread_id: str, *, query: str = "", active_project: str | None = None, cloud_safe: bool = True,
-                       include_soul: bool = True, include_external: bool = True) -> str:
+                       include_soul: bool = True, include_external: bool = True, audience: str = "local") -> str:
     """System-prompt block: SOUL personality + the evolving user model.
 
     Returns "" when nothing is available (e.g. day one, no SOUL.md), so the
-    base prompt is unchanged for new users.
+    base prompt is unchanged for new users. The chat's project (its folder's repository) is read with
+    personal memory; other projects' memories are not.
     """
     parts: list[str] = []
     soul = load_soul() if include_soul else ''
     if soul:
         parts.append("# Who you are (SOUL)\n" + soul)
     orchestrator = _default_orchestrator()
-    if not orchestrator.store.get_settings().get('memory_enabled', True):
+    settings = orchestrator.store.get_settings()
+    if not settings.get('memory_enabled', True):
         return '\n\n'.join(parts)
-    user_model = get_user_model(thread_id)[:1800]
+    shareable_only = shareable_only_for(audience, settings)
+    if active_project is None:
+        try:
+            from agent.memory.projects import project_of_thread
+            active_project = project_of_thread(thread_id) or None
+        except Exception as exc:  # pragma: no cover - a chat without a project still gets personal memory
+            logger.debug("[MEMORY] project lookup failed: %s", exc)
+    user_model = "" if shareable_only else get_user_model(thread_id)[:1800]
     if user_model:
         parts.append(
             "# What you know about this user\n"
@@ -169,6 +192,7 @@ def build_memory_block(thread_id: str, *, query: str = "", active_project: str |
             include_history=False,
             include_external=include_external,
             select_with_model=True,
+            shareable_only=shareable_only,
         )
         if announce:
             _emit_recall(thread_id, query, status="completed", packet=packet)

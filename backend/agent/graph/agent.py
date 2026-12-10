@@ -220,6 +220,7 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
     # call here). Empty on day one, richer as Honcho's representation deepens.
     memory_block = ""
     try:
+        from agent.computer_use.model_choice import is_local_model
         from agent.memory.memory_context import build_memory_block
 
         memory_block = build_memory_block(
@@ -227,6 +228,7 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
             query=_memory_query_from_user_message(_latest_user_query(state)),
             include_soul=False,
             include_external=include_external_memory,
+            audience="local" if is_local_model(runtime_model) else "cloud",
         ) if include_memory else ''
     except Exception as exc:
         import logging

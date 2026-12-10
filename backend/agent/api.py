@@ -5309,7 +5309,8 @@ async def _account_prompt(message: str, thread_id: str, model: str, attachments:
         try:
             from agent.graph.agent import _without_saved_placeholders
             from agent.memory.memory_context import build_memory_block
-            block = _without_saved_placeholders(build_memory_block(thread_id, query=message, include_soul=False, include_external=not fast_answers_enabled()))
+            block = _without_saved_placeholders(build_memory_block(thread_id, query=message, include_soul=False, include_external=not fast_answers_enabled(),
+                                                                       audience="agent"))
         except Exception as exc:  # noqa: BLE001 - an answer without memory is better than none
             _LOGGER.warning("Memory could not be read for a provider's turn (%s).", type(exc).__name__)
             return ""
@@ -7315,6 +7316,8 @@ class CreateMemoryRequest(BaseModel):
 class UpdateMemoryRequest(BaseModel):
     text: str | None = None
     kind: str | None = None
+    scope: str | None = None
+    sensitivity: str | None = None
 
 
 class MemorySettingsRequest(BaseModel):
@@ -7325,6 +7328,7 @@ class MemorySettingsRequest(BaseModel):
     auto_archive_enabled: bool | None = None
     use_archived_memories: bool | None = None
     include_sensitive: bool | None = None
+    cloud_brain_private: bool | None = None
     archive_after_days: int | None = None
     delete_after_days: int | None = None
 
@@ -7341,9 +7345,20 @@ async def memory_summary() -> dict[str, Any]:
 
 
 @router.get("/memory/saved")
-async def saved_memories() -> dict[str, list[dict[str, Any]]]:
+async def saved_memories(thread_id: str = "") -> dict[str, Any]:
+    """Every saved memory; with ``thread_id``, the ones that chat reads: its project's and personal memory."""
     summary = await asyncio.to_thread(_memory_orchestrator.summary_view)
-    return {"memories": summary["saved_memories"]}
+    if not thread_id:
+        return {"memories": summary["saved_memories"]}
+    from agent.memory.projects import project_of_thread
+
+    project = await asyncio.to_thread(project_of_thread, thread_id)
+    scope = f"project:{project}" if project else ""
+    mine = [m for m in summary["saved_memories"] if m.get("scope") == scope] if scope else []
+    personal = [m for m in summary["saved_memories"] if not str(m.get("scope") or "").startswith("project:")]
+    return {"memories": [*mine, *personal], "project": project,
+            "groups": [{"id": "project", "label": "This project", "memory_ids": [m["id"] for m in mine]},
+                       {"id": "personal", "label": "About you", "memory_ids": [m["id"] for m in personal]}]}
 
 
 @router.get("/memory/archived")

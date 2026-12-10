@@ -53,6 +53,9 @@ DEFAULT_MEMORY_SETTINGS: dict[str, bool | int] = {
     # Archived memories stay recallable until they are distilled and deleted.
     "use_archived_memories": True,
     "include_sensitive": False,
+    # A cloud model the user picked as Vellum's own brain may read private memories. Cloud coding agents
+    # (Claude Code, Codex, ACP) never do: they only get shareable memories and the chat's project.
+    "cloud_brain_private": True,
     # Retention: inferred memories and history archive after this many days,
     # then are distilled into a digest and permanently deleted.
     "archive_after_days": 30,
@@ -83,7 +86,11 @@ _MEMORY_ITEM_COLUMNS = {
     "suppressed": "INTEGER NOT NULL DEFAULT 0",
     # Relevance feedback from the "Recalled from memory" chip: +1 relevant, -1 not.
     "feedback_score": "INTEGER NOT NULL DEFAULT 0",
+    # Where a memory may go: "private" stays with Vellum (and a cloud brain the user allows), "shareable" may
+    # also go to cloud coding agents. "" is not labeled yet and counts as private until the labeling pass runs.
+    "sensitivity": "TEXT NOT NULL DEFAULT ''",
 }
+SENSITIVITIES = ("private", "shareable")
 
 
 class SQLiteMemoryStore:
@@ -250,11 +257,14 @@ class SQLiteMemoryStore:
         description: str = "",
         topic: str = "",
         origin: str = "inferred",
+        sensitivity: str = "",
     ) -> int:
         now = self._now()
         clean_scope = _normalize_scope(scope)
         if origin not in MEMORY_ORIGINS:
             origin = "inferred"
+        if sensitivity not in SENSITIVITIES:
+            sensitivity = ""
         title = title or _memory_title(text)
         topic = topic or _memory_topic(kind, text)
         with self._connect() as conn:
@@ -262,12 +272,12 @@ class SQLiteMemoryStore:
                 """
                 INSERT INTO memory_items (
                     scope, kind, text, status, source_thread_id, confidence, created_at, updated_at,
-                    title, description, topic, origin
+                    title, description, topic, origin, sensitivity
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (clean_scope, kind, text, status, source_thread_id, float(confidence), now, now,
-                 title, description or text[:200], topic, origin),
+                 title, description or text[:200], topic, origin, sensitivity),
             )
             return int(cursor.lastrowid)
 
@@ -303,6 +313,31 @@ class SQLiteMemoryStore:
                     (status,),
                 ).fetchall()
         return [_row_dict(row) for row in rows]
+
+    def list_unlabeled(self) -> list[dict[str, Any]]:
+        """Saved, then archived memories that have no sensitivity yet, newest first: the ones recall uses most."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM memory_items WHERE sensitivity = '' AND status IN ('saved', 'archived') "
+                "ORDER BY status = 'archived', id DESC"
+            ).fetchall()
+        return [_row_dict(row) for row in rows]
+
+    def set_labels(self, memory_id: int, *, scope: str | None = None, sensitivity: str | None = None) -> dict[str, Any]:
+        """Move a memory to another scope and/or mark it private or shareable."""
+        changes: dict[str, str] = {}
+        if scope is not None:
+            changes["scope"] = _normalize_scope(scope)
+        if sensitivity is not None:
+            if sensitivity not in SENSITIVITIES:
+                raise ValueError(f"sensitivity must be one of {', '.join(SENSITIVITIES)}")
+            changes["sensitivity"] = sensitivity
+        if changes:
+            assignments = ", ".join(f"{column} = ?" for column in changes)
+            with self._connect() as conn:
+                conn.execute(f"UPDATE memory_items SET {assignments} WHERE id = ?", (*changes.values(), int(memory_id)))
+            self.audit("labeled", int(memory_id), json.dumps(changes, sort_keys=True))
+        return self.get_memory(memory_id)
 
     def search_saved(self, query: str, *, limit: int = 8, scopes: list[str] | None = None) -> list[dict[str, Any]]:
         terms = _terms(query)
@@ -1013,7 +1048,11 @@ class MemoryOrchestrator:
         include_history: bool = True,
         include_external: bool = True,
         select_with_model: bool = False,
+        shareable_only: bool = False,
     ) -> dict[str, Any]:
+        """``shareable_only``: for a cloud coding agent. Only memories labeled shareable, from the scopes asked
+        for; nothing unlabeled or private, and none of the private sources (the user portrait, past chats,
+        the long-term engines, the overall summary)."""
         clean_query = query.strip()
         scopes = list(dict.fromkeys(read_scopes)) if read_scopes is not None else _packet_scopes(
             agent_name=agent_name,
@@ -1039,13 +1078,17 @@ class MemoryOrchestrator:
                 # Keep the existing scope policy; do not read global history.
                 baseline_scopes.append('agent:MusicAgent')
             if select_with_model:
-                saved, recall_method = self._select_for_prompt(clean_query, scopes, baseline_scopes, settings)
+                saved, recall_method = self._select_for_prompt(clean_query, scopes, baseline_scopes, settings,
+                                                               shareable_only=shareable_only)
             else:
-                baseline = _durable_memories(self.store.list_saved(scopes=baseline_scopes))[:4] if baseline_scopes else []
-                matched = _durable_memories(self.store.search_saved(clean_query, limit=12, scopes=scopes))
+                keep = _shareable if shareable_only else (lambda items: items)
+                baseline = keep(_durable_memories(self.store.list_saved(scopes=baseline_scopes)))[:4] if baseline_scopes else []
+                matched = keep(_durable_memories(self.store.search_saved(clean_query, limit=40 if shareable_only else 12, scopes=scopes)))
                 saved = _dedupe_memories([*baseline, *matched])[:8]
                 recall_method = "keyword"
         strict_profile_scope = read_scopes is not None
+        if shareable_only:
+            live_honcho, include_history, include_external = False, False, False
         docs = (
             self.fts5.search(_memory_search_query(clean_query), limit=5)
             if include_history and settings.get("reference_history_enabled", True) and not strict_profile_scope
@@ -1073,7 +1116,7 @@ class MemoryOrchestrator:
         packet = {
             "global_summary": (
                 _safe_global_summary(self.store)
-                if self.store is not None and (not strict_profile_scope or "global" in scopes)
+                if self.store is not None and not shareable_only and (not strict_profile_scope or "global" in scopes)
                 else ""
             ),
             "saved_memories": saved,
@@ -1095,11 +1138,11 @@ class MemoryOrchestrator:
             from agent.memory.summary import in_past, is_memory_question, overview
 
             about_memory = is_memory_question(clean_query)
-            if about_memory:
+            if about_memory and not shareable_only:
                 packet["memory_overview"] = overview(self)
                 packet["global_summary"] = ""  # the overview covers it
             # Chat history and the long-term engines still hold the old wording.
-            outdated = self.store.list_outdated()
+            outdated = _shareable(self.store.list_outdated()) if shareable_only else self.store.list_outdated()
             outdated = outdated[:8] if about_memory else keyword_rank(clean_query, outdated, limit=4)
             packet["outdated"] = "\n".join(f"- {in_past(str(item['text']))}" for item in outdated)
         if cloud_safe:
@@ -1107,7 +1150,7 @@ class MemoryOrchestrator:
         return packet
 
     def _select_for_prompt(self, query: str, scopes: list[str], baseline_scopes: list[str],
-                           settings: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+                           settings: dict[str, Any], *, shareable_only: bool = False) -> tuple[list[dict[str, Any]], str]:
         """Standing rules always apply; a small model picks up to 5 more.
 
         Pinned memories, preferences and corrections act like an always-loaded
@@ -1119,15 +1162,16 @@ class MemoryOrchestrator:
         assert self.store is not None
         # Standing memories ride along with every message (like custom instructions);
         # they're marked so the chat doesn't show them as "recalled" each time.
+        keep = _shareable if shareable_only else (lambda items: items)
         standing = [
             {**item, "standing": True}
-            for item in _durable_memories(self.store.list_saved(scopes=baseline_scopes))
+            for item in keep(_durable_memories(self.store.list_saved(scopes=baseline_scopes)))
             if item.get("pinned") or item.get("kind") in {"preference", "correction"}
         ][:6] if baseline_scopes else []
         standing_ids = {item["id"] for item in standing}
-        pool = _durable_memories(self.store.list_saved(scopes=scopes))
+        pool = keep(_durable_memories(self.store.list_saved(scopes=scopes)))
         if settings.get("use_archived_memories", True):
-            pool += _durable_memories(self.store.list_archived(scopes=scopes))
+            pool += keep(_durable_memories(self.store.list_archived(scopes=scopes)))
         pool = [item for item in pool if item["id"] not in standing_ids]
         chosen, method = select_relevant_memories(query, pool, limit=5)
         selected = _dedupe_memories([*standing, *chosen])[:10]
@@ -1653,6 +1697,11 @@ def _is_durable_memory_text(text: str, *, explicit: bool = False) -> bool:
     if len(re.findall(r"[A-Za-z0-9]+", clean)) < 3:
         return False
     return True
+
+
+def _shareable(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Only memories labeled shareable: unlabeled ones count as private."""
+    return [item for item in memories if item.get("sensitivity") == "shareable"]
 
 
 def _durable_memories(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -9,6 +9,10 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-10
+  area: memory
+  summary: Memories are sorted by project and by who may see them. A chat working in a project folder reads that project's memories plus personal memory, and never another project's; a chat with no folder never sees project memories. Each memory is Private (only Vellum) or Shareable (coding agents may see it too). Claude Code, Codex and ACP agents only ever get shareable memories and their chat's project. A cloud model picked as Vellum's own brain gets private memories too unless "Private memories for cloud models" is off. Older memories are sorted by the local model a few at a time after learning runs, and one-off requests saved as memories are archived (Undo cleanup restores them).
+  where: A chat's Activity panel, Memory (grouped as This project and About you, with a Private/Shareable switch); Settings, Personalization, Memory.
+- date: 2026-12-10
   area: models
   summary: Claude Code, Codex and ACP agents answering in Vellum now have every tool Vellum's own model has - connected services such as Slack, Linear, Notion, GitHub and Gmail, skills, specialists and computer use - instead of eleven. The everyday tools are listed; the rest are found with tool_search and run with tool_call. ACP agents that cannot reach Vellum over HTTP get the tools through a small local relay. They also answer as Vellum (or as the bot whose chat it is), saying which model and account they run on when asked, instead of calling themselves Claude Code or Codex.
   where: Any chat answered by a Claude, ChatGPT (Codex) or ACP account.

@@ -812,13 +812,22 @@ class SettingsRuntimeActionService:
         memory_id = self._memory_id(arguments)
         text = arguments.get("text")
         kind = arguments.get("kind")
-        if text is None and kind is None:
-            raise SettingsRuntimeActionError("INVALID_ACTION_ARGUMENTS", "text or kind is required")
+        scope = arguments.get("scope")
+        sensitivity = arguments.get("sensitivity")
+        if text is None and kind is None and scope is None and sensitivity is None:
+            raise SettingsRuntimeActionError("INVALID_ACTION_ARGUMENTS", "text, kind, scope or sensitivity is required")
         try:
-            memory = self._memory_store().update(
+            store = self._memory_store()
+            if text is not None or kind is not None:
+                store.update(
+                    memory_id,
+                    text=str(text).strip() if text is not None else None,
+                    kind=str(kind).strip() if kind is not None else None,
+                )
+            memory = store.set_labels(
                 memory_id,
-                text=str(text).strip() if text is not None else None,
-                kind=str(kind).strip() if kind is not None else None,
+                scope=str(scope).strip() if scope else None,
+                sensitivity=str(sensitivity).strip() if sensitivity is not None else None,
             )
         except KeyError as exc:
             raise SettingsRuntimeActionError("MEMORY_NOT_FOUND", "Memory not found.", unavailable=True) from exc
@@ -1354,10 +1363,11 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
         (
             MEMORY_ENTRY_UPDATE_ACTION_ID,
             "Update a memory",
-            "Update the text or kind of a saved memory.",
+            "Update the text or kind of a saved memory, move it to personal memory or a project (scope), or mark it private or shareable (sensitivity).",
             "user",
             "none",
-            {"memory_id": {"type": "integer"}, "text": {"type": "string"}, "kind": {"type": "string"}},
+            {"memory_id": {"type": "integer"}, "text": {"type": "string"}, "kind": {"type": "string"},
+             "scope": {"type": "string"}, "sensitivity": {"type": "string", "enum": ["private", "shareable"]}},
             "settings-memory",
         ),
         (

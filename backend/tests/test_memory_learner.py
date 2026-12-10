@@ -154,7 +154,7 @@ def test_parse_ops_rejects_ids_it_was_not_shown_and_bad_text():
                                 {"kind": "fact", "text": "x"}],
                            update=[{"id": 1, "text": "Fixed."}, {"id": 2, "text": "Not shown."}],
                            retire=[{"id": "nope"}]), {1})
-    assert ops["add"] == [{"kind": "fact", "text": "Likes hiking.", "confidence": 1.0}]
+    assert ops["add"] == [{"kind": "fact", "text": "Likes hiking.", "confidence": 1.0, "about": "you", "private": True}]
     assert [u["id"] for u in ops["update"]] == [1] and ops["retire"] == []
     with pytest.raises(ValueError):
         parse_ops("no json here", set())
@@ -163,7 +163,7 @@ def test_parse_ops_rejects_ids_it_was_not_shown_and_bad_text():
 def test_parse_ops_accepts_plain_sentences_and_odd_shapes():
     ops = parse_ops(json.dumps({"add": ["Prefers dark mode in every app.", 42, None],
                                 "update": {"id": 3, "text": "Lives in Pune now."}, "retire": ["nope"]}), {3})
-    assert ops["add"] == [{"kind": "fact", "text": "Prefers dark mode in every app.", "confidence": 0.7}]
+    assert ops["add"] == [{"kind": "fact", "text": "Prefers dark mode in every app.", "confidence": 0.7, "about": "you", "private": True}]
     assert ops["update"] == [{"id": 3, "reason": "", "text": "Lives in Pune now."}]
     assert ops["retire"] == []
 

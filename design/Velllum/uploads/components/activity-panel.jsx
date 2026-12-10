@@ -238,7 +238,13 @@
     </Dialog>;
   }
 
-  function MemoryDialog({memories, onClose, onChanged, onOpenSettings, onMemoryAction}) {
+  // Who may read a memory. Unlabeled ones count as private until Vellum sorts them.
+  const SHARING = {
+    private: 'Only Vellum. Coding agents (Claude Code, Codex) never see it.',
+    shareable: 'Vellum and coding agents working in your projects can see it.',
+    '': 'Not sorted yet. Private until Vellum sorts it.',
+  };
+  function MemoryDialog({memories, groups, project, onClose, onChanged, onOpenSettings, onMemoryAction}) {
     const [selected, setSelected] = useState(memories[0]?.id ?? null), [editing, setEditing] = useState(null), [error, setError] = useState('');
     const item = memories.find(m => m.id === selected) || memories[0];
     const act = async (actionId, args) => {
@@ -250,13 +256,16 @@
       } catch (failure) { setError(String(failure?.message || "Couldn't change it.")); }
     };
     return <Dialog label="Memory" wide onClose={onClose}>
-      <div className="activity-dialog-head"><div><h2>Memory</h2><p className="activity-dialog-sub">What Vellum remembers about you, used in every chat.</p></div>
+      <div className="activity-dialog-head"><div><h2>Memory</h2><p className="activity-dialog-sub">{project ? 'What Vellum remembers about you and ' + project + ', used in this chat.' : 'What Vellum remembers about you, used in every chat.'}</p></div>
         <button type="button" className="activity-icon-button" aria-label="Close" onClick={onClose}><Glyph name="x"/></button></div>
       <div className="activity-memory">
         <div className="activity-memory-list">
-          <small>Saved by Vellum</small>
-          {!memories.length && <p className="activity-empty">Nothing saved yet.</p>}
-          {memories.map(m => <button key={m.id} type="button" aria-current={item?.id === m.id} onClick={() => { setSelected(m.id); setEditing(null); }}>{firstLine(m.text)}</button>)}
+          {!memories.length && <><small>Saved by Vellum</small><p className="activity-empty">Nothing saved yet.</p></>}
+          {(groups || [{id: 'all', label: 'Saved by Vellum', memory_ids: memories.map(m => m.id)}]).filter(g => g.memory_ids.length || g.id === 'project').map(g => <React.Fragment key={g.id}>
+            <small>{g.label}{g.id === 'project' && project ? ' · ' + project : ''}</small>
+            {!g.memory_ids.length && <p className="activity-empty">Nothing saved for this project yet.</p>}
+            {memories.filter(m => g.memory_ids.includes(m.id)).map(m => <button key={m.id} type="button" aria-current={item?.id === m.id} onClick={() => { setSelected(m.id); setEditing(null); }}>{firstLine(m.text)}</button>)}
+          </React.Fragment>)}
           <p className="activity-memory-foot">Memory settings: <button type="button" className="activity-link" onClick={onOpenSettings}>Change in Settings</button></p>
         </div>
         {item && <div className="activity-memory-detail">
@@ -268,6 +277,11 @@
             {editing != null ? <button type="button" onClick={() => setEditing(null)}>Cancel</button>
               : <button type="button" onClick={() => act('memory.entry.delete', {memory_id: item.id})}>Delete</button>}
           </div>
+          <div className="activity-segmented activity-sharing" role="group" aria-label="Who can see this memory">
+            {[['private', 'Private'], ['shareable', 'Shareable']].map(([id, label]) => <button key={id} type="button" aria-pressed={(item.sensitivity || '') === id}
+              onClick={() => (item.sensitivity || '') !== id && act('memory.entry.update', {memory_id: item.id, sensitivity: id})}>{label}</button>)}
+          </div>
+          <small className="activity-sharing-note">{SHARING[item.sensitivity || '']}</small>
           {error && <p className="activity-save-state is-error" role="alert">{error}</p>}
           {editing != null ? <textarea className="activity-editor" value={editing} onChange={event => setEditing(event.target.value)}/> : <div className="activity-memory-text">{item.text}</div>}
         </div>}
@@ -285,8 +299,9 @@
     const [contextOpen, setContextOpen] = useState(() => { try { return localStorage.getItem(CONTEXT_KEY) === 'open'; } catch { return false; } });
     const toggleContext = next => { setContextOpen(next); try { localStorage.setItem(CONTEXT_KEY, next ? 'open' : 'closed'); } catch {} };
     const [instructions, setInstructions] = usePoll(() => window.VellumApi?.github?.instructions ? window.VellumApi.github.instructions(chatId, model || '') : null, 0, [chatId, model]);
-    const loadMemories = useCallback(() => window.VellumApi?.settings?.memorySaved ? window.VellumApi.settings.memorySaved().then(body => body.memories || []) : [], []);
-    const [memories, setMemories] = usePoll(loadMemories, 0, [chatId]);
+    const loadMemories = useCallback(() => window.VellumApi?.settings?.memorySaved ? window.VellumApi.settings.memorySaved(threadId) : null, [threadId]);
+    const [memoryView, setMemoryView] = usePoll(loadMemories, 0, [chatId]);
+    const memories = memoryView?.memories || null;
     const [dialog, setDialog] = useState(null), [dragging, setDragging] = useState(null), [over, setOver] = useState(null);
 
     const move = (id, to) => { const next = order.filter(x => x !== id); next.splice(Math.max(0, Math.min(next.length, to)), 0, id); setOrder(next); };
@@ -328,8 +343,8 @@
         </section>)}
       </div>
       {dialog === 'instructions' && <InstructionsDialog info={instructions} chatId={chatId} model={model} onClose={() => setDialog(null)} onSaved={setInstructions}/>}
-      {dialog === 'memory' && <MemoryDialog memories={memories || []} onMemoryAction={onMemoryAction} onClose={() => setDialog(null)} onOpenSettings={() => { setDialog(null); onOpenMemorySettings?.(); }}
-        onChanged={async () => setMemories(await loadMemories())}/>}
+      {dialog === 'memory' && <MemoryDialog memories={memories || []} groups={memoryView?.groups} project={memoryView?.project} onMemoryAction={onMemoryAction} onClose={() => setDialog(null)} onOpenSettings={() => { setDialog(null); onOpenMemorySettings?.(); }}
+        onChanged={async () => setMemoryView(await loadMemories())}/>}
     </aside>;
   }
   window.VellumUI = Object.assign(window.VellumUI || {}, {ActivityPanel});
