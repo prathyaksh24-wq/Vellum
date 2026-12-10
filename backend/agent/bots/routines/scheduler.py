@@ -308,13 +308,15 @@ class RoutineScheduler:
 
     def _prompt(self, bot: dict[str, Any], routine: dict[str, Any], run: dict[str, Any]) -> str:
         approval = ("" if bot.get("approval") == "full" else
-                    " Don't send, post, buy, book, delete or change settings or accounts: list those as suggested next steps instead.")
+                    " Don't send, post, buy, book, delete or change settings or accounts. Only if the task itself asks for one of"
+                    " those, say in one line that it is waiting for the user's go-ahead.")
         late = ""
         if run.get("triggerSource") == "schedule" and self._clock() - run["scheduledFor"] > 5 * 60_000:
             late = " This run is late: the computer was asleep or the app was closed when it came due."
         note = (f"[Routine run: \"{routine['name']}\". {APP} runs this routine on its schedule, so this message is one "
                 "occurrence of it; don't set up or discuss scheduling. Nobody will answer questions during this run: do "
-                f"the task completely now and write the result for the user.{approval}{late} If there is nothing worth "
+                f"the task completely now and write only the result for the user, with no offers, suggestions or next steps "
+                f"it didn't ask for.{approval}{late} If there is nothing worth "
                 f"telling the user this time, reply with exactly {QUIET} and nothing else.]")
         previous = self._previous_report(routine) if routine.get("continuity") else ""
         body = routine.get("description") or routine["name"]

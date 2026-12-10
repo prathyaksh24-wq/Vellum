@@ -65,8 +65,8 @@
 .og-group-acts{position:absolute;right:16px;top:12px;display:flex;gap:8px}
 .og-round{display:flex;width:36px;height:36px;align-items:center;justify-content:center;border:0;border-radius:999px;background:color-mix(in srgb,var(--o-ink) 6%,transparent);color:var(--o-ink2)!important;cursor:pointer}
 .og-round:hover{background:color-mix(in srgb,var(--o-ink) 10%,transparent);color:var(--o-ink)!important}
-.og-group-body{flex:1;min-height:0;overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:24px}
-.og-group-hero{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:460px}
+.og-group-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:24px}
+.og-group-hero{display:flex;flex-direction:column;align-items:center;text-align:center;max-width:460px;margin:auto 0 20px}
 .og-group-hero p{margin:4px 0 0}
 .og-member-chips{margin-top:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
 .og-member{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;background:color-mix(in srgb,var(--o-ink) 6%,transparent);padding:3px 10px 3px 4px;font-size:13px;cursor:pointer}
@@ -264,3 +264,14 @@ html .sp-panel.om-root,html .oc-panel.om-root{
   --o-card:var(--panel);--o-raised:var(--panel);--o-raised-hover:var(--hover);--o-inset:var(--input);--o-control:var(--active);--o-menu:var(--menu-solid);
   --o-hair:var(--line2);--o-ink:var(--txt2);--o-ink2:color-mix(in srgb,var(--txt2) 66%,transparent);--o-ink3:var(--dim);
   background:transparent;border-left-color:var(--line)}
+
+/* Group chat messages (the backend runs each round) */
+.og-room-log{width:100%;max-width:720px;display:flex;flex-direction:column;gap:14px}
+.og-room-line{display:flex;gap:10px;align-items:flex-start}
+.og-room-line.mine{justify-content:flex-end}
+.og-room-bubble{max-width:80%;background:var(--o-raised);color:var(--o-ink);border-radius:14px;padding:8px 12px;font-size:14px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.og-room-text{color:var(--o-ink);font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;margin-top:2px}
+.og-room-meta{font-weight:400}
+.og-room-note{text-align:center;margin:0}
+.og-room-working{align-items:center}
+.og-textarea{height:auto;min-height:72px;padding:8px 10px;line-height:1.5;resize:vertical}

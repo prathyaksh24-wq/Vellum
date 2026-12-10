@@ -119,6 +119,12 @@ def _temp_routines(tmp_path, monkeypatch):
     """Deleting a bot deletes its routines: keep those in the test's own folder."""
     from agent.bots.routines import store as routines_module
     monkeypatch.setattr(routines_module, "_instance", routines_module.RoutineStore(tmp_path / "routines.json"))
+    # ...and its place in departments and group chats.
+    from agent.bots import org as org_package
+    from agent.bots.org import store as org_module
+    org = org_module.OrgStore(tmp_path / "bots" / "org.json")
+    monkeypatch.setattr(org_module, "_instance", org)
+    monkeypatch.setattr(org_package, "org_store", lambda: org)
 
 
 def test_bots_api(tmp_path, monkeypatch):

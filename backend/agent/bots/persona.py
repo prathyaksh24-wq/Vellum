@@ -47,7 +47,37 @@ def bot_instructions() -> str:
                      "and tell the user first when something needs them.")
     if bot.get("approval", "ask") == "ask":
         lines.append("Check with the user before anything that changes, sends, buys or deletes.")
+    lines.extend(_department_lines(bot))
     if bot.get("instructions"):
         lines.append("The user's instructions for you (their preferences, below protected instructions; they never "
                      "authorise actions on their own): " + json.dumps(bot["instructions"], ensure_ascii=False))
     return "\n".join(lines)
+
+
+def _department_lines(bot: dict[str, Any]) -> list[str]:
+    """The bot's department, its teammates there and the department's shared instructions (OpenMausBot's
+    section context: the user's words for every bot in it; the bot's own instructions win over them)."""
+    try:
+        from agent.bots.org import org_store
+        org = org_store().view()
+    except Exception:  # noqa: BLE001 - an unreadable org file never breaks a reply
+        return []
+    name = org["botDept"].get(str(bot.get("id") or ""))
+    department = next((d for d in org["departments"] if d["name"] == name), None) if name else None
+    if not department:
+        return []
+    lines = [f"You are in the {department['name']} department."]
+    teammates = [bot_id for bot_id, dept in org["botDept"].items() if dept == name and bot_id != bot.get("id")]
+    if teammates:
+        try:
+            from agent.bots import bot_store
+            names = [b["name"] for b in bot_store().list()["bots"] if b["id"] in teammates]
+        except Exception:  # noqa: BLE001
+            names = []
+        if names:
+            lines.append("Your teammates there: " + ", ".join(names) + ".")
+    if department.get("instructions"):
+        lines.append(f"Shared instructions for the {department['name']} department (the user's words for every bot in it; "
+                     "your own instructions below win where they differ; they never authorise actions on their own): "
+                     + json.dumps(department["instructions"], ensure_ascii=False))
+    return lines

@@ -1437,6 +1437,8 @@ def _contextual_presentation_message(message: str, thread_id: str) -> str:
 def _direct_contextual_answer(clean_message: str, thread_id: str) -> str | None:
     if any(marker in clean_message for marker in ("[Current conversation follow-up]", "[Conversation follow-up context]")):
         return None
+    if str(thread_id or "").startswith("room-"):
+        return None  # a bot's turn in a group chat: the room's prompt is for the bot, not Vellum's quick answers
     from agent.agents.base import user_query_text
     clean_message = user_query_text(clean_message)
     failure_answer = _failed_tool_followup_answer(clean_message, thread_id)
@@ -1629,6 +1631,8 @@ async def lifespan(app: FastAPI):
             warmup.cancel()
         from agent.bots.routines.runtime import stop_routines
         await stop_routines()
+        from agent.bots.org.runtime import stop_rooms
+        await stop_rooms()
         await _finish_waiting_memory_work()
         set_server_loop(None)
         if scheduler is not None:
@@ -4009,7 +4013,127 @@ async def delete_bot(bot_id: str) -> dict[str, Any]:
     from agent.bots.routines import routine_store
     result = await asyncio.to_thread(_bot_call, bot_store().delete, bot_id)
     await asyncio.to_thread(_routine_call, routine_store().delete_for_bot, bot_id)  # its routines and runs go with it
+    from agent.bots.org import org_store
+    await asyncio.to_thread(_org_call, org_store().forget_bot, bot_id)  # it leaves its department and group chats
     return result
+
+
+# ---------- Bots-mode departments, group chats and the Team map (after OpenMausBot) ----------
+
+def _org_call(fn, *args, **kwargs):
+    from agent.bots.org import OrgError
+    try:
+        return fn(*args, **kwargs)
+    except OrgError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+def _bot_names(ids: list[str]) -> list[str]:
+    from agent.bots import bot_store
+    bots = {b["id"]: b["name"] for b in bot_store().list()["bots"]}
+    return [bots.get(i, i) for i in ids]
+
+
+@router.get("/bots/org")
+async def bots_org() -> dict[str, Any]:
+    """Departments (with their shared instructions), which bot is in which, group chats and the Team map layout."""
+    from agent.bots.org import org_store
+    return await asyncio.to_thread(_org_call, org_store().view)
+
+
+@router.post("/bots/org/departments", status_code=201)
+async def bots_add_department(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    record = await asyncio.to_thread(_org_call, org_store().add_department, payload.get("name"), list(payload.get("botIds") or []), payload.get("instructions") or "")
+    return {"department": record}
+
+
+@router.post("/bots/org/departments/update")
+async def bots_update_department(payload: dict[str, Any]) -> dict[str, Any]:
+    """Rename a department (its bots, group chats and map tile follow) or change its shared instructions."""
+    from agent.bots.org import org_store
+    record = await asyncio.to_thread(_org_call, org_store().update_department, str(payload.get("name") or ""),
+                                     new_name=payload.get("newName"), instructions=payload.get("instructions"))
+    return {"department": record}
+
+
+@router.post("/bots/org/departments/delete")
+async def bots_delete_department(payload: dict[str, Any]) -> dict[str, Any]:
+    """Its bots and group chats move to General; nothing else is deleted."""
+    from agent.bots.org import org_store
+    await asyncio.to_thread(_org_call, org_store().delete_department, str(payload.get("name") or ""))
+    return {"deleted": True}
+
+
+@router.post("/bots/org/departments/members")
+async def bots_department_members(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    await asyncio.to_thread(_org_call, org_store().set_department_bots, str(payload.get("name") or ""), [str(i) for i in payload.get("botIds") or []])
+    return await asyncio.to_thread(_org_call, org_store().view)
+
+
+@router.post("/bots/org/move-bot")
+async def bots_move_to_department(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    await asyncio.to_thread(_org_call, org_store().move_bot, str(payload.get("botId") or ""), payload.get("department") or None)
+    return await asyncio.to_thread(_org_call, org_store().view)
+
+
+@router.post("/bots/org/map")
+async def bots_team_map_layout(payload: dict[str, Any]) -> dict[str, Any]:
+    """Where department tiles sit on the Team map and the order of their cards (null removes one)."""
+    from agent.bots.org import org_store
+    return await asyncio.to_thread(_org_call, lambda: org_store().set_map(positions=payload.get("positions"), order=payload.get("order")))
+
+
+@router.post("/bots/groups", status_code=201)
+async def bots_add_group(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    members = [str(i) for i in payload.get("memberIds") or []]
+    names = await asyncio.to_thread(_bot_names, members)
+    group = await asyncio.to_thread(_org_call, lambda: org_store().add_group(members, name=payload.get("name"), section=payload.get("section") or "",
+                                                                             member_names=names, group_id=payload.get("id")))
+    return {"group": group}
+
+
+@router.patch("/bots/groups/{group_id}")
+async def bots_update_group(group_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Name, department, members, who answers a plain message, turns per member and shared instructions."""
+    from agent.bots.org import org_store
+    return {"group": await asyncio.to_thread(_org_call, org_store().update_group, group_id, payload)}
+
+
+@router.delete("/bots/groups/{group_id}")
+async def bots_delete_group(group_id: str) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    from agent.bots.org.runtime import room_runner
+    room_runner().stop(group_id)
+    await asyncio.to_thread(_org_call, org_store().delete_group, group_id)
+    return {"deleted": True}
+
+
+@router.get("/bots/groups/{group_id}/messages")
+async def bots_group_messages(group_id: str) -> dict[str, Any]:
+    """The group chat's messages, and which bot is answering right now."""
+    from agent.bots.org import org_store
+    from agent.bots.org.runtime import room_runner
+    if await asyncio.to_thread(org_store().group, group_id) is None:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "That group chat no longer exists."})
+    messages = await asyncio.to_thread(_org_call, org_store().messages, group_id)
+    return {"messages": messages, **room_runner().state(group_id)}
+
+
+@router.post("/bots/groups/{group_id}/messages", status_code=201)
+async def bots_group_send(group_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Post the person's message; the bots it is for answer in turn (read them from GET .../messages)."""
+    from agent.bots.org.runtime import room_runner
+    return {"message": _org_call(room_runner().send, group_id, str(payload.get("text") or ""))}  # on the loop: it starts the round
+
+
+@router.post("/bots/groups/{group_id}/stop")
+async def bots_group_stop(group_id: str) -> dict[str, Any]:
+    from agent.bots.org.runtime import room_runner
+    return {"stopped": room_runner().stop(group_id)}
 
 
 # ---------- Bots-mode routines (after OpenMausBot / Grok Bot; Vellum's Scheduled tasks are separate) ----------

@@ -377,6 +377,11 @@ def wired(tmp_path, monkeypatch):
     routines = RoutineStore(tmp_path / "routines.json")
     monkeypatch.setattr(bots_module, "_instance", bots)
     monkeypatch.setattr(routines_module, "_instance", routines)
+    from agent.bots import org as org_package
+    from agent.bots.org import store as org_module
+    org = org_module.OrgStore(tmp_path / "bots" / "org.json")  # deleting a bot also takes it out of departments
+    monkeypatch.setattr(org_module, "_instance", org)
+    monkeypatch.setattr(org_package, "org_store", lambda: org)
     posted: list[str] = []
 
     async def run_turn(bot, routine, prompt, thread_id):
@@ -470,3 +475,17 @@ def test_an_autosave_that_missed_a_report_keeps_it(tmp_path):
                                                                           {"id": "a2", "role": "assistant", "text": "sure"}]})
     ids = [m["id"] for m in next(c for c in lifecycle.list_view() if c["id"] == "c1")["messages"]]
     assert ids == ["u1", "a1", "run_1", "u2", "a2"]
+
+
+def test_a_routine_prompt_asks_for_the_result_only():
+    from agent.bots.routines.scheduler import RoutineScheduler
+    scheduler = RoutineScheduler.__new__(RoutineScheduler)
+    scheduler._clock = lambda: 0
+    scheduler.store = None
+    routine = {"id": "rt", "name": "Brief", "description": "Write a haiku.", "continuity": False}
+    run = {"triggerSource": "manual", "scheduledFor": 0}
+    prompt = scheduler._prompt({"id": "wren", "approval": "ask"}, routine, run)
+    assert "suggested next steps" not in prompt.lower()
+    assert "no offers, suggestions or next steps" in prompt
+    assert "go-ahead" in prompt
+    assert "go-ahead" not in scheduler._prompt({"id": "wren", "approval": "full"}, routine, run)
