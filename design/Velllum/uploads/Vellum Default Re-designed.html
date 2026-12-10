@@ -128,6 +128,7 @@
 <script src="components/agent-catalog.js"></script>
 <script src="components/bot-face.js"></script>
 <script src="api/bots.js"></script>
+<script src="api/bot-settings.js"></script>
 <script src="api/bot-routines.js"></script>
 <script src="api/bot-org.js"></script>
 <script src="api/engines.js"></script>
@@ -10245,9 +10246,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     }));
   };
   const streamBackendAgentReply = async (agent, convoId, assistantId, message, attachments = [], opts = {}) => {
-    const routedMessage = agent && agent.name && !agent.user && agent.id !== 'vellum'
-      ? `[Vellum UI context: the user is currently chatting in the ${agent.name} view. Answer normally and allow casual conversation. Use ${agent.name} as a specialist tool only when it is actually useful for this request.]\n\n${message}`
-      : message;
+    // Every bot, built-in or the user's own, answers with its own prompt and tools (backend agent/bots/kit.py).
+    const routedMessage = message;
     const completedSpotifyTools = new Set();
     const requestModel=opts.model || resolveModel((agentConvos[agent.id] || []).find(convo => convo.id === convoId)?.model || draftModels['bot:' + agent.id]);
     updateAgentTurn(agent.id,convoId,assistantId,m=>({...m,responseModel:responseModelSnapshot(requestModel,allModels)}));
@@ -12734,8 +12734,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 return {botId:bot.id, botName:botDisplayName(bot.name), convoId:convo.id, title:convo.title, at, state, status,
                   line:botStatusLine(state, last) || String(last?.text || last?.error || '').replace(/\s+/g, ' ').slice(0, 90)}; })}
               onOpenThread={thread => thread.botId ? openBotThread(thread.botId, thread.convoId) : null}
-              onOpenChat={id => runShellMotion('push-back', () => { setShellMode('vellum'); openChat(id); })}
-              onOpenAutomation={id => { const task = (automations || []).find(item => item.id === id); if (task) openTriggerInVellum(task); }}
+              onOpenChat={(id, botId) => botId ? openBotThread(botId, id) : null}
               onClose={() => setBotsInboxOpen(false)}/>}
             {view === 'chat' && <ChatView firstRun={!activeChat && !chats.some(item => !item.archived)} newThread={!activeChat && (draftFolder || (draftProjectId && projects.some(item => item.id === draftProjectId))) ? {folder:draftFolder || {name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}

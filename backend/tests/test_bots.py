@@ -163,7 +163,9 @@ def test_a_paused_bot_refuses_chat_and_a_bot_model_wins(tmp_path, monkeypatch):
     assert exc.value.status_code == 409
     store.update(bot["id"], {"paused": False, "model": "anthropic/claude-sonnet-5"})
     assert api._user_bot(api.ChatRequest(message="hi", bot_id=bot["id"]))["model"] == "anthropic/claude-sonnet-5"
-    assert api._user_bot(api.ChatRequest(message="hi", bot_id="books")) is None
+    # A built-in bot is its specialist with that specialist's tools only; Vellum itself is no bot.
+    assert api._user_bot(api.ChatRequest(message="hi", bot_id="books"))["specialist"] == "BooksAgent"
+    assert api._user_bot(api.ChatRequest(message="hi", bot_id="vellum")) is None
 
 
 def test_bot_app_actions_make_change_and_delete_after_confirming(tmp_path, monkeypatch):

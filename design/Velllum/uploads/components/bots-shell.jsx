@@ -14,7 +14,7 @@
     download:'M12 4v11M7 10l5 5 5-5M4 19h16', clip:'M5 4h14v17H5zM9 4V2h6v2M9 11h6M9 15h4', list:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
     refresh:'M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5', activity:'M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9',
     monitor:'M3 4h18v12H3zM8 20h8M12 16v4', bot:'M4 8h16v12H4zM12 8V4M9 13h.01M15 13h.01', chat:'M4 5h16v11H9l-5 4z', users:'M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5',
-    bolt:'M13 2 4 14h7l-1 8 9-12h-7z', user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21c0-4 4-6 8-6s8 2 8 6', grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    bolt:'M13 2 4 14h7l-1 8 9-12h-7z', user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21c0-4 4-6 8-6s8 2 8 6', grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', maximize:'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7', minimize:'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
     sparkle:'M12 3l1.8 4.7L18 9l-4.2 1.3L12 15l-1.8-4.7L6 9l4.2-1.3z', chip:'M6 6h12v12H6zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4',
     shield:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4', history:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2', check:'M5 12l4 4 10-10',
     laptop:'M4 5h16v10H4zM2 19h20', network:'M12 3v6M5 15v-3h14v3M3 15h4v6H3zM10 15h4v6h-4zM17 15h4v6h-4zM9 3h6v6H9z', lock:'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',

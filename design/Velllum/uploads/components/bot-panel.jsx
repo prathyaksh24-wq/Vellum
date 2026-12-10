@@ -57,19 +57,14 @@
   const sectionId = name => { const key = String(name || '').toLowerCase(); const hit = SECTIONS.find(s => s.id === key || s.label.toLowerCase() === key); return hit ? hit.id : null; };
   const matches = (entry, q) => !q || [entry.label, ...entry.keywords].some(part => part.toLowerCase().includes(q));
 
-  /* ---------- this device's copy of what the backend doesn't keep yet ---------- */
-  const LOCAL_KEY = id => 'vellum-bot-panel:' + id;
-  const readLocal = id => { try { return JSON.parse(localStorage.getItem(LOCAL_KEY(id)) || '{}') || {}; } catch { return {}; } };
-  function useLocal(botId) {
+  /* ---------- the bot's settings, kept by the backend (api/bot-settings.js) ---------- */
+  const readLocal = id => window.VellumBotSettings.read(id);
+  function useLocal(botId, worksOn) {
     const [state, setState] = useState(() => readLocal(botId));
-    useEffect(() => { setState(readLocal(botId)); }, [botId]);
+    useEffect(() => { setState(readLocal(botId)); window.VellumBotSettings.load(botId, worksOn).then(setState); }, [botId, worksOn]);
     // The computer panel writes Works on and Browser into the same record (bot-computer.jsx).
     useEffect(() => { const sync = e => { if (!e.detail || e.detail.id === botId) setState(readLocal(botId)); }; window.addEventListener('vellum-bot-panel-local', sync); return () => window.removeEventListener('vellum-bot-panel-local', sync); }, [botId]);
-    const patch = useCallback(next => setState(cur => {
-      const merged = {...cur, ...(typeof next === 'function' ? next(cur) : next)};
-      try { localStorage.setItem(LOCAL_KEY(botId), JSON.stringify(merged)); } catch { /* storage full */ }
-      return merged;
-    }), [botId]);
+    const patch = useCallback(next => setState(cur => window.VellumBotSettings.patch(botId, typeof next === 'function' ? next(cur) : next)), [botId]);
     return [state, patch];
   }
   const ago = at => {
@@ -323,42 +318,48 @@
   /* ---------- Memory ---------- */
   const MAX_LINES = 200, MAX_BYTES = 24000;
   function Memory({bot, local, patchLocal, record}) {
+    // The bot's notes are files in its folder, kept by the backend (agent/bots/memory.py), with a journal of every change.
+    const api = window.VellumApi.botSettings.memory;
     const enabled = local.memoryEnabled !== false, upkeep = local.memoryUpkeep !== false;
-    const saved = local.memory || '';
-    const [open, setOpen] = useState('MEMORY.md'), [text, setText] = useState(saved), [dirty, setDirty] = useState(false);
+    const [mem, setMem] = useState(null);
+    const [open, setOpen] = useState('MEMORY.md'), [text, setText] = useState(''), [dirty, setDirty] = useState(false);
     const [notice, setNotice] = useState(''), [error, setError] = useState(''), [topic, setTopic] = useState('');
-    const topics = local.topics || {}, journal = local.memoryJournal || [];
-    useEffect(() => { setOpen('MEMORY.md'); setText(readLocal(bot.id).memory || ''); setDirty(false); }, [bot.id]);
+    const fail = err => setError(String(err?.detail?.message || err?.message || 'That didn’t work.'));
+    // A first visit moves this device's old notes into the bot's files.
+    const migrate = view => {
+      const old = readLocal(bot.id);
+      if (!old.memory && !old.topics) return Promise.resolve(view);
+      const writes = [];
+      if (old.memory && !view.index) writes.push(api.write(bot.id, 'MEMORY.md', old.memory));
+      Object.entries(old.topics || {}).forEach(([name, t]) => { if (!view.topics.some(x => x.name === name) && t?.text) writes.push(api.write(bot.id, name, t.text)); });
+      return Promise.all(writes).then(() => { patchLocal({memory:undefined, topics:undefined, memoryJournal:undefined}); return writes.length ? api.view(bot.id) : view; });
+    };
+    const show = view => { setMem(view); return view; };
+    useEffect(() => { setMem(null); setOpen('MEMORY.md'); setDirty(false); setError(''); setNotice('');
+      api.view(bot.id).then(migrate).then(view => { show(view); setText(view.index || ''); }).catch(fail); }, [bot.id]);
+    const saved = mem?.index || '', topicList = mem?.topics || [], journal = mem?.journal || [];
     const index = open === 'MEMORY.md' ? (dirty ? text : saved) : saved;
     const lines = index ? index.split('\n').length : 0, size = bytesOf(index);
     const share = Math.max(lines / MAX_LINES, size / MAX_BYTES), level = share > 1 ? 'over' : share > .85 ? 'near' : 'ok';
-    const doc = name => name === 'MEMORY.md' ? saved : (topics[name]?.text || '');
+    const doc = name => name === 'MEMORY.md' ? saved : (topicList.find(t => t.name === name)?.text || '');
     const openDoc = name => { setOpen(name); setText(doc(name)); setDirty(false); setError(''); };
-    const journalAdd = (path, before, after, summary) => {
-      const added = after.split('\n').filter(l => !before.split('\n').includes(l)).length, removed = before.split('\n').filter(l => !after.split('\n').includes(l)).length;
-      return [{id:Date.now().toString(36), at:Date.now(), path, before, after, added, removed, summary}, ...journal].slice(0, 50);
-    };
-    const saveDoc = () => {
-      const before = doc(open);
-      if (open === 'MEMORY.md') patchLocal({memory:text, memoryJournal:journalAdd(open, before, text, 'You edited MEMORY.md')});
-      else patchLocal({topics:{...topics, [open]:{text, at:Date.now()}}, memoryJournal:journalAdd('memory/' + open, before, text, 'You edited ' + open)});
-      setDirty(false); record('Edited ' + open);
-    };
+    const saveDoc = () => api.write(bot.id, open, text).then(view => { show(view); setDirty(false); record('Edited ' + open); }).catch(fail);
     const createTopic = () => {
       const nm = topic.trim().toLowerCase().replace(/\.md$/, '').replace(/[^a-z0-9 .-]+/g, '').trim().replace(/\s+/g, '-');
       if (!nm) { setError('Give the topic a name using letters, numbers, spaces, dots or dashes.'); return; }
       const file = nm + '.md'; setTopic('');
-      setOpen(file); setText(topics[file]?.text || '---\ntitle: ' + nm + '\ndescription: \naliases: []\n---\n\n'); setDirty(true);
+      setOpen(file); setText(doc(file) || '---\ntitle: ' + nm + '\ndescription: \naliases: []\n---\n\n'); setDirty(true);
     };
-    const remove = file => { if (!window.confirm('Delete ' + file + '?')) return; const next = {...topics}; delete next[file]; patchLocal({topics:next, memoryJournal:journalAdd('memory/' + file, topics[file]?.text || '', '', 'You deleted ' + file)}); if (open === file) openDoc('MEMORY.md'); };
-    const undo = row => {
-      const file = row.path === 'MEMORY.md' ? 'MEMORY.md' : row.path.replace(/^memory\//, '');
-      if (file === 'MEMORY.md') patchLocal({memory:row.before, memoryJournal:journal.filter(r => r.id !== row.id)});
-      else { const next = {...topics}; if (row.before) next[file] = {text:row.before, at:Date.now()}; else delete next[file]; patchLocal({topics:next, memoryJournal:journal.filter(r => r.id !== row.id)}); }
-      if (open === file && !dirty) setText(row.before); setNotice('Put ' + row.path + ' back the way it was.');
-    };
-    const later = what => { setError(''); setNotice(what + ' comes with the memory backend.'); };
-    const topicFiles = Object.keys(topics).sort();
+    const remove = file => { if (!window.confirm('Delete ' + file + '? You can undo this below.')) return; api.remove(bot.id, file).then(view => { show(view); if (open === file) { setOpen('MEMORY.md'); setText(view.index || ''); setDirty(false); } }).catch(fail); };
+    const undo = row => api.revert(bot.id, row.id).then(view => {
+      show(view); const file = row.path === 'MEMORY.md' ? 'MEMORY.md' : row.path.replace(/^memory\//, '');
+      if (open === file && !dirty) setText(file === 'MEMORY.md' ? view.index : (view.topics.find(t => t.name === file)?.text || ''));
+      setNotice('Put ' + row.path + ' back the way it was.');
+    }).catch(fail);
+    const openFolder = where => api.open(bot.id, where).then(() => setNotice(where === 'obsidian' ? 'Opened in Obsidian.' : 'Opened the folder.')).catch(fail);
+    const later = what => { setError(''); setNotice(what + ' isn’t built yet.'); };
+    const topicFiles = topicList.map(t => t.name);
+    const topics = Object.fromEntries(topicList.map(t => [t.name, t]));
     return <div className="bp-stack">
       <Card>
         <div className="bp-title">Memory</div>
@@ -366,9 +367,9 @@
         <p className="bp-hint mt1">Off stops memory prompts, recall, native memory tools, upkeep, and automatic turn logs. Existing files remain available for review.</p>
         <p className="bp-hint mt1 lh">Notes this bot keeps between tasks. They are plain markdown files in a folder on this computer. Open them in any editor, or in Obsidian.</p>
         <div className="bp-flex wrap gap2 mt3">
-          <span className="bp-path" title={'~\\Vellum\\bots\\' + bot.id + '\\memory'}>{'~\\Vellum\\bots\\' + bot.id + '\\memory'}</span>
-          <Btn onClick={() => later('Opening in Obsidian')}>Open in Obsidian</Btn>
-          <Btn onClick={() => later('Showing the folder')}><Ic n="folder" s={14}/>Show in file manager</Btn>
+          <span className="bp-path" title={mem?.folder || ''}>{mem?.folder || '…'}</span>
+          <Btn onClick={() => openFolder('obsidian')}>Open in Obsidian</Btn>
+          <Btn onClick={() => openFolder('folder')}><Ic n="folder" s={14}/>Show in file manager</Btn>
         </div>
       </Card>
       <div className={cx('bp-card', level === 'over' && 'bp-card-danger')}>
@@ -385,7 +386,7 @@
           <Switch checked={!!local.learnRooms} label="Learn from group chats" onClick={() => patchLocal({learnRooms:!local.learnRooms})}/></div></div>}
         {upkeep && <div className="bp-split"><div className="bp-card-head top"><div className="bp-min"><div className="bp-strong-sm">Learn facts into About me</div><p className="bp-hint mt05 lh">Add lasting facts this bot notices about you to About me, where every bot reads them. Off, this bot still keeps its own notes and tidies them.</p></div>
           <Switch checked={local.aboutMe !== false} label="Learn facts into About me" onClick={() => patchLocal({aboutMe:local.aboutMe === false})}/></div></div>}
-        {upkeep && <div className="bp-flex wrap gap3 mt3"><Btn onClick={() => { patchLocal({lastTidy:Date.now()}); setNotice('Tidied up: nothing to archive or merge.'); }}>Tidy up now</Btn><span className="bp-hint">{local.lastTidy ? 'Last tidy-up ' + ago(local.lastTidy) + ': nothing changed.' : 'Not tidied yet.'}</span></div>}
+        {upkeep && <div className="bp-flex wrap gap3 mt3"><Btn onClick={() => later('Tidying up')}>Tidy up now</Btn></div>}
       </Card>}
       <Card>
         <div className="bp-row-c"><span className="bp-mono-sm bp-trunc">{open === 'MEMORY.md' ? 'MEMORY.md' : 'memory/' + open}</span>{open !== 'MEMORY.md' && <button type="button" className="bp-quiet" onClick={() => openDoc('MEMORY.md')}>Back to MEMORY.md</button>}</div>
@@ -396,7 +397,7 @@
       <Card>
         <Caps>Topic files</Caps><div className="bp-tiny mt05">Longer notes the bot reads on demand. Click one to edit it.</div>
         {topicFiles.length === 0 ? <div className="bp-hint mt2">None yet.</div> : <div className="bp-rows mt2">{topicFiles.map(file => <div key={file} className={cx('bp-file', open === file && 'on')}>
-          <button type="button" onClick={() => openDoc(file)}><Ic n="file" s={14} className="dim"/><span className="bp-mono-sm bp-trunc">{file}</span><span className="bp-tiny nowrap">{fmtBytes(bytesOf(topics[file].text))} · {ago(topics[file].at)}</span></button>
+          <button type="button" onClick={() => openDoc(file)}><Ic n="file" s={14} className="dim"/><span className="bp-mono-sm bp-trunc">{file}</span><span className="bp-tiny nowrap">{fmtBytes(bytesOf(topics[file].text))} · {topics[file].at ? ago(topics[file].at) : ''}</span></button>
           <button type="button" className="bp-icon-btn sm danger" aria-label={'Delete ' + file} title="Delete" onClick={() => remove(file)}><Ic n="trash" s={14}/></button></div>)}</div>}
         <div className="bp-flex gap2 mt3"><input className="bp-input bp-input-sm" value={topic} placeholder="New topic name, e.g. clients" aria-label="New topic name" onChange={e => setTopic(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') createTopic(); }}/><Btn disabled={!topic.trim()} className="bp-none" onClick={createTopic}>New topic</Btn></div>
       </Card>
@@ -405,7 +406,7 @@
         <p className="bp-hint mt1 lh">Every change to these files, whoever made it. Undo puts a file back the way it was before that change.</p>
         <div className="mt3">{journal.length === 0 ? <div className="bp-hint">No changes recorded yet.</div> : <div className="bp-stack-sm">{journal.map(row => <div key={row.id} className="bp-journal">
           <div className="bp-row-s"><div className="bp-min lh">{row.summary} · <span className="dim">{ago(row.at)}</span></div><button type="button" className="bp-accent-btn" onClick={() => undo(row)}><Ic n="undo" s={12}/>Undo</button></div>
-          <details><summary>+{row.added} −{row.removed} · show what changed</summary><pre className="bp-pre">{row.after || '(deleted)'}</pre></details>
+          <details><summary>{(row.author === 'bot' ? bot.name : row.author === 'outside' ? 'Outside Vellum' : 'You') + ' · +' + row.added + ' −' + row.removed} · show what changed</summary><pre className="bp-pre">{row.after || '(deleted)'}</pre></details>
         </div>)}</div>}</div>
       </Card>
       {notice && <div className="bp-hint">{notice}</div>}
@@ -619,7 +620,7 @@
   /* ---------- the panel ---------- */
   function Panel({bot, isChief, user, models, threads, activeThreadId, computer, initialSection, onUpdate, onChief, onOpenThread, onComputer, onDelete, onClose, onRunHistory, others}) {
     const [open, setOpen] = useState(sectionId(initialSection)), [query, setQuery] = useState('');
-    const [local, patchLocal] = useLocal(bot.id);
+    const [local, patchLocal] = useLocal(bot.id, bot.works_on);
     const [error, setError] = useState('');
     const ref = useRef(null);
     useEffect(() => { if (initialSection) setOpen(sectionId(initialSection)); }, [initialSection]);

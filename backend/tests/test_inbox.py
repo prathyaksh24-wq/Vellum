@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from agent.automations.store import AutomationStore
+from agent.bots.routines.store import RoutineStore, new_run
 from agent.inbox import InboxError, InboxStore
 
 
@@ -24,16 +24,24 @@ class FakeHarness:
 @pytest.fixture()
 def setup(tmp_path):
     harness = FakeHarness()
-    automations = AutomationStore(tmp_path / "data")
-    task = automations.create(name="Morning brief", instructions="Send my brief",
-                              schedule={"kind": "interval", "seconds": 900}, destination={"kind": "notification"})
+    clock = {"now": 1_800_000_000_000}
+    routines = RoutineStore(tmp_path / "data" / "bots" / "routines.json", clock=lambda: clock["now"])
+    task = routines.create({"botId": "wren", "name": "Morning brief", "description": "Send my brief",
+                            "schedule": {"type": "daily", "time": "09:00", "weekdays": [0, 1, 2, 3, 4, 5, 6]}})
     inbox = InboxStore(tmp_path / "data" / "inbox.json", approvals=harness.approvals, resolve=harness.resolve,
-                       notifications=automations, bot_names=lambda: {"wren": "Wren"})
-    return harness, automations, task, inbox
+                       routines=routines, bot_names=lambda: {"wren": "Wren"})
+    return harness, routines, task, inbox
 
 
-def _deliver(automations, task, delivery, message, **kw):
-    assert automations.deliver_notification(task["id"], delivery, message, **kw)
+def _finish(routines, task, at, **fields):
+    """A run of the routine that ended at `at` with these fields."""
+    run = new_run(task, scheduled_for=at, trigger="schedule", now=at)
+
+    def work(data):
+        data["runs"].append({**run, "finishedAt": at, **fields})
+        return [("routine.run", data["runs"][-1])]
+    routines.transaction(work)
+    return run["id"]
 
 
 def test_approval_waits_on_the_person_and_is_answered_here(setup):
@@ -62,22 +70,36 @@ def test_answering_a_settled_approval_says_so(setup):
 
 
 def test_reports_are_activity_and_failures_need_a_look(setup):
-    _, automations, task, inbox = setup
-    _deliver(automations, task, "r1", "Here is your brief.", created_at="2026-11-30T08:00:00+00:00")
-    _deliver(automations, task, "r2", "The task failed: offline", failed=True, created_at="2026-11-30T09:00:00+00:00")
+    _, routines, task, inbox = setup
+    r1 = _finish(routines, task, 1_800_000_100_000, status="completed", output="Here is your brief.",
+                 report={"state": "posted", "threadId": "bot-wren-1", "messageId": "m1"})
+    r2 = _finish(routines, task, 1_800_000_200_000, status="failed", error="The task failed: offline")
     rows = {row["id"]: row for row in inbox.view()["rows"]}
-    assert rows["r1"]["kind"] == "result" and rows["r1"]["tab"] == "info"
-    assert rows["r2"]["kind"] == "notice" and rows["r2"]["tab"] == "info"
+    assert rows[r1]["kind"] == "result" and rows[r1]["tab"] == "info" and rows[r1]["from"] == {"name": "Wren", "botId": "wren"}
+    assert rows[r1]["origin"]["threadId"] == "bot-wren-1" and rows[r1]["text"] == "Here is your brief."
+    assert rows[r2]["kind"] == "notice" and rows[r2]["tab"] == "info" and rows[r2]["text"] == "The task failed: offline"
     # Only the failure counts: a report is Activity.
     assert inbox.count() == 1
-    # A report once read is done; a failure stays until marked done.
+    # A report once read is done, and read in Routines too; a failure stays until marked done.
     inbox.mark_all_read()
     rows = {row["id"]: row for row in inbox.view()["rows"]}
-    assert rows["r1"]["tab"] == "done" and rows["r2"]["tab"] == "info" and not rows["r2"]["unread"]
+    assert rows[r1]["tab"] == "done" and rows[r2]["tab"] == "info" and not rows[r2]["unread"]
+    assert routines.get_run(r1)["seenAt"]
     assert inbox.count() == 0
-    inbox.mark_done("r2")
-    assert {row["id"]: row["tab"] for row in inbox.view()["rows"]}["r2"] == "done"
+    inbox.mark_done(r2)
+    assert {row["id"]: row["tab"] for row in inbox.view()["rows"]}[r2] == "done"
     # Unread again brings it back.
-    rows = {row["id"]: row for row in inbox.mark_read("r2", False)["rows"]}
-    assert rows["r2"]["tab"] == "info" and rows["r2"]["unread"]
-    assert inbox.view()["rows"][0]["id"] == "r2"
+    rows = {row["id"]: row for row in inbox.mark_read(r2, False)["rows"]}
+    assert rows[r2]["tab"] == "info" and rows[r2]["unread"]
+    assert inbox.view()["rows"][0]["id"] == r2
+
+
+def test_only_bots_are_in_the_inbox(setup):
+    """Vellum's own approvals and a quiet, missed or stopped run have no line; a deleted bot's neither."""
+    harness, routines, task, inbox = setup
+    harness.pending["v1"] = {"id": "v1", "title": "Let Vellum act", "status": "pending", "created_at": 100.0, "details": {}}
+    harness.pending["g1"] = {"id": "g1", "title": "Gone bot", "status": "pending", "created_at": 100.0, "details": {"bot_id": "gone"}}
+    _finish(routines, task, 1_800_000_100_000, status="completed", output="Nothing new.", report={"state": "quiet"})
+    _finish(routines, task, 1_800_000_200_000, status="missed")
+    _finish(routines, task, 1_800_000_300_000, status="cancelled", error="Stopped by you.")
+    assert inbox.view()["rows"] == []

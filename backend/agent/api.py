@@ -1437,8 +1437,9 @@ def _contextual_presentation_message(message: str, thread_id: str) -> str:
 def _direct_contextual_answer(clean_message: str, thread_id: str) -> str | None:
     if any(marker in clean_message for marker in ("[Current conversation follow-up]", "[Conversation follow-up context]")):
         return None
-    if str(thread_id or "").startswith("room-"):
-        return None  # a bot's turn in a group chat: the room's prompt is for the bot, not Vellum's quick answers
+    from agent.bots.persona import current_bot
+    if str(thread_id or "").startswith("room-") or current_bot():
+        return None  # a bot answers for itself, with its own tools: Vellum's quick answers are Vellum's
     from agent.agents.base import user_query_text
     clean_message = user_query_text(clean_message)
     failure_answer = _failed_tool_followup_answer(clean_message, thread_id)
@@ -3215,14 +3216,18 @@ def _bind_bot_chat(request: ChatRequest) -> None:
 
 
 def _user_bot(request: ChatRequest) -> dict[str, Any] | None:
-    """The user's own bot this chat is with, or None for Vellum and the built-in agents."""
-    if not request.bot_id:
+    """The bot this chat is with: one of the user's own, or a built-in one (a Vellum specialist shown as a bot,
+    which then works with that specialist's tools only). None for Vellum itself."""
+    if not request.bot_id or str(request.bot_id) == "vellum":
         return None
     from agent.bots import BotError, bot_store
     try:
         bot = bot_store().get(str(request.bot_id))
     except BotError:
-        return None
+        bot = None
+    if bot is None:
+        from agent.bots.kit import builtin_bot
+        return builtin_bot(str(request.bot_id))
     if bot and bot.get("paused"):
         raise HTTPException(status_code=409, detail={"code": "BOT_PAUSED", "message": f"{bot['name']} is paused. Resume it to chat."})
     return bot
@@ -3238,9 +3243,14 @@ def _bot_engine(bot: dict[str, Any] | None) -> str | None:
 
 
 def _engine_persona(bot: dict[str, Any]) -> str:
-    from agent.bots.persona import bot_instructions, bot_scope
+    """Claude Code or Codex works in the bot's folder with its own tools; its notes are files it can edit there."""
+    from agent.bots.kit import bot_system_text
+    from agent.bots.memory import bot_home
+    from agent.bots.persona import bot_scope
     with bot_scope(bot):
-        return bot_instructions()
+        text = bot_system_text(bot, "", model_reads_files=True)
+    return text + (f"\n\nYour notes are files in {bot_home(bot['id'])}: MEMORY.md is the index and memory/ holds topic files. "
+                   "Edit them there to remember something; the user sees every change and can undo it.")
 
 
 async def _engine_turn_events(bot: dict[str, Any], message: str, thread_id: str):
@@ -4015,7 +4025,103 @@ async def delete_bot(bot_id: str) -> dict[str, Any]:
     await asyncio.to_thread(_routine_call, routine_store().delete_for_bot, bot_id)  # its routines and runs go with it
     from agent.bots.org import org_store
     await asyncio.to_thread(_org_call, org_store().forget_bot, bot_id)  # it leaves its department and group chats
+    from agent.bots.settings import settings_store
+    await asyncio.to_thread(settings_store().forget, bot_id)  # its memory files stay in its folder, like its computer
     return result
+
+
+# ---------- A bot's own settings and memory (after OpenMausBot) ----------
+
+def _known_bot(bot_id: str) -> dict[str, Any]:
+    from agent.bots import BotError, bot_store
+    from agent.bots.kit import builtin_bot
+    try:
+        bot = bot_store().get(bot_id)
+    except BotError:
+        bot = None
+    bot = bot or builtin_bot(bot_id)
+    if not bot:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "No such bot."})
+    return bot
+
+
+def _settings_call(fn, *args):
+    from agent.bots.memory import MemoryError_
+    from agent.bots.settings import SettingsError
+    try:
+        return fn(*args)
+    except SettingsError as exc:
+        raise HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message}) from exc
+    except MemoryError_ as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bots/{bot_id}/settings")
+async def bot_settings(bot_id: str) -> dict[str, Any]:
+    from agent.bots.kit import toolset
+    from agent.bots.settings import settings_store
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    settings = await asyncio.to_thread(settings_store().get, bot["id"])
+    plan = await asyncio.to_thread(toolset, bot)
+    return {"botId": bot["id"], "settings": settings, "tools": sorted(plan[0]) + [e for e in plan[1] if e not in {"apps", "email"}]}
+
+
+@router.patch("/bots/{bot_id}/settings")
+async def patch_bot_settings(bot_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.settings import settings_store
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    settings = await asyncio.to_thread(_settings_call, settings_store().patch, bot["id"], payload)
+    return {"botId": bot["id"], "settings": settings}
+
+
+@router.get("/bots/{bot_id}/memory")
+async def bot_memory_view(bot_id: str) -> dict[str, Any]:
+    from agent.bots.memory import bot_memory
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    return await asyncio.to_thread(_settings_call, lambda: bot_memory(bot["id"]).view())
+
+
+@router.put("/bots/{bot_id}/memory")
+async def bot_memory_write(bot_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Write MEMORY.md or a topic file: {"name": "MEMORY.md" | "clients.md", "text": "..."}."""
+    from agent.bots.memory import bot_memory
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    return await asyncio.to_thread(_settings_call, lambda: bot_memory(bot["id"]).write(
+        str(payload.get("name") or "MEMORY.md"), payload.get("text", "")))
+
+
+@router.delete("/bots/{bot_id}/memory/{name}")
+async def bot_memory_delete(bot_id: str, name: str) -> dict[str, Any]:
+    from agent.bots.memory import bot_memory
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    return await asyncio.to_thread(_settings_call, lambda: bot_memory(bot["id"]).delete(name))
+
+
+@router.post("/bots/{bot_id}/memory/journal/{entry_id}/revert")
+async def bot_memory_revert(bot_id: str, entry_id: str) -> dict[str, Any]:
+    from agent.bots.memory import bot_memory
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    return await asyncio.to_thread(_settings_call, lambda: bot_memory(bot["id"]).revert(entry_id))
+
+
+@router.post("/bots/{bot_id}/memory/open")
+async def bot_memory_open(bot_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Show the bot's notes folder in the file manager, or open it in Obsidian ({"in": "obsidian"})."""
+    import subprocess
+    import sys
+    from urllib.parse import quote
+    from agent.bots.memory import bot_home
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    folder = bot_home(bot["id"])
+    target = f"obsidian://open?path={quote(str(folder))}" if (payload or {}).get("in") == "obsidian" else str(folder)
+    try:
+        if sys.platform == "win32":
+            os.startfile(target)  # noqa: S606 - the bot's own folder or Obsidian's URL, nothing from the request
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", target])  # noqa: S603
+    except OSError as exc:
+        raise HTTPException(status_code=409, detail={"code": "CANNOT_OPEN", "message": str(exc)}) from exc
+    return {"ok": True, "folder": str(folder)}
 
 
 # ---------- Bots-mode departments, group chats and the Team map (after OpenMausBot) ----------
