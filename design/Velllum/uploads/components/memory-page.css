@@ -138,6 +138,12 @@
 .mp-recalled-meta{font-size:11.5px;color:var(--dim)}
 @media (max-width:640px){.mp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mp-growth-cols{grid-template-columns:1fr}}
 .mp-milestones{list-style:none;margin:0;padding:0}
+.mp-dreams ol{list-style:none;margin:0;padding:0}
+.mp-dreams li{display:flex;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.mp-dreams li:last-child{border-bottom:0}
+.mp-dreams li p{margin:0 0 4px}
+.mp-dreams li .btn{margin-top:4px}
+.mp-dream-undone p:first-child{text-decoration:line-through;color:var(--dim)}
 .mp-milestones li{display:flex;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .mp-day{flex-shrink:0;width:52px;color:var(--dim);font-variant-numeric:tabular-nums}
 .mp-empty-state{text-align:center;padding:64px 16px;max-width:420px;margin:0 auto}

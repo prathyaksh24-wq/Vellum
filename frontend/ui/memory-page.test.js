@@ -268,3 +268,19 @@ test('Growth hides the YouTube card when YouTube is not set up',async()=>{
   await click(button('Growth'));
   expect(host.querySelector('.mp-youtube')).toBeNull();
 });
+
+test('Growth shows the dream journal, and only the latest night offers Undo through the dreaming action',async()=>{
+  window.VellumApi.plugins={youtubeCreatorTracking:vi.fn(async()=>({configured:false,creators:[]}))};
+  api.memoryGrowth.mockResolvedValue({day_number:2,first_day:'2026-11-21',counts:{known:1},series:[],milestones:[],dreams:[
+    {id:2,created_at:'2026-12-10T02:00:00+00:00',entry:'Tonight I learned to give game times in IST.',counts:{lessons:1,merged:3},undone:false,can_undo:true},
+    {id:1,created_at:'2026-12-09T02:00:00+00:00',entry:'',counts:{labeled:12},undone:true,can_undo:false}]});
+  await render(page());
+  await click(button('Growth'));
+  const nights=[...host.querySelectorAll('.mp-dreams li')];
+  expect(nights[0].textContent).toContain('Tonight I learned to give game times in IST.');
+  expect(nights[0].textContent).toContain('1 lesson · 3 merged');
+  expect(nights[1].textContent).toContain('Undone');
+  expect(nights[1].querySelector('button')).toBeNull();
+  await click(button('Undo this night'));
+  expect(onMemoryAction).toHaveBeenCalledWith('memory.dreaming.run',{undo:true},undefined);
+});

@@ -31,6 +31,7 @@ def mem(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(recall, "select_relevant_memories", lambda query, pool, limit=5, **k: (pool[:limit], "all"))
     folders = {"code-chat": "acme/rocket", "other-code-chat": "acme/boat"}
     monkeypatch.setattr(projects, "project_of_thread", lambda thread_id: folders.get(thread_id, ""))
+    monkeypatch.setattr(projects, "thread_projects", lambda: dict(folders))
     return orchestrator, store
 
 
@@ -200,3 +201,21 @@ def test_the_scheduled_learner_labels_after_learning(mem, monkeypatch):
     result = learner.ConversationLearner(store, lambda: [], model=model, label=True).run(budget_seconds=60)
     assert result["labels"]["labeled"] == 1 and store.get_memory(memory_id)["sensitivity"] == "private"
     assert "labels" not in learner.ConversationLearner(store, lambda: [], model=model).run(budget_seconds=60)
+
+
+def test_past_chat_search_stays_inside_the_chats_project(mem):
+    orchestrator, _store = mem
+    for thread, text in (("code-chat", "kayak trip notes for the rocket build"),
+                         ("other-code-chat", "kayak trip notes for the boat build"),
+                         ("everyday-chat", "kayak trip notes for the weekend")):
+        orchestrator.fts5.add_document(content=text, thread_id=thread)
+
+    def found(project):
+        packet = orchestrator.build_memory_packet(thread_id="x", query="kayak trip notes", agent_name="VellumAgent",
+                                                  active_project=project, include_history=True,
+                                                  include_external=False, live_honcho=False)
+        return {word for word in ("rocket", "boat", "weekend") if f"for the {word}" in packet["recent_context"]}
+
+    assert found("acme/rocket") == {"rocket", "weekend"}
+    assert found(None) == {"weekend"}
+    assert found("acme/boat") == {"boat", "weekend"}

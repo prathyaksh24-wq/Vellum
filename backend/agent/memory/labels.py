@@ -123,7 +123,7 @@ def label_unlabeled(store: Any, ask: Callable[[str, str], str], *, budget_second
                 labels = parse_labels(ask(SYSTEM, f"{prompt}\n\nYour previous answer was rejected ({first}). "
                                                   "Answer again with the JSON object only."), ids)
         except ModelUnavailable as exc:
-            result["paused"] = str(exc)
+            result["paused"], result["model_away"] = str(exc), True
             break
         except Exception as exc:  # noqa: BLE001 - try these again next run
             logger.warning("[MEMORY] labeling failed: %s", exc)

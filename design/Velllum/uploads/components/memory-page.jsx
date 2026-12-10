@@ -453,7 +453,32 @@
     </li>)}</ol>;
   }
 
-  function Growth({revision}) {
+  const DREAM_COUNTS = [['new', 'new'], ['lessons', 'lesson', 'lessons'], ['merged', 'merged'], ['outdated', 'out of date'], ['labeled', 'sorted'], ['set_aside', 'set aside']];
+  function dreamCounts(counts) {
+    return DREAM_COUNTS.filter(([key]) => counts && counts[key]).map(([key, one, many]) => `${counts[key]} ${counts[key] === 1 ? one : (many || one)}`).join(' · ');
+  }
+
+  function DreamJournal({dreams, onMemoryAction}) {
+    const [busy, setBusy] = useState(false);
+    const undo = async () => {
+      setBusy(true);
+      try { await onMemoryAction('memory.dreaming.run', {undo:true}); } finally { setBusy(false); }
+    };
+    return <section className="mp-growth-card mp-dreams">
+      <h3>Dream journal <span className="mp-muted">What Vellum tidied and learned overnight</span></h3>
+      {dreams.length ? <ol>{dreams.map((dream, index) => <li key={dream.id} className={'av-enter' + (dream.undone ? ' mp-dream-undone' : '')} style={{'--slot': Math.min(index, 14)}}>
+        <span className="mp-day">{shortDate(dream.created_at)}</span>
+        <div>
+          {dream.entry ? <p>{dream.entry}</p> : null}
+          <p className="mp-muted">{dream.undone ? 'Undone' : dreamCounts(dream.counts)}</p>
+          {dream.can_undo && onMemoryAction && <button type="button" className="btn btn-ghost" disabled={busy} onClick={undo}>{busy ? 'Undoing…' : 'Undo this night'}</button>}
+        </div>
+      </li>)}</ol>
+        : <p className="mp-muted">After each night’s dream, Vellum writes here what it merged, set aside and learned from its mistakes.</p>}
+    </section>;
+  }
+
+  function Growth({revision, onMemoryAction}) {
     const [growth, setGrowth] = useState(null);
     const [error, setError] = useState('');
     useEffect(() => {
@@ -487,6 +512,7 @@
         <section className="mp-growth-card"><h3>What it knows</h3>{topics.length ? <TopicBars topics={topics}/> : <p className="mp-muted">No topics yet.</p>}</section>
         <section className="mp-growth-card"><h3>Most recalled</h3><MostRecalled recall={recall}/></section>
       </div>
+      <DreamJournal dreams={growth.dreams || []} onMemoryAction={onMemoryAction}/>
       <YouTubeLearning revision={revision}/>
       {Analytics && growth.ledger && <Analytics.ChangeLedger rows={growth.ledger} title="Ledger" subtitle="What changed in memory"/>}
       <section>
@@ -540,7 +566,7 @@
       <div className="mp-body">
         {tab === 'about' && <AboutYou onMemoryAction={act} onDeleteAll={startDeleteAll}/>}
         {tab === 'topics' && <Topics onMemoryAction={act} revision={revision} onChanged={refresh}/>}
-        {tab === 'growth' && <Growth revision={revision}/>}
+        {tab === 'growth' && <Growth revision={revision} onMemoryAction={act}/>}
       </div>
       {deleting && <Dialog title="Delete and turn off memory" onClose={() => !deleting.busy && setDeleting(null)} footer={<React.Fragment>
         <button type="button" className="btn" disabled={deleting.busy} onClick={() => setDeleting(null)}>Cancel</button>

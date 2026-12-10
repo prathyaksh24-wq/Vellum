@@ -59,3 +59,38 @@ def known_projects() -> list[str]:
     except Exception:  # noqa: BLE001
         return []
     return sorted({key for key in (project_of_folder(folder) for folder in folders) if key})
+
+
+_FOLDER_PROJECTS: dict[str, str] = {}  # a folder's remote rarely changes; kept while the app runs
+_THREADS: tuple[float, dict[str, str]] = (0.0, {})
+
+
+def thread_projects() -> dict[str, str]:
+    """Every chat that works in a folder, mapped to its project key. One pass, cached for a minute."""
+    global _THREADS
+    now = time.monotonic()
+    with _LOCK:
+        if _THREADS[1] and now - _THREADS[0] < _TTL_SECONDS:
+            return _THREADS[1]
+    try:
+        from agent.plugins.git_worktrees import worktrees
+
+        folders = worktrees().chat_folders()
+    except Exception:  # noqa: BLE001 - no worktree state: no chat has a project
+        folders = {}
+    for folder in set(folders.values()) - set(_FOLDER_PROJECTS):
+        _FOLDER_PROJECTS[folder] = project_of_folder(folder)
+    mapped = {thread: _FOLDER_PROJECTS[folder] for thread, folder in folders.items() if _FOLDER_PROJECTS.get(folder)}
+    with _LOCK:
+        _THREADS = (now, mapped)
+    return mapped
+
+
+def same_project_chats(docs: list[dict], project: str | None) -> list[dict]:
+    """Past-chat results a chat may see: chats in no project, and chats in its own project; never another project's.
+
+    A chat with no project sees only chats in no project, so coding work stays out of everyday chats.
+    """
+    project = (project or "").strip().casefold()
+    mapped = thread_projects()
+    return [doc for doc in docs if mapped.get(str(doc.get("thread_id") or ""), "") in ("", project)]

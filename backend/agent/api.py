@@ -1761,6 +1761,7 @@ _settings_runtime_actions = SettingsRuntimeActionService(
         _memory_orchestrator.undo_noise_cleanup() if mode == "undo"
         else _memory_orchestrator.clean_up_noise(apply=mode == "apply")
     ),
+    memory_dream_undoer=lambda: _undo_last_dream(),
 )
 _app_action_runtime.set_settings_runtime_handler(_settings_runtime_actions.execute)
 
@@ -3066,7 +3067,52 @@ def _run_memory_dreaming_action() -> dict[str, Any]:
         if _dreaming_status.get("status") == "error":
             raise RuntimeError(str(_dreaming_status.get("error") or "dreaming failed"))
         raise RuntimeError("dreaming is already running")
+    # The memory model's part takes minutes; it carries on in the background.
+    threading.Thread(target=_run_model_dream, args=("app_action",), name="memory-dream", daemon=True).start()
     return dict(_dreaming_status.get("last_result") or {})
+
+
+_dream_model_lock = threading.Lock()
+
+
+def _run_model_dream(reason: str = "scheduled") -> dict[str, Any]:
+    """The memory model's part of dreaming (agent.memory.dreaming), one at a time; status in _dreaming_status["model"]."""
+    store = getattr(_memory_orchestrator, "store", None)
+    if store is None:
+        return {"skipped": "memory is unavailable"}
+    if not _dream_model_lock.acquire(blocking=False):
+        return {"skipped": "already dreaming"}
+    try:
+        from agent.memory.dreaming import default_dream
+
+        _dreaming_status["model"] = {"status": "running", "reason": reason,
+                                     "started_at": datetime.now(timezone.utc).isoformat()}
+        new = list((_dreaming_status.get("last_result") or {}).get("new_memories") or [])
+        result = default_dream(store, new_memories=new)
+        try:
+            _memory_orchestrator.sync_context_files()
+        except Exception:  # noqa: BLE001 - context files catch up on the next sync
+            pass
+        _dreaming_status["model"] = {"status": "completed", "reason": reason, "counts": result.get("counts") or {},
+                                     "paused": result.get("paused") or "", "entry": result.get("entry") or "",
+                                     "finished_at": datetime.now(timezone.utc).isoformat()}
+        return result
+    except Exception as exc:  # noqa: BLE001 - a failed night never breaks the API
+        logger.warning("[MEMORY] model dreaming failed: %s", exc)
+        _dreaming_status["model"] = {"status": "error", "reason": reason, "error": str(exc),
+                                     "finished_at": datetime.now(timezone.utc).isoformat()}
+        return {"error": str(exc)}
+    finally:
+        _dream_model_lock.release()
+
+
+def _undo_last_dream() -> dict[str, Any]:
+    from agent.memory.dreaming import undo_last_dream
+
+    result = undo_last_dream(_memory_orchestrator.store)
+    if result.get("restored") or result.get("lessons_archived"):
+        _memory_orchestrator.sync_context_files()
+    return result
 
 
 def _vector_health() -> dict[str, Any]:
@@ -7667,9 +7713,15 @@ async def memory_topics() -> dict[str, Any]:
 
 @router.get("/memory/growth")
 async def memory_growth() -> dict[str, Any]:
+    from agent.memory.dreaming import journal
     from agent.memory.retention import growth_view
 
-    return await asyncio.to_thread(growth_view, _memory_orchestrator.store)
+    def view() -> dict[str, Any]:
+        body = dict(growth_view(_memory_orchestrator.store))
+        body["dreams"] = journal(_memory_orchestrator.store)
+        return body
+
+    return await asyncio.to_thread(view)
 
 
 @router.get("/memory/engines")

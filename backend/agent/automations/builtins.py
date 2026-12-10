@@ -42,8 +42,9 @@ BUILTIN_DEFINITIONS: list[dict[str, Any]] = [
         "key": "memory_dreaming",
         "name": "Memory dreaming",
         "instructions": (
-            "Dream over recent memory: distill new long-term insights from today's "
-            "conversations and notes."
+            "Dream over recent memory with the memory model: label new memories, fold duplicates together, "
+            "archive what is no longer true, learn lessons from failed replies, and write a journal entry. "
+            "Stops when the user comes back or the model is away; the next night carries on."
         ),
         "schedule": "0 2 * * *",
     },
@@ -182,7 +183,14 @@ async def _memory_dreaming_handler() -> dict[str, Any]:
         # the Dreaming switch is off; force only skips the batch threshold
         return {"summary": "Skipped: Dreaming is turned off in Memory settings."}
     ran = await api._maybe_run_dreaming(reason="scheduled", force=True)
-    return {"summary": "Dreaming cycle ran." if ran else "Nothing new to dream about."}
+    night = await asyncio.to_thread(api._run_model_dream, "scheduled")
+    counts = night.get("counts") or {}
+    done = [f"{counts[key]} {label}" for key, label in (("merged", "merged"), ("outdated", "out of date"),
+                                                        ("lessons", "lessons"), ("labeled", "labeled")) if counts.get(key)]
+    summary = ("Dreaming cycle ran." if ran else "Nothing new to dream about.") + (f" Memory model: {', '.join(done)}." if done else "")
+    if night.get("paused"):
+        summary += f" Stopped early: {night['paused']}."
+    return {"summary": summary, "entry": night.get("entry") or ""}
 
 
 async def _memory_retention_handler() -> dict[str, Any]:

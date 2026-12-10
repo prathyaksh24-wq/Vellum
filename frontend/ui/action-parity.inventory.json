@@ -330,8 +330,8 @@
       "sha256": "5ff4f0e85a5186933c31a58932b7e776f7eb164e2b977daaa420bf3b381cf481"
     },
     "design/Velllum/uploads/components/memory-page.jsx": {
-      "count": 57,
-      "sha256": "d9d4e4f4334a093126f63042fd7074fc9cf15e7d22bbdaca0170fefb18354439"
+      "count": 60,
+      "sha256": "a989f89bb192740ee3e46175b06bc418cb5e6248c9d3f7074fe8554e2a3c9135"
     },
     "design/Velllum/uploads/components/analytics-components.jsx": {
       "count": 16,
@@ -813,6 +813,15 @@
       "probe": {
         "path": "design/Velllum/uploads/components/memory-page.jsx",
         "text": "act('memory.dreaming.run'"
+      }
+    },
+    {
+      "surface": "Memory page",
+      "name": "undo the latest night's dream from the Growth tab",
+      "actionId": "memory.dreaming.run",
+      "probe": {
+        "path": "design/Velllum/uploads/components/memory-page.jsx",
+        "text": "onMemoryAction('memory.dreaming.run', {undo:true})"
       }
     },
     {

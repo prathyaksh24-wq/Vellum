@@ -115,9 +115,11 @@ def memory_orchestrator(
             ) and stripped not in {"what", "when", "where", "from", "chat", "chats", "previous", "about"}:
                 terms.append(stripped)
         fts_query = " OR ".join(dict.fromkeys(terms)) or clean_query
+        from agent.memory.projects import project_of_thread, same_project_chats
+
         indexed_hits = [
             hit
-            for hit in orchestrator.fts5.search(fts_query, limit=12)
+            for hit in same_project_chats(orchestrator.fts5.search(fts_query, limit=24), project_of_thread(str(thread_id or "")))
             if not thread_id or str(hit.get("thread_id") or "") != str(thread_id)
         ][:8]
         return _json(

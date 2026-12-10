@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from agent.memory.projects import same_project_chats
 from agent.memory.fts5 import FTS5Memory
 from agent.memory.quality import is_one_off_request, is_scaffold, junk_reason, user_words
 from agent.memory.provider_extensions import MemoryProviderExtensionManager, build_default_memory_provider_extensions
@@ -1090,7 +1091,7 @@ class MemoryOrchestrator:
         if shareable_only:
             live_honcho, include_history, include_external = False, False, False
         docs = (
-            self.fts5.search(_memory_search_query(clean_query), limit=5)
+            same_project_chats(self.fts5.search(_memory_search_query(clean_query), limit=15), active_project)[:5]
             if include_history and settings.get("reference_history_enabled", True) and not strict_profile_scope
             else []
         )
@@ -1104,7 +1105,7 @@ class MemoryOrchestrator:
             except Exception:
                 honcho_context = ""
         docs = docs or (
-            self.fts5.recent_documents(limit=5)
+            same_project_chats(self.fts5.recent_documents(limit=15), active_project)[:5]
             if include_history and settings.get("reference_history_enabled", True) and not strict_profile_scope
             else []
         )
@@ -1273,7 +1274,10 @@ class MemoryOrchestrator:
     def build_context_pack(self, *, thread_id: str, query: str, agent_name: str = "VellumAgent") -> dict[str, Any]:
         clean_query = query.strip()
         resolved = self.resolved_cache.get(clean_query) or self.resolved_cache.find_related(clean_query)
-        docs = self.fts5.search(_memory_search_query(clean_query), limit=5)
+        from agent.memory.projects import project_of_thread
+
+        docs = same_project_chats(self.fts5.search(_memory_search_query(clean_query), limit=15),
+                                  project_of_thread(thread_id))[:5]
         cards = self.memory_service.build_context_pack(
             {"query": clean_query, "thread_id": thread_id, "agent_name": agent_name}
         ).get("cards", [])

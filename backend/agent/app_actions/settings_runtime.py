@@ -255,6 +255,7 @@ class SettingsRuntimeActionService:
         memory_dreaming_runner: Callable[[], dict[str, Any]],
         conversation_memory_importer: Callable[[int | None], dict[str, int]],
         memory_cleaner: Callable[[str], dict[str, Any]] | None = None,
+        memory_dream_undoer: Callable[[], dict[str, Any]] | None = None,
         provider_selection_resumer: Callable[[str, AppActionContext], dict[str, Any]] | None = None,
         dictation_store_provider: Callable[[], Any] | None = None,
         config_writer: Callable[[str, str], None] | None = None,
@@ -267,6 +268,7 @@ class SettingsRuntimeActionService:
         self._memory_dreaming_runner = memory_dreaming_runner
         self._conversation_memory_importer = conversation_memory_importer
         self._memory_cleaner = memory_cleaner
+        self._memory_dream_undoer = memory_dream_undoer
         self._provider_selection_resumer = provider_selection_resumer
         self._dictation_store_provider = dictation_store_provider
         self._config_writer = config_writer
@@ -345,6 +347,8 @@ class SettingsRuntimeActionService:
             return self._delete_memory(arguments)
         if action_id == MEMORY_DREAMING_RUN_ACTION_ID:
             self._require_confirmation(confirmed)
+            if arguments.get("undo") is True:
+                return self._undo_memory_dream()
             return self._run_memory_dreaming()
         if action_id == MEMORY_CONVERSATIONS_IMPORT_ACTION_ID:
             self._require_confirmation(confirmed)
@@ -910,6 +914,16 @@ class SettingsRuntimeActionService:
             "_message": "Memory dreaming completed.",
         }
 
+    def _undo_memory_dream(self) -> dict[str, Any]:
+        """Undo the latest dream: what it archived comes back, the lessons it added are archived."""
+        if self._memory_dream_undoer is None:
+            raise SettingsRuntimeActionError("MEMORY_UNAVAILABLE", "Memory is unavailable.", unavailable=True)
+        result = dict(self._memory_dream_undoer() or {})
+        restored, lessons = int(result.get("restored") or 0), int(result.get("lessons_archived") or 0)
+        return {"changed": bool(restored or lessons), "restored": restored, "lessons_archived": lessons,
+                "_target_kind": "memory_runtime", "_target_id": "dreaming",
+                "_message": "The last dream was undone." if restored or lessons else "Nothing to undo."}
+
     def _clean_up_memory(self, mode: str) -> dict[str, Any]:
         """Count, archive, or restore memories that are prompt scaffolding or one-off requests."""
         if self._memory_cleaner is None:
@@ -1400,10 +1414,12 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
         (
             MEMORY_DREAMING_RUN_ACTION_ID,
             "Run memory dreaming",
-            "Consolidate recent conversations into durable memories without returning memory content.",
+            "Consolidate recent conversations into durable memories without returning memory content; "
+            "the memory model then merges duplicates, learns lessons and writes a journal entry in the "
+            "background. With undo, take back the latest dream.",
             "user",
             "operation_bound",
-            {},
+            {"undo": {"type": "boolean"}},
             "memory-dreaming",
         ),
         (

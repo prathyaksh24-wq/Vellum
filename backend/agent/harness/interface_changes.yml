@@ -10,6 +10,10 @@
 
 - date: 2026-12-10
   area: memory
+  summary: Dreaming now uses the memory model. Each night (2 AM, or "Consolidate memories now" on the Memory page, which carries on in the background) it labels new memories, folds duplicate memories into the clearest one, archives memories a newer one makes untrue (a guess never overrules what the user said; pinned memories are never touched), reads recent conversations where a reply failed or went back and forth and saves a standing lesson when one would have avoided it, then writes a short journal entry. It stops when the user comes back or the model is away and carries on the next night. Past-chat search also stays inside a chat's project now - a chat with no project only searches chats with no project.
+  where: Memory page, Growth tab, Dream journal (with "Undo this night" on the latest entry); Memory page menu, Consolidate memories now; Automations, Memory dreaming.
+- date: 2026-12-10
+  area: memory
   summary: Memories are sorted by project and by who may see them. A chat working in a project folder reads that project's memories plus personal memory, and never another project's; a chat with no folder never sees project memories. Each memory is Private (only Vellum) or Shareable (coding agents may see it too). Claude Code, Codex and ACP agents only ever get shareable memories and their chat's project. A cloud model picked as Vellum's own brain gets private memories too unless "Private memories for cloud models" is off. Older memories are sorted by the local model a few at a time after learning runs, and one-off requests saved as memories are archived (Undo cleanup restores them).
   where: A chat's Activity panel, Memory (grouped as This project and About you, with a Private/Shareable switch); Settings, Personalization, Memory.
 - date: 2026-12-10
