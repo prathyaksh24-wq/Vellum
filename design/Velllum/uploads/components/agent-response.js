@@ -138,18 +138,25 @@
     if (!meta.handoff_id) return null;
     const shared = meta.shared || [], kept = meta.kept || [];
     const privateSent = shared.some(text => / \(private\)$/.test(text));
-    const learning = record?.learn_state === 'pending' || (!record && !msg.streaming);
+    const failed = !!meta.failed || record?.learn_state === 'gave_up';
+    const tried = (meta.tried || []).map(row => row.model).filter(Boolean);
+    const learning = !failed && (record?.learn_state === 'pending' || (!record && !msg.streaming));
     return h('div',{className:'agent-handoff'},
       h('div',{className:'agent-handoff-chips'},
-        h('span',{className:'agent-handoff-chip'},h(SpriteIcon,{name:'Agent',kind:'agent'}),h('span',null,'Solved by ',h('b',null,meta.model || 'a cloud model'))),
+        failed
+          ? h('span',{className:'agent-handoff-chip agent-handoff-failed'},h(SpriteIcon,{name:'Agent',kind:'agent'}),h('span',null,'Couldn’t hand off: tried ',h('b',null,tried.join(', ') || 'every model')))
+          : h('span',{className:'agent-handoff-chip'},h(SpriteIcon,{name:'Agent',kind:'agent'}),h('span',null,'Solved by ',h('b',null,meta.model || 'a cloud model'),
+              tried.length ? ' after ' + tried.join(', ') + (tried.length === 1 ? ' stopped' : ' all stopped') : '')),
         h('button',{type:'button',className:'agent-handoff-chip','aria-expanded':open,'aria-controls':region,onClick:()=>setOpen(!open)},
           h(SpriteIcon,{name:'ShieldCheck',kind:'step'}),h('span',null,'Shared ',h('b',null,shared.length + (shared.length === 1 ? ' thing' : ' things')),
           privateSent ? ', including private memories' : kept.length ? ', nothing private' : ''),h(Icon,{kind:'chevron',size:12})),
         record?.learn_state === 'saved' && record.skill_title
           ? h('span',{className:'agent-handoff-chip'},h(SpriteIcon,{name:'Sparkle',kind:'reasoning'}),h('span',null,'Saved skill ',h('b',null,record.skill_title)))
+          : record?.learn_state === 'covered' && record.skill_title
+          ? h('span',{className:'agent-handoff-chip'},h(SpriteIcon,{name:'Sparkle',kind:'reasoning'}),h('span',null,'Already had skill ',h('b',null,record.skill_title)))
           : learning && h('span',{className:'agent-handoff-chip agent-handoff-pending',role:'status'},h(SpriteIcon,{name:'Sparkle',kind:'reasoning'}),'Saving what it learned…')),
       open && h('div',{id:region,className:'agent-handoff-shared'},
-        h('span',{className:'agent-detail-label'},'Sent to ' + (meta.model || 'the cloud model')),
+        h('span',{className:'agent-detail-label'},'Sent to ' + (failed ? tried.join(', ') || 'the hand-off models' : meta.model || 'the cloud model')),
         h('ul',null,shared.map(text => h('li',{key:text},text))),
         kept.length > 0 && h('span',{className:'agent-detail-label'},'Kept on this computer'),
         kept.length > 0 && h('ul',{className:'agent-handoff-kept'},kept.map(text => h('li',{key:text},text))),

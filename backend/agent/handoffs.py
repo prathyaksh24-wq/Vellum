@@ -1,8 +1,10 @@
 """Hand-offs: a cloud model finishes what the local model can't, and Vellum keeps the how-to as a skill.
 
 A turn on a local model hands off when the model calls ``hand_off`` itself or when its tool calls keep
-failing. From then on a free cloud model drives the rest of that turn with the same tools. Afterwards the
-cloud model writes down the reusable steps as a "Learned by Vellum" skill (a normal SKILL.md package in
+failing. From then on a cloud model drives the rest of that turn with the same tools: the one chosen in
+Settings, or by default Claude Haiku through Claude Code, a Luna model through Codex, or else a free OpenRouter
+model. When that model fails too (an error, a rate limit, or tool calls that keep failing) the next one in that
+chain takes over; when every one has failed the turn says so plainly. Afterwards the cloud model writes down the reusable steps as a "Learned by Vellum" skill (a normal SKILL.md package in
 the ``learned`` category), which the local model can load next time. Each later use is scored: it worked
 when the local model finished without handing off (or the user said it worked), and it failed when it
 handed off again (or the user said it didn't work). Three wins and the local model "handles it on its
@@ -23,6 +25,7 @@ from pathlib import Path
 import re
 import sqlite3
 import threading
+import time
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -47,14 +50,20 @@ LEARN_SYSTEM = """You just finished a task that a smaller local model could not 
 again as a reusable skill the smaller model can follow.
 
 Return only JSON: {"skip": false, "name": "kebab-case-name", "title": "Short title", "app": "app or site name or empty",
-"description": "One sentence: when to use this skill.", "steps": ["step", "..."]}
+"description": "One sentence: when to use this skill.", "builds_on": "installed skill name or empty", "steps": ["step", "..."]}
 
 Rules:
 - Steps name the exact tools and arguments that worked, and the mistake to avoid if a first try failed.
 - 2 to 8 steps, each one short sentence. General enough to reuse with different details.
 - Never include personal details: no names, addresses, phone numbers, order ids, prices, dates or account data.
+- Check "Skills already installed" first. A connector's own skill or a tool's description is not replaced by a copy:
+  - If an installed skill already covers this and following it would have done the job, return
+    {"skip": true, "covered_by": "<that skill's name>"}.
+  - If an installed skill covers part of it, write only what it misses, set "builds_on" to its name, and make the
+    first step "Follow the <name> skill" before the extra steps.
+  - If a skill marked (learned) covers this task, reuse its exact "name" so it is updated instead of duplicated.
 - Return {"skip": true} when nothing here is worth reusing (a one-off question, a plain answer without tools,
-  or a task that failed)."""
+  a single obvious tool call, or a task that failed)."""
 
 
 # ---------------------------------------------------------------------------------------------- deciding
@@ -130,11 +139,150 @@ def learning_enabled() -> bool:
         return True
 
 
-def target_model() -> str | None:
-    """The free cloud model that takes over, or None without an OpenRouter key. Never a paid model."""
-    from agent.computer_use.model_choice import free_cloud_model
+# ---------------------------------------------------------------------------------------------- choosing the model
 
-    return free_cloud_model("VELLUM_HANDOFF_MODEL")
+HANDOFF_MODEL_SETTING = "handoff_model"
+AGENT_PREFIX = "cli/"
+MAX_CHAIN = 4
+_CACHE: dict[str, tuple[float, Any]] = {}
+
+
+def _cached(name: str, seconds: float, make: Callable[[], Any]) -> Any:
+    hit = _CACHE.get(name)
+    if hit and time.monotonic() - hit[0] < seconds:
+        return hit[1]
+    value = make()
+    _CACHE[name] = (time.monotonic(), value)
+    return value
+
+
+def forget_choices() -> None:
+    """After a setting or account changes, choose again."""
+    for name in ("chain", "agents"):
+        _CACHE.pop(name, None)
+
+
+def _setting(key: str, default: Any) -> Any:
+    try:
+        from agent.memory.memory_context import _default_orchestrator
+
+        return _default_orchestrator().store.get_settings().get(key, default)
+    except Exception:  # noqa: BLE001 - settings unreadable: keep the default
+        return default
+
+
+def chosen_model() -> str:
+    """The model picked in Settings for hand-offs; "" means Automatic. Only hand-offs use it, never the chat."""
+    return str(_setting(HANDOFF_MODEL_SETTING, "") or "").strip()
+
+
+def is_agent(model_id: str | None) -> bool:
+    """A model run through a coding agent on this computer (Claude Code, Codex, an ACP agent)."""
+    return str(model_id or "").startswith(AGENT_PREFIX)
+
+
+def _agent_models() -> list[dict[str, Any]]:
+    """Models of the coding agents that are installed and signed in, as the model picker lists them."""
+    def read() -> list[dict[str, Any]]:
+        try:
+            from agent.cli_engines import accounts
+
+            apps = {"claude": "Claude Code", "codex": "Codex"}
+            return [{"id": m["id"], "label": m["label"], "app": apps.get(source.get("driver") or "", source["label"]),
+                     "driver": source.get("driver") or ""} for source in accounts.picker_sources() for m in source["models"]]
+        except Exception:  # noqa: BLE001 - no agents readable: none
+            return []
+    return _cached("agents", 30, read)
+
+
+def _automatic_agents(agents: list[dict[str, Any]]) -> list[str]:
+    """Claude Haiku through Claude Code, then a Luna model through Codex: quick and on the user's own plan."""
+    picks = []
+    for driver, word in (("claude", "haiku"), ("codex", "luna")):
+        slugs = [m for m in agents if m["driver"] == driver and word in m["id"].rsplit("/", 1)[-1].lower()
+                 and "pro" not in m["id"].rsplit("/", 1)[-1].lower()]
+        if slugs:
+            picks.append(slugs[0]["id"])
+    return picks
+
+
+def _cloud_models() -> list[Any]:
+    try:
+        from agent.computer_use.model_choice import is_local_model
+        from agent.llm.providers import available_models
+
+        return [entry for entry in available_models() if not is_local_model(entry.id) and not is_agent(entry.id)]
+    except Exception:  # noqa: BLE001 - no catalog: no cloud models
+        return []
+
+
+def _free_models(limit: int = 2) -> list[str]:
+    """The strongest free OpenRouter models, never paid ones (VELLUM_HANDOFF_MODEL may pin one)."""
+    try:
+        from agent.computer_use.model_choice import PREFERRED_FREE_MODELS
+        from agent.llm.providers import configured_provider_keys
+
+        if not configured_provider_keys().get("openrouter"):
+            return []
+    except Exception:  # noqa: BLE001
+        return []
+    ids = {entry.id for entry in _cloud_models()}
+    pinned = os.environ.get("VELLUM_HANDOFF_MODEL", "").strip()
+    picks = [model for model in (pinned, *PREFERRED_FREE_MODELS) if model and model in ids]
+    picks += sorted(model for model in ids if model.endswith(":free"))
+    return list(dict.fromkeys(picks))[:limit]
+
+
+def candidates() -> list[str]:
+    """Who takes over, in order: the chosen model, then Claude Haiku (Claude Code), a Luna model (Codex) and
+    free OpenRouter models. Paid OpenRouter models only when the user picked one."""
+    def make() -> list[str]:
+        agents = _agent_models()
+        automatic = [*_automatic_agents(agents), *_free_models()]
+        chosen = chosen_model()
+        usable = {m["id"] for m in agents} if is_agent(chosen) else {entry.id for entry in _cloud_models()}
+        first = [chosen] if chosen and chosen in usable else []
+        return list(dict.fromkeys([*first, *automatic]))[:MAX_CHAIN]
+    return list(_cached("chain", 30, make))
+
+
+def target_model() -> str | None:
+    """The model that takes over first, or None when there is none (no coding agent, no OpenRouter key)."""
+    chain = candidates()
+    return chain[0] if chain else None
+
+
+def label(model_id: str | None) -> str:
+    """"Claude Haiku 5.5 (Claude Code)" for a coding agent's model, the catalog's name for a cloud model."""
+    model_id = str(model_id or "")
+    if is_agent(model_id):
+        row = next((m for m in _agent_models() if m["id"] == model_id), None)
+        if row:
+            return f"{row['label']} ({row['app']})"
+        return model_id.rsplit("/", 1)[-1]
+    from agent.computer_use.model_choice import model_label
+
+    return model_label(model_id) or model_id
+
+
+def options() -> dict[str, Any]:
+    """The hand-off model choices for Settings, with what Automatic means on this computer right now."""
+    agents = _agent_models()
+    automatic = [*_automatic_agents(agents), *_free_models()][:MAX_CHAIN]
+    rows: list[dict[str, Any]] = [{"value": "", "label": "Automatic",
+                                   "sub": f"Starts with {label(automatic[0])}" if automatic
+                                   else "No model yet: sign in to Claude Code or Codex, or add an OpenRouter key"}]
+    rows += [{"value": m["id"], "label": m["label"], "sub": f"{m['app']} on this computer", "group": "agent"} for m in agents]
+    free = set(_free_models(limit=50))
+    clouds = _cloud_models()
+    rows += [{"value": entry.id, "label": entry.label, "sub": "Free on OpenRouter", "group": "free"} for entry in clouds if entry.id in free]
+    providers = {"openrouter": "OpenRouter", "openai": "OpenAI", "anthropic": "Anthropic", "google": "Google", "xai": "xAI"}
+    rows += [{"value": entry.id, "label": entry.label, "sub": f"Paid, through {providers.get(entry.provider, str(entry.provider).title())}", "group": "paid"}
+             for entry in clouds if entry.id not in free]
+    chosen = chosen_model()
+    if chosen and all(row["value"] != chosen for row in rows):
+        rows.append({"value": chosen, "label": chosen.rsplit("/", 1)[-1], "sub": "Not available now: Automatic is used", "group": "missing"})
+    return {"value": chosen, "options": rows, "chain": [{"id": m, "label": label(m)} for m in candidates()]}
 
 
 def local_label() -> str:
@@ -170,11 +318,16 @@ def _connect() -> sqlite3.Connection:
         CREATE TABLE IF NOT EXISTS learned_skills(
             name TEXT PRIMARY KEY, title TEXT NOT NULL, app TEXT NOT NULL DEFAULT '', taught_by TEXT NOT NULL,
             handoff_id TEXT NOT NULL, thread_id TEXT NOT NULL, created_at TEXT NOT NULL,
-            sensitivity TEXT NOT NULL DEFAULT 'private', stopped INTEGER NOT NULL DEFAULT 0);
+            sensitivity TEXT NOT NULL DEFAULT 'private', stopped INTEGER NOT NULL DEFAULT 0,
+            tools TEXT NOT NULL DEFAULT '[]', builds_on TEXT NOT NULL DEFAULT '');
         CREATE TABLE IF NOT EXISTS skill_uses(
             id TEXT PRIMARY KEY, skill TEXT NOT NULL, thread_id TEXT NOT NULL, created_at TEXT NOT NULL,
             outcome TEXT NOT NULL DEFAULT 'pending', feedback INTEGER);
     """)
+    columns = {row["name"] for row in connection.execute("PRAGMA table_info(learned_skills)")}
+    for column, kind in (("tools", "TEXT NOT NULL DEFAULT '[]'"), ("builds_on", "TEXT NOT NULL DEFAULT ''")):
+        if column not in columns:  # databases from before these columns
+            connection.execute(f"ALTER TABLE learned_skills ADD COLUMN {column} {kind}")
     return connection
 
 
@@ -205,8 +358,21 @@ def handoff(handoff_id: str) -> dict[str, Any] | None:
     data["skill_title"] = ""
     if data["skill"]:
         skill = learned_skill(data["skill"])
-        data["skill_title"] = skill["title"] if skill else ""
+        data["skill_title"] = skill["title"] if skill else data["skill"]  # "covered": an installed skill's name
+    data["model_label"] = label(data["model"])
     return data
+
+
+def switch(handoff_id: str, model: str) -> None:
+    """The next model in the chain took over: it is the one that solves (and teaches) now."""
+    with _LOCK, closing(_connect()) as db:
+        db.execute("UPDATE handoffs SET model=? WHERE id=?", (model, handoff_id))
+        db.commit()
+
+
+def give_up(handoff_id: str) -> None:
+    """Every model in the chain failed: nothing to learn from."""
+    _set_learn_state(handoff_id, "gave_up")
 
 
 def _set_learn_state(handoff_id: str, state: str, skill: str = "") -> None:
@@ -228,6 +394,9 @@ def transcript(messages: list[Any], limit: int = 9000) -> str:
         elif kind == "ai":
             for call in getattr(message, "tool_calls", None) or []:
                 lines.append(f"Tool call {_call_name(call)}: {json.dumps(call.get('args') or {}, default=str)[:500]}")
+            for step in (getattr(message, "response_metadata", None) or {}).get("vellum_agent_steps") or []:
+                lines.append(f"Tool call {step.get('name')}: {str(step.get('input') or '')[:500]}")
+                lines.append(f"Result{' (failed)' if step.get('failed') else ''}: {str(step.get('output') or '')[:300]}")
             if content.strip() and not getattr(message, "tool_calls", None):
                 lines.append(f"Answer: {content[:800]}")
         elif kind == "tool":
@@ -243,15 +412,20 @@ def parse_skill(text: str) -> dict[str, Any] | None:
         data = json.loads(match.group(0))
     except ValueError:
         return None
-    if not isinstance(data, dict) or data.get("skip"):
+    if not isinstance(data, dict):
         return None
+    if data.get("skip"):
+        covered = re.sub(r"[^a-z0-9_.:-]+", "-", str(data.get("covered_by") or "").lower()).strip("-")[:80]
+        return {"covered_by": covered} if covered else None
     name = re.sub(r"[^a-z0-9]+", "-", str(data.get("name") or data.get("title") or "").lower()).strip("-")[:56]
     steps = [str(step).strip() for step in data.get("steps") or [] if str(step).strip()][:8]
     title = str(data.get("title") or "").strip()[:80]
     description = str(data.get("description") or "").strip()[:240]
     if not name or not title or not description or len(steps) < 2:
         return None
-    return {"name": name, "title": title, "description": description, "steps": steps, "app": str(data.get("app") or "").strip()[:40]}
+    builds_on = re.sub(r"[^a-z0-9_.:-]+", "-", str(data.get("builds_on") or "").lower()).strip("-")[:80]
+    return {"name": name, "title": title, "description": description, "steps": steps, "app": str(data.get("app") or "").strip()[:40],
+            "builds_on": builds_on}
 
 
 _LOCAL_PATH = re.compile(r"(?<![\w/.])(?:[A-Za-z]:[\\/]|\\\\|~[\\/]|/(?:Users|home|root|mnt|var|tmp|private)/)[^\s'\"<>|]*")
@@ -270,9 +444,14 @@ def _clean(text: str) -> str:
 def skill_markdown(skill: dict[str, Any]) -> str:
     description = _clean(skill["description"]).replace("\n", " ").replace('"', "'")
     steps = "\n".join(f"{index}. {_clean(step)}" for index, step in enumerate(skill["steps"], 1))
+    notes = ""
+    if skill.get("builds_on"):
+        notes += f"Builds on the `{skill['builds_on']}` skill: load it with skill_view first.\n"
+    if skill.get("tools"):
+        notes += "Tools it uses: " + ", ".join(f"`{tool}`" for tool in skill["tools"]) + ".\n"
     return (f"---\nname: {skill['name']}\ndescription: \"Learned by Vellum: {description}\"\nversion: 1.0.0\n---\n\n"
             f"# {skill['title']}\n\nLearned by Vellum from a task a cloud model finished. Follow these steps; "
-            f"if they stop working, hand the task off.\n\n{steps}\n")
+            f"if they stop working, hand the task off.\n\n{notes + chr(10) if notes else ''}{steps}\n")
 
 
 def _manager():
@@ -303,9 +482,10 @@ def save_skill(skill: dict[str, Any], *, handoff_id: str, thread_id: str, taught
         manager.create(markdown, category=LEARNED_CATEGORY, origin="background_review", confirm=True)
     with _LOCK, closing(_connect()) as db:
         db.execute("DELETE FROM skill_uses WHERE skill=?", (name,))
-        db.execute("INSERT OR REPLACE INTO learned_skills(name, title, app, taught_by, handoff_id, thread_id, created_at, sensitivity, stopped) "
-                   "VALUES(?,?,?,?,?,?,?,COALESCE((SELECT sensitivity FROM learned_skills WHERE name=?), 'private'),0)",
-                   (name, skill["title"], skill["app"], taught_by, handoff_id, thread_id, _now(), name))
+        db.execute("INSERT OR REPLACE INTO learned_skills(name, title, app, taught_by, handoff_id, thread_id, created_at, sensitivity, stopped, "
+                   "tools, builds_on) VALUES(?,?,?,?,?,?,?,COALESCE((SELECT sensitivity FROM learned_skills WHERE name=?), 'private'),0,?,?)",
+                   (name, skill["title"], skill["app"], taught_by, handoff_id, thread_id, _now(), name,
+                    json.dumps(list(skill.get("tools") or [])), str(skill.get("builds_on") or "")))
         db.commit()
     _reset_skill_caches()
     return name
@@ -328,6 +508,47 @@ def _reset_skill_caches() -> None:
         pass
 
 
+# Tools every turn has: they say nothing about which connector a skill needs.
+GENERIC_TOOLS = frozenset({HANDOFF_TOOL, "skill_view", "skills_list", "skill_manage", "tool_search", "tool_call", "update_plan",
+                           "conversation_history", "vellum_chats", "context_status", "search_context", "decompress", "compress",
+                           "memory_orchestrator", "harness_inspect", "app_action", "plugins_list", "workspace_files"})
+
+
+def tools_used(messages: list[Any]) -> list[str]:
+    """The tools the cloud model called to finish the task (a coding agent's included), without generic ones."""
+    names: list[str] = []
+    handed = False
+    for message in _turn_messages(messages):
+        metadata = getattr(message, "response_metadata", None) or {}
+        handed = handed or bool(metadata.get("vellum_handoff"))
+        if getattr(message, "type", "") != "ai" or not handed:
+            continue
+        calls = [(_call_name(call), call.get("args") or {}) for call in getattr(message, "tool_calls", None) or []]
+        calls += [(str(step.get("name") or ""), step.get("arguments") or {}) for step in metadata.get("vellum_agent_steps") or []
+                  if not step.get("failed")]
+        for name, args in calls:
+            name = re.sub(r"^mcp__[a-z0-9_-]+__", "", name)
+            if name == "tool_call" and isinstance(args, dict):
+                name = str(args.get("name") or args.get("tool") or "")
+            if name and name not in GENERIC_TOOLS:
+                names.append(name)
+    return list(dict.fromkeys(names))[:12]
+
+
+def _installed_skills(limit: int = 150) -> str:
+    """The skill catalog for the writer: every installed skill, connector skills included, learned ones marked."""
+    try:
+        from agent.skills.runtime import get_skill_registry
+
+        entries = get_skill_registry().list_skills()
+    except Exception:  # noqa: BLE001 - no catalog: write the skill without it
+        return ""
+    learned = learned_names()
+    lines = [f"- {entry.name}{' (learned)' if entry.name in learned else ''}: {' '.join(str(entry.description).split())[:140]}"
+             for entry in entries[:limit]]
+    return "\n".join(lines)
+
+
 def learn(handoff_id: str, messages: list[Any], *, model: str, ask: Callable[[str, str], str] | None = None) -> str:
     """Ask the model that solved the task to write the skill, and save it. Returns the skill name or ""."""
     record = handoff(handoff_id)
@@ -336,15 +557,26 @@ def learn(handoff_id: str, messages: list[Any], *, model: str, ask: Callable[[st
     if not learning_enabled():
         _set_learn_state(handoff_id, "off")
         return ""
+    installed = _installed_skills()
+    text = transcript(messages) + (f"\n\nSkills already installed:\n{installed}" if installed else "")
     try:
-        reply = (ask or _ask_cloud(model))(LEARN_SYSTEM, transcript(messages))
+        reply = ""
+        writers = [ask] if ask else [_ask(writer) for writer in dict.fromkeys([model, *candidates()])][:2]
+        for write in writers:
+            try:
+                reply = write(LEARN_SYSTEM, text)
+                break
+            except Exception:  # noqa: BLE001 - the model that solved it is gone (rate limit): the next one writes it
+                logger.info("A model could not write the learned skill; trying the next", exc_info=True)
         skill = parse_skill(reply)
         if skill is None:
             _set_learn_state(handoff_id, "skipped")
             return ""
-        from agent.computer_use.model_choice import model_label
-
-        name = save_skill(skill, handoff_id=handoff_id, thread_id=record["thread_id"], taught_by=model_label(model) or model)
+        if skill.get("covered_by"):
+            _set_learn_state(handoff_id, "covered", skill["covered_by"])
+            return ""
+        skill["tools"] = tools_used(messages)
+        name = save_skill(skill, handoff_id=handoff_id, thread_id=record["thread_id"], taught_by=label(model))
     except Exception:  # noqa: BLE001 - learning never breaks the chat; the hand-off itself already worked
         logger.warning("Saving a learned skill failed", exc_info=True)
         _set_learn_state(handoff_id, "failed")
@@ -358,7 +590,15 @@ def learn_in_background(handoff_id: str, messages: list[Any], *, model: str) -> 
                      name=f"learn-skill-{handoff_id}", daemon=True).start()
 
 
-def _ask_cloud(model: str) -> Callable[[str, str], str]:
+def _ask(model: str) -> Callable[[str, str], str]:
+    """A one-off question to a cloud model, or to a coding agent without tools."""
+    if is_agent(model):
+        def ask_agent(system: str, user: str) -> str:
+            from agent.handoff_agent import ask_agent as run
+
+            return run(model, f"{system}\n\n{user}")
+        return ask_agent
+
     def ask(system: str, user: str) -> str:
         from langchain_core.messages import HumanMessage, SystemMessage
         from agent.graph.agent import build_llm
@@ -366,6 +606,9 @@ def _ask_cloud(model: str) -> Callable[[str, str], str]:
         reply = build_llm(model).invoke([SystemMessage(content=system), HumanMessage(content=user)])
         return str(getattr(reply, "content", "") or "")
     return ask
+
+
+_ask_cloud = _ask
 
 
 # ---------------------------------------------------------------------------------------------- using
@@ -448,10 +691,39 @@ def learned_skills(*, name: str | None = None) -> list[dict[str, Any]]:
         for skill in skills:
             uses = db.execute("SELECT * FROM skill_uses WHERE skill=? AND outcome!='pending' ORDER BY created_at", (skill["name"],)).fetchall()
             wins, fails, graduated = _score(uses)
-            result.append({**dict(skill), "stopped": bool(skill["stopped"]), "used": len(uses), "worked": wins, "failed": fails,
-                           "needed": WINS_TO_GRADUATE, "graduated_at": graduated,
+            tools = json.loads(skill["tools"] or "[]")
+            missing = missing_tools(tools)
+            result.append({**dict(skill), "tools": tools, "missing": missing, "paused": bool(missing), "stopped": bool(skill["stopped"]),
+                           "used": len(uses), "worked": wins, "failed": fails, "needed": WINS_TO_GRADUATE, "graduated_at": graduated,
                            "status": _status(wins, fails, bool(skill["stopped"])), "steps": _steps(skill["name"])})
     return result
+
+
+def live_tool_names() -> set[str] | None:
+    """Every tool Vellum has right now (connectors that are off have none), or None when unknown."""
+    def read() -> set[str] | None:
+        try:
+            from agent.graph.agent import _all_runtime_tools
+
+            return {tool.name for tool in _all_runtime_tools()[0]}
+        except Exception:  # noqa: BLE001 - unknown: treat every learned skill as usable
+            return None
+    return _cached("tools", 60, read)
+
+
+def missing_tools(tools: list[str]) -> list[str]:
+    live = live_tool_names()
+    return [tool for tool in tools if live is not None and tool not in live]
+
+
+def unavailable_skill_names() -> set[str]:
+    """Learned skills paused because a tool they need is gone (its connector was turned off or removed)."""
+    try:
+        with closing(_connect()) as db:
+            rows = db.execute("SELECT name, tools FROM learned_skills WHERE tools NOT IN ('', '[]')").fetchall()
+    except Exception:  # noqa: BLE001
+        return set()
+    return {row["name"] for row in rows if missing_tools(json.loads(row["tools"] or "[]"))}
 
 
 def _steps(name: str) -> list[str]:

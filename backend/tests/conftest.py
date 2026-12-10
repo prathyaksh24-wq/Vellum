@@ -187,3 +187,22 @@ def isolated_context_sizing():
     context_sizing.sizing_path = lambda: folder / "context-sizing.json"
     yield
     context_sizing.sizing_path = previous
+
+
+@pytest.fixture(autouse=True)
+def isolated_handoffs():
+    """A test never hands a turn to the user's real Claude Code, Codex or OpenRouter, and never writes to the
+    real hand-off records or learned skills. Tests that want a chain set one themselves."""
+
+    from agent import handoffs
+
+    previous = (handoffs._agent_models, handoffs._free_models, handoffs.DB_PATH, handoffs.SKILLS_ROOT)
+    folder = Path(tempfile.mkdtemp(prefix="handoffs-", dir=_ROOT))
+    handoffs._agent_models = lambda: []
+    handoffs._free_models = lambda limit=2: []
+    handoffs.DB_PATH, handoffs.SKILLS_ROOT = folder / "handoffs.db", folder / ".skills"
+    handoffs.forget_choices()
+    handoffs._CACHE.pop("tools", None)
+    yield
+    handoffs._agent_models, handoffs._free_models, handoffs.DB_PATH, handoffs.SKILLS_ROOT = previous
+    handoffs.forget_choices()

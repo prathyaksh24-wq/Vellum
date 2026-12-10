@@ -330,8 +330,8 @@
       "sha256": "5ff4f0e85a5186933c31a58932b7e776f7eb164e2b977daaa420bf3b381cf481"
     },
     "design/Velllum/uploads/components/memory-page.jsx": {
-      "count": 60,
-      "sha256": "a989f89bb192740ee3e46175b06bc418cb5e6248c9d3f7074fe8554e2a3c9135"
+      "count": 63,
+      "sha256": "60a79d7d9349c0a4f56fe595ccdbf079ebb0c178a2b1183e11e68102a91faa06"
     },
     "design/Velllum/uploads/components/analytics-components.jsx": {
       "count": 16,
@@ -3243,6 +3243,15 @@
       "probe": {
         "path": "design/Velllum/uploads/components/memory-page.jsx",
         "text": "['learn_from_handoffs', 'Learn skills from hand-offs'"
+      }
+    },
+    {
+      "surface": "Settings memory",
+      "name": "hand-off model",
+      "actionId": "memory.settings.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/memory-page.jsx",
+        "text": "toggle('handoff_model', value)"
       }
     }
   ],

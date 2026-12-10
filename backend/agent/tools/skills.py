@@ -52,8 +52,10 @@ def _visible_skill_names(registry=None) -> set[str]:
     try:
         from agent import handoffs
 
+        # Learned skills whose connector is off are paused; coding agents never get private ones.
+        hidden = handoffs.unavailable_skill_names()
         if handoffs.CODING_AGENT.get():
-            hidden = handoffs.private_skill_names()
+            hidden |= handoffs.private_skill_names()
     except Exception:  # noqa: BLE001 - no learned skills yet
         hidden = set()
     return available - set(specialist_owned) - hidden

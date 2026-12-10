@@ -61,6 +61,7 @@ DEFAULT_MEMORY_SETTINGS: dict[str, bool | int] = {
     # saves the steps as a "Learned by Vellum" skill.
     "handoff_enabled": True,
     "learn_from_handoffs": True,
+    "handoff_model": "",
     # Retention: inferred memories and history archive after this many days,
     # then are distilled into a digest and permanently deleted.
     "archive_after_days": 30,

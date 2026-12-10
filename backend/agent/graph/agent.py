@@ -239,6 +239,11 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
     system_skill_index = ""
     try:
         specialist_skills = get_agent_catalog().specialist_skill_ids()
+        try:  # learned skills whose connector is off are paused until it is back
+            from agent.handoffs import unavailable_skill_names
+            specialist_skills = frozenset(specialist_skills) | unavailable_skill_names()
+        except Exception:  # noqa: BLE001
+            pass
         # DeepSeek Harness publishes the skill catalog as a user-role system
         # reminder beside the conversation, not as a system-prompt section.
         from agent.skills.runtime import build_skill_catalog_reminder
@@ -1062,7 +1067,7 @@ def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for
         messages = vellum_prompt(state, config, runtime_model=runtime_model)
         if model_for_state is not None and local_runtime:
             target, reason = _handoff_target(state)
-            if target:
+            if target and target != _GAVE_UP and not target.startswith("cli/"):
                 messages.append(SystemMessage(content=_handoff_note(target, reason)))
         if final_answer:
             messages.append(SystemMessage(content=instruction or FINAL_ANSWER_INSTRUCTION))
@@ -1103,7 +1108,17 @@ def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for
         messages = prompt(state, config)
         current_model = model_for_state(state) if model_for_state else bound_model
         _announce_if_swapped(state, config)
-        response = settle_final(current_model.invoke(messages, config))
+        response = None
+        for _attempt in range(8):
+            try:
+                response = settle_final(current_model.invoke(messages, config))
+                break
+            except Exception as exc:
+                if not _handoff_failed(state, config, exc):
+                    raise
+                messages = prompt(state, config)
+                current_model = model_for_state(state)
+                _announce_if_swapped(state, config)
         if response is None:
             response = plain_model.invoke(messages, config)
         response = _after_model(state, config, response)
@@ -1133,7 +1148,18 @@ def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for
                 raise RuntimeError("The selected model returned no response.")
             return message_chunk_to_message(combined)
 
-        response = settle_final(await answer(current_model))
+        for _attempt in range(8):
+            try:
+                response = settle_final(await answer(current_model))
+                break
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                if not await asyncio.to_thread(_handoff_failed, state, config, exc):
+                    raise
+                messages = prompt(state, config)
+                current_model = model_for_state(state)
+                _announce_if_swapped(state, config)
         if response is None:
             response = await answer(plain_model)
         response = await asyncio.to_thread(_after_model, state, config, response)
@@ -1526,6 +1552,14 @@ def _failure_node(llm, runtime_model, **closing):
 # the failure checks start again from it, and the cloud model's finished work becomes a learned skill.
 _ACTIVE_HANDOFFS: dict[tuple[str, str], dict[str, Any]] = {}
 _SWAPPED: dict[tuple[str, str], tuple[str, str]] = {}
+# Models of the chain that failed this turn, with why; the next one takes over.
+_FAILED: dict[tuple[str, str], list[tuple[str, str]]] = {}
+_GAVE_UP = "vellum:gave-up"
+
+
+def _trim(store: dict) -> None:
+    while len(store) >= 200:
+        store.pop(next(iter(store)), None)
 
 
 def _handoff_target(state) -> tuple[str | None, str]:
@@ -1537,7 +1571,43 @@ def _handoff_target(state) -> tuple[str | None, str]:
     if computer_used_this_turn(messages):
         return computer_use_model(), "using the computer"
     reason = handoffs.wanted(messages) if handoffs.enabled() else ""
-    return (handoffs.target_model(), reason) if reason else (None, "")
+    if not reason:
+        return None, ""
+    tried = {model for model, _ in _FAILED.get(_turn_key(state), [])}
+    target = next((model for model in handoffs.candidates() if model not in tried), None)
+    return (target or (_GAVE_UP if tried else None)), reason
+
+
+def _short_error(exc: BaseException) -> str:
+    text = " ".join(str(exc).split())
+    lowered = text.casefold()
+    if "429" in text or "rate" in lowered and "limit" in lowered:
+        return "rate limited"
+    if "signed out" in lowered:
+        return "signed out"
+    if "timeout" in lowered or isinstance(exc, TimeoutError):
+        return "timed out"
+    return (text[:80].rstrip(" .") or type(exc).__name__) if text else type(exc).__name__
+
+
+def _mark_failed(key, target: str, why: str) -> None:
+    _trim(_FAILED)
+    tried = _FAILED.setdefault(key, [])
+    if target not in {model for model, _ in tried}:
+        tried.append((target, why))
+    _SWAPPED.pop(key, None)  # choose again, and announce who takes over next
+
+
+def _handoff_failed(state, config, exc: BaseException) -> bool:
+    """A hand-off model failed (error, rate limit, sign-out, no answer): the next one takes over. False when
+    this turn was not handed off, so the error goes on as before."""
+    key = _turn_key(state, config)
+    swapped = _SWAPPED.get(key)
+    if not swapped or swapped[0] == _GAVE_UP or swapped[1] == "using the computer":
+        return False
+    __import__("logging").getLogger(__name__).info("Hand-off model %s failed (%s); trying the next", swapped[0], type(exc).__name__)
+    _mark_failed(key, swapped[0], _short_error(exc))
+    return True
 
 
 def _handoff_note(target: str, reason: str) -> str:
@@ -1545,7 +1615,7 @@ def _handoff_note(target: str, reason: str) -> str:
     from agent.computer_use.model_choice import model_label
 
     local = handoffs.local_label()
-    return (f"Hand-off: you are {model_label(target) or target}, the cloud model this turn was handed to "
+    return (f"Hand-off: you are {handoffs.label(target) or model_label(target) or target}, the cloud model this turn was handed to "
             f"({local}, the local model, handed it over: {reason}). The hand_off result above means you have taken over. "
             "Do the user's task yourself now with the tools, from where it stands, and answer the user. Do not hand off "
             "again and do not say the task was handed to someone else.")
@@ -1565,7 +1635,8 @@ def _turn_key(state, config=None) -> tuple[str, str]:
 def _announce_if_swapped(state, config) -> None:
     """After the prompt for a cloud model is built (so what it was given is known), show the hand-off once."""
     key = _turn_key(state, config)
-    if key in _SWAPPED and key not in _ACTIVE_HANDOFFS:
+    active = _ACTIVE_HANDOFFS.get(key)
+    if key in _SWAPPED and (active is None or active.get("model") != _SWAPPED[key][0]):
         try:
             _announce_handoff(state, *_SWAPPED[key], config=config)
         except Exception:  # noqa: BLE001 - the hand-off works without its chat entry
@@ -1573,25 +1644,44 @@ def _announce_if_swapped(state, config) -> None:
 
 
 def _announce_handoff(state, target: str, reason: str, *, config=None) -> None:
+    """Show who took over in the chat: the first hand-off, the next model after one failed, or that all failed.
+    Every update reuses one activity item, so the chat shows the latest."""
     from agent import handoffs
-    from agent.computer_use.model_choice import model_label
     from agent.memory.memory_context import sent_to_cloud
     from agent.observability.activity import emit_activity
 
     key = _turn_key(state, config)
-    if key in _ACTIVE_HANDOFFS:
+    active = _ACTIVE_HANDOFFS.get(key)
+    tried = list(_FAILED.get(key, []))
+    if active and active.get("model") == target:
         return
-    shared, kept = sent_to_cloud(key[0], _memory_query_from_user_message(_latest_user_query(state)))
-    label = model_label(target) or target
-    handoff_id, first = handoffs.begin(key[0], key[1], model=target, reason=reason, shared=shared, kept=kept)
-    while len(_ACTIVE_HANDOFFS) >= 200:
-        _ACTIVE_HANDOFFS.pop(next(iter(_ACTIVE_HANDOFFS)), None)
-    _ACTIVE_HANDOFFS[key] = {"id": handoff_id, "model": target, "learned": not first}
-    if first:
-        emit_activity("handoff", "hand_off", item_id=f"handoff-{handoff_id}", status="completed",
-                      label=f"Handed to {label} · {reason}",
-                      handoff_id=handoff_id, model=label, reason=reason, shared=shared, kept=kept,
-                      local=handoffs.local_label())
+    if active is None:
+        if handoffs.is_agent(target) or target == _GAVE_UP:
+            # A coding agent gets the brief of this turn and Vellum's tools, never memories.
+            shared, kept = ["This chat"], ["What Vellum remembers about you"]
+        else:
+            shared, kept = sent_to_cloud(key[0], _memory_query_from_user_message(_latest_user_query(state)))
+        handoff_id, first = handoffs.begin(key[0], key[1], model=target, reason=reason, shared=shared, kept=kept)
+        _trim(_ACTIVE_HANDOFFS)
+        active = _ACTIVE_HANDOFFS[key] = {"id": handoff_id, "model": "", "learned": not first, "shared": shared, "kept": kept,
+                                          "reason": reason}
+        if not first:
+            active["model"] = target
+            return
+    active["model"] = target
+    failed = "; ".join(f"{handoffs.label(model)} {why}" for model, why in tried)
+    common = dict(handoff_id=active["id"], reason=active["reason"], shared=active["shared"], kept=active["kept"],
+                  local=handoffs.local_label(), tried=[{"model": handoffs.label(model), "why": why} for model, why in tried])
+    if target == _GAVE_UP:
+        handoffs.give_up(active["id"])
+        active["learned"] = True
+        emit_activity("handoff", "hand_off", item_id=f"handoff-{active['id']}", status="failed",
+                      label=f"Hand-off failed · {failed}", model="", failed=True, **common)
+        return
+    handoffs.switch(active["id"], target)
+    label = handoffs.label(target)
+    emit_activity("handoff", "hand_off", item_id=f"handoff-{active['id']}", status="completed",
+                  label=f"Handed to {label} · " + (f"{failed}" if tried else active["reason"]), model=label, **common)
 
 
 def _after_model(state, config, response):
@@ -1602,14 +1692,15 @@ def _after_model(state, config, response):
     active = _ACTIVE_HANDOFFS.get(key)
     if active and response is not None:
         try:
-            response.response_metadata = {**(getattr(response, "response_metadata", None) or {}), "vellum_handoff": active["id"]}
+            response.response_metadata = {**(getattr(response, "response_metadata", None) or {}), "vellum_handoff": active["id"],
+                                           "vellum_handoff_try": len(_FAILED.get(key, []))}
         except Exception:  # noqa: BLE001 - metadata is only a marker for the failure checks
             pass
     if response is None or getattr(response, "tool_calls", None) or not key[0]:
         return response
     try:
         handoffs.settle_uses(key[0], handed_off=bool(active))
-        if active and not active["learned"]:
+        if active and not active["learned"] and active.get("model") not in ("", _GAVE_UP):
             active["learned"] = True
             handoffs.learn_in_background(active["id"], [*state.get("messages", []), response], model=active["model"])
     except Exception:  # noqa: BLE001 - scoring never breaks the turn
@@ -1624,9 +1715,12 @@ def _since_handoff(messages) -> list:
                   if getattr(items[index], "type", "") == "human"), None)
     if human is None:
         return items
-    for index in range(human + 1, len(items)):
-        if (getattr(items[index], "response_metadata", None) or {}).get("vellum_handoff"):
-            return [items[human], *items[index:]]
+    tagged = [(index, (getattr(items[index], "response_metadata", None) or {})) for index in range(human + 1, len(items))]
+    tagged = [(index, meta.get("vellum_handoff_try", 0)) for index, meta in tagged if meta.get("vellum_handoff")]
+    if tagged:
+        latest = max(attempt for _, attempt in tagged)
+        start = next(index for index, attempt in tagged if attempt == latest)
+        return [items[human], *items[start:]]
     return items
 
 
@@ -1643,20 +1737,35 @@ def _cloud_handoff(base_model_for_state, bound_model, tool_defs_for_state, defau
     handoff_llms: dict[str, Any] = {}
 
     def model_for_state(state):
-        target, reason = _handoff_target(state)
-        if target:
-            try:
-                if target not in handoff_llms:
-                    handoff_llms[target] = build_llm(target)
-                defs = tool_defs_for_state(state) if tool_defs_for_state else default_defs
-                model = handoff_llms[target].bind_tools(defs) if defs else handoff_llms[target]
-                key = _turn_key(state)
-                while len(_SWAPPED) >= 200:
-                    _SWAPPED.pop(next(iter(_SWAPPED)), None)
+        from agent import handoffs
+        from agent.handoff_agent import CodingAgentModel, GaveUpModel
+
+        for _attempt in range(8):
+            target, reason = _handoff_target(state)
+            if not target:
+                break
+            key = _turn_key(state)
+            if target == _GAVE_UP:
+                _trim(_SWAPPED)
                 _SWAPPED.setdefault(key, (target, reason))
-                return model
-            except Exception:  # noqa: BLE001 - keep the local model when the cloud route is unavailable
+                return GaveUpModel(_FAILED.get(key, []), handoffs.local_label())
+            try:
+                if handoffs.is_agent(target):
+                    model = CodingAgentModel(target)
+                else:
+                    if target not in handoff_llms:
+                        handoff_llms[target] = build_llm(target)
+                    defs = tool_defs_for_state(state) if tool_defs_for_state else default_defs
+                    model = handoff_llms[target].bind_tools(defs) if defs else handoff_llms[target]
+            except Exception as exc:  # noqa: BLE001 - this model can't be reached: the next one takes over
                 handoff_llms.pop(target, None)
+                if reason == "using the computer":
+                    break
+                _mark_failed(key, target, _short_error(exc))
+                continue
+            _trim(_SWAPPED)
+            _SWAPPED.setdefault(key, (target, reason))
+            return model
         return base_model_for_state(state) if base_model_for_state else bound_model
 
     return model_for_state
@@ -1766,8 +1875,14 @@ def _build_agent_runtime(
                 return 'specialist_final'
             judged = _since_handoff(messages)
             if _repeated_tool_failure(judged) or _failure_budget_spent(judged):
-                # A local model that is stuck hands off instead of giving up, once.
+                # A local model that is stuck hands off instead of giving up; a hand-off model that is stuck
+                # passes to the next one, and when none is left the turn says what was tried.
                 if local and not _handed_off(messages) and _handoff_target(state)[0]:
+                    return "context"
+                key = _turn_key(state)
+                swapped = _SWAPPED.get(key)
+                if local and _handed_off(messages) and swapped and swapped[0] != _GAVE_UP and swapped[1] != "using the computer":
+                    _mark_failed(key, swapped[0], "its tool calls kept failing")
                     return "context"
                 return 'tool_failure'
             return "context"

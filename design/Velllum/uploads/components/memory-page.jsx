@@ -610,12 +610,33 @@
     ['memory_enabled', 'Enable memory', 'Let Vellum personalize answers from your chats, files and connected apps.', 'When this is off, Vellum neither recalls nor saves memories. What it already knows stays until you delete it.', true],
     ['reference_history_enabled', 'Reference chat history', 'Let Vellum search your past chats when they help with a question.', 'Past chats are searched on this device only, and a turn that uses them shows “Searched past chats”.', true],
     ['save_new_memories', 'Generate memory from chats', 'Let Vellum save what it learns about you as you chat.', 'Things you state directly are saved right away and show “Saved to memory” with an Undo link. Guesses are marked Inferred.', true],
-    ['handoff_enabled', 'Hand off hard tasks', 'When your local model can’t do something, a free cloud model finishes it.', 'Vellum picks the strongest free OpenRouter model and never a paid one. The chat shows who took over and what it was given; private memories go along only when “Private memories for cloud models” is on.', true],
+    ['handoff_enabled', 'Hand off hard tasks', 'When your local model can’t do something, a stronger model finishes it.', 'Automatically that is Claude Haiku through Claude Code, a Luna model through Codex, or else a free OpenRouter model; if one fails, the next takes over. The chat shows who took over and what it was given. Coding agents never get your memories; cloud models get private ones only when “Private memories for cloud models” is on. This only affects hand-offs, not the model you chat with.', true],
     ['learn_from_handoffs', 'Learn skills from hand-offs', 'Save how the cloud model did it, so your local model can do it next time.', 'Learned skills are listed under Skills › Learned by Vellum. After three wins your local model handles the task on its own; skills that keep failing are retired.', true],
     ['cloud_brain_private', 'Private memories for cloud models', 'When a cloud model is Vellum’s brain, let it use your private memories too.', 'Your local model always can. Coding agents (Claude Code, Codex and other apps) never get private memories, only shareable ones and the project they work in. Mark any memory Private or Shareable from a chat’s Activity panel.', true],
     ['include_sensitive', 'Include sensitive topics', 'Like health conditions or religious beliefs.', 'When off, sensitive details are skipped when Vellum saves or imports memories.', false],
     ['auto_archive_enabled', 'Automatically manage memory', 'Archives guesses after 30 days, removes them after 90; keeps what you told Vellum.', 'Before removing, Vellum distils what still matters into a short digest. Pinned memories and corrections are never removed.', true],
   ];
+
+  // Which model takes over a hand-off. Only hand-offs use it; the chat keeps its own model.
+  function HandoffModelRow({value, onChange}) {
+    const [choices, setChoices] = useState(null);
+    useEffect(() => {
+      let live = true;
+      const request = window.VellumApi?.client?.request;
+      if (request) request('/api/handoffs/models').then(body => { if (live) setChoices(body); }).catch(() => { if (live) setChoices({options: []}); });
+      return () => { live = false; };
+    }, [value]);
+    const options = (choices?.options || [{value: '', label: 'Automatic'}]).map(row => ({value: row.value, label: row.label, sub: row.sub}));
+    const chain = (choices?.chain || []).map(row => row.label);
+    const description = chain.length ? 'Tried in this order: ' + chain.join(', then ') + '.' : 'Which model finishes what your local model can’t.';
+    const VSelect = window.VellumUI.VSelect;
+    return <SettingRow title="Hand-off model" description={description}
+      more="If the model you pick fails (an error, a rate limit, or tool calls that keep failing), the next one in the list takes over. If every one fails, Vellum says what it tried instead of guessing.">
+      {VSelect
+        ? <VSelect ariaLabel="Hand-off model" className="pdrop-select" value={value} options={options} onValueChange={onChange}/>
+        : <select aria-label="Hand-off model" value={value} onChange={event => onChange(event.target.value)}>{options.map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select>}
+    </SettingRow>;
+  }
 
   function SettingRow({title, description, more, children}) {
     const [open, setOpen] = useState(false);
@@ -636,10 +657,13 @@
     return <div className="mp-settings">
       {SETTING_ROWS.map(([key, title, description, more, fallback]) => {
         const on = values[key] !== undefined ? !!values[key] : fallback;
-        return <SettingRow key={key} title={title} description={description} more={more}>
-          <div className={'sw' + (on ? ' on' : '')} role="switch" tabIndex="0" aria-label={title} aria-checked={on}
-            onClick={() => toggle(key, !on)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(key, !on); } }}/>
-        </SettingRow>;
+        return <React.Fragment key={key}>
+          <SettingRow title={title} description={description} more={more}>
+            <div className={'sw' + (on ? ' on' : '')} role="switch" tabIndex="0" aria-label={title} aria-checked={on}
+              onClick={() => toggle(key, !on)} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(key, !on); } }}/>
+          </SettingRow>
+          {key === 'handoff_enabled' && on && <HandoffModelRow value={values.handoff_model || ''} onChange={value => toggle('handoff_model', value)}/>}
+        </React.Fragment>;
       })}
       <SettingRow title="Your memory" description="See, correct, or delete what Vellum knows about you.">
         <button type="button" className="btn" onClick={onOpenMemory}>Open</button>

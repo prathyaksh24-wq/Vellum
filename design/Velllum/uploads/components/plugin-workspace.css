@@ -390,6 +390,8 @@ from{opacity:0;transform:translateY(8px)}
 .vplug .lsk-pill.learning{color:#e5c28f;border-color:rgba(229,194,143,.35)}
 .vplug .lsk-pill.solo{color:#9fd3b8;border-color:rgba(159,211,184,.35)}
 .vplug .lsk-pill.retired{color:var(--dim,#B4B4B4)}
+.vplug .lsk-pill.paused{color:var(--dim,#B4B4B4);border-style:dashed}
+.vplug .lsk-paused{color:var(--txt,#d1d0d0)}
 .vplug .lsk-body{padding:4px 4px 2px;font-size:14px;line-height:1.6}
 .vplug .lsk-body .lsk-note{margin:0 0 4px}
 .vplug .lsk-body h3{font-size:12.5px;font-weight:500;color:var(--dim,#B4B4B4);margin:18px 0 6px}

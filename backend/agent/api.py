@@ -3540,6 +3540,14 @@ async def learned_skills_list() -> dict[str, Any]:
     return {"skills": skills, "local": await asyncio.to_thread(handoffs.local_label), "needed": handoffs.WINS_TO_GRADUATE}
 
 
+@router.get("/handoffs/models")
+async def handoff_models() -> dict[str, Any]:
+    """Who a hand-off can go to: Automatic (and what that means here now), coding agents, free and paid models."""
+    from agent import handoffs
+
+    return await asyncio.to_thread(handoffs.options)
+
+
 @router.get("/handoffs/{handoff_id}")
 async def handoff_detail(handoff_id: str) -> dict[str, Any]:
     from agent import handoffs
@@ -7395,6 +7403,7 @@ class MemorySettingsRequest(BaseModel):
     cloud_brain_private: bool | None = None
     handoff_enabled: bool | None = None
     learn_from_handoffs: bool | None = None
+    handoff_model: str | None = None
     archive_after_days: int | None = None
     delete_after_days: int | None = None
 

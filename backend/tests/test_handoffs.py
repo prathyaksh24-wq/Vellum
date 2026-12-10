@@ -198,3 +198,195 @@ def test_web_paths_stay_and_local_paths_go():
     text = handoffs._clean("Prefer news.ycombinator.com/news over /front?day=2026-12-10; notes in C:\\Users\\me\\a.txt, ~/b.md and /home/me/c")
     assert "news.ycombinator.com/news" in text and "/front?day=2026-12-10" in text
     assert "C:\\Users" not in text and "~/b.md" not in text and "/home/me" not in text
+
+
+# ------------------------------------------------------------------ choosing who takes over, and what comes next
+
+AGENTS = [
+    {"id": "cli/claude/claude-opus-5-5", "label": "Claude Opus 5.5", "app": "Claude Code", "driver": "claude"},
+    {"id": "cli/claude/claude-haiku-5-5", "label": "Claude Haiku 5.5", "app": "Claude Code", "driver": "claude"},
+    {"id": "cli/codex/gpt-6-luna-pro", "label": "GPT-6 Luna Pro", "app": "Codex", "driver": "codex"},
+    {"id": "cli/codex/gpt-6-luna", "label": "GPT-6 Luna", "app": "Codex", "driver": "codex"},
+]
+
+
+class _Entry:
+    def __init__(self, model_id, label, provider="openrouter"):
+        self.id, self.label, self.provider = model_id, label, provider
+
+
+@pytest.fixture
+def chain(monkeypatch):
+    handoffs.forget_choices()
+    monkeypatch.setattr(handoffs, "_agent_models", lambda: list(AGENTS))
+    monkeypatch.setattr(handoffs, "_free_models", lambda limit=2: ["nvidia/free-a:free", "nvidia/free-b:free"][:limit])
+    monkeypatch.setattr(handoffs, "_cloud_models", lambda: [_Entry("nvidia/free-a:free", "Free A"), _Entry("nvidia/free-b:free", "Free B"),
+                                                             _Entry("anthropic/claude-sonnet", "Claude Sonnet")])
+    chosen = {"value": ""}
+    monkeypatch.setattr(handoffs, "chosen_model", lambda: chosen["value"])
+    yield chosen
+    handoffs.forget_choices()
+
+
+def test_automatic_hands_off_to_haiku_then_luna_then_free_models(chain):
+    assert handoffs.candidates() == ["cli/claude/claude-haiku-5-5", "cli/codex/gpt-6-luna", "nvidia/free-a:free", "nvidia/free-b:free"]
+    assert handoffs.label("cli/claude/claude-haiku-5-5") == "Claude Haiku 5.5 (Claude Code)"
+
+
+def test_a_chosen_model_goes_first_and_the_automatic_ones_stay_behind_it(chain):
+    chain["value"] = "anthropic/claude-sonnet"  # paid, but the user picked it
+    handoffs.forget_choices()
+    assert handoffs.candidates()[:2] == ["anthropic/claude-sonnet", "cli/claude/claude-haiku-5-5"]
+    chain["value"] = "cli/claude/gone"  # signed out or removed since: Automatic is used
+    handoffs.forget_choices()
+    assert handoffs.candidates()[0] == "cli/claude/claude-haiku-5-5"
+    rows = handoffs.options()["options"]
+    assert rows[0] == {"value": "", "label": "Automatic", "sub": "Starts with Claude Haiku 5.5 (Claude Code)"}
+    assert {"value": "anthropic/claude-sonnet", "label": "Claude Sonnet", "sub": "Paid, through OpenRouter", "group": "paid"} in rows
+    assert rows[-1] == {"value": "cli/claude/gone", "label": "gone", "sub": "Not available now: Automatic is used", "group": "missing"}
+
+
+def test_without_agents_only_free_models_are_used_never_paid(monkeypatch, chain):
+    monkeypatch.setattr(handoffs, "_agent_models", lambda: [])
+    handoffs.forget_choices()
+    assert handoffs.candidates() == ["nvidia/free-a:free", "nvidia/free-b:free"]
+
+
+def test_when_a_hand_off_model_fails_the_next_takes_over_and_then_the_turn_gives_up(monkeypatch, chain):
+    from agent.graph import agent as graph
+    from agent.handoff_agent import GaveUpModel
+
+    monkeypatch.setattr(handoffs, "enabled", lambda: True)
+    monkeypatch.setattr(handoffs, "local_label", lambda: "Gemma")
+    monkeypatch.setattr(graph, "_turn_key", lambda state, config=None: ("thread-x", "h9"))
+    monkeypatch.setattr(handoffs, "candidates", lambda: ["cli/claude/claude-haiku-5-5", "nvidia/free-a:free"])
+    graph._FAILED.pop(("thread-x", "h9"), None)
+    state = {"messages": [HumanMessage(content="add this to my calendar", id="h9"), _call("hand_off", {"reason": "no calendar skill"}, "c")]}
+    assert graph._handoff_target(state) == ("cli/claude/claude-haiku-5-5", "no calendar skill")
+    graph._SWAPPED[("thread-x", "h9")] = ("cli/claude/claude-haiku-5-5", "no calendar skill")
+    assert graph._handoff_failed(state, {}, RuntimeError("Claude is signed out on this computer."))
+    assert graph._handoff_target(state)[0] == "nvidia/free-a:free"
+    graph._SWAPPED[("thread-x", "h9")] = ("nvidia/free-a:free", "no calendar skill")
+    assert graph._handoff_failed(state, {}, RuntimeError("Error code: 429 - rate limit exceeded"))
+    assert graph._handoff_target(state)[0] == graph._GAVE_UP
+    answer = GaveUpModel(graph._FAILED[("thread-x", "h9")], "Gemma").invoke([]).content
+    assert "Claude Haiku 5.5 (Claude Code) (signed out)" in answer and "(rate limited)" in answer
+    assert "choose another hand-off model in Settings › Memory" in answer
+    # A turn that was never handed off keeps its own error.
+    assert not graph._handoff_failed({"messages": [HumanMessage(content="hi", id="h10")]}, {}, RuntimeError("x"))
+    graph._FAILED.pop(("thread-x", "h9"), None)
+    graph._SWAPPED.pop(("thread-x", "h9"), None)
+
+
+def test_failures_are_judged_from_the_model_now_in_charge():
+    from agent.graph.agent import _since_handoff
+
+    human = HumanMessage(content="do it", id="h1")
+    first = AIMessage(content="", response_metadata={"vellum_handoff": "x", "vellum_handoff_try": 0})
+    second = AIMessage(content="", response_metadata={"vellum_handoff": "x", "vellum_handoff_try": 1})
+    later = ToolMessage(content="ok", tool_call_id="z")
+    assert _since_handoff([human, first, _failed("a"), second, later]) == [human, second, later]
+
+
+def test_a_coding_agent_takes_over_with_vellum_tools_and_its_steps_are_kept(monkeypatch):
+    import asyncio
+    from contextlib import contextmanager
+    from agent import handoff_agent
+    from agent.cli_engines import turns, vellum_tools
+    from agent.contracts.ai_providers import TurnEvent
+
+    seen = {}
+
+    async def stream_turn(model, prompt, thread_id, **kwargs):
+        seen.update(model=model, prompt=prompt, thread=thread_id, mcp=kwargs["mcp"], history=kwargs["history"])
+        yield TurnEvent(kind="tool", tool={"id": "t1", "name": "mcp__vellum__tool_call", "input": {"name": "notion_tool_notion_calendar_create_events"}})
+        yield TurnEvent(kind="tool", tool={"id": "t1", "status": "completed", "output": "created"})
+        yield TurnEvent(kind="text", text="Added it to your calendar.")
+
+    @contextmanager
+    def session(thread_id, model, keep=""):
+        yield {"url": "http://x", "token": "t"}
+
+    monkeypatch.setattr(turns, "stream_turn", stream_turn)
+    monkeypatch.setattr(turns, "release", lambda model, thread: seen.setdefault("released", True))
+    monkeypatch.setattr(vellum_tools, "tools_session", session)
+    monkeypatch.setattr(vellum_tools, "disclose", lambda contents, model, thread_id: None)
+    monkeypatch.setattr(handoffs, "local_label", lambda: "Gemma")
+    messages = [HumanMessage(content="earlier", id="h0"), AIMessage(content="earlier answer"),
+                HumanMessage(content="add lunch to my calendar", id="h1"), _call("hand_off", {"reason": "no calendar skill"}, "c"),
+                ToolMessage(content="Handing this to Claude Haiku 5.5.", tool_call_id="c")]
+    reply = asyncio.run(handoff_agent.CodingAgentModel("cli/claude/claude-haiku-5-5").ainvoke(messages, {"configurable": {"thread_id": "t1"}}))
+    assert reply.content == "Added it to your calendar." and not getattr(reply, "tool_calls", None)
+    assert seen["thread"] == "t1" and seen["mcp"] == {"url": "http://x", "token": "t"} and seen["released"]
+    assert seen["history"] == [("user", "earlier"), ("assistant", "earlier answer")]
+    assert "User: add lunch to my calendar" in seen["prompt"] and "what Gemma tried" in seen["prompt"]
+    # The learned skill names the connector tool the agent used, not the generic tool_call.
+    tagged = AIMessage(content=reply.content, response_metadata={**reply.response_metadata, "vellum_handoff": "x"})
+    assert handoffs.tools_used([messages[2], tagged]) == ["notion_tool_notion_calendar_create_events"]
+
+
+def test_a_coding_agent_that_says_nothing_fails_so_the_next_model_takes_over(monkeypatch):
+    import asyncio
+    from contextlib import contextmanager
+    from agent import handoff_agent
+    from agent.cli_engines import turns, vellum_tools
+    from agent.contracts.ai_providers import TurnEvent
+
+    async def stream_turn(model, prompt, thread_id, **kwargs):
+        yield TurnEvent(kind="error", text="Claude is signed out on this computer.")
+
+    @contextmanager
+    def session(thread_id, model, keep=""):
+        yield {}
+
+    monkeypatch.setattr(turns, "stream_turn", stream_turn)
+    monkeypatch.setattr(turns, "release", lambda model, thread: None)
+    monkeypatch.setattr(vellum_tools, "tools_session", session)
+    monkeypatch.setattr(vellum_tools, "disclose", lambda contents, model, thread_id: None)
+    with pytest.raises(RuntimeError, match="signed out"):
+        asyncio.run(handoff_agent.CodingAgentModel("cli/claude/x").ainvoke([HumanMessage(content="hi", id="h")], {}))
+
+
+def test_an_installed_skill_that_covers_the_task_is_used_instead_of_a_copy(store, monkeypatch):
+    monkeypatch.setattr(handoffs, "_installed_skills", lambda limit=150: "- notion-calendar: Create Notion Calendar events.")
+    handoff_id, _ = handoffs.begin("t1", "h1", model="free/model", reason="no skill", shared=[], kept=[])
+    seen = {}
+
+    def ask(system, text):
+        seen["text"] = text
+        return json.dumps({"skip": True, "covered_by": "notion-calendar"})
+    assert handoffs.learn(handoff_id, [HumanMessage(content="add lunch", id="h1")], model="free/model", ask=ask) == ""
+    assert "Skills already installed:\n- notion-calendar" in seen["text"]
+    record = handoffs.handoff(handoff_id)
+    assert record["learn_state"] == "covered" and record["skill_title"] == "notion-calendar"
+    assert handoffs.learned_skills() == []
+
+
+def test_a_learned_skill_records_its_tools_and_pauses_while_its_connector_is_off(store, monkeypatch):
+    monkeypatch.setattr(handoffs, "_installed_skills", lambda limit=150: "")
+    handoff_id, _ = handoffs.begin("t1", "h1", model="free/model", reason="no skill", shared=[], kept=[])
+    messages = [HumanMessage(content="add lunch", id="h1"), _call("hand_off", {"reason": "x"}, "a"), ToolMessage(content="ok", tool_call_id="a"),
+                AIMessage(content="", response_metadata={"vellum_handoff": handoff_id},
+                          tool_calls=[{"name": "notion_tool_notion_calendar_create_events", "args": {}, "id": "b"},
+                                      {"name": "skill_view", "args": {}, "id": "s"}]),
+                ToolMessage(content="created", tool_call_id="b")]
+    reply = json.dumps({"name": "add-calendar-event", "title": "Add a calendar event", "app": "Notion Calendar", "builds_on": "notion-calendar",
+                        "description": "Use to add an event.", "steps": ["Follow the notion-calendar skill.", "Create the event."]})
+    name = handoffs.learn(handoff_id, messages, model="free/model", ask=lambda system, text: reply)
+    assert name == "add-calendar-event"
+    text = (store / ".skills" / "packages" / "learned" / name / "SKILL.md").read_text(encoding="utf-8")
+    assert "Builds on the `notion-calendar` skill" in text and "Tools it uses: `notion_tool_notion_calendar_create_events`." in text
+    handoffs._CACHE["tools"] = (__import__("time").monotonic(), {"notion_tool_notion_calendar_create_events"})
+    assert handoffs.learned_skill(name)["paused"] is False and handoffs.unavailable_skill_names() == set()
+    handoffs._CACHE["tools"] = (__import__("time").monotonic(), {"web_search"})  # Notion turned off
+    skill = handoffs.learned_skill(name)
+    assert skill["paused"] and skill["missing"] == ["notion_tool_notion_calendar_create_events"]
+    assert handoffs.unavailable_skill_names() == {name}
+    handoffs._CACHE.pop("tools", None)
+
+
+def test_the_hand_off_model_setting_takes_only_listed_choices(chain):
+    from agent.app_actions.settings_runtime import _valid_handoff_model
+
+    assert _valid_handoff_model("") and _valid_handoff_model("cli/codex/gpt-6-luna") and _valid_handoff_model("anthropic/claude-sonnet")
+    assert not _valid_handoff_model("made/up") and not _valid_handoff_model(True)

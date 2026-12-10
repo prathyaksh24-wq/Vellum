@@ -625,7 +625,9 @@
     const d = new Date(value);
     return isNaN(d) ? '' : d.toLocaleDateString(undefined, {month: 'short', day: 'numeric'});
   };
-  const learnedStatus = (s, local) => s.status === 'solo' ? local + ' handles it' : s.status === 'retired' ? 'Retired' : 'Learning';
+  const learnedStatus = (s, local) => s.status === 'retired' ? 'Retired' : s.paused ? 'Paused' : s.status === 'solo' ? local + ' handles it' : 'Learning';
+  const learnedPill = s => 'lsk-pill ' + (s.status !== 'retired' && s.paused ? 'paused' : s.status);
+  const pausedNote = s => 'Paused: ' + (s.app ? s.app + ' isn’t connected' : 'a tool it needs is off') + '. It comes back when ' + (s.app ? 'you connect ' + s.app + ' again in Plugins.' : 'that tool is on again.');
   async function changeLearned(name, change) {
     const receipt = await window.VellumApi.appActions.dispatch({action_id: 'skills.learned.update', arguments: {name, change}}, {source: 'ui'});
     if (receipt?.status !== 'applied') throw new Error(receipt?.error?.message || 'That change did not save.');
@@ -637,7 +639,7 @@
         marginTop: 34
       }}>Learned by Vellum</h2><p className="lsk-note">Written when a cloud model finished a task {local} couldn’t. {local} tries these first next time.</p><div className="sgrid" style={{
         marginTop: 8
-      }}>{learned.map(s => <div className="sk3" role="button" tabIndex={0} key={s.name} onClick={() => open(s)} onKeyDown={e => e.target === e.currentTarget && e.key === 'Enter' && open(s)}><Ic n="cubeo" s={32} /><div className="m"><b>{s.title}</b><span>Taught by {s.taught_by} · {learnedDate(s.created_at)} · used {s.used}×, worked {s.worked}×</span></div><span className={'lsk-pill ' + s.status}>{learnedStatus(s, local)}</span></div>)}</div></>;
+      }}>{learned.map(s => <div className="sk3" role="button" tabIndex={0} key={s.name} onClick={() => open(s)} onKeyDown={e => e.target === e.currentTarget && e.key === 'Enter' && open(s)}><Ic n="cubeo" s={32} /><div className="m"><b>{s.title}</b><span>Taught by {s.taught_by} · {learnedDate(s.created_at)} · used {s.used}×, worked {s.worked}×</span></div><span className={learnedPill(s)}>{learnedStatus(s, local)}</span></div>)}</div></>;
   }
   function LearnedSkillDlg({s, local, close, changed}) {
     const [busy, setBusy] = useState(''),
@@ -656,9 +658,9 @@
       }
     };
     const progress = s.status === 'solo' ? local + ' does this on its own now.' : s.status === 'retired' ? s.stopped && s.failed < 2 ? 'Vellum stopped using it, so this task is handed off again.' : 'It kept failing, so Vellum hands this task off again.' : 'After ' + s.needed + ' wins ' + local + ' handles it without the cloud (' + s.worked + ' of ' + s.needed + ' so far).';
-    return <Dlg w={600} close={close} label={s.title + ' skill'}><div className="dh"><Ic n="cubeo" s={36} /><div><h2>{s.title}</h2><span className={'lsk-pill ' + s.status} style={{
+    return <Dlg w={600} close={close} label={s.title + ' skill'}><div className="dh"><Ic n="cubeo" s={36} /><div><h2>{s.title}</h2><span className={learnedPill(s)} style={{
             marginTop: 6
-          }}>{learnedStatus(s, local)}</span></div><button className="ib" aria-label="Close" onClick={close}><Ic n="x" /></button></div><div className="lsk-body"><p className="lsk-note">Learned by Vellum · taught by {s.taught_by} on {learnedDate(s.created_at)}</p><h3>Steps {local} follows</h3>{s.steps.length ? <ol>{s.steps.map((t, i) => <li key={i}>{t}</li>)}</ol> : <p className="lsk-note">The steps file is missing.</p>}<h3>How it’s going</h3><p>Used {s.used}× · worked {s.worked}×. {progress}</p><h3>Who can use it</h3><div className="seg lsk-seg">{['private', 'shareable'].map(v => <button key={v} className={s.sensitivity === v ? 'on' : ''} disabled={!!busy} aria-pressed={s.sensitivity === v} onClick={() => s.sensitivity !== v && change(v)}>{v === 'private' ? 'Private' : 'Shareable'}</button>)}</div><p className="lsk-note">{s.sensitivity === 'private' ? 'Only Vellum uses it.' : 'Coding agents (Claude Code, Codex) may use it too.'}</p>{error && <p className="error" role="alert">{error}</p>}<div className="lsk-acts">{s.stopped ? <button className="bs" disabled={!!busy} onClick={() => change('resume')}>Use again</button> : <button className="bs" disabled={!!busy} onClick={() => change('stop')}>Stop using</button>}{sure ? <button className="bs rd" disabled={!!busy} onClick={() => change('delete')}>Delete for good</button> : <button className="bs rd" disabled={!!busy} onClick={() => setSure(true)}>Delete</button>}</div></div></Dlg>;
+          }}>{learnedStatus(s, local)}</span></div><button className="ib" aria-label="Close" onClick={close}><Ic n="x" /></button></div><div className="lsk-body"><p className="lsk-note">Learned by Vellum · taught by {s.taught_by} on {learnedDate(s.created_at)}</p>{s.paused && s.status !== 'retired' && <p className="lsk-note lsk-paused" role="status">{pausedNote(s)}</p>}{s.builds_on && <p className="lsk-note">Builds on the {s.builds_on} skill; this one adds what it missed.</p>}<h3>Steps {local} follows</h3>{s.steps.length ? <ol>{s.steps.map((t, i) => <li key={i}>{t}</li>)}</ol> : <p className="lsk-note">The steps file is missing.</p>}{s.tools?.length > 0 && <><h3>Tools it uses</h3><p className="lsk-note">{s.tools.join(', ')}</p></>}<h3>How it’s going</h3><p>Used {s.used}× · worked {s.worked}×. {progress}</p><h3>Who can use it</h3><div className="seg lsk-seg">{['private', 'shareable'].map(v => <button key={v} className={s.sensitivity === v ? 'on' : ''} disabled={!!busy} aria-pressed={s.sensitivity === v} onClick={() => s.sensitivity !== v && change(v)}>{v === 'private' ? 'Private' : 'Shareable'}</button>)}</div><p className="lsk-note">{s.sensitivity === 'private' ? 'Only Vellum uses it.' : 'Coding agents (Claude Code, Codex) may use it too.'}</p>{error && <p className="error" role="alert">{error}</p>}<div className="lsk-acts">{s.stopped ? <button className="bs" disabled={!!busy} onClick={() => change('resume')}>Use again</button> : <button className="bs" disabled={!!busy} onClick={() => change('stop')}>Stop using</button>}{sure ? <button className="bs rd" disabled={!!busy} onClick={() => change('delete')}>Delete for good</button> : <button className="bs rd" disabled={!!busy} onClick={() => setSure(true)}>Delete</button>}</div></div></Dlg>;
   }
   function Skills() {
     const {

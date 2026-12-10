@@ -190,6 +190,23 @@ CONFIRMED_SETTINGS_RUNTIME_ACTION_IDS = frozenset({
     ROUTING_CREDENTIAL_REMOVE_ACTION_ID,
 })
 
+_MEMORY_TEXT_SETTING_KEYS = frozenset({"handoff_model"})
+
+
+def _valid_handoff_model(value: Any) -> bool:
+    """"" (Automatic) or one of the hand-off choices Settings lists."""
+    if not isinstance(value, str) or len(value) > 200:
+        return False
+    if not value.strip():
+        return True
+    try:
+        from agent import handoffs
+
+        return any(row["value"] == value.strip() for row in handoffs.options()["options"] if row.get("group") != "missing")
+    except Exception:  # noqa: BLE001 - choices unreadable: refuse rather than store junk
+        return False
+
+
 _MEMORY_SETTING_KEYS = frozenset({
     "memory_enabled",
     "dreaming_enabled",
@@ -201,6 +218,7 @@ _MEMORY_SETTING_KEYS = frozenset({
     "cloud_brain_private",
     "handoff_enabled",
     "learn_from_handoffs",
+    "handoff_model",
     "archive_after_days",
     "delete_after_days",
 })
@@ -675,12 +693,14 @@ class SettingsRuntimeActionService:
         invalid = [
             key for key, value in patch.items()
             if (key in _MEMORY_NUMERIC_SETTING_KEYS and (isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 3650))
-            or (key not in _MEMORY_NUMERIC_SETTING_KEYS and not isinstance(value, bool))
+            or (key in _MEMORY_TEXT_SETTING_KEYS and not _valid_handoff_model(value))
+            or (key not in _MEMORY_NUMERIC_SETTING_KEYS | _MEMORY_TEXT_SETTING_KEYS and not isinstance(value, bool))
         ]
         if invalid:
             raise SettingsRuntimeActionError(
                 "INVALID_ACTION_ARGUMENTS",
-                "Memory toggles must be true or false and retention days a whole number from 1 to 3650: "
+                "Memory toggles must be true or false, retention days a whole number from 1 to 3650, and the "
+                "hand-off model \"\" (Automatic) or a model listed under Hand-off model: "
                 + ", ".join(sorted(invalid)),
             )
         store = self._memory_store_provider()
@@ -693,6 +713,10 @@ class SettingsRuntimeActionService:
         previous = dict(store.get_settings())
         changed_patch = {key: value for key, value in patch.items() if previous.get(key) != value}
         settings = dict(store.update_settings(changed_patch)) if changed_patch else previous
+        if "handoff_model" in changed_patch:
+            from agent import handoffs
+
+            handoffs.forget_choices()
         return {
             "changed": bool(changed_patch),
             "settings": settings,
@@ -1371,7 +1395,9 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
             "operation_bound",
             {
                 "patch": {"type": "object"},
-                **{key: ({"type": "integer", "minimum": 1, "maximum": 3650} if key in _MEMORY_NUMERIC_SETTING_KEYS else {"type": "boolean"})
+                **{key: ({"type": "integer", "minimum": 1, "maximum": 3650} if key in _MEMORY_NUMERIC_SETTING_KEYS
+                         else {"type": "string", "description": "\"\" for Automatic, or a model id from GET /api/handoffs/models"}
+                         if key in _MEMORY_TEXT_SETTING_KEYS else {"type": "boolean"})
                    for key in sorted(_MEMORY_SETTING_KEYS)},
             },
             "settings-memory",

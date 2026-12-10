@@ -241,3 +241,17 @@ test('skills Vellum learned from hand-offs are listed apart and changed through 
   await click(button('Shareable'));
   expect(window.VellumApi.appActions.dispatch).toHaveBeenLastCalledWith({action_id:'skills.learned.update',arguments:{name:'order-food-on-swiggy',change:'shareable'}},{source:'ui'});
 });
+
+test('a learned skill whose connector is off shows as paused with what brings it back',async()=>{
+  const paused={name:'add-calendar-event',title:'Add a calendar event',app:'Notion Calendar',taught_by:'Claude Haiku 5.5 (Claude Code)',created_at:'2026-12-10T08:00:00+00:00',
+    status:'learning',paused:true,missing:['notion_tool_notion_calendar_create_events'],tools:['notion_tool_notion_calendar_create_events'],builds_on:'notion-calendar',
+    used:0,worked:0,failed:0,needed:3,stopped:false,sensitivity:'private',steps:['Follow the notion-calendar skill.','Create the event.']};
+  window.VellumApi.plugins.learnedSkills=vi.fn(async()=>({skills:[paused],local:'Gemma',needed:3}));
+  await render({initialRoute:{v:'skills'}});
+  const tile=[...host.querySelectorAll('.sk3')].find(node=>node.textContent.includes('Add a calendar event'));
+  expect(tile.querySelector('.lsk-pill').textContent).toBe('Paused');
+  await click(tile);
+  expect(host.querySelector('.lsk-paused').textContent).toBe('Paused: Notion Calendar isn’t connected. It comes back when you connect Notion Calendar again in Plugins.');
+  expect(host.textContent).toContain('Builds on the notion-calendar skill');
+  expect(host.textContent).toContain('notion_tool_notion_calendar_create_events');
+});

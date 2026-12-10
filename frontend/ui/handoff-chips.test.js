@@ -62,3 +62,25 @@ test('a reused learned skill can be marked as worked through its App Action',asy
   expect(dispatch).toHaveBeenCalledWith({action_id:'skills.learned.feedback',arguments:{use_id:'u1',worked:true}},{source:'ui'});
   expect(host.textContent).toContain('Thanks: it counts toward handling this alone.');
 });
+
+test('when the first hand-off model stopped, the chip names who solved it after', async()=>{
+  const switched={...handoff,metadata:{...handoff.metadata,model:'GPT-6 Luna (Codex)',tried:[{model:'Claude Haiku 5.5 (Claude Code)',why:'signed out'}]}};
+  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:message([handoff,switched]),actions:null})));
+  expect(chip('Solved by').textContent).toBe('Solved by GPT-6 Luna (Codex) after Claude Haiku 5.5 (Claude Code) stopped');
+});
+
+test('when every hand-off model failed, nothing claims to have solved it', async()=>{
+  request.mockResolvedValue({learn_state:'gave_up',skill:'',skill_title:''});
+  const failed={...handoff,status:'failed',metadata:{...handoff.metadata,model:'',failed:true,
+    tried:[{model:'Claude Haiku 5.5 (Claude Code)',why:'signed out'},{model:'Nemotron 3 Ultra',why:'rate limited'}]}};
+  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:message([failed]),actions:null})));
+  expect(chip('Solved by')).toBeUndefined();
+  expect(chip('Couldn’t hand off').textContent).toBe('Couldn’t hand off: tried Claude Haiku 5.5 (Claude Code), Nemotron 3 Ultra');
+  expect(chip('Saving')).toBeUndefined();
+});
+
+test('a task an installed skill already covers says so instead of saving a copy', async()=>{
+  request.mockResolvedValue({learn_state:'covered',skill:'notion-calendar',skill_title:'notion-calendar'});
+  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:message([handoff]),actions:null})));
+  expect(chip('Already had skill').textContent).toBe('Already had skill notion-calendar');
+});
