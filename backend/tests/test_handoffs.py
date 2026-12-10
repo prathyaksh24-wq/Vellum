@@ -493,3 +493,33 @@ def test_the_local_model_sees_the_follow_up_note_in_a_real_turn(store, monkeypat
     history = _after_handoff(handoff_id, "move it to 2 pm")
     runtime.invoke({"messages": history}, {"configurable": {"thread_id": "chat-1"}, "recursion_limit": 20})
     assert any(note.startswith("Your previous answer in this chat was written by Free A") for note in seen[0])
+
+
+def test_a_stuck_computer_use_model_passes_the_screen_to_the_hand_off_chain(monkeypatch, chain):
+    from agent.computer_use import model_choice
+    from agent.graph import agent as graph
+
+    monkeypatch.setattr(handoffs, "enabled", lambda: True)
+    monkeypatch.setattr(model_choice, "computer_used_this_turn", lambda messages: True)
+    monkeypatch.setattr(model_choice, "computer_use_model", lambda: "nvidia/free-a:free")
+    monkeypatch.setattr(graph, "_turn_key", lambda state, config=None: ("thread-cu", "h1"))
+    key = ("thread-cu", "h1")
+    graph._FAILED.pop(key, None)
+    state = {"messages": [HumanMessage(content="find the top Hacker News story", id="h1"), _call("agent_desktop", {"command": "snapshot"}, "s")]}
+    assert graph._handoff_target(state) == ("nvidia/free-a:free", "using the computer")
+    graph._SWAPPED[key] = ("nvidia/free-a:free", "using the computer")
+    assert graph._handoff_failed(state, {}, RuntimeError("Error code: 429"))  # it used to keep the error
+    assert graph._handoff_target(state) == ("cli/claude/claude-haiku-5-5", "using the computer")
+    graph._FAILED.pop(key, None)
+    graph._SWAPPED.pop(key, None)
+
+
+def test_a_turn_that_ended_on_a_failed_step_teaches_nothing(store):
+    handoff_id, _ = handoffs.begin("t1", "h1", model="free/model", reason="using the computer", shared=[], kept=[])
+    stuck = ToolMessage(content=json.dumps({"ok": False, "error": {"code": "INVALID_ARGS", "message": "Pass headed=true"}}), tool_call_id="p")
+    messages = [*_solved(handoff_id)[:3], AIMessage(content="", response_metadata={"vellum_handoff": handoff_id},
+                tool_calls=[{"name": "agent_desktop", "args": {"command": "press"}, "id": "p"}]), stuck,
+                AIMessage(content="I couldn't reach the address bar. Which would you prefer?", response_metadata={"vellum_handoff": handoff_id})]
+    assert not handoffs.finished(messages) and handoffs.finished(_solved(handoff_id))
+    assert handoffs.learn(handoff_id, messages, model="free/model", ask=lambda s, u: SKILL_REPLY) == ""
+    assert handoffs.handoff(handoff_id)["learn_state"] == "skipped" and handoffs.learned_skills() == []

@@ -1573,14 +1573,18 @@ def _handoff_target(state) -> tuple[str | None, str]:
     from agent.computer_use.model_choice import computer_use_model, computer_used_this_turn
 
     messages = (state or {}).get("messages", [])
-    if computer_used_this_turn(messages):
-        return computer_use_model(), "using the computer"
-    reason = handoffs.wanted(messages) if handoffs.enabled() else ""
+    using_computer = computer_used_this_turn(messages)
+    reason = "using the computer" if using_computer else (handoffs.wanted(messages) if handoffs.enabled() else "")
     if not reason:
         return None, ""
     key = _turn_key(state)
     tried = {model for model, _ in _FAILED.get(key, [])}
-    target = next((model for model in handoffs.chain_for(key[0]) if model not in tried), None)
+    # The computer goes to the free computer-use model first; when it gets stuck or stops, the hand-off chain
+    # (the chosen model, Claude Code, Codex, other free models) takes over instead of the turn giving up.
+    chain = handoffs.chain_for(key[0]) if handoffs.enabled() else []
+    if using_computer:
+        chain = [computer_use_model(), *chain]
+    target = next((model for model in dict.fromkeys(chain) if model and model not in tried), None)
     return (target or (_GAVE_UP if tried else None)), reason
 
 
@@ -1609,7 +1613,7 @@ def _handoff_failed(state, config, exc: BaseException) -> bool:
     this turn was not handed off, so the error goes on as before."""
     key = _turn_key(state, config)
     swapped = _SWAPPED.get(key)
-    if not swapped or swapped[0] == _GAVE_UP or swapped[1] == "using the computer":
+    if not swapped or swapped[0] == _GAVE_UP:
         return False
     __import__("logging").getLogger(__name__).info("Hand-off model %s failed (%s); trying the next", swapped[0], type(exc).__name__)
     _mark_failed(key, swapped[0], _short_error(exc))
@@ -1765,8 +1769,6 @@ def _cloud_handoff(base_model_for_state, bound_model, tool_defs_for_state, defau
                     model = handoff_llms[target].bind_tools(defs) if defs else handoff_llms[target]
             except Exception as exc:  # noqa: BLE001 - this model can't be reached: the next one takes over
                 handoff_llms.pop(target, None)
-                if reason == "using the computer":
-                    break
                 _mark_failed(key, target, _short_error(exc))
                 continue
             _trim(_SWAPPED)
@@ -1887,7 +1889,7 @@ def _build_agent_runtime(
                     return "context"
                 key = _turn_key(state)
                 swapped = _SWAPPED.get(key)
-                if local and _handed_off(messages) and swapped and swapped[0] != _GAVE_UP and swapped[1] != "using the computer":
+                if local and _handed_off(messages) and swapped and swapped[0] != _GAVE_UP:
                     _mark_failed(key, swapped[0], "its tool calls kept failing")
                     return "context"
                 return 'tool_failure'

@@ -581,6 +581,21 @@ def tools_used(messages: list[Any]) -> list[str]:
     return [name for name in _handoff_calls(messages) if name not in GENERIC_TOOLS][:12]
 
 
+def finished(messages: list[Any]) -> bool:
+    """Whether the model that took over ended on a working step: a turn whose last tool call failed (it gave
+    up, or asked the user what to do next) shows no way that works, so it teaches nothing."""
+    handed = False
+    last = None
+    for message in _turn_messages(messages):
+        metadata = getattr(message, "response_metadata", None) or {}
+        if metadata.get("vellum_gave_up"):
+            return False
+        handed = handed or bool(metadata.get("vellum_handoff"))
+        if handed and getattr(message, "type", "") == "tool":
+            last = message
+    return last is None or not _failed(last)
+
+
 def acted(messages: list[Any]) -> bool:
     """Whether the model that took over did anything with tools beyond looking things up."""
     return any(name not in LOOKUP_TOOLS for name in _handoff_calls(messages))
@@ -629,9 +644,9 @@ def learn(handoff_id: str, messages: list[Any], *, model: str, ask: Callable[[st
     if not learning_enabled():
         _set_learn_state(handoff_id, "off")
         return ""
-    if not acted(messages):
-        # It answered from what it knows (an essay, a design, an explanation): there are no steps for the local
-        # model to follow next time, so there is nothing to learn.
+    if not acted(messages) or not finished(messages):
+        # It answered from what it knows (an essay, a design, an explanation), or it never got the task done:
+        # either way there are no working steps for the local model to follow next time.
         _set_learn_state(handoff_id, "skipped")
         return ""
     installed = _installed_skills()
