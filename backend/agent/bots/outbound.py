@@ -66,14 +66,25 @@ def policy(bot: dict[str, Any], settings: dict[str, Any]) -> str:
     return "allow" if bot.get("approval") == "full" else "ask"
 
 
+def _thread_id() -> str | None:
+    """The chat this tool call runs in, so the app shows the card in that conversation."""
+    try:
+        from langchain_core.runnables.config import ensure_config
+        value = (ensure_config().get("configurable") or {}).get("thread_id")
+        return str(value) if value else None
+    except Exception:  # noqa: BLE001 - outside a run there is no chat
+        return None
+
+
 def _phrase(tool: str) -> str:
     return " ".join(action_tokens(tool)).lower() or tool
 
 
 def confirm(bot: dict[str, Any], settings: dict[str, Any], calls: list[dict[str, Any]], app: str) -> str | None:
     """Wait for the person's OK on the sends among ``calls`` ({tool, arguments}). None when they may go out,
-    otherwise the reason for the model."""
-    sends = [c for c in calls if is_outbound(c["tool"])]
+    otherwise the reason for the model. A tool on the bot's alwaysAllow list never asks."""
+    always = set(settings.get("alwaysAllow") or [])
+    sends = [c for c in calls if is_outbound(c["tool"]) and c["tool"] not in always]
     if not sends or policy(bot, settings) == "allow":
         return None
     from agent.harness import get_harness
@@ -85,7 +96,9 @@ def confirm(bot: dict[str, Any], settings: dict[str, Any], calls: list[dict[str,
     what = ", ".join(s["action"] for s in shown) + (f" (+{len(sends) - 5} more)" if len(sends) > 5 else "")
     decision = get_harness().request_approval(f"Send to {app}?" if app else "Send on your behalf?", {
         "kind": "bot_send", "bot_id": bot.get("id"), "bot_name": name, "app": app, "action": "send",
-        "calls": shown, "more": max(0, len(sends) - 5),
+        "calls": shown, "more": max(0, len(sends) - 5), "thread_id": _thread_id(),
+        # "Always allow" stops this bot asking about these tools (its alwaysAllow list, OMB allowKey).
+        "allow_keys": sorted({c["tool"] for c in sends}),
         "description": f"{name} wants to {what} through {app or 'a connected app'}. Nothing is sent until you approve."})
     if decision == "approved":
         return None

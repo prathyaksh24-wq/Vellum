@@ -4172,6 +4172,39 @@ async def bot_mcp_test(name: str) -> dict[str, Any]:
     return {"server": await asyncio.to_thread(_mcp_call, test, name)}
 
 
+@router.post("/bot-mcp/{name}/sign-in")
+async def bot_mcp_sign_in(name: str, request: Request) -> dict[str, Any]:
+    from urllib.parse import quote
+    from agent.bots.mcp_servers import start_sign_in
+    redirect = str(request.base_url).rstrip("/") + "/api/bot-mcp/" + quote(name, safe="") + "/oauth/callback"
+    return await asyncio.to_thread(_mcp_call, start_sign_in, name, redirect)
+
+
+@router.get("/bot-mcp/{name}/sign-in")
+async def bot_mcp_sign_in_status(name: str) -> dict[str, Any]:
+    from agent.bots.mcp_servers import sign_in_status
+    return sign_in_status(name)
+
+
+@router.get("/bot-mcp/{name}/oauth/callback", response_class=HTMLResponse)
+async def bot_mcp_oauth_callback(name: str, code: str | None = None, state: str | None = None,
+                                 error: str | None = None) -> HTMLResponse:
+    """Where a server's sign-in page sends the browser back; the waiting sign-in takes the code."""
+    from html import escape
+    from agent.bots.mcp_servers import finish_sign_in
+    taken = finish_sign_in(name, code, state, error)
+    text = (f"Signed in to {escape(name)}. You can close this tab and go back to Vellum." if taken and code
+            else "Sign-in didn't finish. Go back to Vellum and try again.")
+    return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>Vellum</title>"
+                        f"<body style='font:15px system-ui;padding:48px;background:#111;color:#eee'><p>{text}</p>")
+
+
+@router.post("/bot-mcp/{name}/sign-out")
+async def bot_mcp_sign_out(name: str) -> dict[str, Any]:
+    from agent.bots.mcp_servers import sign_out
+    return {"server": await asyncio.to_thread(_mcp_call, sign_out, name)}
+
+
 @router.delete("/bot-mcp/{name}")
 async def bot_mcp_remove(name: str) -> dict[str, Any]:
     from agent.bots.mcp_servers import mcp_store

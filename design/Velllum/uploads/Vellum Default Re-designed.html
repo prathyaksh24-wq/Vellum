@@ -3191,8 +3191,12 @@ window.__VellumModuleLoader__.load({id:'@vellum/ui-analytics', factory(){ return
 }}; }});
 // The user's approval for one plugin_manager call. The agent's tool call waits on it.
 const HarnessApprovals = () => {
-  const approvals = window.VellumHarness.useApprovals();
+  const all = window.VellumHarness.useApprovals();
   const [busy, setBusy] = useState('');
+  // A bot's send shows in its own chat when that chat is open (bots-chat.jsx SendCard); this box takes the rest.
+  const [, setShownTick] = useState(0);
+  useEffect(() => { const tick = () => setShownTick(n => n + 1); window.addEventListener('vellum-bot-sends-shown', tick); return () => window.removeEventListener('vellum-bot-sends-shown', tick); }, []);
+  const approvals = all.filter(a => !(window.VellumBotSends && window.VellumBotSends.shown(a.id)));
   if (!approvals.length) return null;
   const item = approvals[0];
   const details = item.details || {};
@@ -3223,6 +3227,7 @@ const HarnessApprovals = () => {
       <div className="au-confirm-actions">
         <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy === item.id} onClick={() => decide(false)}>{terminal ? "Don't run" : send ? "Don't send" : 'Deny'}</button>
         {!send && <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal || provider ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>}
+        {send && Array.isArray(details.allow_keys) && details.allow_keys.length > 0 && window.VellumBotSends && <button type="button" className="btn" disabled={busy === item.id} data-tip={'Send this and stop asking ' + (details.bot_name || 'this bot') + ' about ' + details.allow_keys.join(', ') + '. Remove it in its settings › Access › Always allowed.'} onClick={() => { setBusy(item.id); window.VellumBotSends.alwaysAllow(item).catch(() => {}).finally(() => setBusy('')); }}>Always allow</button>}
         <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>{terminal ? 'Run' : send ? 'Send' : 'Approve'}</button>
       </div>
     </div>

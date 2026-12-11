@@ -17,6 +17,9 @@
     setEnabled: function (name, enabled) { return client.request(one(name), client.jsonOptions("PATCH", { enabled: enabled })); },
     test: function (name) { return client.request(one(name) + "/test", client.jsonOptions("POST", {})); },
     remove: function (name) { return client.request(one(name), { method: "DELETE" }); },
+    signIn: function (name) { return client.request(one(name) + "/sign-in", client.jsonOptions("POST", {})); },
+    signInStatus: function (name) { return client.request(one(name) + "/sign-in", { cache: "no-store" }); },
+    signOut: function (name) { return client.request(one(name) + "/sign-out", client.jsonOptions("POST", {})); },
   };
   var put = function (server, old) {
     var name = (old || server.name).toLowerCase();
@@ -53,6 +56,26 @@
         state = Object.assign({}, state, { servers: state.servers.filter(function (s) { return s.name !== name; }) }); tell();
       });
     },
+    // Opens the server's sign-in page (the backend opens the browser; the app opens it when it couldn't), then waits up
+    // to ten minutes for it to come back. Resolves with the final status.
+    signIn: function (name, onWaiting, isLive) {
+      return api.signIn(name).then(function (start) {
+        if (start.url && !start.opened) window.open(start.url, "_blank", "noopener,noreferrer");
+        if (onWaiting && start.url) onWaiting(start.url);
+        var until = Date.now() + 600000;
+        var step = function (status) {
+          if (status.status === "done" || status.status === "failed") {
+            return window.VellumBotMcp.load(true).then(function () { return status; }, function () { return status; });
+          }
+          if ((isLive && !isLive()) || Date.now() > until) return Promise.resolve({ status: "failed", error: "Sign-in didn't finish. Try again." });
+          return new Promise(function (r) { setTimeout(r, 1500); })
+            .then(function () { return api.signInStatus(name).catch(function () { return { status: "waiting" }; }); })
+            .then(step);
+        };
+        return step(start);
+      });
+    },
+    signOut: function (name) { return after(api.signOut(name), name); },
     ready: function () { return state.servers.filter(function (s) { return s.enabled && s.tools && s.tools.length; }); },
     // OpenMausBot's mcpServersForBot: every enabled server, or the bot's own list of them.
     enabled: function (settings) {

@@ -15,6 +15,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from contextlib import asynccontextmanager
 from typing import Any
 from urllib.parse import urlparse
 
@@ -23,6 +24,7 @@ from langchain_core.tools import StructuredTool
 SECRET_SERVICE = "vellum.bots.mcp"
 RESULT_CHARS = 8_000
 TIMEOUT = 30.0
+SIGN_IN_SECONDS = 600.0
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,47}$")
 _HEADER = re.compile(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$")
 _ENV = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -60,6 +62,38 @@ def _secret_set(name: str, kind: str, key: str, value: str | None) -> None:
     except Exception as exc:
         if value is not None:
             raise McpError("KEY_STORE", "Unlock the system credential store and try again.", 503) from exc
+
+
+_CHUNK = 1000  # Windows' credential store keeps short values only, so long tokens are split
+
+
+def _big_get(name: str, key: str) -> str:
+    count = _secret_get(name, "oauth", key)
+    if not count.isdigit():
+        return ""
+    return "".join(_secret_get(name, "oauth", f"{key}.{i}") for i in range(int(count)))
+
+
+def _big_set(name: str, key: str, value: str | None) -> None:
+    old = _secret_get(name, "oauth", key)
+    for i in range(int(old) if old.isdigit() else 0):
+        _secret_set(name, "oauth", f"{key}.{i}", None)
+    if value is None:
+        _secret_set(name, "oauth", key, None)
+        return
+    parts = [value[i:i + _CHUNK] for i in range(0, len(value), _CHUNK)] or [""]
+    for i, part in enumerate(parts):
+        _secret_set(name, "oauth", f"{key}.{i}", part)
+    _secret_set(name, "oauth", key, str(len(parts)))
+
+
+def forget_sign_in(name: str) -> None:
+    _big_set(name, "tokens", None)
+    _big_set(name, "client", None)
+
+
+def signed_in(server: dict[str, Any]) -> bool:
+    return bool(server.get("oauth")) and bool(_secret_get(server["name"], "oauth", "tokens"))
 
 
 class McpServerStore:
@@ -156,6 +190,7 @@ class McpServerStore:
                 raise McpError("NOT_FOUND", "No such MCP server.", 404)
             for key in server.get("secretKeys") or []:
                 _secret_set(server["name"], server.get("secretKind", "header"), key, None)
+            forget_sign_in(server["name"])
             self._write([s for s in servers if s is not server])
 
 
@@ -165,7 +200,9 @@ def public(server: dict[str, Any]) -> dict[str, Any]:
             "args": server.get("args") or [], "secretKind": server.get("secretKind"),
             "secretKeys": server.get("secretKeys") or [], "enabled": bool(server.get("enabled")),
             "tools": [{"name": t["name"], "description": (t.get("description") or "")[:300]} for t in server.get("tools") or []],
-            "testedAt": server.get("testedAt"), "error": server.get("error")}
+            "testedAt": server.get("testedAt"), "error": server.get("error"),
+            "auth": "oauth" if server.get("oauth") else None, "signedIn": signed_in(server),
+            "needsSignIn": bool(server.get("needsSignIn")) and not signed_in(server)}
 
 
 _instance: McpServerStore | None = None
@@ -185,35 +222,78 @@ def _secrets(server: dict[str, Any]) -> dict[str, str]:
     return {key: _secret_get(server["name"], kind, key) for key in server.get("secretKeys") or []}
 
 
-class _Session:
-    def __init__(self, server: dict[str, Any]):
-        self.server = server
+class NeedsSignIn(Exception):
+    """A server asked for a sign-in outside a sign-in the person started; a bot never opens a browser."""
 
-    async def __aenter__(self):
-        from contextlib import AsyncExitStack
-        from agent.mcp.lazy_sdk import ClientSession
-        self.stack = AsyncExitStack()
-        server, secrets = self.server, _secrets(self.server)
-        if server["type"] == "stdio":
-            from agent.mcp.lazy_sdk import StdioServerParameters, stdio_client
-            env = {**{k: v for k, v in os.environ.items() if k.upper() in {"PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME",
-                                                                          "USERPROFILE", "APPDATA", "LOCALAPPDATA",
-                                                                          "PROGRAMFILES", "COMSPEC", "PATHEXT"}}, **secrets}
-            params = StdioServerParameters(command=server["command"], args=server.get("args") or [], env=env)
-            read, write = await self.stack.enter_async_context(stdio_client(params))
-        elif server["type"] == "sse":
-            from mcp.client.sse import sse_client
-            read, write = await self.stack.enter_async_context(sse_client(server["url"], headers=secrets, timeout=TIMEOUT))
-        else:
-            from agent.mcp.lazy_sdk import streamablehttp_client
-            read, write, _ = await self.stack.enter_async_context(
-                streamablehttp_client(server["url"], headers=secrets, timeout=TIMEOUT, sse_read_timeout=TIMEOUT * 4))
-        session = await self.stack.enter_async_context(ClientSession(read, write))
-        await asyncio.wait_for(session.initialize(), TIMEOUT)
-        return session
 
-    async def __aexit__(self, *exc):
-        await self.stack.aclose()
+class _Tokens:
+    """The SDK's TokenStorage, in the system credential store."""
+
+    def __init__(self, name: str):
+        self.name = name
+
+    async def get_tokens(self):
+        from mcp.shared.auth import OAuthToken
+        raw = _big_get(self.name, "tokens")
+        return OAuthToken.model_validate_json(raw) if raw else None
+
+    async def set_tokens(self, tokens) -> None:
+        _big_set(self.name, "tokens", tokens.model_dump_json(exclude_none=True))
+
+    async def get_client_info(self):
+        from mcp.shared.auth import OAuthClientInformationFull
+        raw = _big_get(self.name, "client")
+        return OAuthClientInformationFull.model_validate_json(raw) if raw else None
+
+    async def set_client_info(self, info) -> None:
+        _big_set(self.name, "client", info.model_dump_json(exclude_none=True))
+
+
+async def _refuse_sign_in(*_args):
+    raise NeedsSignIn("This server needs you to sign in.")
+
+
+def _auth(server: dict[str, Any], sign_in: "_SignIn | None" = None):
+    """OAuth for a URL server that signs in (OMB mcp-oauth): saved tokens, refreshed as needed. Only a sign-in the
+    person started may open the browser."""
+    if server["type"] == "stdio" or not (server.get("oauth") or sign_in):
+        return None
+    from mcp.client.auth import OAuthClientProvider
+    from mcp.shared.auth import OAuthClientMetadata
+    redirect = sign_in.redirect_uri if sign_in else server.get("oauthRedirect") or "http://127.0.0.1/api/bot-mcp/oauth"
+    metadata = OAuthClientMetadata(client_name="Vellum bots", redirect_uris=[redirect], token_endpoint_auth_method="none",
+                                   grant_types=["authorization_code", "refresh_token"], response_types=["code"])
+    return OAuthClientProvider(server["url"], metadata, _Tokens(server["name"]),
+                               redirect_handler=sign_in.redirect if sign_in else _refuse_sign_in,
+                               callback_handler=sign_in.callback if sign_in else _refuse_sign_in,
+                               timeout=SIGN_IN_SECONDS)
+
+
+@asynccontextmanager
+async def _Session(server: dict[str, Any], sign_in: "_SignIn | None" = None):
+    """An initialized session. Plain nested blocks, so a failure (a 401 among them) comes out as itself."""
+    import anyio
+    from agent.mcp.lazy_sdk import ClientSession
+    secrets = _secrets(server)
+    auth = _auth(server, sign_in)
+    if server["type"] == "stdio":
+        from agent.mcp.lazy_sdk import StdioServerParameters, stdio_client
+        env = {**{k: v for k, v in os.environ.items() if k.upper() in {"PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME",
+                                                                      "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+                                                                      "PROGRAMFILES", "COMSPEC", "PATHEXT"}}, **secrets}
+        transport = stdio_client(StdioServerParameters(command=server["command"], args=server.get("args") or [], env=env))
+    elif server["type"] == "sse":
+        from mcp.client.sse import sse_client
+        transport = sse_client(server["url"], headers=secrets, timeout=TIMEOUT, auth=auth)
+    else:
+        from agent.mcp.lazy_sdk import streamablehttp_client
+        transport = streamablehttp_client(server["url"], headers=secrets, timeout=TIMEOUT, sse_read_timeout=TIMEOUT * 4, auth=auth)
+    async with transport as streams:
+        async with ClientSession(streams[0], streams[1]) as session:
+            # The first request is where a sign-in happens, so it may wait on the person.
+            with anyio.fail_after(SIGN_IN_SECONDS + TIMEOUT if sign_in else TIMEOUT):
+                await session.initialize()
+            yield session
 
 
 def _run(coro):
@@ -243,11 +323,24 @@ def _error_text(exc: BaseException) -> str:
     return (str(exc) or type(exc).__name__)[:300]
 
 
-async def _list_tools(server: dict[str, Any]) -> list[dict[str, Any]]:
-    async with _Session(server) as session:
+def _wants_sign_in(exc: BaseException) -> bool:
+    """A 401, or the SDK starting a sign-in nobody asked for, anywhere in the error."""
+    if isinstance(exc, NeedsSignIn):
+        return True
+    response = getattr(exc, "response", None)
+    if getattr(response, "status_code", None) == 401:
+        return True
+    inner = list(getattr(exc, "exceptions", None) or []) + [e for e in (exc.__cause__, exc.__context__) if e]
+    return any(_wants_sign_in(e) for e in inner if e is not exc)
+
+
+async def _list_tools(server: dict[str, Any], sign_in: "_SignIn | None" = None) -> list[dict[str, Any]]:
+    async with _Session(server, sign_in) as session:
         tools, cursor = [], None
         for _ in range(20):
-            page = await asyncio.wait_for(session.list_tools(cursor) if cursor else session.list_tools(), TIMEOUT)
+            import anyio
+            with anyio.fail_after(TIMEOUT):
+                page = await (session.list_tools(cursor) if cursor else session.list_tools())
             tools += [{"name": t.name, "description": t.description or "", "inputSchema": t.inputSchema or {}}
                       for t in page.tools]
             cursor = getattr(page, "nextCursor", None)
@@ -265,6 +358,9 @@ def test(name: str) -> dict[str, Any]:
     try:
         tools = _run(_list_tools(server))
     except BaseException as exc:  # noqa: BLE001 - every failure is shown on the server's row
+        if server["type"] != "stdio" and _wants_sign_in(exc):
+            store.update(server["name"], error=None, needsSignIn=True, testedAt=time.time(), enabled=False)
+            raise McpError("NEEDS_SIGN_IN", "This server needs you to sign in. Sign in opens it in your browser.", 401) from None
         store.update(server["name"], error="Couldn't connect: " + _error_text(exc), testedAt=time.time())
         raise McpError("UNREACHABLE", "Couldn't connect: " + _error_text(exc), 502) from None
     first = not server.get("testedAt") or not server.get("tools")
@@ -276,7 +372,9 @@ def test(name: str) -> dict[str, Any]:
 def call(server: dict[str, Any], tool: str, arguments: dict[str, Any]) -> str:
     async def go():
         async with _Session(server) as session:
-            return await asyncio.wait_for(session.call_tool(tool, arguments), TIMEOUT * 4)
+            import anyio
+            with anyio.fail_after(TIMEOUT * 4):
+                return await session.call_tool(tool, arguments)
     result = _run(go())
     parts = []
     for item in getattr(result, "content", None) or []:
@@ -327,6 +425,10 @@ def tools_for(keys: list[str]) -> list[StructuredTool]:
                 try:
                     return call(_server, _tool, kwargs)
                 except BaseException as exc:  # noqa: BLE001 - reported to the model
+                    if _wants_sign_in(exc):
+                        mcp_store().update(_server["name"], needsSignIn=True)
+                        return json.dumps({"ok": False, "error": f"{_server['name']} needs the user to sign in again. "
+                                           "Ask them to open Apps > MCP servers and click Sign in."})
                     return json.dumps({"ok": False, "error": f"{_server['name']} didn't answer: {_error_text(exc)}"})
 
             schema = spec.get("inputSchema") or {"type": "object", "properties": {}}
@@ -335,3 +437,102 @@ def tools_for(keys: list[str]) -> list[StructuredTool]:
                 func=run, name=tool_name, args_schema=schema,
                 description=(f"[{server['name']} MCP server] " + (spec.get("description") or spec["name"]))[:1024]))
     return tools
+
+
+# ---------- signing in to a server (OMB mcp-oauth) ----------
+class _SignIn:
+    """One sign-in the person started: the browser opens on the server's page, and the backend's callback route
+    hands back the code."""
+
+    def __init__(self, name: str, redirect_uri: str):
+        self.name, self.redirect_uri = name, redirect_uri
+        self.url: str | None = None
+        self.status, self.error = "starting", None
+        self.done = threading.Event()
+        self._code: tuple[str, str | None] | None = None
+        self._failed: str | None = None
+
+    async def redirect(self, url: str) -> None:
+        if urlparse(url).scheme not in {"http", "https"}:
+            raise McpError("BAD_URL", "The server's sign-in page isn't a web address.")
+        self.url, self.status = url, "waiting"
+        try:
+            import webbrowser
+            self.opened = bool(webbrowser.open(url))
+        except Exception:  # noqa: BLE001 - the app opens it instead
+            self.opened = False
+
+    async def callback(self) -> tuple[str, str | None]:
+        if not await asyncio.to_thread(self.done.wait, SIGN_IN_SECONDS):
+            raise McpError("SIGN_IN_TIMEOUT", "Sign-in didn't finish. Try again.", 408)
+        if self._failed or not self._code:
+            raise McpError("SIGN_IN_FAILED", self._failed or "Sign-in didn't finish. Try again.", 400)
+        return self._code
+
+    def finish(self, code: str | None, state: str | None, error: str | None) -> None:
+        if code:
+            self._code = (code, state)
+        else:
+            self._failed = "The server said: " + (error or "sign-in was cancelled.")
+        self.done.set()
+
+    def view(self) -> dict[str, Any]:
+        return {"status": self.status, "url": self.url, "error": self.error}
+
+
+_SIGN_INS: dict[str, _SignIn] = {}
+
+
+def start_sign_in(name: str, redirect_uri: str) -> dict[str, Any]:
+    """Open the server's sign-in page; the tools are listed once it comes back. Poll sign_in_status."""
+    store = mcp_store()
+    server = store.get(name)
+    if not server:
+        raise McpError("NOT_FOUND", "No such MCP server.", 404)
+    if server["type"] == "stdio":
+        raise McpError("NO_SIGN_IN", "Only servers at a URL sign in.")
+    old = _SIGN_INS.get(server["name"])
+    if old and old.status in {"starting", "waiting"}:
+        old.finish(None, None, "a new sign-in started")
+    attempt = _SIGN_INS[server["name"]] = _SignIn(server["name"], redirect_uri)
+
+    def run() -> None:
+        try:
+            tools = _run(_list_tools(server, attempt))
+        except BaseException as exc:  # noqa: BLE001 - shown in the app
+            attempt.status, attempt.error = "failed", (exc.message if isinstance(exc, McpError) else _error_text(exc))
+            return
+        first = not server.get("tools")
+        store.update(server["name"], oauth=True, oauthRedirect=redirect_uri, needsSignIn=False, error=None, tools=tools,
+                     testedAt=time.time(), enabled=True if first else server.get("enabled", False))
+        attempt.status = "done"
+
+    threading.Thread(target=run, name=f"mcp-sign-in-{slug(server['name'])}", daemon=True).start()
+    deadline = time.monotonic() + 15
+    while attempt.status == "starting" and time.monotonic() < deadline:
+        time.sleep(0.1)  # until the page is known, or the server signed in without one
+    return {**attempt.view(), "opened": getattr(attempt, "opened", False)}
+
+
+def sign_in_status(name: str) -> dict[str, Any]:
+    attempt = _SIGN_INS.get(name) or next((a for n, a in _SIGN_INS.items() if n.lower() == str(name).lower()), None)
+    if not attempt:
+        return {"status": "none", "url": None, "error": None}
+    return attempt.view()
+
+
+def finish_sign_in(name: str, code: str | None, state: str | None, error: str | None) -> bool:
+    attempt = _SIGN_INS.get(name) or next((a for n, a in _SIGN_INS.items() if n.lower() == str(name).lower()), None)
+    if not attempt or attempt.status not in {"starting", "waiting"}:
+        return False
+    attempt.finish(code, state, error)
+    return True
+
+
+def sign_out(name: str) -> dict[str, Any]:
+    store = mcp_store()
+    server = store.get(name)
+    if not server:
+        raise McpError("NOT_FOUND", "No such MCP server.", 404)
+    forget_sign_in(server["name"])
+    return public(store.update(server["name"], needsSignIn=True, enabled=False))

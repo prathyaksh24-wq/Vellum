@@ -85,18 +85,37 @@
   function ServerRow({server, onEdit, onRemove, setNote}) {
     const [busy, setBusy] = useState('');
     const run = (what, promise, done) => { setBusy(what); promise.then(s => { setBusy(''); done && setNote(done(s)); }, err => { setBusy(''); setNote(M().message(err)); }); };
+    const [waiting, setWaiting] = useState(null);
+    const live = React.useRef(true);
+    useEffect(() => () => { live.current = false; }, []);
+    // A server that signs in (OMB mcp-oauth): Sign in opens its page in the browser and the row waits for it to come back.
+    const signIn = () => {
+      setBusy('sign-in'); setNote('');
+      M().signIn(server.name, url => live.current && setWaiting(url), () => live.current).then(status => {
+        if (!live.current) return;
+        setBusy(''); setWaiting(null);
+        setNote(status.status === 'done' ? 'Signed in to ' + server.name + '.' : status.error || 'Sign-in didn’t finish. Try again.');
+      }, err => { if (live.current) { setBusy(''); setWaiting(null); setNote(M().message(err)); } });
+    };
     const where = server.type === 'stdio' ? [server.command].concat(server.args || []).join(' ') : server.url;
     const tools = server.tools || [];
     return <div className="bx-row" data-bot-mcp={server.name}>
       <span className="bx-icon"><Ic n="server" s={18}/></span>
       <div className="bx-main">
-        <div className="bx-name">{server.name}<span className={cx('bx-badge', server.enabled && 'on')}>{server.enabled ? 'On' : 'Off'}</span></div>
+        <div className="bx-name">{server.name}<span className={cx('bx-badge', server.enabled && 'on')}>{server.enabled ? 'On' : 'Off'}</span>
+          {server.signedIn && <span className="bx-badge">Signed in</span>}
+          {server.needsSignIn && <span className="bx-badge warn">Needs sign-in</span>}</div>
         <div className="bx-where" title={where}>{where}</div>
+        {waiting && <div className="bx-err info">Finish signing in in your browser… <button type="button" className="og-link" onClick={() => window.open(waiting, '_blank', 'noopener,noreferrer')}>Open sign-in page</button></div>}
+        {server.needsSignIn && !waiting && <div className="ba-fine">This server needs you to sign in. Sign in opens it in your browser.</div>}
         {server.error ? <div className="bx-err">{server.error}</div>
-          : <div className="ba-fine">{tools.length ? tools.length + (tools.length === 1 ? ' tool: ' : ' tools: ') + tools.slice(0, 6).map(t => t.name).join(', ') + (tools.length > 6 ? '…' : '') : 'Not tested yet.'}</div>}
+          : <div className="ba-fine">{tools.length ? tools.length + (tools.length === 1 ? ' tool: ' : ' tools: ') + tools.slice(0, 6).map(t => t.name).join(', ') + (tools.length > 6 ? '…' : '') : server.needsSignIn ? '' : 'Not tested yet.'}</div>}
         {server.secretKeys && server.secretKeys.length > 0 && <div className="ba-fine">{(server.type === 'stdio' ? 'Secrets saved: ' : 'Headers saved: ') + server.secretKeys.join(', ')}</div>}
       </div>
       <div className="bx-actions">
+        {server.type !== 'stdio' && (server.needsSignIn || busy === 'sign-in')
+          && <button type="button" className="om-btn-primary" disabled={!!busy} onClick={signIn}>{busy === 'sign-in' ? 'Waiting…' : 'Sign in'}</button>}
+        {server.signedIn && <button type="button" className="om-btn-ghost" disabled={!!busy} onClick={() => run('sign-out', M().signOut(server.name), s => 'Signed out of ' + s.name + '.')}>Sign out</button>}
         <button type="button" className="om-btn-ghost" disabled={!!busy} onClick={() => run('test', M().test(server.name), s => s.name + ' answered with ' + (s.tools || []).length + ' tools.')}>{busy === 'test' ? 'Testing…' : 'Test'}</button>
         <button type="button" role="switch" aria-checked={!!server.enabled} aria-label={'Turn ' + server.name + (server.enabled ? ' off' : ' on')} disabled={!!busy || (!server.enabled && !tools.length)}
           title={!server.enabled && !tools.length ? 'Test it first.' : ''} className={cx('om-switch', server.enabled && 'on')}
@@ -113,7 +132,7 @@
     const [editing, setEditing] = useState(undefined), [note, setNote] = useState(''), [confirm, setConfirm] = useState(null);
     const done = s => {
       setEditing(undefined);
-      if (s) setNote(s.error ? s.name + ' is saved but off: ' + s.error : s.enabled ? s.name + ' is on: it answered with ' + (s.tools || []).length + ' tools.' : s.name + ' is saved.');
+      if (s) setNote(s.needsSignIn ? s.name + ' is saved. It needs you to sign in: click Sign in on its row.' : s.error ? s.name + ' is saved but off: ' + s.error : s.enabled ? s.name + ' is on: it answered with ' + (s.tools || []).length + ' tools.' : s.name + ' is saved.');
     };
     const remove = s => { setConfirm(null); M().remove(s.name).then(() => setNote(s.name + ' is removed.'), err => setNote(M().message(err))); };
     if (editing !== undefined) return <Editor server={editing} onDone={done}/>;

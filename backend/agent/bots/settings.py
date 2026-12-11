@@ -40,6 +40,10 @@ def _clean(key: str, value: Any) -> Any:
         if not isinstance(value, list) or not all(v in TOOL_GROUPS for v in value):
             raise SettingsError("BAD_VALUE", "toolsOff lists tool groups: " + ", ".join(TOOL_GROUPS) + ".")
         return [group for group in TOOL_GROUPS if group in value]
+    if key == "alwaysAllow":
+        if not isinstance(value, list) or not all(isinstance(v, str) and 0 < len(v) <= 128 for v in value):
+            raise SettingsError("BAD_VALUE", "alwaysAllow lists tool names.")
+        return list(dict.fromkeys(value))
     if key == "mcpServers":
         if not isinstance(value, list) or not all(isinstance(v, str) and 0 < len(v) <= 48 for v in value):
             raise SettingsError("BAD_VALUE", "mcpServers lists MCP server names.")

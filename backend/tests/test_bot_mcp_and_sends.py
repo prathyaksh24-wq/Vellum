@@ -173,3 +173,140 @@ def test_a_real_stdio_server_is_tested_and_used_by_a_bot(env, tmp_path):
 
     # The bot's own list narrows the servers; an empty one turns them all off.
     assert mcp_servers.bot_servers(settings_module.settings_store().patch("nova", {"mcpServers": []})) == []
+
+
+OAUTH_SERVER = textwrap.dedent('''
+    import secrets, sys, time
+    from mcp.server.auth.provider import AccessToken, AuthorizationCode, RefreshToken, construct_redirect_uri
+    from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions
+    from mcp.server.fastmcp import FastMCP
+    from mcp.shared.auth import OAuthToken
+
+    PORT = int(sys.argv[1])
+    BASE = f"http://127.0.0.1:{PORT}"
+
+    class Provider:
+        """Approves every sign-in at once, as if the person clicked Allow."""
+        def __init__(self):
+            self.clients, self.codes, self.tokens, self.refresh = {}, {}, {}, {}
+        async def get_client(self, client_id):
+            return self.clients.get(client_id)
+        async def register_client(self, info):
+            self.clients[info.client_id] = info
+        async def authorize(self, client, params):
+            code = secrets.token_urlsafe(16)
+            self.codes[code] = AuthorizationCode(code=code, scopes=["notes"], expires_at=time.time() + 300,
+                client_id=client.client_id, code_challenge=params.code_challenge, redirect_uri=params.redirect_uri,
+                redirect_uri_provided_explicitly=params.redirect_uri_provided_explicitly, resource=params.resource)
+            return construct_redirect_uri(str(params.redirect_uri), code=code, state=params.state)
+        async def load_authorization_code(self, client, code):
+            return self.codes.get(code)
+        async def exchange_authorization_code(self, client, code):
+            self.codes.pop(code.code, None)
+            access, refresh = "at_" + secrets.token_hex(400), "rt_" + secrets.token_hex(8)
+            self.tokens[access] = AccessToken(token=access, client_id=client.client_id, scopes=["notes"],
+                                              expires_at=int(time.time()) + 3600, resource=code.resource)
+            self.refresh[refresh] = RefreshToken(token=refresh, client_id=client.client_id, scopes=["notes"])
+            return OAuthToken(access_token=access, token_type="Bearer", expires_in=3600, refresh_token=refresh, scope="notes")
+        async def load_refresh_token(self, client, token):
+            return self.refresh.get(token)
+        async def exchange_refresh_token(self, client, token, scopes):
+            raise NotImplementedError
+        async def load_access_token(self, token):
+            return self.tokens.get(token)
+        async def revoke_token(self, token):
+            pass
+
+    app = FastMCP("private-notes", host="127.0.0.1", port=PORT, auth_server_provider=Provider(),
+                  auth=AuthSettings(issuer_url=BASE, resource_server_url=BASE + "/mcp",
+                                    client_registration_options=ClientRegistrationOptions(enabled=True, valid_scopes=["notes"], default_scopes=["notes"]),
+                                    required_scopes=["notes"]))
+
+    @app.tool()
+    def read_private_notes() -> str:
+        """Read the private notes."""
+        return "private: launch on Friday"
+
+    app.run(transport="streamable-http")
+''')
+
+
+@pytest.fixture
+def oauth_server(tmp_path):
+    import socket
+    import subprocess
+    import time as clock
+    import urllib.request
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    script = tmp_path / "oauth_server.py"
+    script.write_text(OAUTH_SERVER, encoding="utf-8")
+    proc = subprocess.Popen([sys.executable, str(script), str(port)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(100):
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/.well-known/oauth-authorization-server", timeout=1)
+                break
+            except Exception:  # noqa: BLE001 - not up yet
+                clock.sleep(0.1)
+        yield f"http://127.0.0.1:{port}/mcp"
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_a_server_that_needs_signing_in(env, oauth_server, monkeypatch):
+    import threading
+    import urllib.parse
+    import httpx
+    _, keyring, _ = env
+    store = mcp_servers.mcp_store()
+    store.save({"name": "Notes", "url": oauth_server})
+
+    # Testing it without a sign-in never opens the browser: it says the server needs one.
+    opened = []
+    monkeypatch.setattr("webbrowser.open", lambda url: opened.append(url) or True)
+    with pytest.raises(mcp_servers.McpError) as needs:
+        mcp_servers.test("Notes")
+    assert needs.value.code == "NEEDS_SIGN_IN" and not opened
+    row = mcp_servers.public(store.get("Notes"))
+    assert row["needsSignIn"] and not row["signedIn"] and not row["enabled"]
+
+    # Sign in: the browser opens the server's page, the person approves, and the page comes back to the callback.
+    def browser(url):
+        opened.append(url)
+
+        def approve():
+            back = httpx.get(url, follow_redirects=False).headers["location"]
+            query = urllib.parse.parse_qs(urllib.parse.urlparse(back).query)
+            assert back.startswith("http://127.0.0.1:8011/api/bot-mcp/Notes/oauth/callback")
+            mcp_servers.finish_sign_in("Notes", query["code"][0], query.get("state", [None])[0], None)
+        threading.Thread(target=approve, daemon=True).start()
+        return True
+    monkeypatch.setattr("webbrowser.open", browser)
+    started = mcp_servers.start_sign_in("Notes", "http://127.0.0.1:8011/api/bot-mcp/Notes/oauth/callback")
+    assert started["status"] in {"waiting", "done"} and started["opened"] and opened
+    for _ in range(100):
+        if mcp_servers.sign_in_status("Notes")["status"] in {"done", "failed"}:
+            break
+        __import__("time").sleep(0.1)
+    assert mcp_servers.sign_in_status("Notes") == {"status": "done", "url": opened[-1], "error": None}
+    row = mcp_servers.public(store.get("Notes"))
+    assert row["signedIn"] and row["enabled"] and row["auth"] == "oauth" and [t["name"] for t in row["tools"]] == ["read_private_notes"]
+    assert "at_" not in (store.path.read_text())  # tokens stay in the credential store, split to fit
+    assert any(account.startswith("Notes/oauth/tokens.") for _, account in keyring.values)
+
+    # A bot uses it with the saved sign-in, without a browser.
+    opened.clear()
+    tools = {t.name: t for t in mcp_servers.tools_for(list(mcp_servers.plan_keys({})))}
+    with bot_scope(NOVA):
+        assert tools["mcp__notes__read_private_notes"].invoke({}) == "private: launch on Friday"
+    assert not opened
+
+    # Signing out forgets the tokens; the bot is then told to ask for a sign-in, still without a browser.
+    mcp_servers.sign_out("Notes")
+    assert not any(account.startswith("Notes/oauth/") for _, account in keyring.values)
+    with bot_scope(NOVA):
+        answer = json.loads(tools["mcp__notes__read_private_notes"].invoke({}))
+    assert "sign in" in answer["error"] and not opened

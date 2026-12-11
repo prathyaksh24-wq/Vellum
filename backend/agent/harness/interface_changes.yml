@@ -11,6 +11,16 @@
 - date: 2026-12-11
   area: bots
   summary: >-
+    A bot's "Send to {app}?" card now shows inside its own chat (Don't send / Always allow / Send), and the
+    window-wide approval box leaves it to that chat when it is open. Always allow sends it and stops the bot asking
+    about that tool (listed in its Access > Always allowed). MCP servers at a URL that need a sign-in show
+    "Needs sign-in" with a Sign in button that opens the server's page in the browser; once back they show
+    "Signed in" and a Sign out button. A bot never opens a sign-in page by itself.
+  where: A bot's chat; Bots > Tools > Apps > MCP servers; a bot's settings > Access > Always allowed
+
+- date: 2026-12-11
+  area: bots
+  summary: >-
     Bots have their own MCP servers: the bots' Apps window has an MCP servers view (add a server by URL or by
     command, with hidden headers or environment values; Test, on/off, edit, remove), and each bot switches servers
     on or off in Advanced Access > MCP servers or Simple Computer > Apps it can use. A bot sending an email, message,
