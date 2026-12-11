@@ -350,3 +350,36 @@ html .sp-panel.om-root,html .oc-panel.om-root{
 .ba-hint{font-size:13px;color:var(--o-ink2,var(--dim))}
 .ba-link{cursor:pointer;color:var(--o-accent-text,var(--accent))!important}
 .ba-link:hover{background:color-mix(in srgb,var(--o-accent,#1084fe) 8%,transparent)}
+
+/* Bots' own MCP servers (bots-mcp.jsx), after OpenMausBot's McpServersPanel */
+.bx-seg{display:inline-flex;gap:2px;border-radius:999px;background:var(--o-control);padding:2px}
+.bx-seg button{height:28px;border:0;border-radius:999px;background:none;padding:0 12px;font-size:13px;font-weight:500;color:var(--o-ink2)!important;cursor:pointer}
+.bx-seg button.on{background:var(--o-raised);color:var(--o-ink)!important}
+.bx-panel{display:flex;flex-direction:column;gap:12px}
+.bx-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.bx-top .om-btn-primary{display:inline-flex;align-items:center;gap:6px;flex:none}
+.bx-list{display:flex;flex-direction:column;border:1px solid color-mix(in srgb,var(--o-hair) 50%,transparent);border-radius:14px;background:var(--o-card)}
+.bx-row{display:flex;align-items:flex-start;gap:12px;padding:14px}
+.bx-row+.bx-row{border-top:1px solid color-mix(in srgb,var(--o-hair) 40%,transparent)}
+.bx-icon{display:flex;width:36px;height:36px;flex:none;align-items:center;justify-content:center;border-radius:10px;background:var(--o-control);color:var(--o-ink2)}
+.bx-icon.sm{width:28px;height:28px;border-radius:8px}
+.bx-main{display:flex;min-width:0;flex:1;flex-direction:column;gap:3px}
+.bx-name{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:var(--o-ink)}
+.bx-badge{border-radius:999px;background:var(--o-control);padding:1px 8px;font-size:11px;font-weight:500;color:var(--o-ink2)}
+.bx-badge.on{background:color-mix(in srgb,var(--o-success) 16%,transparent);color:var(--o-success)}
+.bx-where{overflow:hidden;font:12px/1.4 var(--font-m,monospace);color:var(--o-ink2);text-overflow:ellipsis;white-space:nowrap}
+.bx-err{font-size:12px;color:var(--o-warn)}
+.bx-actions{display:flex;align-items:center;gap:6px;flex:none}
+.bx-empty{display:flex;flex-direction:column;gap:4px;border:1px dashed color-mix(in srgb,var(--o-hair) 70%,transparent);border-radius:14px;padding:28px;text-align:center;font-size:13px;color:var(--o-ink2)}
+.bx-empty strong{font-size:14px;color:var(--o-ink)}
+.bx-editor{display:flex;max-width:560px;flex-direction:column;gap:14px}
+.bx-editor h3{margin:0;font-size:16px;font-weight:600;color:var(--o-ink)}
+.bx-field{display:flex;flex-direction:column;gap:6px}
+.bx-label{font-size:12.5px;font-weight:500;color:var(--o-ink2)}
+.bx-field input,.bx-field select,.bx-field textarea{width:100%;border:1px solid color-mix(in srgb,var(--o-hair) 70%,transparent);border-radius:10px;background:var(--o-card);padding:8px 10px;font-size:13px;color:var(--o-ink);outline:none}
+.bx-field textarea{font-family:var(--font-m,monospace);resize:vertical}
+.bx-field input:focus,.bx-field select:focus,.bx-field textarea:focus{border-color:var(--o-accent)}
+.bx-pair{display:flex;align-items:center;gap:6px}
+.bx-pair input{flex:1}
+.ba-botrow.dim{opacity:.6}
+.sp-subhead{margin:16px 14px 6px;font-size:12px;font-weight:600;color:var(--o-ink2)}

@@ -8,7 +8,7 @@
   const {useState, useEffect, useRef, useMemo, useCallback} = React;
   const Bots = window.VellumUI && window.VellumUI.Bots;
   if (!Bots) return;
-  const BotsApps = window.VellumUI.BotsApps;
+  const BotsApps = window.VellumUI.BotsApps, BotsMcp = window.VellumUI.BotsMcp;
 
   /* ---------- icons (lucide paths, ISC) ---------- */
   const P = {
@@ -449,7 +449,7 @@
   /* ---------- Access ---------- */
   const TOOL_GROUPS = [['meetings', 'Meetings', 'Join online meetings and take notes'], ['data', 'Data', 'Load files and sheets into tables and query them'], ['pages', 'Pages and apps', 'Show pages in chat and publish them to a link'], ['images', 'Images', 'Make pictures'], ['email', 'Email', 'Read and send mail from the connected mailbox']];
   function Access({bot, computer, local, patchLocal, record, onComputer}) {
-    const [folder, setFolder] = useState(local.folder || ''), [mcpNote, setMcpNote] = useState('');
+    const [folder, setFolder] = useState(local.folder || '');
     useEffect(() => { setFolder(readLocal(bot.id).folder || ''); }, [bot.id]);
     const off = local.toolsOff || [], always = local.alwaysAllow || [];
     const browser = local.browser !== false, apps = !!local.apps;
@@ -474,9 +474,7 @@
       </Card>
       <Card>
         <div className="bp-title">MCP servers</div><div className="bp-hint">Controls which servers are offered to this bot. Individual tool approvals depend on the model provider and approval mode.</div>
-        <div className="bp-inset-note mt3">No MCP servers added yet.</div>
-        <div className="bp-flex wrap gap2 mt3"><Btn onClick={() => setMcpNote('Adding MCP servers per bot comes with the access backend.')}><Ic n="plus" s={14}/>Add an MCP server…</Btn></div>
-        {mcpNote && <div className="bp-tiny mt2">{mcpNote}</div>}
+        <div className="mt3"><BotsMcp.BotMcpList bot={bot} settings={local} onPatch={p => set(p, 'MCP servers updated')}/></div>
       </Card>
       <Card data-testid="access-tool-groups">
         <div className="bp-title">Tools</div><p className="bp-hint">Turn off what this bot doesn't need, so every message to its AI is smaller.</p>

@@ -81,8 +81,10 @@
   }
 
   /* ---------- the Apps window (PluginsPanel.tsx) ---------- */
-  function AppsWindow({onClose}) {
+  function AppsWindow({onClose, initialView}) {
     const apps = useApps();
+    const [view, setView] = useState(initialView === 'mcp' ? 'mcp' : 'apps');
+    const Mcp = window.VellumUI.BotsMcp;
     const [filter, setFilter] = useState('all'), [category, setCategory] = useState(null), [search, setSearch] = useState('');
     const [waiting, setWaiting] = useState({}), [note, setNote] = useState(''), [confirm, setConfirm] = useState(null);
     const live = useRef(true), dialog = useRef(null);
@@ -138,24 +140,31 @@
       <div ref={dialog} role="dialog" aria-modal="true" aria-labelledby="ba-title" tabIndex={-1} className="ba-window om-root om-pop-in">
         <header className="ba-head">
           <div className="ba-head-row">
-            <h2 id="ba-title">Apps</h2>
+            <h2 id="ba-title">{view === 'mcp' ? 'Your MCP servers' : 'Apps'}</h2>
             <div className="ba-head-tools">
+              <div className="bx-seg" role="tablist" aria-label="Apps or MCP servers">
+                {[['apps', 'Apps'], ['mcp', 'MCP servers']].map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{l}</button>)}
+              </div>
+              {view === 'apps' && <React.Fragment>
               <button type="button" className={cx('ba-pill-btn', filter === 'connected' && 'on')} aria-pressed={filter === 'connected'} onClick={() => setFilter(filter === 'connected' ? 'all' : 'connected')}>
                 {allConnected.length > 0 && <span className="ba-stack" aria-hidden="true">{allConnected.slice(0, 4).map(a => <span key={a.slug}><AppLogo app={a} size={20}/></span>)}</span>}
                 <span>{allConnected.length ? allConnected.length + ' connected' : 'Connected'}</span><Ic n="right" s={14}/>
               </button>
               <button type="button" className="ba-round" title="Refresh connection status" aria-label="Refresh connection status" disabled={apps.loading} onClick={() => A().load(true).catch(() => {})}><Ic n="refresh" s={16} className={apps.loading ? 'ba-spin' : ''}/></button>
+              </React.Fragment>}
+              {view === 'mcp' && <button type="button" className="ba-round" title="Refresh MCP servers" aria-label="Refresh MCP servers" onClick={() => window.VellumBotMcp.load(true).catch(() => {})}><Ic n="refresh" s={16}/></button>}
               <button type="button" className="ba-round" aria-label="Close apps" onClick={onClose}><Ic n="x" s={18}/></button>
             </div>
           </div>
-          <p className="ba-sub">Connect an app once. Then choose which bots may use it.</p>
+          {view === 'mcp' && <p className="ba-sub">Add an MCP server once (a command that runs on this computer, or a server at a URL) and every bot can use its tools, unless you switch it off in that bot's settings.</p>}
+          {view === 'apps' && <React.Fragment><p className="ba-sub">Connect an app once. Then choose which bots may use it.</p>
           <label className="ba-search"><Ic n="search" s={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search apps" aria-label="Search apps"/></label>
           <div className="ba-pills" role="group" aria-label="Categories">
             <button type="button" className={cx('ba-pill', filter === 'all' && !category && 'on')} aria-pressed={filter === 'all' && !category} onClick={() => { setFilter('all'); setCategory(null); }}>All</button>
             {categories.map(c => <button key={c} type="button" className={cx('ba-pill', filter === 'all' && category === c && 'on')} aria-pressed={filter === 'all' && category === c} onClick={() => { setFilter('all'); setCategory(category === c ? null : c); }}>{c}</button>)}
-          </div>
+          </div></React.Fragment>}
         </header>
-        <div className="ba-body">
+        {view === 'mcp' ? <div className="ba-body">{Mcp ? <Mcp.McpPanel/> : null}</div> : <div className="ba-body">
           {apps.loaded && !apps.keySaved && <KeySetup/>}
           {apps.error && <div role="alert" className="ba-warn"><Ic n="alert" s={14}/><span>{apps.error}</span></div>}
           {note && <div role="status" className="ba-note">{note}</div>}
@@ -167,7 +176,7 @@
             {canTry && filter === 'all' && <div className="ba-grid mt3">{tile({slug:slugGuess, label:search.trim(), blurb:'Connect it through Composio by its name', category:'Other', logo:null, connected:false, accounts:[]})}</div>}
           </section>}
           {apps.keySaved && <p className="ba-fine ba-foot">Connections live in your Composio account. <button type="button" className="og-link" onClick={() => A().forgetKey().catch(() => {})}>Remove the key from this computer</button></p>}
-        </div>
+        </div>}
         {confirm && <div className="og-scrim" onMouseDown={e => e.target === e.currentTarget && setConfirm(null)}>
           <div role="alertdialog" aria-modal="true" aria-label={'Disconnect ' + confirm.label} className="og-room-dialog om-pop-in">
             <h2 className="og-17 om-semibold">{'Disconnect ' + confirm.label + '?'}</h2>
@@ -201,9 +210,11 @@
   // The window mounts itself, so any bots screen opens it with VellumBotApps.open().
   let host = null, root = null;
   const close = () => { if (root) root.render(null); };
-  window.addEventListener('vellum-bots-open-apps', () => {
+  window.addEventListener('vellum-bots-open-apps', e => {
     if (!host) { host = document.createElement('div'); host.className = 'ba-host'; document.body.appendChild(host); root = ReactDOM.createRoot(host); }
-    root.render(<AppsWindow onClose={close}/>);
+    const view = e.detail && e.detail.view;
+    root.render(null);
+    root.render(<AppsWindow key={view || 'apps'} initialView={view} onClose={close}/>);
   });
 
   UI.BotsApps = {useApps, AppLogo, AppsWindow, BotAppsList};

@@ -11,6 +11,16 @@
 - date: 2026-12-11
   area: bots
   summary: >-
+    Bots have their own MCP servers: the bots' Apps window has an MCP servers view (add a server by URL or by
+    command, with hidden headers or environment values; Test, on/off, edit, remove), and each bot switches servers
+    on or off in Advanced Access > MCP servers or Simple Computer > Apps it can use. A bot sending an email, message,
+    post, invite or payment through a connected app or MCP server now shows a "Send to {app}?" card with what it
+    will send (Don't send / Send), unless its Sending on your behalf rule is Send without asking.
+  where: Bots > Tools > Apps > MCP servers; a bot's settings > Access > MCP servers and Sending on your behalf
+
+- date: 2026-12-11
+  area: bots
+  summary: >-
     Bots have their own connected apps, through the person's own Composio account (Composio Connect, a ck_ key kept
     in the system credential store), apart from Vellum's Plugins: nothing Vellum has connected carries over, and
     connecting an app for bots never touches Vellum's sign-ins. The Apps window (Tools, Apps in the bots sidebar;

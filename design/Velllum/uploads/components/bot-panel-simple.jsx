@@ -134,8 +134,10 @@
     const routines = R.useRoutines(bot.id), on = routines.filter(r => r.enabled).length;
     const memView = useMemory(bot.id, local.memoryEnabled !== false && !page);
     const appsState = UI.BotsApps.useApps();
+    UI.BotsMcp.useMcp();  // re-renders when the servers change, for the row's names
     const appsOn = window.VellumBotApps.enabled(local, (appsState.apps || []).filter(a => a.connected).map(a => a.slug))
-      .map(slug => ((appsState.apps || []).find(a => a.slug === slug) || {label:slug}).label);
+      .map(slug => ((appsState.apps || []).find(a => a.slug === slug) || {label:slug}).label)
+      .concat(window.VellumBotMcp.enabled(local));
     useEffect(() => { const s = String(initialSection || '').toLowerCase(); if (s === 'identity' || s === 'soul' || s === 'permissions') setPage('settings'); else if (s === 'access') setTab('computer'); else if (s === 'routines') setPage('routines'); }, [initialSection]);
     useEffect(() => { setPage(null); setTab('details'); setFolder(readLocal(bot.id).folder || ''); }, [bot.id]);
     const Face = UI.BotFace;
@@ -146,7 +148,8 @@
     if (page === 'settings') body = <SettingsPage bot={bot} user={user} isChief={isChief} onUpdate={onUpdate} onChief={onChief} onDelete={onDelete}/>;
     else if (page === 'where') body = <WherePage bot={bot} local={local} patchLocal={patchLocal} onComputer={onComputer}/>;
     else if (page === 'routines') body = <RoutinesPage bot={bot} threads={threads}/>;
-    else if (page === 'apps') body = <UI.BotsApps.BotAppsList bot={bot} settings={local} onPatch={patchLocal}/>;
+    else if (page === 'apps') body = <React.Fragment><UI.BotsApps.BotAppsList bot={bot} settings={local} onPatch={patchLocal}/>
+      <div className="sp-subhead">MCP servers</div><UI.BotsMcp.BotMcpList bot={bot} settings={local} onPatch={patchLocal}/></React.Fragment>;
     else if (page === 'memory') body = <MemoryPage bot={bot} local={local}/>;
     else if (page === 'skills') body = <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-hint">No skills yet. Ask {bot.name} to remember how to do something, and it saves the steps as a skill.</span></div></div></div>;
     else if (page === 'folder') body = <div className="sp-surface"><div className="sp-card"><form className="sp-row" onSubmit={e => { e.preventDefault(); patchLocal({folder:folder.trim()}); }}>

@@ -328,6 +328,17 @@ def _current_apps() -> tuple[dict[str, Any] | None, list[str]]:
     return bot, (bot_apps(_settings(bot)) if bot else [])
 
 
+def _confirm_sends(bot: dict[str, Any] | None, items: list[Any], apps: list[str]) -> str | None:
+    """A send among these calls waits for the person (agent/bots/outbound.py)."""
+    from agent.bots.kit import _settings
+    from agent.bots.outbound import confirm
+    if not bot:
+        return None
+    labels = sorted({card(_tool_app(t.tool_slug, apps) or "")["label"] for t in items})
+    return confirm(bot, _settings(bot), [{"tool": t.tool_slug, "arguments": t.arguments} for t in items],
+                   " and ".join(label for label in labels if label))
+
+
 class _FindInput(BaseModel):
     use_case: str = Field(description="What you want to do, in plain English, naming the app (e.g. 'list my unread Gmail emails').")
     known_fields: str = Field(default="", description="Short key:value pairs you already know, comma-separated (e.g. 'channel_name:general').")
@@ -382,12 +393,15 @@ def app_tools() -> list[StructuredTool]:
             return json.dumps({"ok": False, "error": exc.message})
 
     def run(tools: list[_RunItem], session_id: str = "") -> str:
-        _, apps = _current_apps()
+        bot, apps = _current_apps()
         items = [t if isinstance(t, _RunItem) else _RunItem(**t) for t in tools]
         refused = [t.tool_slug for t in items if not _tool_app(t.tool_slug, apps)]
         if refused:
             return json.dumps({"ok": False, "error": "Not one of your apps (" + ", ".join(apps or ["none"]) + "): "
                                + ", ".join(refused) + ". Ask the user to switch it on in your settings, Access."})
+        refusal = _confirm_sends(bot, items, apps)
+        if refusal:
+            return json.dumps({"ok": False, "error": refusal})
         args: dict[str, Any] = {"tools": [{"tool_slug": t.tool_slug, "arguments": t.arguments,
                                            **({"account": t.account} if t.account else {})} for t in items]}
         if session_id:
@@ -405,5 +419,6 @@ def app_tools() -> list[StructuredTool]:
             "Get the exact input schema of tools apps_find returned, before running them.")),
         StructuredTool.from_function(run, name="apps_run", args_schema=_RunInput, description=(
             "Run tools of your connected apps with schema-exact arguments. Independent calls can go together. "
-            "Sending, posting or deleting acts for the user: do it only when they asked for it.")),
+            "Sending, posting or deleting acts for the user: do it only when they asked for it. A send may wait for "
+            "the user's approval; if they don't approve, nothing is sent.")),
     ]

@@ -91,6 +91,8 @@ def toolset(bot: dict[str, Any] | None = None) -> tuple[frozenset[str], tuple[st
     extras_key = tuple(extras)
     if settings.get("apps"):
         extras_key += ("apps",)
+    from agent.bots.mcp_servers import plan_keys
+    extras_key += plan_keys(settings)
     return frozenset(names), extras_key
 
 
@@ -154,6 +156,9 @@ def extra_tools(extras: tuple[str, ...]) -> list[StructuredTool]:
         elif key == "apps":
             from agent.bots.apps import app_tools
             tools.extend(app_tools())
+        elif key.startswith("mcp:"):
+            from agent.bots.mcp_servers import tools_for
+            tools.extend(tools_for([key]))
         elif key.startswith("specialist:"):
             tools.append(_specialist_tool(key.split(":", 1)[1]))
     return tools

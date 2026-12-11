@@ -4063,9 +4063,10 @@ async def bot_settings(bot_id: str) -> dict[str, Any]:
     bot = await asyncio.to_thread(_known_bot, bot_id)
     settings = await asyncio.to_thread(settings_store().get, bot["id"])
     plan = await asyncio.to_thread(toolset, bot)
-    tools = sorted(plan[0]) + [e for e in plan[1] if e != "apps"]
+    tools = sorted(plan[0]) + [e for e in plan[1] if e != "apps" and not e.startswith("mcp:")]
     if "apps" in plan[1]:
         tools += ["apps_find", "apps_tool_schemas", "apps_run"]
+    tools += ["mcp:" + e[4:].rsplit("@", 1)[0] for e in plan[1] if e.startswith("mcp:")]
     return {"botId": bot["id"], "settings": settings, "tools": tools}
 
 
@@ -4118,6 +4119,64 @@ async def bot_apps_status(slug: str) -> dict[str, Any]:
 async def bot_apps_disconnect(slug: str) -> dict[str, Any]:
     from agent.bots import apps
     return await asyncio.to_thread(_apps_call, apps.disconnect, slug)
+
+
+# ---------- Bots' own MCP servers (agent/bots/mcp_servers.py) ----------
+
+def _mcp_call(fn, *args, **kwargs):
+    from agent.bots.mcp_servers import McpError
+    try:
+        return fn(*args, **kwargs)
+    except McpError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bot-mcp")
+async def bot_mcp_list() -> dict[str, Any]:
+    from agent.bots.mcp_servers import mcp_store, public
+    return {"servers": [public(s) for s in await asyncio.to_thread(mcp_store().list)]}
+
+
+@router.post("/bot-mcp")
+async def bot_mcp_add(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.mcp_servers import McpError, mcp_store, public, test
+    server = await asyncio.to_thread(_mcp_call, mcp_store().save, payload)
+    try:
+        server = await asyncio.to_thread(test, server["name"])
+    except McpError:  # saved but off; its row shows why it didn't answer
+        server = public(await asyncio.to_thread(mcp_store().get, server["name"]))
+    return {"server": server}
+
+
+@router.put("/bot-mcp/{name}")
+async def bot_mcp_edit(name: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.mcp_servers import mcp_store
+    if not await asyncio.to_thread(mcp_store().get, name):
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "No such MCP server."})
+    return {"server": await asyncio.to_thread(_mcp_call, mcp_store().save, payload, name)}
+
+
+@router.patch("/bot-mcp/{name}")
+async def bot_mcp_switch(name: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.mcp_servers import mcp_store, public
+    enabled = payload.get("enabled")
+    if not isinstance(enabled, bool):
+        raise HTTPException(status_code=400, detail={"code": "BAD_VALUE", "message": "enabled must be true or false."})
+    server = await asyncio.to_thread(_mcp_call, mcp_store().update, name, enabled=enabled)
+    return {"server": public(server)}
+
+
+@router.post("/bot-mcp/{name}/test")
+async def bot_mcp_test(name: str) -> dict[str, Any]:
+    from agent.bots.mcp_servers import test
+    return {"server": await asyncio.to_thread(_mcp_call, test, name)}
+
+
+@router.delete("/bot-mcp/{name}")
+async def bot_mcp_remove(name: str) -> dict[str, Any]:
+    from agent.bots.mcp_servers import mcp_store
+    await asyncio.to_thread(_mcp_call, mcp_store().delete, name)
+    return {"removed": name}
 
 
 @router.patch("/bots/{bot_id}/settings")

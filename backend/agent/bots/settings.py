@@ -15,7 +15,7 @@ from typing import Any
 
 # What the panel may save. Memory text is not here: it is files in the bot's folder (agent.bots.memory).
 KEYS = frozenset({
-    "folder", "browser", "apps", "appsOnly", "toolsOff", "alwaysAllow", "approvalExtra", "memoryEnabled", "memoryUpkeep",
+    "folder", "browser", "apps", "appsOnly", "mcpServers", "toolsOff", "alwaysAllow", "approvalExtra", "memoryEnabled", "memoryUpkeep",
     "upkeepModel", "learnRooms", "aboutMe", "lastTidy", "replyStyle", "readAloud", "voiceNotes", "voiceSpeed",
     "voiceProvider", "voice", "outbound", "notifications", "recordSteps", "checkWork", "backups", "skills",
     "history", "routines",
@@ -40,6 +40,16 @@ def _clean(key: str, value: Any) -> Any:
         if not isinstance(value, list) or not all(v in TOOL_GROUPS for v in value):
             raise SettingsError("BAD_VALUE", "toolsOff lists tool groups: " + ", ".join(TOOL_GROUPS) + ".")
         return [group for group in TOOL_GROUPS if group in value]
+    if key == "mcpServers":
+        if not isinstance(value, list) or not all(isinstance(v, str) and 0 < len(v) <= 48 for v in value):
+            raise SettingsError("BAD_VALUE", "mcpServers lists MCP server names.")
+        return list(dict.fromkeys(value))
+    if key == "outbound":
+        if isinstance(value, dict):
+            value = value.get("policy")
+        if value not in {"ask", "allow"}:
+            raise SettingsError("BAD_VALUE", "outbound is ask or allow.")
+        return value
     if key == "appsOnly":
         if not isinstance(value, list) or not all(isinstance(v, str) and 0 < len(v) <= 64 for v in value):
             raise SettingsError("BAD_VALUE", "appsOnly lists app slugs, such as gmail or slack.")

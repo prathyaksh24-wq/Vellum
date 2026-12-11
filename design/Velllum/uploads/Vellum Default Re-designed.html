@@ -130,6 +130,7 @@
 <script src="api/bots.js"></script>
 <script src="api/bot-settings.js"></script>
 <script src="api/bot-apps.js"></script>
+<script src="api/bot-mcp.js"></script>
 <script src="api/bot-routines.js"></script>
 <script src="api/bot-org.js"></script>
 <script src="api/engines.js"></script>
@@ -137,6 +138,7 @@
 <script src="api/providers.js"></script>
 <script src="api/inbox.js"></script>
 <script type="text/babel" data-presets="react" src="components/bots-shell.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/bots-mcp.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/bots-apps.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/bot-panel.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/bots-chat.jsx"></script>
@@ -3197,6 +3199,8 @@ const HarnessApprovals = () => {
   const decide = approved => { setBusy(item.id); window.VellumHarness.decide(item.id, approved).catch(() => {}).finally(() => setBusy('')); };
   // provider: an AI account's own app (Claude, Codex, an ACP agent) asking to edit a file or use a tool.
   const computer = details.kind === 'computer_use', terminal = details.kind === 'terminal', provider = details.kind === 'provider';
+  // send: a bot sending through a connected app or MCP server (backend agent/bots/outbound.py), after OpenMausBot's send card.
+  const send = details.kind === 'bot_send';
   const allowAllCommands = () => API.appActions.dispatch({action_id:'terminal.approval.set', arguments:{mode:'full'}}, {source:'ui'}).then(receipt => {
     if (receipt?.status !== 'applied') throw new Error('Command approval could not be changed.');
     window.dispatchEvent(new CustomEvent('vellum:terminal-approval', {detail:{mode:'full'}}));
@@ -3207,17 +3211,19 @@ const HarnessApprovals = () => {
       <h3>{item.title}</h3>
       <div className="harness-approval-body">
         {!terminal && details.description && <p>{details.description}</p>}
+        {send && Array.isArray(details.calls) && details.calls.map((c, i) => <React.Fragment key={i}><p className="harness-approval-files">{c.tool}</p><pre>{c.arguments}</pre></React.Fragment>)}
+        {send && details.more > 0 && <p className="harness-approval-files">{'+' + details.more + ' more'}</p>}
         {terminal && <React.Fragment><pre className="confirm-command">{details.command}</pre><p className="harness-approval-note">{details.description && details.description.startsWith('Install') ? details.description : `Runs in ${details.cwd} with ${details.shell}.`}</p></React.Fragment>}
         {details.runsHostCode && <p className="harness-approval-warn">This plugin includes code that runs in Vellum's backend with full access.</p>}
         {details.patch && <pre>{details.patch}</pre>}
         {computer && details.command && <pre>{['agent-desktop', details.headed ? '--headed' : '', details.command, ...(details.args || [])].filter(Boolean).join(' ')}</pre>}
         {Array.isArray(details.files) && details.files.length > 0 && <p className="harness-approval-files">{details.files.join(' · ')}</p>}
-        {!terminal && <p className="harness-approval-note">{provider ? 'Asked because of the approval setting under the message box.' : computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>}
+        {!terminal && <p className="harness-approval-note">{send ? 'Asked because ' + (details.bot_name || 'this bot') + '’s Sending on your behalf is set to Ask every time. Change it in its settings › Access.' : provider ? 'Asked because of the approval setting under the message box.' : computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>}
       </div>
       <div className="au-confirm-actions">
-        <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy === item.id} onClick={() => decide(false)}>{terminal ? "Don't run" : 'Deny'}</button>
-        <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal || provider ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>
-        <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>{terminal ? 'Run' : 'Approve'}</button>
+        <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy === item.id} onClick={() => decide(false)}>{terminal ? "Don't run" : send ? "Don't send" : 'Deny'}</button>
+        {!send && <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal || provider ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>}
+        <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>{terminal ? 'Run' : send ? 'Send' : 'Approve'}</button>
       </div>
     </div>
   </AutomationDialog>;
