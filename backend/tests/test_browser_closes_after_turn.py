@@ -52,7 +52,7 @@ def test_a_browser_the_person_took_over_stays_open(monkeypatch):
 
     async def run():
         await client.call({"action": "navigate", "url": "https://news.ycombinator.com"})
-        client._dedicated.control = "user"
+        client._note_owner("control", {"operation": "take_over"})
         return await client.finish_agent_turn()
 
     assert asyncio.run(run()) is False
@@ -70,3 +70,19 @@ def test_a_browser_that_was_already_open_stays_open(monkeypatch):
 
     assert asyncio.run(run()) is False
     assert not client._dedicated.closed
+
+
+def test_the_browser_agents_session_closes_even_after_it_hands_back_control(monkeypatch):
+    client = _client(monkeypatch)
+
+    async def run():
+        client._note_owner("agent_open", None)  # the Browser agent starts its session
+        client._dedicated = FakeBrowser()
+        await client._dedicated.request_agent_control()
+        await client.call({"action": "navigate", "url": "https://news.ycombinator.com"})
+        client._dedicated.control = "user"  # release: the agent hands it back when its task ends
+        client._note_owner("status", None)  # the panel polling is not the person browsing
+        return await client.finish_agent_turn()
+
+    assert asyncio.run(run()) is True
+    assert client._dedicated.closed

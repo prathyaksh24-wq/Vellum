@@ -22,7 +22,7 @@ from agent.config import _resolve_against_repo, get_settings
 logger = logging.getLogger(__name__)
 
 # What the person does in the browser panel that makes the session theirs (status polls and frames don't count).
-_PERSON_BROWSES = {"navigate", "new_tab", "select_tab", "close_tab", "reopen_tab", "take_over", "back", "forward"}
+_PERSON_BROWSES = {"navigate", "new_tab", "select_tab", "close_tab", "reopen_tab", "take_over", "pause", "back", "forward"}
 MUTATING_ACTIONS = {"click", "type", "press_key", "select_option", "hover", "drag", "fill_form", "evaluate", "dialog", "cdp"}
 
 
@@ -152,12 +152,21 @@ class _BrowserClient:
         if self._dedicated is not None:
             await self._dedicated.close()
 
+    def _note_owner(self, operation: str, arguments: dict[str, Any] | None) -> None:
+        """Whose session this is: the Browser agent starting one makes it the agent's, the person browsing makes it theirs."""
+        if operation == "control" and (arguments or {}).get("operation") in _PERSON_BROWSES:
+            self._agent_session = False
+        if operation == "agent_open" and (self._dedicated is None or getattr(self._dedicated, "context", None) is None):
+            self._agent_session, self._keep_open = True, False
+
     async def finish_agent_turn(self) -> bool:
         """Close the session the agent opened for this turn's task, unless it was asked to stay or the person took over."""
         started, keep = self._agent_session, self._keep_open
         self._agent_session = self._keep_open = False
         browser = self._dedicated
-        if not started or keep or browser is None or getattr(browser, "context", None) is None or browser.control != "agent":
+        # Taking over or browsing in it already made it the person's (see _PERSON_BROWSES); the agent handing it back
+        # when its task ends (release) does not.
+        if not started or keep or browser is None or getattr(browser, "context", None) is None:
             return False
         async with self._lock_for_current_loop():
             await browser.close()
@@ -201,8 +210,7 @@ class _BrowserClient:
                     operation == "control" and (arguments or {}).get("operation") == "close"):
                 ready, reason = browser_readiness()
                 return BrowserStatus(available=ready, reason=reason, preferences=DedicatedBrowser.read_preferences())
-            if operation == "control" and (arguments or {}).get("operation") in _PERSON_BROWSES:
-                self._agent_session = False  # the person browsed in it: it is theirs now
+            self._note_owner(operation, arguments)
             if self._dedicated is None:
                 if operation not in {"youtube_history", "settings", "manage", "agent_open"} and (operation != "control" or (arguments or {}).get("operation") not in {"open", "preferences"}):
                     raise ValueError("Open the dedicated browser first.")
