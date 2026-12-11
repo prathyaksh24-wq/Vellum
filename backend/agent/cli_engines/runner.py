@@ -37,6 +37,19 @@ def workspace_dir(bot_id: str) -> Path:
     return folder
 
 
+def bot_workdir(bot_id: str) -> Path:
+    """Where the bot runs its shell and file tools: the working folder chosen in its Access settings, or its
+    own folder (which also holds its MEMORY.md)."""
+    try:
+        from agent.bots.settings import settings_store
+        chosen = str(settings_store().get(bot_id).get("folder") or "").strip()
+    except Exception:  # noqa: BLE001 - unreadable settings fall back to the bot's own folder
+        chosen = ""
+    if chosen and Path(chosen).expanduser().is_dir():
+        return Path(chosen).expanduser()
+    return workspace_dir(bot_id)
+
+
 def _sessions_path() -> Path:
     from agent.desktop_runtime import workspace_root
     return workspace_root() / "data" / "bots" / "engine_sessions.json"
@@ -170,7 +183,7 @@ async def _stream_once(engine: str, bot: dict[str, Any], message: str, thread_id
         yield ("error", f"{'Claude Code' if engine == 'claude' else 'Codex'} isn't installed on this computer.")
         yield ("done", "")
         return
-    workdir = workspace_dir(bot["id"])
+    workdir = bot_workdir(bot["id"])
     approval = bot.get("approval") or "ask"
     session = None if fresh else get_session(bot["id"], thread_id, engine)
     if engine == "claude":

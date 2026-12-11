@@ -134,6 +134,25 @@ class Worktrees:
         path = str(self.link(conversation_id).get("path") or "") or self._project_folder(conversation_id)
         return path if path and Path(path).is_dir() else ""
 
+    def chat_folders(self) -> dict[str, str]:
+        """Every chat's working folder at once: what chat_folder gives one chat, for all of them."""
+        state = self._state()
+        found = {key: str(link.get("path") or "") for key, link in state["links"].items() if link.get("path")}
+        if state["projects"]:
+            try:
+                from agent.app_actions.runtime import get_app_action_runtime
+
+                rows = get_app_action_runtime()._conversation_service().list_view()
+            except Exception:  # noqa: BLE001 - chats are not loaded yet; worktree links still count
+                rows = []
+            for row in rows:
+                key = str(row.get("id") or row.get("thread_id") or "")
+                folder = state["projects"].get(str(row.get("projectId") or ""), "")
+                if key and folder and key not in found:
+                    found[key] = folder
+        there = {folder: Path(folder).is_dir() for folder in set(found.values())}
+        return {key: folder for key, folder in found.items() if there[folder]}
+
     def _project_folder(self, conversation_id: str) -> str:
         folders = self._state()["projects"]
         return folders.get(self._project_of(conversation_id), "") if folders else ""

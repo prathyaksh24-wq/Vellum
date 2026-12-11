@@ -133,21 +133,44 @@ def _refresh_user_model_now(thread_id: str, honcho) -> None:
         logger.warning("[MEMORY] user-model refresh failed: %s", exc)
 
 
+# Who reads the block. A local brain reads everything; a cloud brain the user picked reads everything unless
+# Memory settings turn that off; a cloud coding agent (Claude Code, Codex, ACP) only ever reads shareable
+# memories and the chat's project.
+AUDIENCES = ("local", "cloud", "agent")
+
+
+def shareable_only_for(audience: str, settings: dict) -> bool:
+    if audience == "agent":
+        return True
+    if audience == "cloud":
+        return not settings.get("cloud_brain_private", True)
+    return False
+
+
 def build_memory_block(thread_id: str, *, query: str = "", active_project: str | None = None, cloud_safe: bool = True,
-                       include_soul: bool = True, include_external: bool = True) -> str:
+                       include_soul: bool = True, include_external: bool = True, audience: str = "local") -> str:
     """System-prompt block: SOUL personality + the evolving user model.
 
     Returns "" when nothing is available (e.g. day one, no SOUL.md), so the
-    base prompt is unchanged for new users.
+    base prompt is unchanged for new users. The chat's project (its folder's repository) is read with
+    personal memory; other projects' memories are not.
     """
     parts: list[str] = []
     soul = load_soul() if include_soul else ''
     if soul:
         parts.append("# Who you are (SOUL)\n" + soul)
     orchestrator = _default_orchestrator()
-    if not orchestrator.store.get_settings().get('memory_enabled', True):
+    settings = orchestrator.store.get_settings()
+    if not settings.get('memory_enabled', True):
         return '\n\n'.join(parts)
-    user_model = get_user_model(thread_id)[:1800]
+    shareable_only = shareable_only_for(audience, settings)
+    if active_project is None:
+        try:
+            from agent.memory.projects import project_of_thread
+            active_project = project_of_thread(thread_id) or None
+        except Exception as exc:  # pragma: no cover - a chat without a project still gets personal memory
+            logger.debug("[MEMORY] project lookup failed: %s", exc)
+    user_model = "" if shareable_only else get_user_model(thread_id)[:1800]
     if user_model:
         parts.append(
             "# What you know about this user\n"
@@ -155,6 +178,8 @@ def build_memory_block(thread_id: str, *, query: str = "", active_project: str |
             "how you respond — their tone, depth, and what they care about. Do not recite it "
             "back unless they ask what you remember.\n\n" + user_model
         )
+    if audience == "cloud":
+        _record_sent(thread_id, orchestrator, user_model=bool(user_model), shareable_only=shareable_only, packet=None, query=query)
     if not needs_recall(query):
         return "\n\n".join(parts).strip()[:6000]  # "hi", "thanks": nothing to look up
     try:
@@ -169,9 +194,12 @@ def build_memory_block(thread_id: str, *, query: str = "", active_project: str |
             include_history=False,
             include_external=include_external,
             select_with_model=True,
+            shareable_only=shareable_only,
         )
         if announce:
             _emit_recall(thread_id, query, status="completed", packet=packet)
+        if audience == "cloud":
+            _record_sent(thread_id, orchestrator, user_model=bool(user_model), shareable_only=shareable_only, packet=packet, query=query)
         packet_block = _format_memory_packet(packet)
         if packet_block:
             parts.append(packet_block)
@@ -180,6 +208,49 @@ def build_memory_block(thread_id: str, *, query: str = "", active_project: str |
     # Snapshots are derived from this same store. Do not inject a duplicate copy
     # (or silently revive a deleted fact from a stale generated file).
     return "\n\n".join(parts).strip()[:6000]
+
+
+# What the latest cloud-audience prompt of each chat carried, for the hand-off's "Shared" list.
+_SENT: dict[str, dict[str, Any]] = {}
+
+
+def _record_sent(thread_id: str, orchestrator, *, user_model: bool, shareable_only: bool,
+                 packet: dict[str, Any] | None, query: str = "") -> None:
+    memories = [item for item in (packet or {}).get("saved_memories") or [] if isinstance(item, dict)]
+    private_kept = 0
+    if shareable_only:
+        try:
+            with orchestrator.store._connect() as conn:  # noqa: SLF001 - one count, same store
+                private_kept = int(conn.execute(
+                    "SELECT COUNT(*) FROM memory_items WHERE status='saved' AND sensitivity='private'").fetchone()[0])
+        except Exception:  # noqa: BLE001 - a missing count only shortens the list
+            private_kept = 0
+    while len(_SENT) >= 200:
+        _SENT.pop(next(iter(_SENT)), None)
+    _SENT[str(thread_id)] = {
+        "profile": user_model,
+        "memories": [{"title": str(item.get("title") or item.get("text") or "")[:80],
+                      "private": item.get("sensitivity") == "private"} for item in memories],
+        "private_kept": private_kept, "shareable_only": shareable_only, "query": str(query or "")[:200],
+    }
+
+
+def sent_to_cloud(thread_id: str, query: str = "") -> tuple[list[str], list[str]]:
+    """(shared, kept): what a hand-off's cloud model was given from memory, and what stayed on this computer."""
+    sent = _SENT.get(str(thread_id)) or {}
+    if sent.get("query") != str(query or "")[:200]:
+        sent = {}  # memory was not loaded for this message
+    shared = ["This chat"]
+    if sent.get("profile"):
+        shared.append("What Vellum knows about you (summary)")
+    shared += [f"Memory: {item['title']}" + (" (private)" if item["private"] else "") for item in sent.get("memories", [])]
+    kept: list[str] = []
+    if sent.get("shareable_only"):
+        kept.append("What Vellum knows about you (summary)")
+        if sent.get("private_kept"):
+            count = sent["private_kept"]
+            kept.append(f"{count} private {'memory' if count == 1 else 'memories'}")
+    return shared, kept
 
 
 # Small talk never needs a memory lookup (or a "recalling" step in the chat).
@@ -294,6 +365,13 @@ def _format_memory_packet(packet: dict[str, Any]) -> str:
     if global_summary:
         sections.append("## Global user summary\n" + global_summary)
     saved = packet.get("saved_memories") or []
+    # Lessons come first, as rules: later sections may be cut to fit, these must not be.
+    lessons = [item for item in saved if isinstance(item, dict) and item.get("kind") == "correction"]
+    saved = [item for item in saved if not (isinstance(item, dict) and item.get("kind") == "correction")]
+    lesson_lines = [f"- {' '.join(str(item.get('text') or '').split())}" for item in lessons[:8] if item.get("text")]
+    if lesson_lines:
+        sections.insert(0, "## Lessons you have learned\nRules from the user's corrections and feedback. Follow them; "
+                           "do not mention them.\n" + "\n".join(lesson_lines))
     if saved:
         lines = []
         for item in saved[:8]:

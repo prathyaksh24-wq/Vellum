@@ -61,3 +61,10 @@ test('notifications take only a bounded title, text and chat target', () => {
   assert.throws(() => validateCommand('notify', {title: 'x'.repeat(201)}), /notification/);
   assert.throws(() => validateCommand('notify', {title: 'Done', command: 'calc'}), /Unexpected/);
 });
+
+test('open at login takes only an on or off switch', () => {
+  assert.deepEqual(validateCommand('login_item', {}), {});
+  assert.deepEqual(validateCommand('login_item', {open: true}), {open: true});
+  assert.throws(() => validateCommand('login_item', {open: 'yes'}), /open at login/);
+  assert.throws(() => validateCommand('login_item', {open: true, path: 'C:/x.exe'}), /Unexpected/);
+});

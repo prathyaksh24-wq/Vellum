@@ -1,8 +1,8 @@
 /* The bot panel in Simple mode, after OpenMausBot (Apache-2.0, Copyright 2026 Milind Soni and OpenMausBot
    contributors): src/components/bot-panel/PanelShell.tsx, PanelHero.tsx, DetailsTab.tsx, LibraryTab.tsx,
    ComputerTab.tsx, Keeps.tsx, Conversations.tsx, rows.tsx and pages.tsx. Round buttons, a hero, three tabs and
-   flat rows that drill into pages. Fields the bots store keeps save through onUpdate; the rest stay on this device
-   (the same vellum-bot-panel:<id> record the Advanced panel and the computer panel use). */
+   flat rows that drill into pages. Fields the bots store keeps save through onUpdate; the rest are the bot's settings
+   kept by the backend (api/bot-settings.js), shared with the Advanced panel and the computer panel. */
 (function () {
   const {useState, useEffect, useRef} = React;
   const UI = window.VellumUI = window.VellumUI || {};
@@ -10,13 +10,60 @@
   if (!R) return;
   const Ic = props => (UI.BotsOrg ? <UI.BotsOrg.Icon n={props.n} s={props.s} className={props.className}/> : <R.Ic n={props.n} s={props.s} className={props.className}/>);
   const cx = (...parts) => parts.filter(Boolean).join(' ');
-  const KEY = id => 'vellum-bot-panel:' + id;
-  const readLocal = id => { try { return JSON.parse(localStorage.getItem(KEY(id)) || '{}') || {}; } catch { return {}; } };
-  function useLocal(botId) {
+  const readLocal = id => window.VellumBotSettings.read(id);
+  function useLocal(botId, worksOn) {
     const [local, setLocal] = useState(() => readLocal(botId));
+    useEffect(() => { window.VellumBotSettings.load(botId, worksOn).then(next => {
+      // This panel used to keep memoryOff on the device; the bot's setting is memoryEnabled.
+      if (next.memoryOff !== undefined) next = window.VellumBotSettings.patch(botId, {memoryEnabled:!next.memoryOff, memoryOff:undefined});
+      setLocal(next); }); }, [botId, worksOn]);
     useEffect(() => { setLocal(readLocal(botId)); const sync = e => { if (!e.detail || e.detail.id === botId) setLocal(readLocal(botId)); }; window.addEventListener('vellum-bot-panel-local', sync); return () => window.removeEventListener('vellum-bot-panel-local', sync); }, [botId]);
-    const patch = p => { const next = Object.assign({}, readLocal(botId), p); try { localStorage.setItem(KEY(botId), JSON.stringify(next)); } catch { /* storage full */ } setLocal(next); window.dispatchEvent(new CustomEvent('vellum-bot-panel-local', {detail:{id:botId}})); };
-    return [local, patch];
+    return [local, p => setLocal(window.VellumBotSettings.patch(botId, p))];
+  }
+  // OpenMausBot's memory-notes.ts: a note is a bullet of MEMORY.md or of a topic file, or a topic file without bullets.
+  const BULLET = /^\s*[-*]\s+(.+?)\s*$/;
+  const hasNotes = view => !!view && [view.index, ...view.topics.map(t => t.text)].some(text => String(text || '').split('\n').some(line => BULLET.test(line)) || false)
+    || !!view && view.topics.some(t => String(t.text || '').replace(/^#+\s*/gm, '').trim());
+  function useMemory(botId, on) {
+    const [view, setView] = useState(null);
+    useEffect(() => { setView(null); if (!on) return; window.VellumApi.botSettings.memory.view(botId).then(setView).catch(() => setView({error:true})); }, [botId, on]);
+    return view;
+  }
+  // OpenMausBot's MemoryText: one notes file as plain text, saved as the person types (700 ms) and on leaving it.
+  function MemoryText({botId, name, label, text: initial}) {
+    const [text, setText] = useState(initial), [status, setStatus] = useState('');
+    const field = useRef(null), timer = useRef(null), latest = useRef(initial), onDisk = useRef(initial);
+    useEffect(() => { const el = field.current; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; } }, [text]);
+    const persist = () => {
+      clearTimeout(timer.current); timer.current = null;
+      const draft = latest.current;
+      if (draft === onDisk.current) return;
+      setStatus('Saving…');
+      window.VellumApi.botSettings.memory.write(botId, name, draft)
+        .then(() => { onDisk.current = draft; setStatus('Saved'); setTimeout(() => setStatus(cur => cur === 'Saved' ? '' : cur), 1200); })
+        .catch(() => setStatus('Couldn’t read the memory file just now.'));
+    };
+    const persistRef = useRef(persist); persistRef.current = persist;
+    useEffect(() => () => persistRef.current(), []);
+    const id = 'sp-mem-' + name.replace(/[^a-z0-9]+/gi, '-');
+    return <section className="sp-mem">
+      <div className="sp-mem-head"><h3 id={id}>{label}</h3><span role="status" aria-live="polite">{status}</span></div>
+      <textarea ref={field} dir="auto" rows={1} spellCheck aria-labelledby={id} className="sp-mem-text" value={text}
+        placeholder="Nothing remembered here yet. Write anything you want it to know."
+        onChange={e => { latest.current = e.target.value; setText(e.target.value); setStatus(''); clearTimeout(timer.current); timer.current = setTimeout(() => persistRef.current(), 700); }}
+        onBlur={() => persistRef.current()}/>
+    </section>;
+  }
+  function MemoryPage({bot, local}) {
+    const on = local.memoryEnabled !== false;
+    const view = useMemory(bot.id, on);
+    if (!on) return <div className="sp-card"><div className="sp-row"><span className="sp-hint">{'Memory is off for ' + bot.name + '.'}</span></div></div>;
+    if (view?.error) return <div className="sp-card"><div className="sp-row"><span className="sp-hint warn">Couldn’t read the memory file just now.</span></div></div>;
+    if (!view) return <div className="sp-card"><div className="sp-row"><span className="sp-hint">Checking…</span></div></div>;
+    return <div className="sp-mem-list" key={bot.id}>
+      <MemoryText botId={bot.id} name="MEMORY.md" label="Everywhere" text={view.index}/>
+      {view.topics.map(t => <MemoryText key={t.name} botId={bot.id} name={t.name} label={t.name.replace(/\.md$/, '')} text={t.text}/>)}
+    </div>;
   }
   const WHERE = [[null, 'Auto', 'sparkles'], ['cloud', 'Cloud', 'cloud'], ['vm', 'Private', 'box'], ['local', 'This computer', 'monitor'], ['browser', 'Browser', 'globe'], ['off', 'Off', 'power']];
   const whereLabel = mode => (WHERE.find(w => w[0] === (mode ?? null)) || WHERE[0])[1];
@@ -72,19 +119,25 @@
     const routines = R.useRoutines(bot.id), [editing, setEditing] = useState(null);
     return <div className="sp-surface om-root">
       <button type="button" className="oc-create" onClick={() => setEditing('new')}><Ic n="plus" s={14}/>Create schedule</button>
-      <div className="mt3"><R.RoutineList routines={routines} bots={[bot]} onOpen={setEditing} onLogs={() => {}} onToggle={r => R.store.patch(r.id, {enabled:!r.enabled})}/></div>
+      <div className="mt3"><R.RoutineList routines={routines} bots={[bot]} onOpen={setEditing} onLogs={r => window.dispatchEvent(new CustomEvent('vellum-bots-run-logs', {detail:{routineId:r && r.id}}))} onToggle={r => R.store.patch(r.id, {enabled:!r.enabled})}/></div>
       {editing && <R.RoutineEditor routine={editing === 'new' ? undefined : editing} bots={[bot]} lockedBotId={bot.id} advanced={false} threadsFor={() => (threads || []).map(t => ({id:t.id, title:t.title}))} onClose={() => setEditing(null)}/>}
     </div>;
   }
-  const PAGE_TITLE = {settings:'Bot settings', memory:'What it remembers', skills:'Skills', folder:'Working folder', routines:'Routines', where:'Where {name} works'};
-  const PAGE_INTRO = {skills:'Step-by-step know-how {name} has learned. It uses one when a task calls for it.', folder:'Where {name} runs its shell and file tools.'};
+  const PAGE_TITLE = {apps:'Apps it can use', settings:'Bot settings', memory:'What it remembers', skills:'Skills', folder:'Working folder', routines:'Routines', where:'Where {name} works'};
+  const PAGE_INTRO = {apps:'Switch on the apps {name} may use. Everything else stays off.', skills:'Step-by-step know-how {name} has learned. It uses one when a task calls for it.', folder:'Where {name} runs its shell and file tools.'};
 
   /* ---------- the panel (PanelShell.tsx) ---------- */
   function SimplePanel(props) {
     const {bot, isChief, user, models, threads, activeThreadId, initialSection, onUpdate, onChief, onOpenThread, onComputer, onDelete, onClose} = props;
-    const [local, patchLocal] = useLocal(bot.id);
+    const [local, patchLocal] = useLocal(bot.id, bot.works_on);
     const [tab, setTab] = useState('details'), [page, setPage] = useState(null), [shareOpen, setShareOpen] = useState(false), [folder, setFolder] = useState(local.folder || '');
     const routines = R.useRoutines(bot.id), on = routines.filter(r => r.enabled).length;
+    const memView = useMemory(bot.id, local.memoryEnabled !== false && !page);
+    const appsState = UI.BotsApps.useApps();
+    UI.BotsMcp.useMcp();  // re-renders when the servers change, for the row's names
+    const appsOn = window.VellumBotApps.enabled(local, (appsState.apps || []).filter(a => a.connected).map(a => a.slug))
+      .map(slug => ((appsState.apps || []).find(a => a.slug === slug) || {label:slug}).label)
+      .concat(window.VellumBotMcp.enabled(local));
     useEffect(() => { const s = String(initialSection || '').toLowerCase(); if (s === 'identity' || s === 'soul' || s === 'permissions') setPage('settings'); else if (s === 'access') setTab('computer'); else if (s === 'routines') setPage('routines'); }, [initialSection]);
     useEffect(() => { setPage(null); setTab('details'); setFolder(readLocal(bot.id).folder || ''); }, [bot.id]);
     const Face = UI.BotFace;
@@ -95,9 +148,9 @@
     if (page === 'settings') body = <SettingsPage bot={bot} user={user} isChief={isChief} onUpdate={onUpdate} onChief={onChief} onDelete={onDelete}/>;
     else if (page === 'where') body = <WherePage bot={bot} local={local} patchLocal={patchLocal} onComputer={onComputer}/>;
     else if (page === 'routines') body = <RoutinesPage bot={bot} threads={threads}/>;
-    else if (page === 'memory') body = <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-row-text"><span className="sp-title">Memory</span><span className="sp-hint">{local.memoryOff ? 'Memory is off for ' + bot.name + '.' : bot.name + ' keeps notes about you and its work here.'}</span></span>
-      <button type="button" role="switch" aria-checked={!local.memoryOff} aria-label="Memory" className={cx('om-switch', !local.memoryOff && 'on')} onClick={() => patchLocal({memoryOff:!local.memoryOff})}><span/></button></div></div>
-      {!local.memoryOff && <p className="sp-help">Nothing yet. As you talk, what matters is saved here.</p>}</div>;
+    else if (page === 'apps') body = <React.Fragment><UI.BotsApps.BotAppsList bot={bot} settings={local} onPatch={patchLocal}/>
+      <div className="sp-subhead">MCP servers</div><UI.BotsMcp.BotMcpList bot={bot} settings={local} onPatch={patchLocal}/></React.Fragment>;
+    else if (page === 'memory') body = <MemoryPage bot={bot} local={local}/>;
     else if (page === 'skills') body = <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-hint">No skills yet. Ask {bot.name} to remember how to do something, and it saves the steps as a skill.</span></div></div></div>;
     else if (page === 'folder') body = <div className="sp-surface"><div className="sp-card"><form className="sp-row" onSubmit={e => { e.preventDefault(); patchLocal({folder:folder.trim()}); }}>
       <input className="sp-input" value={folder} onChange={e => setFolder(e.target.value)} placeholder="Private bot folder, or an absolute path" aria-label="Working folder"/><button type="submit" className="sp-btn" disabled={folder.trim() === (local.folder || '')}>Save</button></form></div>
@@ -108,6 +161,7 @@
       <div className="sp-flat">
         <NavRow icon="monitor" title={bot.name + '’s screen'} hint="Watch it work, or take over." onClick={onComputer}/>
         <NavRow icon="sparkles" title={'Where ' + bot.name + ' works'} value={whereLabel(local.worksOn)} onClick={() => setPage('where')}/>
+        {user && <NavRow icon="apps" title="Apps it can use" value={appsOn.length ? appsOn.join(', ') : 'None yet'} onClick={() => setPage('apps')}/>}
         <NavRow icon="globe" title="Browser" value={local.browser === false ? 'Off' : 'On'} onClick={() => patchLocal({browser:local.browser === false})} drill={false}/>
         <NavRow icon="folderInput" title="Working folder" value={local.folder ? local.folder.split(/[\\/]/).pop() : 'Private'} onClick={() => setPage('folder')}/>
       </div>
@@ -120,7 +174,7 @@
           <R.Select size="sm" aria-label="Reasoning" disabled={!user} value={bot.reasoning || 'default'} onChange={e => onUpdate({reasoning:e.target.value})}>{['default', 'low', 'medium', 'high'].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</R.Select></div>
       </section>
       <section className="sp-flat">
-        <NavRow icon="brain" title="What it remembers" value={local.memoryOff ? 'Off' : 'Nothing yet'} onClick={() => setPage('memory')}/>
+        <NavRow icon="brain" title="What it remembers" value={local.memoryEnabled === false ? 'Off' : memView && (memView.error || !hasNotes(memView)) ? 'Nothing yet' : undefined} onClick={() => setPage('memory')}/>
         <NavRow icon="zap" title="Skills" value="None" onClick={() => setPage('skills')}/>
         <NavRow icon="folderInput" title="Working folder" value={local.folder ? local.folder.split(/[\\/]/).pop() : 'Private'} onClick={() => setPage('folder')}/>
         <NavRow icon="calendarClock" title="Routines" value={on ? on + ' on' : 'None'} onClick={() => setPage('routines')}/>

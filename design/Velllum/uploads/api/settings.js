@@ -28,10 +28,11 @@
         return { facts: facts, entries: entries, summary: body };
       });
     },
-    memorySaved: function () {
-      return client.request("/api/memory/saved").then(function (body) {
+    memorySaved: function (threadId) {
+      var path = "/api/memory/saved" + (threadId ? "?thread_id=" + encodeURIComponent(threadId) : "");
+      return client.request(path).then(function (body) {
         var memories = body.memories || [];
-        return { memories: memories, entries: memories };
+        return { memories: memories, entries: memories, groups: body.groups || null, project: body.project || "" };
       });
     },
     memoryEntries: function () {

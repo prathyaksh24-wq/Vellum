@@ -85,7 +85,7 @@ button.activity-row:focus-visible{outline:2px solid var(--ember);outline-offset:
 .activity-icon-button:hover{background:var(--activity-fill);color:var(--txt)}
 .activity-segmented{display:inline-flex;align-self:flex-start;gap:2px;padding:2px;margin-bottom:14px;border:1px solid var(--line);border-radius:8px;background:var(--activity-fill)}
 .activity-segmented button{padding:6px 12px;border:0;border-radius:6px;background:none;color:var(--dim);font:inherit;font-size:15px;cursor:pointer}
-.activity-segmented button[aria-selected=true]{background:var(--activity-fill-strong);color:var(--txt);box-shadow:0 0 0 1px var(--line2)}
+.activity-segmented button[aria-selected=true],.activity-segmented button[aria-pressed=true]{background:var(--activity-fill-strong);color:var(--txt);box-shadow:0 0 0 1px var(--line2)}
 .activity-editor-wrap{position:relative;display:flex;flex:1;min-height:0}
 .activity-editor{flex:1;width:100%;min-height:400px;padding:14px 16px;border:1px solid var(--line);border-radius:10px;background:var(--activity-fill);color:var(--txt);font:15px/1.65 var(--font-ui,inherit);resize:vertical;box-sizing:border-box}
 .activity-editor:focus{outline:none;border-color:#4b8ef0}
@@ -118,6 +118,10 @@ button.activity-row:focus-visible{outline:2px solid var(--ember);outline-offset:
 .activity-memory-actions button:disabled{opacity:.5;cursor:default}
 .activity-memory-text{flex:1;overflow:auto;padding:14px 16px;border-radius:10px;background:var(--activity-fill);font-size:15px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
 .activity-memory-detail .activity-editor{min-height:240px}
+.activity-memory-list>small+small{margin-top:10px}
+.activity-memory-list>.activity-empty{padding:4px 10px 8px;margin:0}
+.activity-sharing{align-self:flex-start;margin:2px 0 0}
+.activity-sharing-note{color:var(--dim);font-size:13px;margin-bottom:8px}
 
 /* The toolbar's Activity button, lit while the panel is open. */
 .workspace-activity-toggle[aria-pressed=true]{background:color-mix(in srgb,var(--txt) 11%,transparent);color:var(--txt)}

@@ -49,10 +49,33 @@ QUIET_SECONDS = 600.0  # let a conversation settle before learning from it
 CHUNK_CHARS = 3500
 MAX_KNOWN = 40
 KINDS = ("preference", "fact", "project", "correction")
+# What a memory is about: the user's own life, how they work, or the project the conversation is in.
+ABOUTS = ("you", "work", "project")
+
+
+def memory_scope(add: dict[str, Any], project: str) -> str:
+    """Project facts go to the conversation's project; the rest is personal memory."""
+    if add.get("about") == "project" and project:
+        return f"project:{project}"
+    return "user_profile" if add.get("kind") in {"preference", "correction"} else "global"
+
+
+def memory_sensitivity(add: dict[str, Any]) -> str:
+    return "private" if add.get("private", True) else "shareable"
+
+
+def _project_of(thread_id: str) -> str:
+    try:
+        from agent.memory.projects import project_of_thread
+
+        return project_of_thread(thread_id)
+    except Exception:  # noqa: BLE001 - learning goes on as personal memory
+        return ""
 
 SYSTEM = """You maintain a personal assistant's long-term memory about ONE user.
 Read the conversation and the memories already saved. Return JSON only:
-{"add": [{"kind": "preference|fact|project|correction", "text": "...", "confidence": 0.0-1.0}],
+{"add": [{"kind": "preference|fact|project|correction", "about": "you|work|project", "private": true|false,
+          "text": "...", "confidence": 0.0-1.0}],
  "update": [{"id": 12, "text": "...", "reason": "..."}],
  "retire": [{"id": 34, "reason": "..."}]}
 Rules:
@@ -60,6 +83,13 @@ Rules:
   tools they use, people and places that matter to them. Write each as one short third-person sentence
   ("Prefers concise answers with examples.").
 - Skip one-off tasks, questions, pasted content, and anything the assistant said that the user didn't confirm.
+  A request for this conversation ("send this note to Slack", "what song is playing", "fix the CI on PR 30")
+  is never a memory, even phrased as "The user wants to ...".
+- "about": "you" for the user's life, tastes, people, places and routines; "work" for how they want work done
+  (communication style, coding habits, tools they prefer); "project" for facts about the project this
+  conversation works in (its decisions, conventions, state). Use "project" only when a project is named below.
+- "private": true for anything personal that an outside contractor working on their code should not see
+  (always for "you"); false for "work" and "project" facts unless they hold personal details.
 - Never add something already saved. If the user changed their mind or a saved memory is wrong, use
   "update" (with the corrected sentence) or "retire" (if no longer true) with that memory's id.
 - A wish or plan ("wants to add X") is only worth saving while it is open. Retire it when the user says it is
@@ -188,8 +218,12 @@ def parse_ops(text: str, known_ids: set[int]) -> dict[str, list[dict[str, Any]]]
                 confidence = float(item.get("confidence") or 0.7)
             except (TypeError, ValueError):
                 confidence = 0.7
+            about = str(item.get("about") or "you").strip().lower()
+            about = about if about in ABOUTS else "you"
+            private = item.get("private")
+            private = about == "you" if not isinstance(private, bool) else (private or about == "you")
             ops["add"].append({"kind": kind if kind in KINDS else "fact", "text": text_,
-                               "confidence": max(0.0, min(1.0, confidence))})
+                               "confidence": max(0.0, min(1.0, confidence)), "about": about, "private": private})
     for key in ("update", "retire"):
         for item in _as_list(data.get(key)):
             if not isinstance(item, dict):
@@ -224,8 +258,9 @@ def _words(text: str) -> set[str]:
 class ConversationLearner:
     def __init__(self, store: Any, conversations: Callable[[], list[dict[str, Any]]], *,
                  model: Callable[[str, str], str] = ask_model, clock: Callable[[], datetime] | None = None,
-                 shipped: Callable[[], list[dict[str, Any]]] = lambda: []) -> None:
+                 shipped: Callable[[], list[dict[str, Any]]] = lambda: [], label: bool = False) -> None:
         self.store = store
+        self.label = label  # after learning, label memories that have no sensitivity yet (agent.memory.labels)
         self.conversations = conversations
         self.model = model
         self.shipped = shipped  # Vellum's own change history: {date, sha, subject}
@@ -333,6 +368,8 @@ class ConversationLearner:
         said = [s for s in said if s and not is_scaffold(s)]
         totals = {"added": 0, "corrected": 0, "retired": 0}
         text = "\n".join(f"- {s[:1500]}" for s in said)
+        project = _project_of(item["thread_id"])
+        where = f" in the project \"{project}\"" if project else " (no project)"
         for start in range(0, max(len(text), 1), CHUNK_CHARS):
             chunk = text[start:start + CHUNK_CHARS].strip()
             if not chunk:
@@ -340,14 +377,14 @@ class ConversationLearner:
             known = self._known(chunk)
             known_ids = {int(m["id"]) for m in known}
             listing = "\n".join(f"[{m['id']}] ({m.get('kind')}, {str(m.get('created_at') or '')[:10]}) {m.get('text')}" for m in known) or "(nothing yet)"
-            prompt = (f"Saved memories:\n{listing}\n\nConversation \"{item['title']}\" "
+            prompt = (f"Saved memories:\n{listing}\n\nConversation \"{item['title']}\"{where} "
                       f"(the user's messages):\n{chunk}")
             ops = self._ask(prompt, known_ids)
-            for key, value in self.apply(ops, item["thread_id"]).items():
+            for key, value in self.apply(ops, item["thread_id"], project=project).items():
                 totals[key] += value
         return totals
 
-    def apply(self, ops: dict[str, list[dict[str, Any]]], thread_id: str) -> dict[str, int]:
+    def apply(self, ops: dict[str, list[dict[str, Any]]], thread_id: str, *, project: str = "") -> dict[str, int]:
         counts = {"added": 0, "corrected": 0, "retired": 0}
         existing = {_norm(m.get("text") or "") for m in self.store.list_saved()}
         for add in ops["add"]:
@@ -356,8 +393,8 @@ class ConversationLearner:
                 continue
             memory_id = self.store.add_pending(
                 kind=add["kind"], text=add["text"], source_thread_id=thread_id,
-                confidence=add["confidence"], scope="user_profile" if add["kind"] in {"preference", "correction"} else "global",
-                origin="inferred",
+                confidence=add["confidence"], scope=memory_scope(add, project),
+                sensitivity=memory_sensitivity(add), origin="inferred",
             )
             if add["confidence"] >= 0.6:
                 self.store.promote(memory_id)
@@ -460,7 +497,15 @@ class ConversationLearner:
             result["paused"] = "already learning"
             return result
         try:
-            return self._run(result, budget_seconds=budget_seconds, limit=limit)
+            started = time.monotonic()
+            result = self._run(result, budget_seconds=budget_seconds, limit=limit)
+            # Then label what has no sensitivity yet (older memories, the quick extractor's), in the time left.
+            left = budget_seconds - (time.monotonic() - started)
+            if self.label and not result["paused"] and left > 10:
+                from agent.foreground import user_is_active
+                from agent.memory.labels import label_unlabeled
+                result["labels"] = label_unlabeled(self.store, self.model, budget_seconds=left, should_pause=user_is_active)
+            return result
         finally:
             _RUN_LOCK.release()
 
@@ -524,4 +569,4 @@ def default_learner() -> ConversationLearner:
     from agent.memory.memory_context import _default_orchestrator
 
     lifecycle = ConversationLifecycle(path=Path(REPO_ROOT) / "data" / "ui" / "conversations.json")
-    return ConversationLearner(_default_orchestrator().store, lifecycle.list, shipped=shipped_changes)
+    return ConversationLearner(_default_orchestrator().store, lifecycle.list, shipped=shipped_changes, label=True)

@@ -238,6 +238,12 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
         note.show();
         return {shown:true};
       }
+      case 'login_item': {
+        // Open at login (Bots Settings: General > Startup, and Devices > Always-on home). With no open, only reads it.
+        const {app} = electron;
+        if (typeof args.open === 'boolean') app.setLoginItemSettings({openAtLogin: args.open});
+        return {openAtLogin: !!app.getLoginItemSettings().openAtLogin};
+      }
       case 'workspace_ready': {
         const state=await (typeof workspaceReady==='function'?workspaceReady():workspaceReady);
         return {ready:true,reused:state.reused};

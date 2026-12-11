@@ -61,7 +61,7 @@ describe("Vellum settings API memory endpoints", () => {
     });
     const api = await loadSettingsApi(fetchImpl);
 
-    await expect(api.memorySaved()).resolves.toEqual({ memories: [{ id: 1, text: "Saved memory." }], entries: [{ id: 1, text: "Saved memory." }] });
+    await expect(api.memorySaved()).resolves.toEqual({ memories: [{ id: 1, text: "Saved memory." }], entries: [{ id: 1, text: "Saved memory." }], groups: null, project: "" });
     await expect(api.memoryEntries()).resolves.toEqual({ memories: [{ id: 2, text: "Old memory." }], entries: [{ id: 2, text: "Old memory." }] });
     await expect(api.memoryDreamingRun()).resolves.toMatchObject({ global_summary: "Updated." });
   });

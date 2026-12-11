@@ -14,13 +14,14 @@
     download:'M12 4v11M7 10l5 5 5-5M4 19h16', clip:'M5 4h14v17H5zM9 4V2h6v2M9 11h6M9 15h4', list:'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
     refresh:'M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5', activity:'M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9',
     monitor:'M3 4h18v12H3zM8 20h8M12 16v4', bot:'M4 8h16v12H4zM12 8V4M9 13h.01M15 13h.01', chat:'M4 5h16v11H9l-5 4z', users:'M9 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM2 21c0-4 3-6 7-6s7 2 7 6M17 4a4 4 0 0 1 0 8M22 21c0-3-2-5-4-5.5',
-    bolt:'M13 2 4 14h7l-1 8 9-12h-7z', user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21c0-4 4-6 8-6s8 2 8 6', grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    bolt:'M13 2 4 14h7l-1 8 9-12h-7z', user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21c0-4 4-6 8-6s8 2 8 6', grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', maximize:'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7', minimize:'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
     sparkle:'M12 3l1.8 4.7L18 9l-4.2 1.3L12 15l-1.8-4.7L6 9l4.2-1.3z', chip:'M6 6h12v12H6zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4',
     shield:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4', history:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2', check:'M5 12l4 4 10-10',
-    laptop:'M4 5h16v10H4zM2 19h20', network:'M12 3v6M5 15v-3h14v3M3 15h4v6H3zM10 15h4v6h-4zM17 15h4v6h-4zM9 3h6v6H9z', lock:'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+    laptop:'M4 5h16v10H4zM2 19h20', alert:'M12 3l10 18H2zM12 10v5M12 18v.01', network:'M12 3v6M5 15v-3h14v3M3 15h4v6H3zM10 15h4v6h-4zM17 15h4v6h-4zM9 3h6v6H9z', lock:'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
     coins:'M9 4a6 3 0 1 0 0 .01M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7M9 14v3c0 1.7 2.7 3 6 3s6-1.3 6-3v-4c0-1.6-2.4-2.9-5.5-3', swap:'M4 8h14l-3-3M20 16H6l3 3', archive:'M3 5h18v4H3zM5 9v10h14V9M10 13h4',
     card:'M3 6h18v12H3zM3 10h18M7 15h3', sliders:'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4', palette:'M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.8-9-7.8ZM7.5 12h.01M9.5 8h.01M14.5 8h.01',
     toggle:'M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7ZM16 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z', plug:'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',
+    apps:'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
     rocket:'M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09zM12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2zM9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5', star:'M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z', upload:'M12 3v12M17 8l-5-5-5 5M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', bug:'M8 6V4M16 6V4M6 10H3M21 10h-3M6 15H3M21 15h-3M8 6h8a3 3 0 0 1 3 3v6a6 6 0 0 1-12 0V9a3 3 0 0 1 3-3zM12 10v10', gauge:'M12 14l4-4M3.34 19a10 10 0 1 1 17.32 0',
   };
   const Ic = ({n, s=17, className}) => n === 'dots'
@@ -108,20 +109,21 @@
       <span className="bm-navic"><Ic n="inbox" s={15}/></span>Inbox{count > 0 && <span className="ib-nav-count">{count}</span>}</button>;
   }
   // rows: [{bot, sub, time, unread}] for every bot; chief first in Advanced mode, as a tile in Simple mode.
-  function Sidebar({rows, chiefId, activeBotId, page, inboxOpen, advanced, mode, onMode, onOpenBot, onNewThread, menuFor, onNewBot, onNewChat, onSearch, onInbox, onAutomations, onPage, onOpenGroup, onSettings, onConnectApps, onToggleAdvanced, profileName='You'}) {
+  function Sidebar({rows, chiefId, activeBotId, page, inboxOpen, advanced, mode, onMode, onOpenBot, onNewThread, menuFor, onNewBot, onNewChat, onSearch, onInbox, onAutomations, onPage, onOpenGroup, onSettings, onConnectApps, onTemplates, onToggleAdvanced, profileName='You'}) {
     const [openMenu, menuNode] = useMenu();
     const [toolsOpen, setToolsOpen] = useStored('vellum-bots-tools-open', true);
     const chief = rows.find(r => r.bot.id === chiefId), others = rows.filter(r => r.bot.id !== chiefId);
     // OpenMausBot's + menu: departments, group chats, templates and import (bots-org.jsx).
     const Org = window.VellumUI.BotsOrg, activeRow = rows.find(r => r.bot.id === activeBotId);
-    const plusItems = Org ? Org.plusMenuItems({advanced, bot:activeRow && activeRow.bot, onNewChat, onNewConversation:() => onNewThread(activeBotId), onNewBot})
+    const plusItems = Org ? Org.plusMenuItems({advanced, bot:activeRow && activeRow.bot, onNewChat, onNewConversation:() => onNewThread(activeBotId), onNewBot, onTemplates})
       : [{icon:'chat', label:'New chat', onClick:onNewChat}, {icon:'bot', label:'New bot', kbd:'Ctrl N', onClick:onNewBot}];
     const body = Org ? <Org.SidebarBody rows={rows} chiefId={chiefId} advanced={advanced} page={page} onNewBot={onNewBot} openMenu={openMenu} onOpenGroup={id => onOpenGroup && onOpenGroup(id)} renderBot={r => row(r)}/> : null;
-    const dialogs = Org ? <Org.Dialogs bots={rows.map(r => r.bot)} onOpenBot={onOpenBot} onNewBot={onNewBot} onOpenGroup={id => onOpenGroup && onOpenGroup(id)}/> : null;
+    const dialogs = Org ? <Org.Dialogs bots={rows.map(r => r.bot)} onOpenBot={onOpenBot} onNewThread={onNewThread} onNewBot={onNewBot} onOpenGroup={id => onOpenGroup && onOpenGroup(id)}/> : null;
     const row = r => <div key={r.bot.id} role="listitem" className={'bm-bot' + (page === 'bot' && r.bot.id === activeBotId ? ' sel' : '') + (r.bot.paused ? ' paused' : '')} onClick={() => onOpenBot(r.bot.id)} onContextMenu={e => { e.preventDefault(); openMenu(e, menuFor(r.bot)); }}>
       <span className="bm-face"><Face bot={r.bot} size={40} state={r.state}/>{r.bot.paused && <span className="bm-pz"><Ic n="pause" s={10}/></span>}</span>
       <span className="bm-meta"><span className="bm-name"><span className="nm">{r.bot.name}</span>{advanced && r.bot.id === chiefId && <Ic n="crown" s={14} className="crown"/>}
         {advanced && r.bot.job && <span className="bm-role" title={r.bot.job}>{r.bot.job}</span>}
+        {r.computerOn && <span className="bm-pc-on" title={r.bot.name + "'s computer is on"} aria-label={r.bot.name + "'s computer is on"}><Ic n="monitor" s={12}/></span>}
         {/* OpenMausBot: Advanced shows the time on the selected row only; Simple shows none. */}
         {advanced && r.time && page === 'bot' && r.bot.id === activeBotId && <span className="bm-time">{r.time}</span>}
         <span className="bm-acts" onClick={e => e.stopPropagation()}>
@@ -131,9 +133,9 @@
         <span className={'bm-sub' + (r.live ? ' live' : '')}>{r.bot.paused ? 'Paused' : r.sub}</span></span>
       {r.unread && <span className="bm-udot"/>}
     </div>;
+    // Account and Settings live once, in the rail at the left (as in Vellum mode); the sidebar's own footer only
+    // holds what is Bots mode's: Advanced mode, its pages and Connect apps.
     const profileItems = [
-      {node:<div className="bm-menu-you"><span className="bm-avq">{(profileName || 'Y')[0]}</span><span>{profileName}</span></div>}, '-',
-      {icon:'gear', label:'Settings', kbd:'Ctrl ,', onClick:onSettings},
       {icon:'toggle', label:'Advanced mode', hint:'More tools in the sidebar', on:advanced, onClick:onToggleAdvanced}, '-',
       ...(!advanced ? [{icon:'inbox', label:'Inbox', onClick:onInbox}, {icon:'bolt', label:'Automations', onClick:onAutomations}, onPage && {icon:'users', label:'Team map', onClick:() => onPage('teammap')}, onPage && {icon:'rocket', label:'Published apps', onClick:() => onPage('published')}, '-'] : []),
       {icon:'plug', label:'Connect apps', onClick:onConnectApps},
@@ -147,7 +149,7 @@
         {body || others.map(row)}
       </div>
       {dialogs}
-      <div className="bm-foot"><button type="button" className="bm-avq dot" title="You" onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="user" s={16}/></button><button type="button" className="bm-connect" onClick={onConnectApps}>Connect apps</button></div>
+      <div className="bm-foot"><button type="button" className="bm-ib" title="Bots options" aria-label="Bots options" onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="dots" s={16}/></button><button type="button" className="bm-connect" onClick={onConnectApps}>Connect apps</button></div>
       {menuNode}
     </aside>;
     return <aside className="sidebar shell-conversations bm-side" aria-label="Bots">
@@ -165,10 +167,11 @@
         {toolsOpen && <nav aria-label="Tools" className="bm-tools-nav">
           <button type="button" className={'bm-tool' + (page === 'triggers' ? ' sel' : '')} aria-current={page === 'triggers' ? 'page' : undefined} onClick={onAutomations}><Ic n="bolt" s={16}/><span>Automations</span></button>
           {onPage && <button type="button" className={'bm-tool' + (page === 'teammap' ? ' sel' : '')} aria-current={page === 'teammap' ? 'page' : undefined} onClick={() => onPage('teammap')}><Ic n="users" s={16}/><span>Team map</span></button>}
+          {window.VellumBotApps && <button type="button" className="bm-tool" onClick={() => window.VellumBotApps.open()}><Ic n="apps" s={16}/><span>Apps</span></button>}
           {onPage && <button type="button" className={'bm-tool' + (page === 'published' ? ' sel' : '')} aria-current={page === 'published' ? 'page' : undefined} onClick={() => onPage('published')}><Ic n="rocket" s={16}/><span>Published apps</span></button>}
         </nav>}
       </div>
-      <div className="bm-foot"><button type="button" className="bm-avq" onClick={e => openMenu(e, profileItems, {up:true})}>{(profileName || 'Y')[0]}</button><span className="bm-you">{profileName}</span><button type="button" className="bm-ib" title="Settings" aria-label="Settings" onClick={onSettings}><Ic n="gear"/></button></div>
+      <div className="bm-foot"><button type="button" className="bm-foot-opts" aria-label="Bots options" onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="dots" s={16}/><span>Bots options</span></button></div>
       {menuNode}
     </aside>;
   }
@@ -231,7 +234,8 @@
         {modelSlot}
         <button type="button" className={'bm-ib' + (computerOpen ? ' on' : '') + (computerOn ? ' live' : '')} title={bot.name + "'s screen"} aria-pressed={computerOpen} onClick={onComputer}><Ic n="monitor"/></button>
         <button type="button" className="bm-ib" title="New thread  Ctrl T" aria-label="New thread" onClick={onNewThread}><Ic n="plus"/></button>
-        {advanced && <button type="button" className={'bm-ib' + (menuNode ? ' on' : '')} title="More" aria-label="More" aria-expanded={!!menuNode} onClick={more} onMouseEnter={hoverOpen} onMouseLeave={leave}><Ic n="dots"/></button>}
+        {/* The same ⋯ menu in Simple and Advanced mode; only Advanced opens it on hover (OpenMausBot). */}
+        <button type="button" className={'bm-ib' + (menuNode ? ' on' : '')} title="More" aria-label="More" aria-expanded={!!menuNode} onClick={more} onMouseEnter={advanced ? hoverOpen : undefined} onMouseLeave={advanced ? leave : undefined}><Ic n="dots"/></button>
       </div>
       {menuNode}
     </header>;

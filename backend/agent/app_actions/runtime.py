@@ -160,6 +160,7 @@ CONVERSATION_PIN_ACTION_ID = "conversation.pin"
 CONVERSATION_UNPIN_ACTION_ID = "conversation.unpin"
 CONVERSATION_RENAME_ACTION_ID = "conversation.rename"
 CONVERSATION_MESSAGE_EDIT_ACTION_ID = "conversation.message.edit"
+CONVERSATION_MESSAGE_FEEDBACK_ACTION_ID = "conversation.message.feedback"
 CONVERSATION_SPACE_ACTION_ID = "conversation.space.set"
 CONVERSATION_PROJECT_ACTION_ID = "conversation.project.set"
 PROJECT_CREATE_ACTION_ID = "project.create"
@@ -3759,6 +3760,7 @@ class AppActionRuntime:
         self._register(CONVERSATION_UNPIN_ACTION_ID, "Unpin conversation", self._unpin_conversation)
         self._register(CONVERSATION_RENAME_ACTION_ID, "Rename conversation", self._rename_conversation)
         self._register(CONVERSATION_MESSAGE_EDIT_ACTION_ID, "Edit request", self._edit_conversation_message)
+        self._register(CONVERSATION_MESSAGE_FEEDBACK_ACTION_ID, "Rate an answer", self._rate_conversation_message)
         self._register(CONVERSATION_SPACE_ACTION_ID, "Change conversation Space", self._set_conversation_space)
         self._register(CONVERSATION_PROJECT_ACTION_ID, "Move conversation to project", self._set_conversation_project)
         for action_id in (PROJECT_CREATE_ACTION_ID, PROJECT_UPDATE_ACTION_ID, PROJECT_REMOVE_ACTION_ID):
@@ -4106,6 +4108,40 @@ class AppActionRuntime:
             "changed": bool(mutation["changed"]), "target_kind": "conversation",
             "target_id": conversation_id, "target_revision": int(conversation.get("revision", 0)),
             "conversation": conversation, "message": "Request updated.",
+        }
+
+    def _rate_conversation_message(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Good / Not right on an answer. Vellum learns from it (agent.memory.signals)."""
+        from agent.memory import signals
+
+        arguments = dict(payload.get("arguments") or {})
+        context = AppActionContext.model_validate(payload.get("context"))
+        conversation_id = self._conversation_target(arguments, context)
+        message_id = str(arguments.get("message_id") or "")
+        vote = str(arguments.get("vote") or "")
+        reason = str(arguments.get("reason") or "")
+        mutation = self._conversation_service().set_message_feedback(
+            conversation_id, message_id, vote, reason, expected_revision=self._expected_target_revision(arguments))
+        conversation = mutation["conversation"]
+        thread_id = str(conversation.get("thread_id") or conversation_id)
+        if vote == "none":
+            signals.clear_vote(thread_id, message_id)
+        else:
+            answer = next((row for row in conversation.get("messages") or [] if str(row.get("id")) == message_id), {})
+            asked = ""
+            for row in conversation.get("messages") or []:
+                if str(row.get("id")) == message_id:
+                    break
+                if row.get("role") == "user":
+                    asked = str(row.get("text") or "")
+            signals.record("thumbs_up" if vote == "up" else "thumbs_down", thread_id=thread_id, message_id=message_id,
+                           note=reason, detail={"request": asked, "answer": str(answer.get("text") or "")})
+        return {
+            "changed": bool(mutation["changed"]), "target_kind": "conversation",
+            "target_id": conversation_id, "target_revision": int(conversation.get("revision", 0)),
+            "conversation": conversation,
+            "message": {"up": "Marked as good.", "down": "Marked as not right. Vellum will learn from it.",
+                        "none": "Rating removed."}[vote],
         }
 
     def _rename_conversation(self, payload: dict[str, Any]) -> dict[str, Any]:
@@ -4907,6 +4943,7 @@ class AppActionRuntime:
             (CONVERSATION_PIN_ACTION_ID, "Pin a chat", "Pin a conversation in the sidebar.", True, True, "none", {"conversation_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
             (CONVERSATION_UNPIN_ACTION_ID, "Unpin a chat", "Remove a conversation from the pinned group.", True, True, "none", {"conversation_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
             (CONVERSATION_RENAME_ACTION_ID, "Rename a chat", "Change a conversation title.", True, False, "none", {"conversation_id": {"type": "string"}, "title": {"type": "string", "minLength": 1, "maxLength": 160}, "target_revision": {"type": "integer"}, **reference}),
+            (CONVERSATION_MESSAGE_FEEDBACK_ACTION_ID, "Rate an answer", "Mark an answer as good or not right (with what was wrong), or take the rating back. Vellum learns from it.", False, False, "none", {"conversation_id": {"type": "string"}, "message_id": {"type": "string", "minLength": 1}, "vote": {"enum": ["up", "down", "none"]}, "reason": {"type": "string", "maxLength": 1000}, "target_revision": {"type": "integer"}}),
             (CONVERSATION_MESSAGE_EDIT_ACTION_ID, "Edit a request", "Correct a saved user message while retaining its sent timestamp and replies.", False, False, "none", {"conversation_id": {"type": "string"}, "message_id": {"type": "string", "minLength": 1}, "text": {"type": "string", "minLength": 1, "maxLength": 100000}, "target_revision": {"type": "integer"}}),
             (CONVERSATION_SPACE_ACTION_ID, "Change chat Space", "Move a conversation to a Space.", True, False, "none", {"conversation_id": {"type": "string"}, "assignment": {"enum": ["automatic", "manual"]}, "space_id": {"type": "string"}, "space_label": {"type": "string"}, "topic_id": {"type": "string"}, "topic_label": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
             (CONVERSATION_PROJECT_ACTION_ID, 'Move chat to project', 'Assign a conversation to a folder without changing its messages or memory Space.', True, False, 'none', {'conversation_id': {'type': 'string'}, 'project_id': {'type': ['string', 'null'], 'maxLength': 80}, 'target_revision': {'type': 'integer'}, **reference}),

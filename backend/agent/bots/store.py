@@ -39,6 +39,15 @@ RESERVED_IDS = frozenset({"vellum", "books", "x", "youtube", "memory", "research
 _ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 
 
+
+def _new_bot_reasoning() -> str:
+    try:
+        from agent.bots.place import new_bot_reasoning
+        value = new_bot_reasoning()
+    except Exception:  # noqa: BLE001 - a new bot always gets made
+        return "default"
+    return value if value in REASONING else "default"
+
 class BotError(ValueError):
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -139,7 +148,7 @@ class BotStore:
                 "role": preset["id"] if preset else None,
                 "engine": "vellum",
                 "model": None,
-                "reasoning": "default",
+                "reasoning": _new_bot_reasoning(),  # You and your bots > New bots > Effort for new bots
                 "works_on": "local",
                 "approval": "ask",
                 "paused": False,

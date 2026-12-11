@@ -18,6 +18,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from agent.memory.projects import same_project_chats
 from agent.memory.fts5 import FTS5Memory
 from agent.memory.quality import is_one_off_request, is_scaffold, junk_reason, user_words
 from agent.memory.provider_extensions import MemoryProviderExtensionManager, build_default_memory_provider_extensions
@@ -53,6 +54,14 @@ DEFAULT_MEMORY_SETTINGS: dict[str, bool | int] = {
     # Archived memories stay recallable until they are distilled and deleted.
     "use_archived_memories": True,
     "include_sensitive": False,
+    # A cloud model the user picked as Vellum's own brain may read private memories. Cloud coding agents
+    # (Claude Code, Codex, ACP) never do: they only get shareable memories and the chat's project.
+    "cloud_brain_private": True,
+    # When the local model can't do a task, a free cloud model finishes it (agent.handoffs), and Vellum
+    # saves the steps as a "Learned by Vellum" skill.
+    "handoff_enabled": True,
+    "learn_from_handoffs": True,
+    "handoff_model": "",
     # Retention: inferred memories and history archive after this many days,
     # then are distilled into a digest and permanently deleted.
     "archive_after_days": 30,
@@ -83,7 +92,11 @@ _MEMORY_ITEM_COLUMNS = {
     "suppressed": "INTEGER NOT NULL DEFAULT 0",
     # Relevance feedback from the "Recalled from memory" chip: +1 relevant, -1 not.
     "feedback_score": "INTEGER NOT NULL DEFAULT 0",
+    # Where a memory may go: "private" stays with Vellum (and a cloud brain the user allows), "shareable" may
+    # also go to cloud coding agents. "" is not labeled yet and counts as private until the labeling pass runs.
+    "sensitivity": "TEXT NOT NULL DEFAULT ''",
 }
+SENSITIVITIES = ("private", "shareable")
 
 
 class SQLiteMemoryStore:
@@ -250,11 +263,14 @@ class SQLiteMemoryStore:
         description: str = "",
         topic: str = "",
         origin: str = "inferred",
+        sensitivity: str = "",
     ) -> int:
         now = self._now()
         clean_scope = _normalize_scope(scope)
         if origin not in MEMORY_ORIGINS:
             origin = "inferred"
+        if sensitivity not in SENSITIVITIES:
+            sensitivity = ""
         title = title or _memory_title(text)
         topic = topic or _memory_topic(kind, text)
         with self._connect() as conn:
@@ -262,12 +278,12 @@ class SQLiteMemoryStore:
                 """
                 INSERT INTO memory_items (
                     scope, kind, text, status, source_thread_id, confidence, created_at, updated_at,
-                    title, description, topic, origin
+                    title, description, topic, origin, sensitivity
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (clean_scope, kind, text, status, source_thread_id, float(confidence), now, now,
-                 title, description or text[:200], topic, origin),
+                 title, description or text[:200], topic, origin, sensitivity),
             )
             return int(cursor.lastrowid)
 
@@ -303,6 +319,31 @@ class SQLiteMemoryStore:
                     (status,),
                 ).fetchall()
         return [_row_dict(row) for row in rows]
+
+    def list_unlabeled(self) -> list[dict[str, Any]]:
+        """Saved, then archived memories that have no sensitivity yet, newest first: the ones recall uses most."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM memory_items WHERE sensitivity = '' AND status IN ('saved', 'archived') "
+                "ORDER BY status = 'archived', id DESC"
+            ).fetchall()
+        return [_row_dict(row) for row in rows]
+
+    def set_labels(self, memory_id: int, *, scope: str | None = None, sensitivity: str | None = None) -> dict[str, Any]:
+        """Move a memory to another scope and/or mark it private or shareable."""
+        changes: dict[str, str] = {}
+        if scope is not None:
+            changes["scope"] = _normalize_scope(scope)
+        if sensitivity is not None:
+            if sensitivity not in SENSITIVITIES:
+                raise ValueError(f"sensitivity must be one of {', '.join(SENSITIVITIES)}")
+            changes["sensitivity"] = sensitivity
+        if changes:
+            assignments = ", ".join(f"{column} = ?" for column in changes)
+            with self._connect() as conn:
+                conn.execute(f"UPDATE memory_items SET {assignments} WHERE id = ?", (*changes.values(), int(memory_id)))
+            self.audit("labeled", int(memory_id), json.dumps(changes, sort_keys=True))
+        return self.get_memory(memory_id)
 
     def search_saved(self, query: str, *, limit: int = 8, scopes: list[str] | None = None) -> list[dict[str, Any]]:
         terms = _terms(query)
@@ -1013,7 +1054,11 @@ class MemoryOrchestrator:
         include_history: bool = True,
         include_external: bool = True,
         select_with_model: bool = False,
+        shareable_only: bool = False,
     ) -> dict[str, Any]:
+        """``shareable_only``: for a cloud coding agent. Only memories labeled shareable, from the scopes asked
+        for; nothing unlabeled or private, and none of the private sources (the user portrait, past chats,
+        the long-term engines, the overall summary)."""
         clean_query = query.strip()
         scopes = list(dict.fromkeys(read_scopes)) if read_scopes is not None else _packet_scopes(
             agent_name=agent_name,
@@ -1039,15 +1084,19 @@ class MemoryOrchestrator:
                 # Keep the existing scope policy; do not read global history.
                 baseline_scopes.append('agent:MusicAgent')
             if select_with_model:
-                saved, recall_method = self._select_for_prompt(clean_query, scopes, baseline_scopes, settings)
+                saved, recall_method = self._select_for_prompt(clean_query, scopes, baseline_scopes, settings,
+                                                               shareable_only=shareable_only)
             else:
-                baseline = _durable_memories(self.store.list_saved(scopes=baseline_scopes))[:4] if baseline_scopes else []
-                matched = _durable_memories(self.store.search_saved(clean_query, limit=12, scopes=scopes))
+                keep = _shareable if shareable_only else (lambda items: items)
+                baseline = keep(_durable_memories(self.store.list_saved(scopes=baseline_scopes)))[:4] if baseline_scopes else []
+                matched = keep(_durable_memories(self.store.search_saved(clean_query, limit=40 if shareable_only else 12, scopes=scopes)))
                 saved = _dedupe_memories([*baseline, *matched])[:8]
                 recall_method = "keyword"
         strict_profile_scope = read_scopes is not None
+        if shareable_only:
+            live_honcho, include_history, include_external = False, False, False
         docs = (
-            self.fts5.search(_memory_search_query(clean_query), limit=5)
+            same_project_chats(self.fts5.search(_memory_search_query(clean_query), limit=15), active_project)[:5]
             if include_history and settings.get("reference_history_enabled", True) and not strict_profile_scope
             else []
         )
@@ -1061,7 +1110,7 @@ class MemoryOrchestrator:
             except Exception:
                 honcho_context = ""
         docs = docs or (
-            self.fts5.recent_documents(limit=5)
+            same_project_chats(self.fts5.recent_documents(limit=15), active_project)[:5]
             if include_history and settings.get("reference_history_enabled", True) and not strict_profile_scope
             else []
         )
@@ -1072,8 +1121,8 @@ class MemoryOrchestrator:
         )
         packet = {
             "global_summary": (
-                _safe_global_summary(self.store)
-                if self.store is not None and (not strict_profile_scope or "global" in scopes)
+                _safe_global_summary(self.store, skip={_norm(str(item.get("text") or "")) for item in saved})
+                if self.store is not None and not shareable_only and (not strict_profile_scope or "global" in scopes)
                 else ""
             ),
             "saved_memories": saved,
@@ -1095,11 +1144,11 @@ class MemoryOrchestrator:
             from agent.memory.summary import in_past, is_memory_question, overview
 
             about_memory = is_memory_question(clean_query)
-            if about_memory:
+            if about_memory and not shareable_only:
                 packet["memory_overview"] = overview(self)
                 packet["global_summary"] = ""  # the overview covers it
             # Chat history and the long-term engines still hold the old wording.
-            outdated = self.store.list_outdated()
+            outdated = _shareable(self.store.list_outdated()) if shareable_only else self.store.list_outdated()
             outdated = outdated[:8] if about_memory else keyword_rank(clean_query, outdated, limit=4)
             packet["outdated"] = "\n".join(f"- {in_past(str(item['text']))}" for item in outdated)
         if cloud_safe:
@@ -1107,7 +1156,7 @@ class MemoryOrchestrator:
         return packet
 
     def _select_for_prompt(self, query: str, scopes: list[str], baseline_scopes: list[str],
-                           settings: dict[str, Any]) -> tuple[list[dict[str, Any]], str]:
+                           settings: dict[str, Any], *, shareable_only: bool = False) -> tuple[list[dict[str, Any]], str]:
         """Standing rules always apply; a small model picks up to 5 more.
 
         Pinned memories, preferences and corrections act like an always-loaded
@@ -1119,18 +1168,22 @@ class MemoryOrchestrator:
         assert self.store is not None
         # Standing memories ride along with every message (like custom instructions);
         # they're marked so the chat doesn't show them as "recalled" each time.
-        standing = [
-            {**item, "standing": True}
-            for item in _durable_memories(self.store.list_saved(scopes=baseline_scopes))
-            if item.get("pinned") or item.get("kind") in {"preference", "correction"}
-        ][:6] if baseline_scopes else []
+        keep = _shareable if shareable_only else (lambda items: items)
+        baseline = keep(_durable_memories(self.store.list_saved(scopes=baseline_scopes))) if baseline_scopes else []
+        # Lessons (corrections) have their own places: newer preferences never push them out.
+        rules = [item for item in baseline if item.get("pinned") or item.get("kind") == "preference"][:STANDING_RULES]
+        # What the user wants to be called rides along too: "address me by my first name" needs the name.
+        rules += [item for item in baseline if item.get("kind") == "fact" and not item.get("pinned")
+                  and _USER_NAME_RE.search(str(item.get("text") or ""))][:2]
+        lessons = [item for item in baseline if not item.get("pinned") and item.get("kind") == "correction"][:STANDING_LESSONS]
+        standing = [{**item, "standing": True} for item in (*rules, *lessons)]
         standing_ids = {item["id"] for item in standing}
-        pool = _durable_memories(self.store.list_saved(scopes=scopes))
+        pool = keep(_durable_memories(self.store.list_saved(scopes=scopes)))
         if settings.get("use_archived_memories", True):
-            pool += _durable_memories(self.store.list_archived(scopes=scopes))
+            pool += keep(_durable_memories(self.store.list_archived(scopes=scopes)))
         pool = [item for item in pool if item["id"] not in standing_ids]
         chosen, method = select_relevant_memories(query, pool, limit=5)
-        selected = _dedupe_memories([*standing, *chosen])[:10]
+        selected = _dedupe_memories([*standing, *chosen])[:STANDING_RULES + STANDING_LESSONS + 7]
         if not method.startswith("cached"):
             self.store.mark_used([item["id"] for item in chosen])
         return selected, method
@@ -1229,7 +1282,10 @@ class MemoryOrchestrator:
     def build_context_pack(self, *, thread_id: str, query: str, agent_name: str = "VellumAgent") -> dict[str, Any]:
         clean_query = query.strip()
         resolved = self.resolved_cache.get(clean_query) or self.resolved_cache.find_related(clean_query)
-        docs = self.fts5.search(_memory_search_query(clean_query), limit=5)
+        from agent.memory.projects import project_of_thread
+
+        docs = same_project_chats(self.fts5.search(_memory_search_query(clean_query), limit=15),
+                                  project_of_thread(thread_id))[:5]
         cards = self.memory_service.build_context_pack(
             {"query": clean_query, "thread_id": thread_id, "agent_name": agent_name}
         ).get("cards", [])
@@ -1655,19 +1711,41 @@ def _is_durable_memory_text(text: str, *, explicit: bool = False) -> bool:
     return True
 
 
+def _shareable(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Only memories labeled shareable: unlabeled ones count as private."""
+    return [item for item in memories if item.get("sensitivity") == "shareable"]
+
+
+# Standing memories that ride along with every message: pinned memories and preferences, and lessons.
+STANDING_RULES = 6
+STANDING_LESSONS = 8
+# A saved fact that says what the user is called ("Preferred name: ...", "My name is ...", "Call me ...").
+_USER_NAME_RE = re.compile(r"\b(?:preferred|professional|first|full|nick)\w*\W{0,3}(?:\w+\W{1,3}){0,2}name\b|\bmy name is\b"
+                           r"|\bcall me\b|\bname is\b", re.I)
+
+
 def _durable_memories(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
         item for item in memories
-        if not item.get("suppressed") and _is_durable_memory_text(str(item.get("text") or ""))
-        and not junk_reason(item)
+        if not item.get("suppressed") and not junk_reason(item)
+        # Rules and preferences are saved as statements: "When a connector fails, ..." is not a question.
+        and _is_durable_memory_text(str(item.get("text") or ""), explicit=item.get("kind") in {"preference", "correction"})
     ]
 
 
-def _safe_global_summary(store: SQLiteMemoryStore, *, use_stored_fallback: bool = True) -> str:
+def _safe_global_summary(store: SQLiteMemoryStore, *, use_stored_fallback: bool = True,
+                         skip: set[str] | frozenset[str] = frozenset()) -> str:
+    """``skip``: memories the prompt already carries (normalized text), so they are not said twice."""
     stored = store.global_summary().strip()
     if use_stored_fallback and stored and not _MEMORY_NOISE_RE.search(stored):
-        return stored
-    shared = _durable_memories(store.list_saved(scopes=["global", "user_profile", "shared"]))
+        if not skip:
+            return stored
+        # A stored summary written as "- kind: text" lines drops the lines the prompt already carries.
+        kept = [line for line in stored.splitlines()
+                if _norm(re.sub(r"^\s*-\s*(?:[a-z_]+:\s*)?", "", line)) not in skip]
+        return "\n".join(kept).strip()
+    shared = [item for item in _durable_memories(store.list_saved(scopes=["global", "user_profile", "shared"]))
+              if _norm(str(item.get("text") or "")) not in skip]
     if shared:
         return _summarize_memories(shared)
     return ""

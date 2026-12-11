@@ -8,6 +8,112 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-11
+  area: memory
+  summary: "Lessons now have to prove themselves: before keeping one, Vellum replays the request it got wrong (as a plan; nothing runs) with and without the lesson, and keeps it only if it fixes what you objected to. A lesson that later leads to a reply you correct is retired. The Dream journal says what was tested, tried but not kept, or retired, with Undo or Bring it back. Vellum also now always knows the name you saved, so it can address you by it, and the memory it reads no longer repeats rules it was already given."
+  where: Memory > Growth > Dream journal
+- date: 2026-12-11
+  area: memory
+  summary: "Vellum now learns from your corrections within minutes instead of only overnight: a couple of minutes after you stop chatting, a Not right (with what was wrong), a regenerated answer, an edited request or a mid-answer correction is read and turned into a lesson when there is one. Lessons appear in Growth > Dream journal marked From your feedback, with Undo this lesson, and always reach the model as rules, ahead of other memories."
+  where: Memory > Growth > Dream journal
+- date: 2026-12-11
+  area: chat
+  summary: "Vellum's answers now show the day and time they finished, like your messages do. Good and Not right on an answer are saved (they stay lit after a reload) and Vellum learns from them; Not right asks, optionally, what was wrong. Regenerating an answer, editing a request you sent, a message sent while Vellum is still answering, a learned skill marked Didn't work, and hand-offs to another model are also recorded for learning."
+  where: Under each answer in a chat (the row with Copy, Good, Not right and Regenerate)
+- date: 2026-12-11
+  area: bots
+  summary: >-
+    Bots Settings now work like OpenMausBot's and save to this computer. You and your bots
+    keeps your name, email, photo, About me and Rules for every bot, and every bot reads them;
+    Effort for new bots sets a new bot's thinking level; Limits set the group-turn stop, the app
+    tool time limit and how many of a bot's threads run at once (extra messages wait for a free
+    slot). Devices shows a You're here card, this computer's name, the Tailscale private network
+    check, Keep this computer awake and Use this computer as an always-on home. Spending adds up
+    real turns by provider with a daily chart and CSV export. Import & export makes and restores a
+    password-protected backup of your bots. Data shows the bots' files and cleans up old routine
+    run logs. This computer adds a sidebar picture; This app has a Privacy page; General has Open
+    at login. Rows Vellum can't act on yet say "Not in Vellum yet" instead of pretending.
+  where: Bots mode > Settings
+  removed: Local-only switches that saved nothing (Automatic recovery, Backup provider and model, Decision model, Image generation, Repeat computer tasks without AI).
+
+- date: 2026-12-11
+  area: bots
+  summary: "A bot whose private desktop is on shows a small screen badge beside its name in the Bots sidebar, even with its computer panel closed (closing the panel never turns the desktop off). Desktops left on when Vellum restarts go back on the 30-minute idle clock, so an unused one always turns itself off."
+  where: Bots mode sidebar
+- date: 2026-12-11
+  area: bots
+  summary: "Bots tidy-up: a bot's sidebar row shows it working while one of its routines runs, and the report lands within seconds; a one-time routine keeps no on/off switch while Run now works on it; bots are told where they work, so a This computer bot takes a screenshot when asked about the screen; the sidebar footer holds only Bots options (Advanced mode, pages, Connect apps) because account and Settings stay in the rail; New chat starts a fresh conversation with the chosen bot; Templates opens the starting roles in both modes; the chat header has the same More menu in Simple and Advanced mode; built-in bots list every Advanced panel section and say which ones come with them."
+  where: Bots mode sidebar, a bot's chat header and its Advanced panel, Automations
+- date: 2026-12-11
+  area: bots
+  summary: "Bot fixes: Connect apps in Simple mode opens the bots' own Apps window; the Edit routine window is solid; Run logs (bot panel, computer panel, chat) opens the Automations page at that routine's runs; Run now always reports, and a routine's title is part of its task; a bot working on This computer shows a live picture of the screen; the sidebar toggle works in Bots mode after visiting Music, YouTube, Plugins or Scheduled; Vellum's browser pane no longer follows you into Bots mode."
+  where: Bots mode sidebar, a bot's computer panel (Screen and Routines tabs), Automations
+- date: 2026-12-11
+  area: bots
+  summary: >-
+    A bot's "Send to {app}?" card now shows inside its own chat (Don't send / Always allow / Send), and the
+    window-wide approval box leaves it to that chat when it is open. Always allow sends it and stops the bot asking
+    about that tool (listed in its Access > Always allowed). MCP servers at a URL that need a sign-in show
+    "Needs sign-in" with a Sign in button that opens the server's page in the browser; once back they show
+    "Signed in" and a Sign out button. A bot never opens a sign-in page by itself.
+  where: A bot's chat; Bots > Tools > Apps > MCP servers; a bot's settings > Access > Always allowed
+
+- date: 2026-12-11
+  area: bots
+  summary: >-
+    Bots have their own MCP servers: the bots' Apps window has an MCP servers view (add a server by URL or by
+    command, with hidden headers or environment values; Test, on/off, edit, remove), and each bot switches servers
+    on or off in Advanced Access > MCP servers or Simple Computer > Apps it can use. A bot sending an email, message,
+    post, invite or payment through a connected app or MCP server now shows a "Send to {app}?" card with what it
+    will send (Don't send / Send), unless its Sending on your behalf rule is Send without asking.
+  where: Bots > Tools > Apps > MCP servers; a bot's settings > Access > MCP servers and Sending on your behalf
+
+- date: 2026-12-11
+  area: bots
+  summary: >-
+    Bots have their own connected apps, through the person's own Composio account (Composio Connect, a ck_ key kept
+    in the system credential store), apart from Vellum's Plugins: nothing Vellum has connected carries over, and
+    connecting an app for bots never touches Vellum's sign-ins. The Apps window (Tools, Apps in the bots sidebar;
+    or Connect an app from a bot's settings) lists apps with search and categories, Connect opens Composio's
+    sign-in page in the browser and the tile turns Connected by itself; Disconnect removes it. Each bot switches
+    apps on one by one - Advanced mode, Access, Connected apps; Simple mode, Computer, Apps it can use - and then
+    gets apps_find, apps_tool_schemas and apps_run, which run only the tools of its own switched-on apps.
+    Built-in bots (X, YouTube...) keep their specialist tools. Bots' own MCP servers are not built yet.
+  where: Bots mode - sidebar Tools, Apps; a bot's panel (Access, Connected apps; Simple mode Computer, Apps it can use)
+
+- date: 2026-12-10
+  area: bots
+  summary: Each bot now works with its own tools, prompt and memory instead of Vellum's, after OpenMausBot. A built-in bot (X, YouTube, Books, Sports, Music, Calendar, Browser, Discord, Memory) has only its specialist's tools, so the X bot only reaches X. Your own bots have planning and their memory, plus what their Access settings allow - Browser (web search and reading pages), Images, Connected apps (with the Email group) and their computer (Works on). Vellum's settings, skills, chats and plugin tools, and Vellum's personal memory, stay out of every bot. A bot's prompt is its name, job, your instructions and its own MEMORY.md; it saves lasting facts there itself, and Vellum's quick answers no longer answer for a bot. Vellum still uses the bots - it hands X or YouTube questions to those bots' specialists, and can hand a task to one of your bots by name (ask_bot) and get its answer back. A bot's settings (Access, Soul reply style, memory switches, voice and the rest) are kept by Vellum instead of this device; settings saved on this device before are moved up once. Memory is real files in the bot's folder - MEMORY.md and topic files - with every change, yours, the bot's or one made outside Vellum, listed under Changes with Undo; Show in file manager and Open in Obsidian work. Claude Code and Codex bots run in the working folder chosen in Access and can edit their notes there. The Inbox lists only bots - their approvals, finished routine reports and failed runs - and no longer Vellum's own notifications such as YouTube or Scheduled tasks; a finished report opens the bot's chat, and the panel follows OpenMausBot's look (expand button, two filters, Read threads as Bot · Read · time). In Simple mode the bot panel uses the same saved settings (Where it works, Browser, Working folder), and What it remembers shows the bot's real notes as OpenMausBot does - Everywhere (MEMORY.md) and each topic file as text you edit in place, saved as you type; the row says Off or Nothing yet. Memory upkeep and Tidy up now are not built yet.
+  where: Bots mode - a bot's chat; a bot's panel (Access, Soul, Memory; in Simple mode Details, What it remembers, and the Computer tab); the computer panel's Works on; the Inbox panel; Vellum's chat (ask for a bot by name).
+- date: 2026-12-10
+  area: bots
+  summary: Bots' group chats now answer, and departments and the Team map are kept by Vellum instead of the browser. In a group chat, bots you @mention answer (by name, by department, or @everyone); otherwise its setting decides - one bot, everyone, only mentioned bots, or Auto, where a model picks who the message is for. Each bot answers in turn and sees what was said since it last spoke, a bot can bring a teammate in with @Name (up to three hand-offs), "(pass)" posts nothing, and Stop ends a round. A group chat's settings set who answers, how many turns each bot takes per message (1-5) and shared instructions. A department has shared instructions that every bot in it reads in all its chats. Deleting a bot takes it out of its department and group chats. Bots can make and change departments and group chats, or post in one, when asked in chat. Department memory, shared desktops and importing a team are not available yet.
+  where: Bots mode sidebar (departments, group chats and their menus); a group chat's name button for its settings; Team map, a department's menu, Shared instructions.
+- date: 2026-12-10
+  area: bots
+  summary: Bots' routines now really run. A routine belongs to one bot and runs on its schedule (once, daily or weekdays, every N minutes, monthly, yearly or a cron rule) while Vellum is open; each run is an ordinary turn of that bot on its own engine, and its report is posted in the bot's chat (a run with nothing to tell posts nothing). After the computer slept, the newest missed run still goes if it is under 12 hours late and the rest show as one Missed row. A failed run is retried once, a run stops at its limit (3 hours by default), and a failed or missed run marks the routine Needs you until it is opened. Run now works. A bot can add, change, pause, run or delete its routines when asked in chat. Deleting a bot deletes its routines. Routines saved on this device before are moved into Vellum once. This is Bots mode only; Vellum's Scheduled tasks are unchanged.
+  where: Bots mode, Automations (list, calendar and the routine drawer); a bot's panel, Routines; or ask the bot in its chat.
+- date: 2026-12-10
+  area: chat
+  summary: Hand-offs can go to the user's coding agents, and a failed hand-off passes to the next model. Settings has a Hand-off model choice (only hand-offs use it, never the chat's own model). Automatic tries Claude Haiku through Claude Code, then a Luna model through Codex, then free OpenRouter models; the user can pick any coding-agent model or cloud model instead, and it is tried first. When the model taking over errors, is rate limited or signed out, or its tool calls keep failing, the next one takes over and the chip reads "Solved by <model> after <model> stopped"; when every one fails the answer says what was tried and the chip reads "Couldn't hand off". A coding agent gets a brief of the turn and Vellum's tools, never memories. Learned skills now check the installed skills first (a connector's own skill is used instead of a copy, shown as "Already had skill"), record the connector tools they use, and are Paused, hidden from the model, while that connector is off.
+  where: Settings, Personalization, Memory, Hand-off model (under Hand off hard tasks); a handed-off answer's footer; Plugins, Skills, Learned by Vellum (Paused pill and detail).
+- date: 2026-12-10
+  area: chat
+  summary: When the local model can't do a task (it calls hand_off, or its tool calls keep failing), a free cloud model finishes the turn with the same tools. The live status line says "Handed to <model> · <why>". Under the answer, chips show who solved it, what was shared (opens Sent / Kept on this computer) and the skill Vellum saved from it. The saved skill is listed under Skills as "Learned by Vellum" (Learning, then "<local model> handles it" after three wins, or Retired when it keeps failing), and its detail can stop, resume, delete it or switch it Private / Shareable (private skills are never given to coding agents). When a later answer uses one, a "Used skill" chip asks Worked / Didn't work. The Memory Growth tab has a "What <local model> can do on its own" card, and the dream journal mentions new and graduated skills. The old escalate_to_cloud tool, which saved notes to the retired Obsidian vault, is gone.
+  where: A chat answer's footer; Plugins, Skills, Learned by Vellum; Memory page, Growth tab; Settings, Personalization, Memory (Hand off hard tasks, Learn skills from hand-offs).
+  removed: escalate_to_cloud tool
+- date: 2026-12-10
+  area: memory
+  summary: Dreaming now uses the memory model. Each night (2 AM, or "Consolidate memories now" on the Memory page, which carries on in the background) it labels new memories, folds duplicate memories into the clearest one, archives memories a newer one makes untrue (a guess never overrules what the user said; pinned memories are never touched), reads recent conversations where a reply failed or went back and forth and saves a standing lesson when one would have avoided it, then writes a short journal entry. It stops when the user comes back or the model is away and carries on the next night. Past-chat search also stays inside a chat's project now - a chat with no project only searches chats with no project.
+  where: Memory page, Growth tab, Dream journal (with "Undo this night" on the latest entry); Memory page menu, Consolidate memories now; Automations, Memory dreaming.
+- date: 2026-12-10
+  area: memory
+  summary: Memories are sorted by project and by who may see them. A chat working in a project folder reads that project's memories plus personal memory, and never another project's; a chat with no folder never sees project memories. Each memory is Private (only Vellum) or Shareable (coding agents may see it too). Claude Code, Codex and ACP agents only ever get shareable memories and their chat's project. A cloud model picked as Vellum's own brain gets private memories too unless "Private memories for cloud models" is off. Older memories are sorted by the local model a few at a time after learning runs, and one-off requests saved as memories are archived (Undo cleanup restores them).
+  where: A chat's Activity panel, Memory (grouped as This project and About you, with a Private/Shareable switch); Settings, Personalization, Memory.
+- date: 2026-12-10
+  area: models
+  summary: Claude Code, Codex and ACP agents answering in Vellum now have every tool Vellum's own model has - connected services such as Slack, Linear, Notion, GitHub and Gmail, skills, specialists and computer use - instead of eleven. The everyday tools are listed; the rest are found with tool_search and run with tool_call. ACP agents that cannot reach Vellum over HTTP get the tools through a small local relay. They also answer as Vellum (or as the bot whose chat it is), saying which model and account they run on when asked, instead of calling themselves Claude Code or Codex.
+  where: Any chat answered by a Claude, ChatGPT (Codex) or ACP account.
 - date: 2026-12-09
   area: chat
   summary: A chat has an Activity panel, as in the Claude desktop app. It shows background work, terminals and previews; the chat's changes and pull request; how full the context window is; the instruction files the answering app reads; Vellum's memory; connectors; and the computer, folder, branch and model. Sections can be dragged into any order. Instructions open an editor for everyone on the project, only the user, or personal instructions, with Draft for me; Memory opens a list where saved memories can be edited or deleted.

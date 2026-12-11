@@ -123,6 +123,8 @@ MEMORY_CORRECTION_CREATE_ACTION_ID = "memory.correction.create"
 MEMORY_IMPORT_APPLY_ACTION_ID = "memory.import.apply"
 MEMORY_CLEANUP_PREVIEW_ACTION_ID = "memory.cleanup.preview"
 MEMORY_CLEANUP_RUN_ACTION_ID = "memory.cleanup.run"
+LEARNED_SKILL_UPDATE_ACTION_ID = "skills.learned.update"
+LEARNED_SKILL_FEEDBACK_ACTION_ID = "skills.learned.feedback"
 PROVIDER_CREDENTIAL_CONFIGURE_ACTION_ID = "provider.credential.configure"
 ROUTING_POLICY_SET_ACTION_ID = "llm.routing.policy.set"
 ROUTING_MODEL_POLICY_SET_ACTION_ID = "llm.routing.model_policy.set"
@@ -160,6 +162,8 @@ SETTINGS_RUNTIME_ACTION_IDS = frozenset({
     MEMORY_IMPORT_APPLY_ACTION_ID,
     MEMORY_CLEANUP_PREVIEW_ACTION_ID,
     MEMORY_CLEANUP_RUN_ACTION_ID,
+    LEARNED_SKILL_UPDATE_ACTION_ID,
+    LEARNED_SKILL_FEEDBACK_ACTION_ID,
     PROVIDER_CREDENTIAL_CONFIGURE_ACTION_ID,
     ROUTING_POLICY_SET_ACTION_ID,
     ROUTING_MODEL_POLICY_SET_ACTION_ID,
@@ -186,6 +190,23 @@ CONFIRMED_SETTINGS_RUNTIME_ACTION_IDS = frozenset({
     ROUTING_CREDENTIAL_REMOVE_ACTION_ID,
 })
 
+_MEMORY_TEXT_SETTING_KEYS = frozenset({"handoff_model"})
+
+
+def _valid_handoff_model(value: Any) -> bool:
+    """"" (Automatic) or one of the hand-off choices Settings lists."""
+    if not isinstance(value, str) or len(value) > 200:
+        return False
+    if not value.strip():
+        return True
+    try:
+        from agent import handoffs
+
+        return any(row["value"] == value.strip() for row in handoffs.options()["options"] if row.get("group") != "missing")
+    except Exception:  # noqa: BLE001 - choices unreadable: refuse rather than store junk
+        return False
+
+
 _MEMORY_SETTING_KEYS = frozenset({
     "memory_enabled",
     "dreaming_enabled",
@@ -194,6 +215,10 @@ _MEMORY_SETTING_KEYS = frozenset({
     "auto_archive_enabled",
     "use_archived_memories",
     "include_sensitive",
+    "cloud_brain_private",
+    "handoff_enabled",
+    "learn_from_handoffs",
+    "handoff_model",
     "archive_after_days",
     "delete_after_days",
 })
@@ -255,6 +280,7 @@ class SettingsRuntimeActionService:
         memory_dreaming_runner: Callable[[], dict[str, Any]],
         conversation_memory_importer: Callable[[int | None], dict[str, int]],
         memory_cleaner: Callable[[str], dict[str, Any]] | None = None,
+        memory_dream_undoer: Callable[[], dict[str, Any]] | None = None,
         provider_selection_resumer: Callable[[str, AppActionContext], dict[str, Any]] | None = None,
         dictation_store_provider: Callable[[], Any] | None = None,
         config_writer: Callable[[str, str], None] | None = None,
@@ -267,6 +293,7 @@ class SettingsRuntimeActionService:
         self._memory_dreaming_runner = memory_dreaming_runner
         self._conversation_memory_importer = conversation_memory_importer
         self._memory_cleaner = memory_cleaner
+        self._memory_dream_undoer = memory_dream_undoer
         self._provider_selection_resumer = provider_selection_resumer
         self._dictation_store_provider = dictation_store_provider
         self._config_writer = config_writer
@@ -345,12 +372,18 @@ class SettingsRuntimeActionService:
             return self._delete_memory(arguments)
         if action_id == MEMORY_DREAMING_RUN_ACTION_ID:
             self._require_confirmation(confirmed)
+            if arguments.get("undo") is True:
+                return self._undo_memory_dream()
             return self._run_memory_dreaming()
         if action_id == MEMORY_CONVERSATIONS_IMPORT_ACTION_ID:
             self._require_confirmation(confirmed)
             return self._import_conversation_memories(arguments)
         if action_id == MEMORY_CLEANUP_PREVIEW_ACTION_ID:
             return self._clean_up_memory("preview")
+        if action_id == LEARNED_SKILL_UPDATE_ACTION_ID:
+            return _update_learned_skill(arguments)
+        if action_id == LEARNED_SKILL_FEEDBACK_ACTION_ID:
+            return _learned_skill_feedback(arguments)
         if action_id == MEMORY_CLEANUP_RUN_ACTION_ID:
             self._require_confirmation(confirmed)
             return self._clean_up_memory("undo" if arguments.get("undo") is True else "apply")
@@ -660,12 +693,14 @@ class SettingsRuntimeActionService:
         invalid = [
             key for key, value in patch.items()
             if (key in _MEMORY_NUMERIC_SETTING_KEYS and (isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 3650))
-            or (key not in _MEMORY_NUMERIC_SETTING_KEYS and not isinstance(value, bool))
+            or (key in _MEMORY_TEXT_SETTING_KEYS and not _valid_handoff_model(value))
+            or (key not in _MEMORY_NUMERIC_SETTING_KEYS | _MEMORY_TEXT_SETTING_KEYS and not isinstance(value, bool))
         ]
         if invalid:
             raise SettingsRuntimeActionError(
                 "INVALID_ACTION_ARGUMENTS",
-                "Memory toggles must be true or false and retention days a whole number from 1 to 3650: "
+                "Memory toggles must be true or false, retention days a whole number from 1 to 3650, and the "
+                "hand-off model \"\" (Automatic) or a model listed under Hand-off model: "
                 + ", ".join(sorted(invalid)),
             )
         store = self._memory_store_provider()
@@ -678,6 +713,10 @@ class SettingsRuntimeActionService:
         previous = dict(store.get_settings())
         changed_patch = {key: value for key, value in patch.items() if previous.get(key) != value}
         settings = dict(store.update_settings(changed_patch)) if changed_patch else previous
+        if "handoff_model" in changed_patch:
+            from agent import handoffs
+
+            handoffs.forget_choices()
         return {
             "changed": bool(changed_patch),
             "settings": settings,
@@ -812,13 +851,22 @@ class SettingsRuntimeActionService:
         memory_id = self._memory_id(arguments)
         text = arguments.get("text")
         kind = arguments.get("kind")
-        if text is None and kind is None:
-            raise SettingsRuntimeActionError("INVALID_ACTION_ARGUMENTS", "text or kind is required")
+        scope = arguments.get("scope")
+        sensitivity = arguments.get("sensitivity")
+        if text is None and kind is None and scope is None and sensitivity is None:
+            raise SettingsRuntimeActionError("INVALID_ACTION_ARGUMENTS", "text, kind, scope or sensitivity is required")
         try:
-            memory = self._memory_store().update(
+            store = self._memory_store()
+            if text is not None or kind is not None:
+                store.update(
+                    memory_id,
+                    text=str(text).strip() if text is not None else None,
+                    kind=str(kind).strip() if kind is not None else None,
+                )
+            memory = store.set_labels(
                 memory_id,
-                text=str(text).strip() if text is not None else None,
-                kind=str(kind).strip() if kind is not None else None,
+                scope=str(scope).strip() if scope else None,
+                sensitivity=str(sensitivity).strip() if sensitivity is not None else None,
             )
         except KeyError as exc:
             raise SettingsRuntimeActionError("MEMORY_NOT_FOUND", "Memory not found.", unavailable=True) from exc
@@ -900,6 +948,16 @@ class SettingsRuntimeActionService:
             "_target_id": "dreaming",
             "_message": "Memory dreaming completed.",
         }
+
+    def _undo_memory_dream(self) -> dict[str, Any]:
+        """Undo the latest dream: what it archived comes back, the lessons it added are archived."""
+        if self._memory_dream_undoer is None:
+            raise SettingsRuntimeActionError("MEMORY_UNAVAILABLE", "Memory is unavailable.", unavailable=True)
+        result = dict(self._memory_dream_undoer() or {})
+        restored, lessons = int(result.get("restored") or 0), int(result.get("lessons_archived") or 0)
+        return {"changed": bool(restored or lessons), "restored": restored, "lessons_archived": lessons,
+                "_target_kind": "memory_runtime", "_target_id": "dreaming",
+                "_message": "The last dream was undone." if restored or lessons else "Nothing to undo."}
 
     def _clean_up_memory(self, mode: str) -> dict[str, Any]:
         """Count, archive, or restore memories that are prompt scaffolding or one-off requests."""
@@ -1337,7 +1395,9 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
             "operation_bound",
             {
                 "patch": {"type": "object"},
-                **{key: ({"type": "integer", "minimum": 1, "maximum": 3650} if key in _MEMORY_NUMERIC_SETTING_KEYS else {"type": "boolean"})
+                **{key: ({"type": "integer", "minimum": 1, "maximum": 3650} if key in _MEMORY_NUMERIC_SETTING_KEYS
+                         else {"type": "string", "description": "\"\" for Automatic, or a model id from GET /api/handoffs/models"}
+                         if key in _MEMORY_TEXT_SETTING_KEYS else {"type": "boolean"})
                    for key in sorted(_MEMORY_SETTING_KEYS)},
             },
             "settings-memory",
@@ -1354,10 +1414,11 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
         (
             MEMORY_ENTRY_UPDATE_ACTION_ID,
             "Update a memory",
-            "Update the text or kind of a saved memory.",
+            "Update the text or kind of a saved memory, move it to personal memory or a project (scope), or mark it private or shareable (sensitivity).",
             "user",
             "none",
-            {"memory_id": {"type": "integer"}, "text": {"type": "string"}, "kind": {"type": "string"}},
+            {"memory_id": {"type": "integer"}, "text": {"type": "string"}, "kind": {"type": "string"},
+             "scope": {"type": "string"}, "sensitivity": {"type": "string", "enum": ["private", "shareable"]}},
             "settings-memory",
         ),
         (
@@ -1390,11 +1451,33 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
         (
             MEMORY_DREAMING_RUN_ACTION_ID,
             "Run memory dreaming",
-            "Consolidate recent conversations into durable memories without returning memory content.",
+            "Consolidate recent conversations into durable memories without returning memory content; "
+            "the memory model then merges duplicates, learns lessons and writes a journal entry in the "
+            "background. With undo, take back the latest dream.",
             "user",
             "operation_bound",
-            {},
+            {"undo": {"type": "boolean"}},
             "memory-dreaming",
+        ),
+        (
+            LEARNED_SKILL_UPDATE_ACTION_ID,
+            "Change a learned skill",
+            "Stop using, use again, delete, or mark private or shareable a skill Vellum learned from a hand-off "
+            "(Skills > Learned by Vellum). Private skills are never given to coding agents.",
+            "user",
+            "none",
+            {"name": {"type": "string"}, "change": {"type": "string", "enum": ["stop", "resume", "delete", "private", "shareable"]}},
+            "skills-learned",
+        ),
+        (
+            LEARNED_SKILL_FEEDBACK_ACTION_ID,
+            "Rate a learned skill use",
+            "Say whether a learned skill worked when it was used in a chat. Three wins and the local model "
+            "handles the task on its own; repeated failures retire the skill so the task is handed off again.",
+            "user",
+            "none",
+            {"use_id": {"type": "string"}, "worked": {"type": "boolean"}},
+            "skills-learned",
         ),
         (
             MEMORY_CLEANUP_PREVIEW_ACTION_ID,
@@ -1639,3 +1722,37 @@ def _set_context_window(arguments: dict[str, Any]) -> dict[str, Any]:
         note += ' CLOUD_CONTEXT_LENGTH in .env still takes precedence for hosted models.'
     return {'changed': True, 'context_window': state, '_target_kind': 'context_window', '_target_id': 'local',
             '_message': 'Context window saved (' + '; '.join(pieces) + '). It applies from the next message.' + note}
+
+
+def _update_learned_skill(arguments: dict[str, Any]) -> dict[str, Any]:
+    from agent import handoffs
+
+    name, change = str(arguments.get("name") or "").strip(), str(arguments.get("change") or "")
+    if not name or handoffs.learned_skill(name) is None:
+        raise SettingsRuntimeActionError("LEARNED_SKILL_NOT_FOUND", "That learned skill was not found.", unavailable=True)
+    if change == "delete":
+        handoffs.delete(name)
+        return {"changed": True, "deleted": True, "name": name, "_target_kind": "learned_skill", "_target_id": name,
+                "_message": "Learned skill deleted."}
+    if change in {"stop", "resume"}:
+        skill = handoffs.set_stopped(name, change == "stop")
+        message = "Vellum stopped using this skill." if change == "stop" else "Vellum uses this skill again."
+    elif change in {"private", "shareable"}:
+        skill = handoffs.set_sensitivity(name, change)
+        message = "Only Vellum uses this skill." if change == "private" else "Coding agents may use this skill too."
+    else:
+        raise SettingsRuntimeActionError("LEARNED_SKILL_CHANGE_INVALID", "Choose stop, resume, delete, private or shareable.")
+    return {"changed": True, "skill": skill, "_target_kind": "learned_skill", "_target_id": name, "_message": message}
+
+
+def _learned_skill_feedback(arguments: dict[str, Any]) -> dict[str, Any]:
+    from agent import handoffs
+
+    if not isinstance(arguments.get("worked"), bool):
+        raise SettingsRuntimeActionError("LEARNED_SKILL_FEEDBACK_INVALID", "Say whether the skill worked.")
+    skill = handoffs.feedback(str(arguments.get("use_id") or ""), arguments["worked"])
+    if skill is None:
+        raise SettingsRuntimeActionError("LEARNED_SKILL_USE_NOT_FOUND", "That skill use was not found.", unavailable=True)
+    return {"changed": True, "skill": skill, "_target_kind": "learned_skill", "_target_id": skill["name"],
+            "_message": "Thanks: it counts toward handling this alone." if arguments["worked"]
+            else "Noted: if it keeps failing, Vellum hands this off again."}

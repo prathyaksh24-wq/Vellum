@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1201,
-      "sha256": "de63672ab8617ba5f4977f1fbe67405c2bfe1999d8ee55bebe2d6a268849cd01"
+      "count": 1210,
+      "sha256": "256d6d66389301b891e614239643a0c6a7fbf8224aa0c5578ae2480f400ea1e8"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -154,8 +154,8 @@
       "sha256": "42e0e4cbd918d5eb8538c70fa2ca8a3167766bf6635a7e2e751ea359d1bde0d2"
     },
     "design/Velllum/uploads/components/plugin-workspace.jsx": {
-      "count": 134,
-      "sha256": "266c7e59370b7dc526e770ad2f44f6fd6119f0f967969893afa55551da66b7ac"
+      "count": 142,
+      "sha256": "b6c9e6b535a7b169f20772e4b80584033c43f69ad28a4924ee357a0eae6703e9"
     },
     "design/Velllum/uploads/books-entry.js": {
       "count": 0,
@@ -234,8 +234,8 @@
       "sha256": "8a4cc4089ca492df5c5a7e19fa1598671ceb201649cefcad1c36cd74e9a6cbad"
     },
     "design/Velllum/uploads/components/agent-response.js": {
-      "count": 50,
-      "sha256": "2129ee16ab98707fca5c377acfcce735b6249d84554d89318e393b2389bd3a12"
+      "count": 53,
+      "sha256": "e6a47151ab4632c90e62636456e9eee47648a3b59f034b8ccf6cfa0bc23b9bf5"
     },
     "design/Velllum/uploads/components/streaming-text.js": {
       "count": 0,
@@ -330,8 +330,8 @@
       "sha256": "5ff4f0e85a5186933c31a58932b7e776f7eb164e2b977daaa420bf3b381cf481"
     },
     "design/Velllum/uploads/components/memory-page.jsx": {
-      "count": 57,
-      "sha256": "d9d4e4f4334a093126f63042fd7074fc9cf15e7d22bbdaca0170fefb18354439"
+      "count": 63,
+      "sha256": "60a79d7d9349c0a4f56fe595ccdbf079ebb0c178a2b1183e11e68102a91faa06"
     },
     "design/Velllum/uploads/components/analytics-components.jsx": {
       "count": 16,
@@ -346,16 +346,16 @@
       "sha256": "14f5ddfa4fc45fd9f7a59c4820e7b7943f7367a9dda909180fa9b30312f041f8"
     },
     "design/Velllum/uploads/components/bots-shell.jsx": {
-      "count": 75,
-      "sha256": "1b827bfd65a5758d62d28a62d500fe702e812bc6d740e918a8b64e81a450bb1e"
+      "count": 76,
+      "sha256": "65567092c6733c8a0070f60217069bedf7f85e4d3f42a0e5e3fd0bead81894f4"
     },
     "design/Velllum/uploads/components/bot-panel.jsx": {
-      "count": 109,
-      "sha256": "1d33fe36fd54158db4ec7438ff1ef1dd58701f9fe444161132b76c2e4e12da52"
+      "count": 110,
+      "sha256": "56859f47a7f53f186a972cf0adcc2463048b6bbad267721643fe1143f7882775"
     },
     "design/Velllum/uploads/components/settings-shell.jsx": {
-      "count": 63,
-      "sha256": "5170b815dd9ee60bffc32ab659ed49d88af5bd709c55af9faa65af8a770a316d"
+      "count": 106,
+      "sha256": "f2e96a5ea9be3ac2a736fd28311afc93a73e8d1a23501ea2b25bfd7cd781f2c5"
     },
     "design/Velllum/uploads/components/engines-settings.jsx": {
       "count": 12,
@@ -363,11 +363,11 @@
     },
     "design/Velllum/uploads/components/inbox-panel.jsx": {
       "count": 33,
-      "sha256": "e3a99bc904439dbe1bddba76d4f44f6d00715bb8392a33780f90c11a60589d60"
+      "sha256": "20f595f4f4010973e92669e6c3d30dd9584566c65a1adb1398df133ff3a9a27e"
     },
     "design/Velllum/uploads/components/bots-chat.jsx": {
-      "count": 37,
-      "sha256": "22b02dbb7c1d2867449924f7eb25127d9b38df76acd8908c627a3081c5c080ba"
+      "count": 40,
+      "sha256": "8fe7d6dcf4cc1ad1e24a62d22991884fc669943002216cc5cd2edad8775e3b2d"
     },
     "design/Velllum/uploads/components/notification-toasts.jsx": {
       "count": 5,
@@ -375,19 +375,19 @@
     },
     "design/Velllum/uploads/components/bots-routines.jsx": {
       "count": 114,
-      "sha256": "971ff077eb75591dfedbc7662b9a663da9fe0fc1b8f99e87fe3e7dca135a56d9"
+      "sha256": "4c9fb395547db729d451d727a2ca3f5466e0e74ea6eded27583c8e06543a01a4"
     },
     "design/Velllum/uploads/components/bot-computer.jsx": {
-      "count": 36,
-      "sha256": "befc8495ade7216e3be232a8597f255101b08ba44933bdbefb00f0472ce44f5c"
+      "count": 38,
+      "sha256": "869464ab74d693609674f4d3a018118b14eb6a419686aa16f33c9a8bcc3a7741"
     },
     "design/Velllum/uploads/components/bots-org.jsx": {
-      "count": 105,
-      "sha256": "e149782e18ffb9e53e113b7f7f9630630361cd25b494ca9c1a18782c5aa5c094"
+      "count": 120,
+      "sha256": "ea9503328f1b43ba9b55196b75210055ac795cefdd9eebccfc56a039a4fb63f4"
     },
     "design/Velllum/uploads/components/bot-panel-simple.jsx": {
-      "count": 52,
-      "sha256": "153b72259c83f7218cecb4e23a832a94363f8cc7e163b91fd2d3040a898c8e22"
+      "count": 56,
+      "sha256": "60d0d955fd00a68b8d7d0eae0390847a7400946fbeb356150e8742b47bd99802"
     },
     "design/Velllum/uploads/components/youtube-page.jsx": {
       "count": 195,
@@ -414,8 +414,16 @@
       "sha256": "450a5589228aa66a45c54b8584f4eaf5a2935cb19cb12c23288fa409622abd1d"
     },
     "design/Velllum/uploads/components/activity-panel.jsx": {
-      "count": 50,
-      "sha256": "d0206b31eaca3a8114bf9c2ef7353f212973e73302195ea6e7963eb84e365424"
+      "count": 51,
+      "sha256": "df4da92ec37e9748d9d10ed4c3983465a4041f818c6db8970dda299e70900862"
+    },
+    "design/Velllum/uploads/components/bots-apps.jsx": {
+      "count": 28,
+      "sha256": "3f51609cb51e901636ce9a7e910016bd66297ea35fc15e5274c863ff07daa73b"
+    },
+    "design/Velllum/uploads/components/bots-mcp.jsx": {
+      "count": 29,
+      "sha256": "4a0b85e5b74f24e566c868e285408b0434e94da070ca8633c2adc14ead9f3a79"
     }
   },
   "covered": [
@@ -813,6 +821,15 @@
       "probe": {
         "path": "design/Velllum/uploads/components/memory-page.jsx",
         "text": "act('memory.dreaming.run'"
+      }
+    },
+    {
+      "surface": "Memory page",
+      "name": "undo the latest night's dream from the Growth tab",
+      "actionId": "memory.dreaming.run",
+      "probe": {
+        "path": "design/Velllum/uploads/components/memory-page.jsx",
+        "text": "onMemoryAction('memory.dreaming.run', {undo:true})"
       }
     },
     {
@@ -2679,21 +2696,21 @@
       }
     },
     {
-      "surface": "Settings: You and your bots",
+      "surface": "Bots: bot menu",
       "name": "Chief of Staff choice",
       "actionId": "bots.chief.set",
       "probe": {
-        "path": "design/Velllum/uploads/components/settings-shell.jsx",
-        "text": "roster.setChief(bot.id === roster.chief ? null : bot.id)"
+        "path": "design/Velllum/uploads/components/bots-shell.jsx",
+        "text": "label:isChief ? 'Remove Chief of Staff' : 'Make Chief of Staff', onClick:onChief"
       }
     },
     {
       "surface": "Settings: You and your bots",
-      "name": "Pause, Resume, Pause all and Resume all",
+      "name": "Resume a paused bot and Resume all",
       "actionId": "bots.update",
       "probe": {
         "path": "design/Velllum/uploads/components/settings-shell.jsx",
-        "text": "roster.update(bot.id, {paused:!bot.paused})"
+        "text": "roster.update(bot.id, {paused:false})"
       }
     },
     {
@@ -3175,6 +3192,15 @@
     },
     {
       "surface": "Activity panel",
+      "name": "mark a memory private or shareable",
+      "actionId": "memory.entry.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/activity-panel.jsx",
+        "text": "act('memory.entry.update', {memory_id: item.id, sensitivity: id})"
+      }
+    },
+    {
+      "surface": "Activity panel",
       "name": "delete a memory",
       "actionId": "memory.entry.delete",
       "probe": {
@@ -3198,6 +3224,78 @@
       "probe": {
         "path": "design/Velllum/uploads/components/activity-panel.jsx",
         "text": "run('github.changes.publish'"
+      }
+    },
+    {
+      "surface": "Settings: You and your bots",
+      "name": "About you, Rules for every bot, Effort for new bots and Limits",
+      "actionId": "bots.settings.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "api.patch({[section]:patch})"
+      }
+    },
+    {
+      "surface": "Settings: Devices",
+      "name": "This computer's name, Keep this computer awake and always-on home",
+      "actionId": "bots.settings.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "save('computer', {alwaysOn:next})"
+      }
+    },
+    {
+      "surface": "Settings: Data",
+      "name": "Delete old event logs and Limit each event log",
+      "actionId": "bots.settings.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/settings-shell.jsx",
+        "text": "<PSwitch section=\"data\" k=\"deleteOldLogs\""
+      }
+    },
+    {
+      "surface": "Assistant answers",
+      "name": "Rate an answer Good or Not right",
+      "actionId": "conversation.message.feedback",
+      "probe": {
+        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
+        "text": "dispatchConversationAction('conversation.message.feedback',"
+      }
+    },
+    {
+      "surface": "Chat answer",
+      "name": "say whether a learned skill worked (Worked / Didn't work)",
+      "actionId": "skills.learned.feedback",
+      "probe": {
+        "path": "design/Velllum/uploads/components/agent-response.js",
+        "text": "action_id:'skills.learned.feedback'"
+      }
+    },
+    {
+      "surface": "Skills page",
+      "name": "stop using, use again, delete, or mark a learned skill private or shareable",
+      "actionId": "skills.learned.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/plugin-workspace.jsx",
+        "text": "action_id: 'skills.learned.update'"
+      }
+    },
+    {
+      "surface": "Settings memory",
+      "name": "hand off hard tasks and learn skills from hand-offs",
+      "actionId": "memory.settings.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/memory-page.jsx",
+        "text": "['learn_from_handoffs', 'Learn skills from hand-offs'"
+      }
+    },
+    {
+      "surface": "Settings memory",
+      "name": "hand-off model",
+      "actionId": "memory.settings.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/memory-page.jsx",
+        "text": "toggle('handoff_model', value)"
       }
     }
   ],
@@ -3549,6 +3647,22 @@
     {
       "scope": "Activity panel visibility, section order by drag or Alt+Up/Down, Context breakdown disclosure, connector list folding, opening Chat details, Diff, a pull request, Plugins, Memory settings and a terminal or preview tab, instruction scope switching, Draft for me and unsaved instruction or memory drafts",
       "reason": "Presentation, navigation to existing surfaces and unsaved drafts only; the panel visibility and section order are local display preferences. Draft for me only fills the editor (its project facts are scrubbed when the model is not local) and nothing is written until Save. Saving an instruction file uses github.instructions.save; editing or deleting a memory uses memory.entry.update and memory.entry.delete; Create PR uses github.changes.publish."
+    },
+    {
+      "scope": "Bots Settings presentation and local files: page and tab switches, List/Map, dropdown menus, sidebar color and picture, Choose photo, Spending period and Spend/Tokens view, Export CSV, backup Export and Import, Send a test notification, Open at login, Check again and Get Tailscale",
+      "reason": "Navigation and view state, or work on the user's own files and device that needs their hands: a password they type for a backup, a file they pick, a picture they choose, the OS login item. Settings that change what bots do are covered by bots.settings.update."
+    },
+    {
+      "scope": "Bots apps and MCP servers panels (bots-apps.jsx, bots-mcp.jsx): connect, sign in, add server, Always allow",
+      "reason": "Each bot's own apps and MCP servers are wired through their own backend routes with sign-in in the user's browser; they are bot-scoped connections, not Vellum App Actions. Send approvals stay with the user."
+    },
+    {
+      "scope": "Answer finished-time labels and the optional Not right reason draft",
+      "reason": "The answer row projects saved per-message finished_at/sent_at timestamps in local time. The reason box is an unsaved draft; Send dispatches conversation.message.feedback with the reason, Skip and Escape discard it."
+    },
+    {
+      "scope": "Hand-off Shared list disclosure and Learned by Vellum skill tiles and detail dialog opening",
+      "reason": "Opening the list of what a hand-off sent and opening a learned skill's details only show records Vellum already has (GET /api/handoffs/{id}, GET /api/skills/learned). Every change goes through skills.learned.update or skills.learned.feedback."
     }
   ],
   "deferred": [

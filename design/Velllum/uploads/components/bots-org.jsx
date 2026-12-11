@@ -2,7 +2,7 @@
    departments and group chats in the sidebar (Sidebar.tsx, SidebarSectionHeader.tsx, SidebarBotDrag.tsx,
    SidebarNewRoomPanel.tsx, TeamDialog.tsx, BotPickerList.tsx), the + menu, the Team map (TeamMapPage.tsx,
    TeamCanvas.tsx) and Published apps. Wording and sizes follow it; faces are Vellum's.
-   Design only for now: departments, group chats and map positions are kept on this device until their backend lands.
+   Departments, group chats and the map live in the backend (/api/bots/org, agent.bots.org), which also runs group chats.
    No object-rest destructuring here: in-page Babel declares its helper globally and files using it collide. */
 (function () {
   const {useState, useEffect, useRef, useMemo, useCallback} = React;
@@ -18,6 +18,7 @@
     chatPlus:'M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2zM12 8v6M9 11h6',
     bot:'M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2',
     squarePen:'M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z',
+    apps:'M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z',
     more:'M5 12h.01M12 12h.01M19 12h.01', minus:'M5 12h14', crown:'m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zM5 20h14',
     book:'M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z',
     brain:'M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18ZM12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z',
@@ -32,32 +33,89 @@
   const Face = props => UI.BotFace ? <UI.BotFace bot={props.bot.id} face={props.bot.face} size={props.size || 28} state={props.state || 'idle'} label={props.bot.name}/> : <span className="om-face-fallback"/>;
   const useEscape = onClose => useEffect(() => { const key = e => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key); }, [onClose]);
 
-  /* ---------- this device's copy: departments, which bot is in which, group chats ---------- */
-  const KEY = 'vellum-bots-org';
-  const blank = () => ({departments:[], botDept:{}, groups:[], collapsed:{}, mapOrder:{}, mapPos:{}});
-  const read = () => { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { return blank(); } };
-  const write = next => { try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* storage full */ } window.dispatchEvent(new CustomEvent('vellum-bots-org-changed')); return next; };
+  /* ---------- departments, which bot is in which, group chats and the map: /api/bots/org ---------- */
+  // Each change shows at once and is saved to the backend, which then sends back its copy. Which sections are
+  // folded stays on this device. What this device kept before the backend existed is sent to it once.
+  const KEY = 'vellum-bots-org', IMPORTED_KEY = 'vellum-bots-org-imported', FOLD_KEY = 'vellum-bots-org-folded';
+  const oapi = () => window.VellumApi && window.VellumApi.botOrg;
+  const blank = () => ({departments:[], deptInfo:{}, botDept:{}, groups:[], collapsed:{}, mapOrder:{}, mapPos:{}, loaded:false, error:''});
+  const readLocal = () => { try { return Object.assign(blank(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { return blank(); } };
+  const readFolded = () => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) || 'null') || readLocal().collapsed || {}; } catch { return {}; } };
+  let cache = Object.assign(oapi() ? blank() : readLocal(), {collapsed:readFolded(), loaded:!oapi()});
+  const changed = () => window.dispatchEvent(new CustomEvent('vellum-bots-org-changed'));
+  const read = () => cache;
+  const shape = view => {
+    const deptInfo = {};
+    (view.departments || []).forEach(d => { deptInfo[d.name] = {instructions:d.instructions || '', updatedAt:d.updatedAt}; });
+    return Object.assign({}, cache, {departments:(view.departments || []).map(d => d.name), deptInfo, botDept:view.botDept || {}, groups:view.groups || [],
+      mapOrder:view.mapOrder || {}, mapPos:view.mapPos || {}, loaded:true, error:''});
+  };
+  let inflight = null;
+  const refresh = () => {
+    if (!oapi()) return Promise.resolve(cache);
+    if (inflight) return inflight;
+    inflight = oapi().view().then(view => { cache = shape(view); changed(); importLocalOnce(); return cache; })
+      .catch(err => { cache = Object.assign({}, cache, {loaded:true, error:String(err?.detail?.message || err?.message || 'Departments could not be loaded.')}); changed(); return cache; })
+      .finally(() => { inflight = null; });
+    return inflight;
+  };
+  const fail = err => { cache = Object.assign({}, cache, {error:String(err?.detail?.message || err?.message || 'That change didn’t save.')}); changed(); refresh(); };
+  // Apply locally now, then save: call(api) returns the request; the backend's copy follows.
+  const apply = (fn, call) => { cache = Object.assign({}, fn(cache), {error:''}); changed(); if (oapi() && call) call(oapi()).then(refresh, fail); else if (!oapi()) { try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* full */ } } return cache; };
+  function importLocalOnce() {
+    if (localStorage.getItem(IMPORTED_KEY)) return;
+    try { localStorage.setItem(IMPORTED_KEY, String(Date.now())); } catch { /* full */ }
+    const local = readLocal(), api = oapi();
+    if (!local.departments.length && !local.groups.length && !Object.keys(local.mapPos).length) return;
+    const have = new Set(cache.departments.map(d => d.toLowerCase()));
+    const steps = [];
+    local.departments.filter(d => !have.has(String(d).toLowerCase())).forEach(d =>
+      steps.push(() => api.addDepartment(d, Object.keys(local.botDept).filter(id => local.botDept[id] === d)).catch(() => null)));
+    local.groups.filter(g => !cache.groups.some(x => x.id === g.id)).forEach(g =>
+      steps.push(() => api.addGroup({id:g.id, name:g.name, memberIds:g.memberIds, section:g.section || ''}).catch(() => null)));
+    if (Object.keys(local.mapPos).length || Object.keys(local.mapOrder).length) steps.push(() => api.setMap(local.mapPos, local.mapOrder).catch(() => null));
+    steps.reduce((chain, step) => chain.then(step), Promise.resolve()).then(refresh);
+  }
   const org = {
     read,
-    patch(fn) { return write(fn(read())); },
-    addDepartment(name, botIds) { return org.patch(o => { const botDept = Object.assign({}, o.botDept); (botIds || []).forEach(id => { botDept[id] = name; }); return Object.assign({}, o, {departments:[...o.departments, name], botDept}); }); },
-    renameDepartment(from, to) { return org.patch(o => { const botDept = {}; Object.keys(o.botDept).forEach(id => { botDept[id] = o.botDept[id] === from ? to : o.botDept[id]; });
-      return Object.assign({}, o, {departments:o.departments.map(d => d === from ? to : d), botDept, groups:o.groups.map(g => g.section === from ? Object.assign({}, g, {section:to}) : g)}); }); },
-    deleteDepartment(name) { return org.patch(o => { const botDept = {}; Object.keys(o.botDept).forEach(id => { if (o.botDept[id] !== name) botDept[id] = o.botDept[id]; });
-      return Object.assign({}, o, {departments:o.departments.filter(d => d !== name), botDept, groups:o.groups.map(g => g.section === name ? Object.assign({}, g, {section:''}) : g)}); }); },
-    moveBot(botId, dept) { return org.patch(o => { const botDept = Object.assign({}, o.botDept); if (dept) botDept[botId] = dept; else delete botDept[botId]; return Object.assign({}, o, {botDept}); }); },
-    setDepartmentBots(name, botIds) { return org.patch(o => { const botDept = {}; Object.keys(o.botDept).forEach(id => { if (o.botDept[id] !== name) botDept[id] = o.botDept[id]; }); botIds.forEach(id => { botDept[id] = name; }); return Object.assign({}, o, {botDept}); }); },
-    setTilePos(dept, pos) { return org.patch(o => { const mapPos = Object.assign({}, o.mapPos); mapPos[dept || '__general'] = pos; return Object.assign({}, o, {mapPos}); }); },
-    setOrder(dept, ids) { return org.patch(o => { const mapOrder = Object.assign({}, o.mapOrder); mapOrder[dept || '__general'] = ids; return Object.assign({}, o, {mapOrder}); }); },
-    moveGroup(groupId, dept) { return org.patch(o => Object.assign({}, o, {groups:o.groups.map(g => g.id === groupId ? Object.assign({}, g, {section:dept || ''}) : g)})); },
-    addGroup(group) { org.patch(o => Object.assign({}, o, {groups:[...o.groups, group]})); return group; },
-    renameGroup(id, name) { return org.patch(o => Object.assign({}, o, {groups:o.groups.map(g => g.id === id ? Object.assign({}, g, {name}) : g)})); },
-    deleteGroup(id) { return org.patch(o => Object.assign({}, o, {groups:o.groups.filter(g => g.id !== id)})); },
-    toggleCollapsed(name) { return org.patch(o => { const collapsed = Object.assign({}, o.collapsed); collapsed[name] = !collapsed[name]; return Object.assign({}, o, {collapsed}); }); },
+    refresh,
+    instructions: name => (cache.deptInfo[name] || {}).instructions || '',
+    addDepartment(name, botIds, instructions) { return apply(o => { const botDept = Object.assign({}, o.botDept); (botIds || []).forEach(id => { botDept[id] = name; }); return Object.assign({}, o, {departments:[...o.departments, name], botDept}); },
+      api => api.addDepartment(name, botIds || [], instructions || '')); },
+    renameDepartment(from, to) { return apply(o => { const botDept = {}; Object.keys(o.botDept).forEach(id => { botDept[id] = o.botDept[id] === from ? to : o.botDept[id]; });
+      return Object.assign({}, o, {departments:o.departments.map(d => d === from ? to : d), botDept, groups:o.groups.map(g => g.section === from ? Object.assign({}, g, {section:to}) : g)}); },
+      api => api.updateDepartment(from, {newName:to})); },
+    setInstructions(name, text) { return apply(o => { const deptInfo = Object.assign({}, o.deptInfo); deptInfo[name] = Object.assign({}, deptInfo[name], {instructions:text}); return Object.assign({}, o, {deptInfo}); },
+      api => api.updateDepartment(name, {instructions:text})); },
+    deleteDepartment(name) { return apply(o => { const botDept = {}; Object.keys(o.botDept).forEach(id => { if (o.botDept[id] !== name) botDept[id] = o.botDept[id]; });
+      return Object.assign({}, o, {departments:o.departments.filter(d => d !== name), botDept, groups:o.groups.map(g => g.section === name ? Object.assign({}, g, {section:''}) : g)}); },
+      api => api.deleteDepartment(name)); },
+    moveBot(botId, dept) { return apply(o => { const botDept = Object.assign({}, o.botDept); if (dept) botDept[botId] = dept; else delete botDept[botId]; return Object.assign({}, o, {botDept}); },
+      api => api.moveBot(botId, dept || null)); },
+    setDepartmentBots(name, botIds) { return apply(o => { const botDept = {}; Object.keys(o.botDept).forEach(id => { if (o.botDept[id] !== name) botDept[id] = o.botDept[id]; }); botIds.forEach(id => { botDept[id] = name; }); return Object.assign({}, o, {botDept}); },
+      api => api.setDepartmentBots(name, botIds)); },
+    setTilePos(dept, pos) { const key = dept || '__general'; return apply(o => { const mapPos = Object.assign({}, o.mapPos); mapPos[key] = pos; return Object.assign({}, o, {mapPos}); },
+      api => api.setMap({[key]:pos}, null)); },
+    setOrder(dept, ids) { const key = dept || '__general'; return apply(o => { const mapOrder = Object.assign({}, o.mapOrder); mapOrder[key] = ids; return Object.assign({}, o, {mapOrder}); },
+      api => api.setMap(null, {[key]:ids})); },
+    moveGroup(groupId, dept) { return apply(o => Object.assign({}, o, {groups:o.groups.map(g => g.id === groupId ? Object.assign({}, g, {section:dept || ''}) : g)}),
+      api => api.updateGroup(groupId, {section:dept || ''})); },
+    addGroup(group) { apply(o => Object.assign({}, o, {groups:[...o.groups, group]}), api => api.addGroup({id:group.id, name:group.name, memberIds:group.memberIds, section:group.section || ''})); return group; },
+    renameGroup(id, name) { return apply(o => Object.assign({}, o, {groups:o.groups.map(g => g.id === id ? Object.assign({}, g, {name}) : g)}), api => api.updateGroup(id, {name})); },
+    updateGroup(id, patch) { return apply(o => Object.assign({}, o, {groups:o.groups.map(g => g.id === id ? Object.assign({}, g, patch) : g)}), api => api.updateGroup(id, patch)); },
+    deleteGroup(id) { return apply(o => Object.assign({}, o, {groups:o.groups.filter(g => g.id !== id)}), api => api.deleteGroup(id)); },
+    toggleCollapsed(name) { const collapsed = Object.assign({}, cache.collapsed); collapsed[name] = !collapsed[name]; cache = Object.assign({}, cache, {collapsed});
+      try { localStorage.setItem(FOLD_KEY, JSON.stringify(collapsed)); } catch { /* full */ } changed(); return cache; },
   };
   function useOrg() {
     const [state, setState] = useState(read);
-    useEffect(() => { const sync = () => setState(read()); window.addEventListener('vellum-bots-org-changed', sync); window.addEventListener('storage', sync); return () => { window.removeEventListener('vellum-bots-org-changed', sync); window.removeEventListener('storage', sync); }; }, []);
+    useEffect(() => {
+      const sync = () => setState(read());
+      window.addEventListener('vellum-bots-org-changed', sync);
+      if (!cache.loaded || !inflight) refresh();
+      window.addEventListener('focus', refresh);
+      return () => { window.removeEventListener('vellum-bots-org-changed', sync); window.removeEventListener('focus', refresh); };
+    }, []);
     return state;
   }
   // "Ivy, Skye" / "Ivy, Skye 2": OpenMausBot names a new group chat from its members.
@@ -129,27 +187,80 @@
         <h2 className="og-17 om-semibold">Import</h2>
         <p className="og-13 om-dim mt1">Bring in a bot or a department someone shared with you: paste its link, or choose its file.</p>
         <input autoFocus value={url} onChange={e => setUrl(e.target.value)} placeholder="Paste a template link" className="og-input mt4"/>
-        <label className="og-file mt2"><Ic n="folderInput" s={14}/>Choose a file…<input type="file" accept=".json,.zip" hidden onChange={() => setNote('Importing comes with the bots backend. Nothing was added.')}/></label>
+        <label className="og-file mt2"><Ic n="folderInput" s={14}/>Choose a file…<input type="file" accept=".json,.zip" hidden onChange={() => setNote('Importing a team isn’t available yet. Nothing was added.')}/></label>
         {note && <p className="og-13 om-dim mt2">{note}</p>}
-        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}>Cancel</button><button type="button" className="om-btn-primary" disabled={!url.trim()} onClick={() => setNote('Importing comes with the bots backend. Nothing was added.')}>Import</button></div>
+        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}>Cancel</button><button type="button" className="om-btn-primary" disabled={!url.trim()} onClick={() => setNote('Importing a team isn’t available yet. Nothing was added.')}>Import</button></div>
       </div>
     </div>;
   }
-  function NewChatDialog({bots, onClose, onOpenBot, onNewBot}) {
+  function NewChatDialog({bots, onClose, onOpenBot, onNewThread, onNewBot}) {
+    // New chat starts a fresh conversation with the chosen bot (OpenMausBot), not its last one.
+    const start = id => { (onNewThread || onOpenBot)(id); onClose(); };
     const [q, setQ] = useState('');
     useEscape(onClose);
     const list = bots.filter(b => b.name.toLowerCase().includes(q.trim().toLowerCase()));
     return <div className="og-scrim" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label="New chat" className="og-room-dialog wide om-pop-in">
         <div className="og-15 om-semibold">New chat</div>
-        <label className="og-to mt3"><span className="om-dim">To:</span><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Start a chat with…" onKeyDown={e => { if (e.key === 'Enter' && list[0]) { onOpenBot(list[0].id); onClose(); } }}/></label>
-        <div className="og-picker mt2">{list.map(b => <button key={b.id} type="button" className="og-pick" onClick={() => { onOpenBot(b.id); onClose(); }}><Face bot={b} size={28}/><span className="om-trunc om-grow og-14">{b.name}</span><span className="og-12 om-dim">Open</span></button>)}
+        <label className="og-to mt3"><span className="om-dim">To:</span><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Start a chat with…" onKeyDown={e => { if (e.key === 'Enter' && list[0]) start(list[0].id); }}/></label>
+        <div className="og-picker mt2">{list.map(b => <button key={b.id} type="button" className="og-pick" onClick={() => start(b.id)}><Face bot={b} size={28}/><span className="om-trunc om-grow og-14">{b.name}</span><span className="og-12 om-dim">Open</span></button>)}
           {q.trim() && !list.length && <div className="og-picker-empty">{'No bot matches “' + q.trim() + '”'}</div>}</div>
         <div className="og-newchat-foot"><button type="button" className="og-link" onClick={() => { onClose(); onNewBot(); }}><Ic n="bot" s={14}/>Create new bot</button><button type="button" className="og-link" onClick={() => { onClose(); openDialog('group'); }}><Ic n="users" s={14}/>Create group chat</button></div>
       </div>
     </div>;
   }
-  function Dialogs({bots, onOpenBot, onNewBot, onOpenGroup}) {
+  // A department's or a group chat's shared instructions: every bot in it reads them (OpenMausBot's section context
+  // and room bulletin).
+  function InstructionsDialog({section, groupId, onClose}) {
+    const group = groupId ? read().groups.find(g => g.id === groupId) : null;
+    const [text, setText] = useState(group ? group.bulletin || '' : org.instructions(section));
+    useEscape(onClose);
+    const limit = group ? 8000 : 24000, title = 'Shared instructions · ' + (group ? group.name : section);
+    const save = () => { if (group) org.updateGroup(group.id, {bulletin:text}); else org.setInstructions(section, text); onClose(); };
+    return <div className="og-scrim dark" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="og-team-dialog om-pop-in">
+        <h2 className="og-17 om-semibold">{title}</h2>
+        <p className="og-13 om-dim mt2 om-relaxed">{group ? 'Every bot reads these on each turn in this group chat.' : 'Every bot in ' + section + ' reads these in all its chats. A bot’s own instructions win where they differ.'}</p>
+        <textarea autoFocus value={text} maxLength={limit} onChange={e => setText(e.target.value)} rows={8} className="og-input og-textarea mt3" placeholder="e.g. Cite a source for every claim. Write in British English."/>
+        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}>Cancel</button><button type="button" className="om-btn-primary" onClick={save}>Save</button></div>
+      </div>
+    </div>;
+  }
+  // Who answers a plain message, turns each bot takes, and the group's shared instructions (OpenMausBot room settings).
+  function GroupSettingsDialog({groupId, bots, onClose}) {
+    const group = read().groups.find(g => g.id === groupId);
+    const members = group ? group.memberIds.map(id => bots.find(b => b.id === id)).filter(Boolean) : [];
+    const current = group ? group.defaultResponder || {} : {};
+    const [answers, setAnswers] = useState(current.kind === 'member' ? current.botId : current.kind || 'auto');
+    const [turns, setTurns] = useState(group ? group.turnsPerMember || 1 : 1);
+    const [bulletin, setBulletin] = useState(group ? group.bulletin || '' : '');
+    useEscape(onClose);
+    if (!group) return null;
+    const save = () => {
+      const kind = ['auto', 'everyone', 'mentions'].includes(answers) ? answers : 'member';
+      const defaultResponder = kind === 'member' ? {kind, botId:answers} : kind === 'auto' ? {kind, fallbackBotId:group.memberIds[0]} : {kind};
+      org.updateGroup(group.id, {defaultResponder, turnsPerMember:Number(turns), bulletin});
+      onClose();
+    };
+    return <div className="og-scrim dark" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label={'Settings · ' + group.name} className="og-team-dialog om-pop-in">
+        <h2 className="og-17 om-semibold">{group.name}</h2>
+        <label className="om-block mt4"><span className="og-label">Who answers a message that mentions nobody</span>
+          <select value={answers} onChange={e => setAnswers(e.target.value)} className="og-input">
+            {members.length > 1 && <option value="auto">Auto: the group decides who it’s for</option>}
+            {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
+            {members.length > 1 && <option value="everyone">Everyone, in turn</option>}
+            <option value="mentions">Only bots mentioned with @</option>
+          </select></label>
+        <label className="om-block mt3"><span className="og-label">Turns each bot takes per message</span>
+          <select value={turns} onChange={e => setTurns(e.target.value)} className="og-input">{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
+        <label className="om-block mt3"><span className="og-label">Shared instructions</span>
+          <textarea value={bulletin} maxLength={8000} onChange={e => setBulletin(e.target.value)} rows={4} className="og-input og-textarea" placeholder="Every bot reads these on each turn here."/></label>
+        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}>Cancel</button><button type="button" className="om-btn-primary" onClick={save}>Save</button></div>
+      </div>
+    </div>;
+  }
+  function Dialogs({bots, onOpenBot, onNewThread, onNewBot, onOpenGroup}) {
     const [dialog, setDialog] = useState(null);
     useEffect(() => { const on = e => setDialog(e.detail); window.addEventListener('vellum-org-dialog', on); return () => window.removeEventListener('vellum-org-dialog', on); }, []);
     if (!dialog) return null;
@@ -158,7 +269,9 @@
       dialog.kind === 'group' ? <NewGroupDialog bots={bots} onClose={close} onCreated={g => onOpenGroup && onOpenGroup(g.id)}/>
       : dialog.kind === 'department' ? <DepartmentDialog bots={bots} section={dialog.section} rename={dialog.rename} manage={dialog.manage} onClose={close} onNewBot={onNewBot}/>
       : dialog.kind === 'import' ? <ImportDialog onClose={close}/>
-      : dialog.kind === 'newchat' ? <NewChatDialog bots={bots} onClose={close} onOpenBot={onOpenBot} onNewBot={onNewBot}/>
+      : dialog.kind === 'instructions' ? <InstructionsDialog section={dialog.section} groupId={dialog.groupId} onClose={close}/>
+      : dialog.kind === 'groupSettings' ? <GroupSettingsDialog groupId={dialog.groupId} bots={bots} onClose={close}/>
+      : dialog.kind === 'newchat' ? <NewChatDialog bots={bots} onClose={close} onOpenBot={onOpenBot} onNewThread={onNewThread} onNewBot={onNewBot}/>
       : dialog.kind === 'confirm' ? <ConfirmBox title={dialog.title} body={dialog.body} confirm={dialog.confirm} tone={dialog.tone} onConfirm={() => { close(); dialog.onConfirm(); }} onCancel={close}/> : null}</div>;
     return ReactDOM.createPortal(root, document.body);
   }
@@ -173,14 +286,14 @@
   const confirmDeleteGroup = (group, after) => openDialog('confirm', {title:'Delete ' + group.name + '?', body:'This permanently deletes the ' + group.name + ' group chat, its messages, and every thread in it, and turns off the routines that run there. The bots in it are not deleted. This cannot be undone.', confirm:'Delete group chat', onConfirm:() => { org.deleteGroup(group.id); after && after(); }});
 
   /* ---------- the + menu (OpenMausBot Sidebar plus menu) ---------- */
-  function plusMenuItems({advanced, bot, onNewChat, onNewConversation, onNewBot}) {
+  function plusMenuItems({advanced, bot, onNewChat, onNewConversation, onNewBot, onTemplates}) {
     return [
       advanced ? {icon:'chat', label:'New chat', onClick:() => openDialog('newchat')} : bot && {icon:'edit', label:'New conversation with ' + bot.name, onClick:onNewConversation},
       !advanced && bot && '-',
       {icon:'bot', label:'New bot', kbd:advanced ? 'Ctrl N' : undefined, onClick:onNewBot},
       {icon:'users', label:'New group chat', onClick:() => openDialog('group')},
       {icon:'folderplus', label:'Add department', onClick:() => openDialog('department')},
-      {icon:'grid', label:'Templates', onClick:onNewBot},
+      {icon:'grid', label:'Templates', onClick:onTemplates || onNewBot},
       {icon:'archive', label:'Import…', onClick:() => openDialog('import')},
     ].filter(Boolean);
   }
@@ -271,6 +384,7 @@
     const deptMenu = name => [
       {icon:'users', label:'Add bots', onClick:() => openDialog('department', {section:name, manage:true})},
       {icon:'bot', label:'New bot', onClick:onNewBot},
+      {icon:'book', label:'Shared instructions', onClick:() => openDialog('instructions', {section:name})},
       {icon:'pencil', label:'Rename department', onClick:() => openDialog('department', {section:name, rename:true})},
       '-', {icon:'trash', label:'Delete department', danger:true, onClick:() => confirmDeleteDepartment(name)},
     ];
@@ -297,15 +411,45 @@
     </>;
   }
 
-  /* ---------- a group chat (OpenMausBot GroupView, design only) ---------- */
+  /* ---------- a group chat (OpenMausBot GroupView): the backend runs each round ---------- */
+  const RESPONDER_LINE = (group, members) => { const d = group.defaultResponder || {};
+    if (d.kind === 'member') { const m = members.find(x => x.id === d.botId); return (m ? m.name : 'One bot') + ' answers unless you mention someone.'; }
+    if (d.kind === 'everyone') return 'Everyone answers, in turn.';
+    if (d.kind === 'mentions') return 'Only bots you mention with @ answer.';
+    return 'Mention a bot with @ to ask it, or just write and the group decides who answers.'; };
+  function useRoom(groupId) {
+    const [room, setRoom] = useState({messages:[], working:null, busy:false, loaded:false, error:''});
+    const load = useCallback(() => oapi() ? oapi().messages(groupId).then(data => { setRoom({messages:data.messages || [], working:data.working || null, busy:!!data.busy, loaded:true, error:''}); return data; })
+      .catch(err => { setRoom(r => Object.assign({}, r, {loaded:true, error:String(err?.detail?.message || err?.message || 'Messages could not be loaded.')})); return null; }) : Promise.resolve(null), [groupId]);
+    useEffect(() => {
+      let stopped = false, timer = null;
+      // Every second and a half while bots answer; every ten seconds otherwise.
+      const tick = () => load().then(data => { if (!stopped) timer = setTimeout(tick, data && data.busy ? 1500 : 10000); });
+      tick();
+      return () => { stopped = true; clearTimeout(timer); };
+    }, [load]);
+    return [room, load, setRoom];
+  }
   function GroupView({groupId, bots, onBack, onOpenBot}) {
     const o = useOrg(), group = o.groups.find(g => g.id === groupId);
     const [text, setText] = useState(''), [note, setNote] = useState('');
-    if (!group) return <main className="om-page og-group"><div className="og-center om-dim">This group chat no longer exists.</div></main>;
+    const [room, load, setRoom] = useRoom(groupId);
+    const endRef = useRef(null);
+    useEffect(() => { endRef.current && endRef.current.scrollIntoView({block:'end'}); }, [room.messages.length, room.working && room.working.botId]);
+    if (!group) return <main className="om-page og-group"><div className="og-center om-dim">{o.loaded ? 'This group chat no longer exists.' : 'Loading…'}</div></main>;
     const members = group.memberIds.map(id => bots.find(b => b.id === id)).filter(Boolean);
+    const send = () => {
+      const message = text.trim();
+      if (!message || !oapi()) return;
+      setText(''); setNote('');
+      setRoom(r => Object.assign({}, r, {busy:true, messages:[...r.messages, {id:'pending', role:'user', text:message, at:Date.now()}]}));
+      oapi().send(groupId, message).then(load, err => { setText(message); setNote(String(err?.detail?.message || err?.message || 'It wasn\u2019t sent.')); load(); });
+    };
+    const stop = () => oapi() && oapi().stop(groupId).then(load);
+    const faceOf = id => bots.find(b => b.id === id);
     return <main className="om-page og-group om-workspace-in" aria-label={group.name}>
       <header className="og-group-head">
-        <button type="button" className="og-group-pill" title="Open group"><StackedFaces members={members} size={26}/><span className="om-trunc">{group.name}</span></button>
+        <button type="button" className="og-group-pill" title="Group chat settings" onClick={() => openDialog('groupSettings', {groupId})}><StackedFaces members={members} size={26}/><span className="om-trunc">{group.name}</span></button>
         <div className="og-group-acts"><button type="button" className="og-round" title="Delete group chat" aria-label="Delete group chat" onClick={() => confirmDeleteGroup(group, onBack)}><Ic n="trash" s={15}/></button></div>
       </header>
       <div className="og-group-body">
@@ -314,14 +458,30 @@
           <h2 className="og-17 om-semibold mt3">{group.name}</h2>
           <p className="og-13 om-dim">{members.length === 1 ? '1 bot' : members.length + ' bots'} · {group.section || 'General'}</p>
           <div className="og-member-chips">{members.map(m => <button key={m.id} type="button" className="og-member" onClick={() => onOpenBot(m.id)}><Face bot={m} size={20}/>{m.name}</button>)}</div>
-          <p className="og-13 om-dim mt3">Mention a bot with @ to ask it, or just write and the group decides who answers.</p>
+          <p className="og-13 om-dim mt3">{RESPONDER_LINE(group, members)}</p>
+        </div>
+        <div className="og-room-log" role="log" aria-live="polite">
+          {room.messages.map(m => m.role === 'note'
+            ? <p key={m.id} className="og-room-note og-12 om-dim">{m.text}</p>
+            : m.role === 'user'
+              ? <div key={m.id} className="og-room-line mine"><div className="og-room-bubble">{m.text}</div></div>
+              : <div key={m.id} className="og-room-line">
+                  {faceOf(m.botId) ? <Face bot={faceOf(m.botId)} size={28} state="done"/> : <span className="om-face-fallback"/>}
+                  <div className="om-min"><div className="og-12 om-semibold">{m.name}{m.hop ? <span className="om-dim og-room-meta"> · asked by a teammate</span> : null}</div>
+                    <div className="og-room-text">{m.text}</div></div>
+                </div>)}
+          {room.working && <div className="og-room-line og-room-working">{faceOf(room.working.botId) && <Face bot={faceOf(room.working.botId)} size={28} state="working"/>}<span className="og-12 om-dim">{room.working.name} is answering…</span></div>}
+          {room.error && <p role="alert" className="og-room-note og-12">{room.error}</p>}
+          <div ref={endRef}/>
         </div>
       </div>
       <div className="og-group-dock">
         {note && <p className="og-12 om-dim og-note">{note}</p>}
         <div className="og-composer"><textarea rows={1} value={text} onChange={e => setText(e.target.value)} placeholder={'Message ' + group.name}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (text.trim()) { setNote('Group chats answer once their backend lands. Your message was not sent.'); } } }}/>
-          <button type="button" className="og-send" disabled={!text.trim()} aria-label="Send" onClick={() => setNote('Group chats answer once their backend lands. Your message was not sent.')}><Ic n="send" s={15}/></button></div>
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}/>
+          {room.busy
+            ? <button type="button" className="og-send" aria-label="Stop" title="Stop" onClick={stop}><Ic n="pause" s={15}/></button>
+            : <button type="button" className="og-send" disabled={!text.trim()} aria-label="Send" onClick={send}><Ic n="send" s={15}/></button>}</div>
       </div>
     </main>;
   }
@@ -491,8 +651,8 @@
         onConfirm:() => { org.moveBot(bot.id, dest); setAnnounce('Moved ' + bot.name + ' to ' + (dest || 'General') + '.'); }}); };
     const deptMenuItems = key => [
       {icon:'users', label:'Move bots to ' + (key || 'General'), onClick:() => openDialog('department', {section:key, manage:true})},
-      {icon:'book', label:'Shared instructions', onClick:() => setAnnounce('Shared instructions come with the departments backend.')},
-      {icon:'brain', label:'Department memory', onClick:() => setAnnounce('Department memory comes with the departments backend.')},
+      key && {icon:'book', label:'Shared instructions', onClick:() => openDialog('instructions', {section:key})},
+      {icon:'brain', label:'Department memory', onClick:() => setAnnounce('Department memory isn’t available yet. Shared instructions reach every bot in the department.')},
       key && {icon:'pencil', label:'Rename department', onClick:() => openDialog('department', {section:key, rename:true})},
       key && {icon:'trash', label:'Delete department', danger:true, onClick:() => confirmDeleteDepartment(key)},
     ].filter(Boolean);
@@ -525,7 +685,7 @@
           <p className="og-12 om-dim mt1">Your bots, their departments, and how they work together.</p></div>
         <div className="om-flex om-center gap2">
           <button type="button" aria-pressed={showScreens} title="Show each bot's live screen" onClick={() => setShowScreens(v => !v)} className={cx('og-screens', showScreens && 'on')}><span className="og-mini-sw"><span/></span>Show screens</button>
-          <button type="button" aria-label="Desktops" className="og-icon-btn lg" onClick={() => setAnnounce('Desktops come with the departments backend.')}><Ic n="monitor" s={17}/></button>
+          <button type="button" aria-label="Desktops" className="og-icon-btn lg" onClick={() => setAnnounce('Shared desktops aren’t available yet. A bot’s own computer is in its Screen panel.')}><Ic n="monitor" s={17}/></button>
           <div className="og-add-wrap"><button type="button" aria-label="Add to team map" aria-expanded={addOpen} className="og-add" onClick={() => setAddOpen(v => !v)}><Ic n="plus" s={14}/>Add</button>
             {addOpen && <div className="og-add-menu om-pop-in" onMouseLeave={() => setAddOpen(false)}>
               <button type="button" onClick={() => { setAddOpen(false); openDialog('department'); }}><Ic n="users" s={14}/>Create department</button>

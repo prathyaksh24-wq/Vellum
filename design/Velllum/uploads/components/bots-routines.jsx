@@ -3,8 +3,8 @@
    routines/* (RoutineList, CalendarGrid, CalendarSidebar, MiniMonth, ResultsDestination, CronScheduleFields,
    LimitResetFields), TriggersPage.tsx and automations/* (NewAutomation, AutomationPanel, parts).
    Layout, sizes and wording follow it; bot faces and the app's name are Vellum's.
-   This is Bots mode only: Vellum mode keeps its own Scheduled page. Routines are kept on this device until the
-   bots' routine backend lands, so nothing here runs on its own yet. */
+   This is Bots mode only: Vellum mode keeps its own Scheduled page. Routines live in the backend
+   (/api/bots/routines, agent.bots.routines), which runs them on time and posts each report in the bot's chat. */
 (function () {
   const {useState, useEffect, useRef, useMemo, useCallback} = React;
   const UI = window.VellumUI = window.VellumUI || {};
@@ -89,19 +89,76 @@
     return new Date(at).toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'}) + ' ' + niceTime(at);
   };
 
-  /* ---------- the store (this device) ---------- */
-  const KEY = 'vellum-bots-routines';
-  const read = () => { try { const list = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; } };
-  const write = list => { try { localStorage.setItem(KEY, JSON.stringify(list)); } catch { /* storage full */ } window.dispatchEvent(new CustomEvent('vellum-bots-routines-changed')); };
+  /* ---------- the store: /api/bots/routines (the backend runs them; this keeps the latest copy) ---------- */
+  // Routines made before the backend lived in this device's storage: they are sent to the backend once.
+  const KEY = 'vellum-bots-routines', IMPORTED_KEY = 'vellum-bots-routines-imported';
+  const rapi = () => window.VellumApi && window.VellumApi.botRoutines;
+  const readLocal = () => { try { const list = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; } };
+  const RUN_WORD = {completed:'Done', failed:'Failed', missed:'Missed', cancelled:'Stopped', running:'Running', queued:'Starting', waiting:'Needs you'};
+  let cache = {list:rapi() ? [] : readLocal(), loaded:!rapi(), error:''};
+  const changed = () => window.dispatchEvent(new CustomEvent('vellum-bots-routines-changed'));
+  // The UI reads runs on each routine ({at, status} for the drawer's Recent runs; run keeps the backend row).
+  const shape = data => {
+    const runs = data.runs || [];
+    return (data.routines || []).map(r => ({...r, runs:runs.filter(run => run.routineId === r.id).map(run => ({id:run.id, at:run.finishedAt || run.startedAt || run.scheduledFor,
+      status:RUN_WORD[run.status] || run.status, run}))}));
+  };
+  let inflight = null;
+  const refresh = () => {
+    if (!rapi()) return Promise.resolve(cache.list);
+    if (inflight) return inflight;
+    inflight = rapi().list().then(data => { cache = {list:shape(data), loaded:true, error:''}; changed(); importLocalOnce(); return cache.list; })
+      .catch(err => { cache = {...cache, loaded:true, error:String(err?.detail?.message || err?.message || 'Routines could not be loaded.')}; changed(); return cache.list; })
+      .finally(() => { inflight = null; });
+    return inflight;
+  };
+  const body = routine => { const copy = Object.assign({}, routine); delete copy.runs; delete copy.weekRuns; delete copy.nextRunAt; return copy; };
+  function importLocalOnce() {
+    if (localStorage.getItem(IMPORTED_KEY)) return;
+    const local = readLocal();
+    try { localStorage.setItem(IMPORTED_KEY, String(Date.now())); } catch { /* storage full */ }
+    if (!local.length) return;
+    Promise.all(local.map(r => rapi().create(body(r)).catch(() => null))).then(refresh);
+  }
+  const fail = err => { cache = {...cache, error:String(err?.detail?.message || err?.message || 'That change didn’t save.')}; changed(); refresh(); };
   const store = {
-    all: read,
-    save(routine) { const list = read(); const at = list.findIndex(r => r.id === routine.id); if (at >= 0) list[at] = routine; else list.push(routine); write(list); return routine; },
-    patch(id, patch) { write(read().map(r => r.id === id ? {...r, ...patch} : r)); },
-    remove(id) { write(read().filter(r => r.id !== id)); },
+    all: () => cache.list,
+    error: () => cache.error,
+    save(routine) {
+      if (!rapi()) return routine;
+      const existing = cache.list.some(r => r.id === routine.id);
+      cache = {...cache, error:'', list:existing ? cache.list.map(r => r.id === routine.id ? {...r, ...routine} : r) : [...cache.list, {...routine, runs:[]}]};
+      changed();
+      (existing ? rapi().update(routine.id, body(routine)) : rapi().create(body(routine))).then(refresh, fail);
+      return routine;
+    },
+    patch(id, patch) {
+      if (!rapi()) return;
+      cache = {...cache, error:'', list:cache.list.map(r => r.id === id ? {...r, ...patch} : r)};
+      changed();
+      rapi().update(id, patch).then(refresh, fail);
+    },
+    remove(id) {
+      if (!rapi()) return;
+      cache = {...cache, error:'', list:cache.list.filter(r => r.id !== id)};
+      changed();
+      rapi().remove(id).then(refresh, fail);
+    },
+    setAll(enabled, botId) { if (rapi()) rapi().setAll(enabled, botId).then(refresh, fail); },
+    runNow(id) { return rapi() ? rapi().runNow(id).then(result => { refresh(); window.dispatchEvent(new Event('vellum-bots-routine-started')); return result; }) : Promise.reject(new Error('Routines need the app.')); },
+    refresh,
   };
   function useRoutines(botId) {
-    const [list, setList] = useState(read);
-    useEffect(() => { const sync = () => setList(read()); window.addEventListener('vellum-bots-routines-changed', sync); window.addEventListener('storage', sync); return () => { window.removeEventListener('vellum-bots-routines-changed', sync); window.removeEventListener('storage', sync); }; }, []);
+    const [list, setList] = useState(store.all);
+    useEffect(() => {
+      const sync = () => setList(store.all());
+      window.addEventListener('vellum-bots-routines-changed', sync);
+      refresh();
+      // Runs finish on the backend: look again while the page is open.
+      const timer = setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 15000);
+      window.addEventListener('focus', refresh);
+      return () => { window.removeEventListener('vellum-bots-routines-changed', sync); window.removeEventListener('focus', refresh); clearInterval(timer); };
+    }, []);
     return botId ? list.filter(r => r.botId === botId) : list;
   }
   // Minute tick so "next" lines and the calendar's now-line stay current.
@@ -161,12 +218,20 @@
     }
     return out.filter(at => at >= from && at < to);
   }
-  const nextRunAt = r => { if (!r.enabled) return null; const now = Date.now(); const next = occurrences(r.schedule, now, now + 400 * DAY, 1); return next[0] ?? null; };
-  const finished = r => r.schedule?.type === 'once' && r.schedule.at < Date.now() && !(r.runs || []).some(run => run.status === 'running');
+  // The backend's next time when it's still ahead (it knows custom cron rules); else worked out here.
+  const nextRunAt = r => { if (!r.enabled) return null; const now = Date.now(); if (r.nextRunAt && r.nextRunAt > now) return r.nextRunAt; const next = occurrences(r.schedule, now, now + 400 * DAY, 1); return next[0] ?? null; };
+  const runningNow = r => (r.runs || []).some(run => run.status === 'Running' || run.status === 'Starting');
+  // A one-time routine whose time has passed stays finished while Run now works on it, so its switch doesn't come and go.
+  const finished = r => r.schedule?.type === 'once' && r.schedule.at < Date.now();
+  // A run that went wrong and hasn't been seen, never a quiet counted skip: it needs the person.
+  const problemRun = r => { const real = (r.runs || []).filter(x => !(x.run && x.run.skipped && !x.run.skipped.told)); const last = real[real.length - 1];
+    return last && last.run && (last.run.status === 'failed' || last.run.status === 'missed') && !last.run.seenAt ? last.run : null; };
 
   /* ---------- automations (status lines, as OpenMausBot words them) ---------- */
   function statusOf(r) {
-    if (finished(r)) return {state:'done', reason:'Its time has passed. Edit it to pick a new time.'};
+    const problem = problemRun(r);
+    if (problem) return {state:'needs-you', reason:problem.error || 'Its last run didn’t finish.'};
+    if (finished(r)) return runningNow(r) ? {state:'done', running:true, reason:'Running now…'} : {state:'done', reason:'Its time has passed. Edit it to pick a new time.'};
     return {state:r.enabled ? 'working' : 'paused'};
   }
   const STATUS_WORD = {working:'On', paused:'Paused', 'needs-you':'Needs you', done:'Done'};
@@ -183,6 +248,7 @@
   const sentenceOf = (r, botName) => whenLabel(r.schedule) + ', ' + botName + ' ' + (r.description?.trim() ? lowerFirst(r.description.trim().split('\n')[0]) : "does what it's asked");
   function StatusMark({status, className}) {
     if (status.state === 'needs-you') return <Ic n="alert" s={15} className={cx('om-warn', className)}/>;
+    if (status.running) return <Ic n="loader" s={14} className={cx('om-spin', className)}/>;
     if (status.state === 'done') return <Ic n="check" s={14} className={cx('om-ink3', className)}/>;
     return <span aria-hidden="true" className={cx('om-status-dot', status.state === 'working' ? 'on' : '', className)}/>;
   }
@@ -513,6 +579,9 @@
   /* ---------- the automation drawer (OpenMausBot AutomationPanel) ---------- */
   function AutomationPanel({routine, botName, onClose, onEdit, onRunNow, notice}) {
     const status = statusOf(routine), name = routine.name.trim(), sentence = sentenceOf(routine, botName);
+    // Opening it is seeing its failed run: the routine stops asking for the person afterwards.
+    const problem = problemRun(routine);
+    useEffect(() => { if (problem && rapi()) rapi().seen(problem.id).then(() => refresh(), () => {}); }, [problem && problem.id]);
     const runs = (routine.runs || []).slice(-20).reverse();
     return <aside aria-label="Automation" className="om-drawer om-panel-in">
       <div className="om-drawer-head">
@@ -524,7 +593,7 @@
         {name && routine.description && <p className="om-pre om-13 om-relaxed">{routine.description}</p>}
         <section>
           <h3 className="om-caps">Recent runs</h3>
-          {runs.length === 0 ? <p className="om-13 om-dim">It hasn't run yet.</p> : <ul className="om-space-1">{runs.map(run => <li key={run.id}><button type="button" className="om-run-line"><span className="om-dim">{relDay(run.at)}</span><span className={run.status === 'Done' ? 'om-success' : 'om-danger'}>{run.status === 'Done' ? '✓' : '✗'}</span><span className="om-trunc">{run.status}</span></button></li>)}</ul>}
+          {runs.length === 0 ? <p className="om-13 om-dim">It hasn't run yet.</p> : <ul className="om-space-1">{runs.map(run => <li key={run.id}><div className="om-run-line" title={(run.run && (run.run.error || run.run.attention)) || ''}><span className="om-dim">{relDay(run.at)}</span><span className={run.status === 'Done' ? 'om-success' : run.status === 'Running' || run.status === 'Starting' ? 'om-dim' : 'om-danger'}>{run.status === 'Done' ? '✓' : run.status === 'Running' || run.status === 'Starting' ? '…' : '✗'}</span><span className="om-trunc">{run.run && run.run.skipped && run.run.skipped.count > 1 ? run.run.error : run.status === 'Done' && run.run && run.run.report && run.run.report.state === 'quiet' ? 'Done · nothing new' : (run.run && run.status !== 'Done' && run.run.error) || run.status}</span></div></li>)}</ul>}
         </section>
         {notice && <p role="status" className="om-notice">{notice}</p>}
       </div>
@@ -679,7 +748,7 @@
 
   /* ---------- Automations page (OpenMausBot TriggersPage) ---------- */
   const AWAKE_KEY = 'vellum-bots-keep-awake';
-  function AutomationsPage({bots, focusBotId, initialView = 'list', defaultBotId, advanced = true, threadsFor, onBack, onAskBot}) {
+  function AutomationsPage({bots, focusBotId, focusRoutineId, initialView = 'list', defaultBotId, advanced = true, threadsFor, onBack, onAskBot}) {
     const routines = useRoutines();
     useMinuteTick();
     const [view, setView] = useState(initialView);
@@ -691,6 +760,8 @@
     useEffect(() => { backRef.current?.focus({preventScroll:true}); }, []);
     useEffect(() => { setBotFilter(focusBotId || 'all'); }, [focusBotId]);
     useEffect(() => { setView(initialView); }, [initialView]);
+    // Run logs from a chat or the computer panel opens that routine's runs.
+    useEffect(() => { if (focusRoutineId) { setView('list'); setOpenId(focusRoutineId); } }, [focusRoutineId]);
     // OpenMausBot's calendar has the whole window: the bots sidebar (with Inbox) steps aside while it shows.
     useEffect(() => {
       if (view !== 'calendar') return;
@@ -704,19 +775,22 @@
     const open = routines.find(r => r.id === openId) || null;
     const switchable = listed.filter(r => statusOf(r).state !== 'done');
     const setAllOffer = switchable.length < 2 ? null : switchable.some(r => r.enabled) ? 'pause' : 'resume';
-    const runNow = () => setNotice('Routines run on their own once the bots’ routine backend lands. For now, ask the bot in its chat.');
+    const runNow = () => { if (!open) return; setNotice('Starting…');
+      store.runNow(open.id).then(() => setNotice('Started. ' + botName(open.botId) + ' posts the report in its chat.'),
+        err => setNotice(String(err?.detail?.message || err?.message || 'It didn’t start.'))); };
     return <main className="om-page om-workspace-in" aria-label="Automations">
       <header className="om-page-head">
         <button type="button" ref={backRef} onClick={onBack} aria-label="Back" title="Back" className="om-page-back"><Ic n="back" s={18}/></button>
         <h1 className="om-page-title">Automations</h1>
         <div className="om-page-actions">
           {showFilter && view === 'list' && <Select size="sm" aria-label="All bots" value={botFilter} onChange={e => setBotFilter(e.target.value)} className="om-maxw-180"><option value="all">All bots</option>{bots.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}
-          {setAllOffer && view === 'list' && <button type="button" className="om-btn-outline sm" onClick={() => switchable.forEach(r => store.patch(r.id, {enabled:setAllOffer === 'resume'}))}><Ic n={setAllOffer === 'pause' ? 'pause' : 'play'} s={14}/>{setAllOffer === 'pause' ? 'Pause all' : 'Resume all'}</button>}
+          {setAllOffer && view === 'list' && <button type="button" className="om-btn-outline sm" onClick={() => store.setAll(setAllOffer === 'resume', showFilter && botFilter !== 'all' ? botFilter : null)}><Ic n={setAllOffer === 'pause' ? 'pause' : 'play'} s={14}/>{setAllOffer === 'pause' ? 'Pause all' : 'Resume all'}</button>}
           <div role="group" aria-label="Show as" className="om-seg">{['list', 'calendar'].map(option => <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)} className={cx('om-seg-btn', view === option && 'on')}>{option === 'list' ? 'List' : 'Calendar'}</button>)}</div>
           <button type="button" onClick={() => setNewText('')} className="om-new-btn"><Ic n="plus" s={15}/>New</button>
         </div>
       </header>
       <div className="om-page-body">
+        {store.error() && <p role="alert" className="om-notice">{store.error()}</p>}
         {view === 'calendar' ? <AutomationsCalendar routines={routines} bots={bots} selectedId={openId} onOpen={r => setOpenId(r.id)} onEditSeed={seed => setEditing({seed})}/> : <div className="om-page-scroll"><div className="om-page-inner">
           {routines.length === 0 ? <section aria-label="Your bots can do things on their own." className="om-auto-empty">
             <div className="om-auto-empty-ic"><Ic n="zap" s={22}/></div>

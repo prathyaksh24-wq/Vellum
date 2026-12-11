@@ -13,9 +13,9 @@
 
   const TABS = [['computer', 'monitor', 'Screen'], ['routines', 'calendarClock', 'Routines'], ['browser', 'globe', 'Browser'], ['data', 'database', 'Data']];
   const VIEW_KEY = id => 'vellum-bot-computer-view:' + id;
-  const PANEL_KEY = id => 'vellum-bot-panel:' + id; // the bot panel's own local settings (Access reads the same)
-  const readPanel = id => { try { return JSON.parse(localStorage.getItem(PANEL_KEY(id)) || '{}') || {}; } catch { return {}; } };
-  const patchPanel = (id, patch) => { const next = {...readPanel(id), ...patch}; try { localStorage.setItem(PANEL_KEY(id), JSON.stringify(next)); } catch { /* storage full */ } window.dispatchEvent(new CustomEvent('vellum-bot-panel-local', {detail:{id}})); return next; };
+  // The bot's settings, shared with the bot panel and kept by the backend (api/bot-settings.js); Works on is the bot's works_on.
+  const readPanel = id => window.VellumBotSettings.read(id);
+  const patchPanel = (id, patch) => window.VellumBotSettings.patch(id, patch);
   const WIDTH_KEY = 'vellum-bot-computer-width', MIN_W = 360;
 
   // [mode, label, description, icon, simple label] — OpenMausBot's WORKS_ON_CHOICES.
@@ -34,13 +34,25 @@
     : mode === 'off' ? name + ' has no computer access. It can still chat and use connected apps.'
     : 'Vellum picks where ' + name + ' works for each task.';
 
-  function usePanelLocal(botId) {
+  function usePanelLocal(botId, worksOn) {
     const [local, setLocal] = useState(() => readPanel(botId));
+    useEffect(() => { window.VellumBotSettings.load(botId, worksOn).then(setLocal); }, [botId, worksOn]);
     useEffect(() => { setLocal(readPanel(botId)); const sync = e => { if (!e.detail || e.detail.id === botId) setLocal(readPanel(botId)); }; window.addEventListener('vellum-bot-panel-local', sync); return () => window.removeEventListener('vellum-bot-panel-local', sync); }, [botId]);
     return [local, patch => setLocal(patchPanel(botId, patch))];
   }
 
   /* ---------- the screen preview ---------- */
+  // "This computer": a fresh picture of the user's own screen every two seconds while the tab shows it
+  // (OpenMausBot's local preview). The backend makes it on request and keeps nothing.
+  function ThisScreen({name}) {
+    const [tick, setTick] = useState(0), [failed, setFailed] = useState(false);
+    useEffect(() => { const timer = setInterval(() => { if (!document.hidden) setTick(t => t + 1); }, 2000); return () => clearInterval(timer); }, []);
+    const base = window.VellumApi && window.VellumApi.client ? window.VellumApi.client.backendBase() : 'http://127.0.0.1:8000';
+    if (failed) return <div className="oc-screen"><div className="oc-screen-empty"><Ic n="monitor" s={22}/><span className="oc-12">{name + ' works on this computer. Its screen can’t be shown right now.'}</span>
+      <button type="button" className="oc-link" onClick={() => setFailed(false)}>Try again</button></div></div>;
+    return <div className="oc-screen"><img className="oc-frame" alt={'This computer’s screen, where ' + name + ' works'} src={base + '/api/bot-screen/local?width=960&t=' + tick} onError={() => setFailed(true)}/></div>;
+  }
+
   function ScreenPreview({name, mode, computer, live, onOpen, onBrowserTab}) {
     const status = computer?.status;
     const screen = status?.screen;
@@ -52,6 +64,8 @@
         {!live && <button type="button" onClick={onOpen} className="oc-screen-open" aria-label={'Open ' + name + '’s live desktop'} title="Open live desktop"><span className="oc-open-chip"><Ic n="maximize" s={12}/>Open</span></button>}
       </div>;
     }
+    // This computer, or Auto while the private desktop is off: the bot works on the user's own PC, so show it.
+    if (mode === 'local' || (mode == null && !vm)) return <ThisScreen name={name}/>;
     let icon = 'monitor', text = 'Exploring this computer’s screen…', action = null, spin = false;
     if (mode === 'off') { icon = 'power'; text = name + ' has no computer access.'; }
     else if (mode === 'browser') { icon = 'globe'; text = name + ' works in its browser.'; action = <button type="button" className="oc-link" onClick={onBrowserTab}>Open the Browser tab</button>; }
@@ -113,7 +127,7 @@
   /* ---------- the panel ---------- */
   function Panel({bot, advanced = true, computer, bots, threadsFor, full, onFull, onSettings, onClose, onOpenSchedules, onRunLogs}) {
     const [view, setView] = useState(() => localStorage.getItem(VIEW_KEY(bot.id)) || 'computer');
-    const [local, patchLocal] = usePanelLocal(bot.id);
+    const [local, patchLocal] = usePanelLocal(bot.id, bot.works_on);
     const [editing, setEditing] = useState(null), [live, setLive] = useState(false);
     const [width, setWidth] = useState(() => { const stored = Number(localStorage.getItem(WIDTH_KEY)); return stored >= MIN_W ? stored : 400; });
     const routines = useRoutines(bot.id), panelRef = useRef(null), drag = useRef(null);
@@ -149,7 +163,7 @@
             <button type="button" onClick={() => onRunLogs?.()} className="oc-runlogs"><Ic n="file" s={13}/>Run logs</button>
           </div>
         </div>
-        <RoutineList routines={routines} bots={[bot]} onOpen={r => setEditing(r)} onLogs={() => onRunLogs?.()} onToggle={r => store.patch(r.id, {enabled:!r.enabled})}/>
+        <RoutineList routines={routines} bots={[bot]} onOpen={r => setEditing(r)} onLogs={r => onRunLogs?.(r)} onToggle={r => store.patch(r.id, {enabled:!r.enabled})}/>
         <button type="button" onClick={onOpenSchedules} className="oc-open-schedules">Open schedules <Ic n="right" s={14}/></button>
       </div>
     </div>;

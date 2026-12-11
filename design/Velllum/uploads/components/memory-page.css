@@ -138,6 +138,12 @@
 .mp-recalled-meta{font-size:11.5px;color:var(--dim)}
 @media (max-width:640px){.mp-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.mp-growth-cols{grid-template-columns:1fr}}
 .mp-milestones{list-style:none;margin:0;padding:0}
+.mp-dreams ol{list-style:none;margin:0;padding:0}
+.mp-dreams li{display:flex;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.mp-dreams li:last-child{border-bottom:0}
+.mp-dreams li p{margin:0 0 4px}
+.mp-dreams li .btn{margin-top:4px}
+.mp-dream-undone p:first-child{text-decoration:line-through;color:var(--dim)}
 .mp-milestones li{display:flex;gap:14px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .mp-day{flex-shrink:0;width:52px;color:var(--dim);font-variant-numeric:tabular-nums}
 .mp-empty-state{text-align:center;padding:64px 16px;max-width:420px;margin:0 auto}
@@ -183,3 +189,17 @@
 .mp-youtube .mp-yt-row{grid-template-columns:150px minmax(0,1fr) auto}
 .mp-youtube .mp-yt-row>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mp-youtube .mp-footnote{margin:12px 0 0}
+/* Hand-offs (agent/handoffs.py) */
+.mp-handoffs{--mp-solo:#9fd3b8;--mp-cloud:var(--ember,#988686)}
+.mp-handoff-bars{display:flex;align-items:flex-end;gap:12px;height:120px;margin:4px 0 6px}
+.mp-handoff-week{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;font-size:11px}
+.mp-handoff-stack{flex:1;width:100%;max-width:72px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
+.mp-handoff-stack i{display:block;width:100%;border-radius:4px;min-height:3px}
+.mp-handoff-stack i.solo,.mp-handoff-key .solo{background:var(--mp-solo)}
+.mp-handoff-stack i.cloud,.mp-handoff-key .cloud{background:var(--mp-cloud)}
+.mp-handoff-key{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mp-handoff-key span{display:inline-block;width:9px;height:9px;border-radius:2px;margin-left:6px}
+.mp-handoff-key span:first-child{margin-left:0}
+.mp-handoff-skills{list-style:none;margin:10px 0 0;padding:0}
+.mp-handoff-skills li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.mp-handoff-skills li:last-child{border-bottom:0}

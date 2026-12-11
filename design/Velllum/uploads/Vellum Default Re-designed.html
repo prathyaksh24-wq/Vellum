@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="components/settings-workspace.css?v=20261030-vellum-polish"/>
 <link rel="stylesheet" href="components/settings-overview.css?v=20261030-vellum-polish"/>
 <script type="text/babel" data-presets="react" src="components/settings-overview.jsx?v=20261030-vellum-polish"></script>
-<link rel="stylesheet" href="components/plugin-workspace.css?v=20261030-vellum-polish"/>
+<link rel="stylesheet" href="components/plugin-workspace.css?v=20261210-handoff1"/>
 <script defer src="components/desktop-chrome.js"></script>
 <script type="text/babel" data-presets="react" src="components/profile.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/accounts.jsx"></script>
@@ -88,6 +88,7 @@
 <script type="text/babel" data-presets="react" src="components/browser-settings.jsx"></script>
 <script src="api/conversations.js"></script>
 <script src="api/bot-computers.js"></script>
+<script src="api/bots-place.js"></script>
 <script src="api/plugins.js?v=20261208-yt14"></script>
 <script src="api/local-music.js?v=20261107-mp3"></script>
 <script src="components/local-music-playback.js"></script>
@@ -102,8 +103,8 @@
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
 <script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261202-stream2"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
-<link rel="stylesheet" href="components/memory-page.css?v=20261208-sheet"/>
-<script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261208-sheet"></script>
+<link rel="stylesheet" href="components/memory-page.css?v=20261210-handoff1"/>
+<script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261210-handoff1"></script>
 <script src="api/automations.js"></script>
 <link rel="stylesheet" href="components/automation-notifications.css"/>
 <script type="text/babel" data-presets="react" src="components/automation-notifications.jsx?v=20261208-yt14"></script>
@@ -115,12 +116,12 @@
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
 <script src="components/answer-markdown.js?v=20261021-streaming-v5"></script>
-<link rel="stylesheet" href="components/agent-response.css?v=20261209-runs1"/>
+<link rel="stylesheet" href="components/agent-response.css?v=20261210-handoff1"/>
 <script src="components/morphic-ui.js?v=20261030-morphic-3"></script>
 <script src="components/streaming-text.js?v=20261209-runs1"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
 <script src="components/response-progress.js?v=20261207-follow1"></script>
-<script src="components/agent-response.js?v=20261209-runs1"></script>
+<script src="components/agent-response.js?v=20261210-handoff1"></script>
 <script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
@@ -128,11 +129,18 @@
 <script src="components/agent-catalog.js"></script>
 <script src="components/bot-face.js"></script>
 <script src="api/bots.js"></script>
+<script src="api/bot-settings.js"></script>
+<script src="api/bot-apps.js"></script>
+<script src="api/bot-mcp.js"></script>
+<script src="api/bot-routines.js"></script>
+<script src="api/bot-org.js"></script>
 <script src="api/engines.js"></script>
 <script src="api/github.js"></script>
 <script src="api/providers.js"></script>
 <script src="api/inbox.js"></script>
 <script type="text/babel" data-presets="react" src="components/bots-shell.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/bots-mcp.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/bots-apps.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/bot-panel.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/bots-chat.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/inbox-panel.jsx"></script>
@@ -894,6 +902,10 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .act-btn:hover{background:var(--hover);color:var(--txt2)}
 .act-btn.on{color:var(--ember)}
 .copied{font-size:11px;color:var(--dim);align-self:center;padding:0 6px}
+.answer-time{font-size:11px;line-height:1.4;color:var(--dim);align-self:center;margin-left:6px;font-variant-numeric:tabular-nums}
+.answer-feedback{display:flex;align-items:center;gap:8px;margin-top:6px;max-width:520px}
+.answer-feedback input{flex:1;min-width:0;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bubble);color:var(--txt2);font:inherit;font-size:13px;outline:none}
+.answer-feedback input:focus-visible{border-color:var(--ember)}
 /* reusable vertical preview rail - shared by chats and sub-agent chats */
 .conversation-preview-anchor{position:absolute;inset:56px 0 24px;z-index:24;pointer-events:none;container-type:inline-size}
 .preview-rail{position:absolute;inset-block:0;left:4px;width:52px;display:flex;align-items:center;overflow:visible;isolation:isolate;pointer-events:none}
@@ -3184,14 +3196,20 @@ window.__VellumModuleLoader__.load({id:'@vellum/ui-analytics', factory(){ return
 }}; }});
 // The user's approval for one plugin_manager call. The agent's tool call waits on it.
 const HarnessApprovals = () => {
-  const approvals = window.VellumHarness.useApprovals();
+  const all = window.VellumHarness.useApprovals();
   const [busy, setBusy] = useState('');
+  // A bot's send shows in its own chat when that chat is open (bots-chat.jsx SendCard); this box takes the rest.
+  const [, setShownTick] = useState(0);
+  useEffect(() => { const tick = () => setShownTick(n => n + 1); window.addEventListener('vellum-bot-sends-shown', tick); return () => window.removeEventListener('vellum-bot-sends-shown', tick); }, []);
+  const approvals = all.filter(a => !(window.VellumBotSends && window.VellumBotSends.shown(a.id)));
   if (!approvals.length) return null;
   const item = approvals[0];
   const details = item.details || {};
   const decide = approved => { setBusy(item.id); window.VellumHarness.decide(item.id, approved).catch(() => {}).finally(() => setBusy('')); };
   // provider: an AI account's own app (Claude, Codex, an ACP agent) asking to edit a file or use a tool.
   const computer = details.kind === 'computer_use', terminal = details.kind === 'terminal', provider = details.kind === 'provider';
+  // send: a bot sending through a connected app or MCP server (backend agent/bots/outbound.py), after OpenMausBot's send card.
+  const send = details.kind === 'bot_send';
   const allowAllCommands = () => API.appActions.dispatch({action_id:'terminal.approval.set', arguments:{mode:'full'}}, {source:'ui'}).then(receipt => {
     if (receipt?.status !== 'applied') throw new Error('Command approval could not be changed.');
     window.dispatchEvent(new CustomEvent('vellum:terminal-approval', {detail:{mode:'full'}}));
@@ -3202,17 +3220,20 @@ const HarnessApprovals = () => {
       <h3>{item.title}</h3>
       <div className="harness-approval-body">
         {!terminal && details.description && <p>{details.description}</p>}
+        {send && Array.isArray(details.calls) && details.calls.map((c, i) => <React.Fragment key={i}><p className="harness-approval-files">{c.tool}</p><pre>{c.arguments}</pre></React.Fragment>)}
+        {send && details.more > 0 && <p className="harness-approval-files">{'+' + details.more + ' more'}</p>}
         {terminal && <React.Fragment><pre className="confirm-command">{details.command}</pre><p className="harness-approval-note">{details.description && details.description.startsWith('Install') ? details.description : `Runs in ${details.cwd} with ${details.shell}.`}</p></React.Fragment>}
         {details.runsHostCode && <p className="harness-approval-warn">This plugin includes code that runs in Vellum's backend with full access.</p>}
         {details.patch && <pre>{details.patch}</pre>}
         {computer && details.command && <pre>{['agent-desktop', details.headed ? '--headed' : '', details.command, ...(details.args || [])].filter(Boolean).join(' ')}</pre>}
         {Array.isArray(details.files) && details.files.length > 0 && <p className="harness-approval-files">{details.files.join(' · ')}</p>}
-        {!terminal && <p className="harness-approval-note">{provider ? 'Asked because of the approval setting under the message box.' : computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>}
+        {!terminal && <p className="harness-approval-note">{send ? 'Asked because ' + (details.bot_name || 'this bot') + '’s Sending on your behalf is set to Ask every time. Change it in its settings › Access.' : provider ? 'Asked because of the approval setting under the message box.' : computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>}
       </div>
       <div className="au-confirm-actions">
-        <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy === item.id} onClick={() => decide(false)}>{terminal ? "Don't run" : 'Deny'}</button>
-        <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal || provider ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>
-        <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>{terminal ? 'Run' : 'Approve'}</button>
+        <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy === item.id} onClick={() => decide(false)}>{terminal ? "Don't run" : send ? "Don't send" : 'Deny'}</button>
+        {!send && <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal || provider ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>}
+        {send && Array.isArray(details.allow_keys) && details.allow_keys.length > 0 && window.VellumBotSends && <button type="button" className="btn" disabled={busy === item.id} data-tip={'Send this and stop asking ' + (details.bot_name || 'this bot') + ' about ' + details.allow_keys.join(', ') + '. Remove it in its settings › Access › Always allowed.'} onClick={() => { setBusy(item.id); window.VellumBotSends.alwaysAllow(item).catch(() => {}).finally(() => setBusy('')); }}>Always allow</button>}
+        <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>{terminal ? 'Run' : send ? 'Send' : 'Approve'}</button>
       </div>
     </div>
   </AutomationDialog>;
@@ -3791,6 +3812,8 @@ const useBotComputer = (botId, active) => {
   const refresh = React.useCallback(() => api ? api.status(botId).then(next => { setStatus(next); setError(''); return next; }).catch(err => { setError(String(err?.message || err)); return null; }) : Promise.resolve(null), [botId]);
   useEffect(() => { setStatus(null); refresh(); }, [botId]);
   const waiting = status && (status.building || status.state === 'building' || status.engine === 'installing');
+  // The sidebar marks bots whose computer is on: tell it when this one changes.
+  useEffect(() => { if (status) window.dispatchEvent(new Event('vellum-bot-computers-changed')); }, [status && status.state]);
   useEffect(() => { if (!active && !waiting) return; const id = setInterval(refresh, waiting ? 3000 : 10000); return () => clearInterval(id); }, [active, waiting, refresh]);
   const act = (name, ...args) => { setBusy(name); return api[name](...args).then(next => { if (next && next.bot_id) setStatus(next); else refresh(); setError(''); }).catch(err => setError(String(err?.detail?.message || err?.message || err))).finally(() => setBusy('')); };
   return {status, error, busy, refresh, start:() => act('start', botId), stop:() => act('stop', botId), wipe:() => act('wipe', botId), setup:() => { setStatus(current => current && {...current, engine:'installing'}); return act('setup'); }};
@@ -3937,7 +3960,7 @@ const BotChatView = ({agent, convos, activeConvoId, enabled, onToggleEnabled, mo
           threadsFor={() => convos.map(c => ({id:c.id, title:c.title}))}
           onFull={value => setComputerFull(typeof value === 'boolean' ? value : full => !full)}
           onSettings={() => { setComputerOpen(false); setComputerFull(false); onBotPanel && onBotPanel({open:true, section:'Access'}); }}
-          onOpenSchedules={() => onRunHistory && onRunHistory('list')} onRunLogs={() => onRunHistory && onRunHistory('list')}
+          onOpenSchedules={() => onRunHistory && onRunHistory()} onRunLogs={routine => onRunHistory && onRunHistory(routine)}
           onClose={() => { setComputerOpen(false); setComputerFull(false); }}/>
       : <BotComputerPanel name={name} computer={computer} full={computerFull} onFull={() => setComputerFull(value => !value)} onClose={() => { setComputerOpen(false); setComputerFull(false); }}/>)}
   </section>;
@@ -5093,24 +5116,51 @@ const UserMessage = ({msg, onViewImage, onEdit, busy=false}) => {
   </div>;
 };
 
-const MsgActions = ({msg, onRegen, onFork, onShare}) => {
+// Good / Not right are saved on the answer and Vellum learns from them (agent.memory.signals).
+// Not right asks, optionally, what was wrong. The answer's time sits at the end of the row.
+const MsgActions = ({msg, onRegen, onFork, onShare, onRate}) => {
   const [copied, setCopied] = useState(false);
-  const [vote, setVote] = useState(null);
+  const [vote, setVote] = useState(msg.feedback?.vote || null);
+  const [asking, setAsking] = useState(false), [reason, setReason] = useState('');
+  useEffect(() => { setVote(msg.feedback?.vote || null); }, [msg.feedback?.vote]);
   const copy = () => {
     try { navigator.clipboard.writeText(msg.text); } catch {}
     setCopied(true); setTimeout(() => setCopied(false), 1200);
   };
-  return (
+  const rate = (next, why = '') => {
+    const previous = vote;
+    setVote(next === 'none' ? null : next);
+    Promise.resolve(onRate?.(next, why)).then(ok => { if (ok === false) setVote(previous); });
+  };
+  const down = () => {
+    if (vote === 'down') { setAsking(false); rate('none'); return; }
+    rate('down'); setReason(''); setAsking(!!onRate);
+  };
+  const sendReason = event => {
+    event.preventDefault();
+    const why = reason.trim();
+    setAsking(false);
+    if (why) rate('down', why);
+  };
+  const stamp = !msg.streaming && userMessageTime({sent_at: msg.finished_at || msg.sent_at});
+  return (<>
     <div className="act-row">
       <button className="act-btn" title="Copy" onClick={copy}><IcCopy size={14}/></button>
       {copied && <span className="copied">copied</span>}
-      <button className={'act-btn' + (vote === 'up' ? ' on' : '')} title="Good" onClick={() => setVote(v => v === 'up' ? null : 'up')}><IcThumbUp size={14}/></button>
-      <button className={'act-btn' + (vote === 'down' ? ' on' : '')} title="Not right" onClick={() => setVote(v => v === 'down' ? null : 'down')}><IcThumbDown size={14}/></button>
+      <button className={'act-btn' + (vote === 'up' ? ' on' : '')} title="Good" aria-pressed={vote === 'up'} onClick={() => { setAsking(false); rate(vote === 'up' ? 'none' : 'up'); }}><IcThumbUp size={14}/></button>
+      <button className={'act-btn' + (vote === 'down' ? ' on' : '')} title="Not right" aria-pressed={vote === 'down'} onClick={down}><IcThumbDown size={14}/></button>
       {onShare && <button className="act-btn" title="Share chat" onClick={onShare}><IcShare size={14}/></button>}
       {onFork && <button className="act-btn" title="Fork chat from here" onClick={onFork}><IcBranch size={14}/></button>}
       <button className="act-btn" title="Regenerate" onClick={onRegen}><IcRefresh size={14}/></button>
+      {stamp && <time className="answer-time" dateTime={stamp.iso} title={stamp.full}>{stamp.label}</time>}
     </div>
-  );
+    {asking && <form className="answer-feedback" onSubmit={sendReason}>
+      <input autoFocus aria-label="What was wrong?" placeholder="What was wrong? (optional)" maxLength={1000} value={reason}
+        onChange={event => setReason(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setAsking(false); }}/>
+      <button type="button" className="btn" onClick={() => setAsking(false)}>Skip</button>
+      <button type="submit" className="btn" disabled={!reason.trim()}>Send</button>
+    </form>}
+  </>);
 };
 
 function sourceName(s) {
@@ -6124,14 +6174,14 @@ const noThreadPrefs = () => ({});
 const noLimitResume = () => {};
 // While a reply streams, Settings › Threads › Response streaming may hold back the paragraph still being written.
 const finishedParagraphs = text => { const value = String(text || ''), end = value.lastIndexOf('\n\n'); return end < 0 ? '' : value.slice(0, end); };
-const AssistantTurn = ({msg, onRegen, onAnswerNow, onOpenActivity, onFork, onShare}) => {
+const AssistantTurn = ({msg, onRegen, onAnswerNow, onOpenActivity, onFork, onShare, onRate}) => {
   const streaming = (window.VellumUI.useThreadPrefs || noThreadPrefs)().streaming;
   if (msg.streaming && streaming === 'paragraphs') msg = {...msg, text:finishedParagraphs(msg.text)};
   if (msg.phase === 'queued') return <div className="turn"><div className="ref-line"><IcChat size={14}/>Queued — this message will run after the current response.</div></div>;
   const visibleMsg={...msg,text:cleanVisibleAnswer(msg.text,msg)};
   return <div className="turn"><window.VellumUI.StreamingResponse
     msg={{...visibleMsg, sources:sourcesForMsg(msg)}} onOpenActivity={onOpenActivity}
-    actions={<MsgActions msg={visibleMsg} onRegen={onRegen} onFork={onFork} onShare={onShare}/>}/></div>;
+    actions={<MsgActions msg={visibleMsg} onRegen={onRegen} onFork={onFork} onShare={onShare} onRate={onRate}/>}/></div>;
 };
 
 const ActivityPanel = ({msg, onClose}) => (
@@ -6143,7 +6193,7 @@ const ActivityPanel = ({msg, onClose}) => (
   </div>
 );
 
-const ChatView = ({newThread=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, sideChat=false, hidePreviewRail=false, githubBar=null}) => {
+const ChatView = ({newThread=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, onRateMessage, sideChat=false, hidePreviewRail=false, githubBar=null}) => {
   const [text, setText] = useState('');
   const endRef = useRef(null);
   const msgs = chat ? chat.messages : [];
@@ -6189,7 +6239,7 @@ const ChatView = ({newThread=null, firstRun=false, chat, project, model, setMode
             <UserMessage key={m.id} msg={m} onViewImage={onViewImage} onEdit={onEditMessage} busy={busy}/>
           ) : (
             <div key={m.id} id={'m-' + m.id}>
-              <AssistantTurn msg={m} onRegen={() => onRegen(m.id)} onFork={onFork ? () => onFork(m.id) : undefined} onShare={onShare} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
+              <AssistantTurn msg={m} onRegen={() => onRegen(m.id)} onFork={onFork ? () => onFork(m.id) : undefined} onShare={onShare} onRate={onRateMessage ? (vote, reason) => onRateMessage(m.id, vote, reason) : undefined} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
             </div>
           ))}
           <div ref={endRef}/>
@@ -9255,6 +9305,7 @@ const App = ({setupHandoff = null} = {}) => {
   const [botsHome, setBotsHome] = useState(true);
   const [botsInboxOpen, setBotsInboxOpen] = useState(false);
   const [botsPage, setBotsPage] = useState('home');
+  const [botsRoutineFocus, setBotsRoutineFocus] = useState(null);
   // Books opens on its shelf from the roster, and on its chat from a thread or a hand-off.
   const [booksSurface, setBooksSurface] = useState({surface:'library', nonce:0});
   const [booksDraft, setBooksDraft] = useState(null);
@@ -9267,6 +9318,20 @@ const App = ({setupHandoff = null} = {}) => {
     project_id: view === 'project' ? (activeProjectId || '') : '',
   };
   const [agentConvos, setAgentConvos] = useState({});
+  // Bots with a routine run under way: their sidebar row shows them working (OpenMausBot's live face).
+  const [botRoutineWork, setBotRoutineWork] = useState({});
+  // Bots whose computer is on, even with its panel closed (closing the panel doesn't turn it off).
+  const [botComputersOn, setBotComputersOn] = useState([]);
+  useEffect(() => {
+    const api = window.VellumApi?.botComputers;
+    if (shellMode !== 'bots' || !api?.on) return;
+    let stopped = false;
+    const pull = () => api.on().then(data => { if (!stopped) setBotComputersOn(current => { const next = (data?.on || []).slice().sort(); return current.join() === next.join() ? current : next; }); }).catch(() => {});
+    pull();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 20000);
+    window.addEventListener('vellum-bot-computers-changed', pull);
+    return () => { stopped = true; clearInterval(timer); window.removeEventListener('vellum-bot-computers-changed', pull); };
+  }, [shellMode]);
   const [activeConvo, setActiveConvo] = useState({});
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false);
   const [agentCfg, setAgentCfg] = useState(() => Object.fromEntries(AGENTS.map(a => [a.id, {model: DEFAULT_MODEL, autonomy: 'ask', tone: '', enabled: true, memory: true}])));
@@ -10012,7 +10077,8 @@ const [slashSkills, setSlashSkills] = useState([]);
   const openBotThread = (botId, convoId) => { setActiveConvo(current => ({...current, [botId]: convoId})); openBot(botId); setBooksSurface(current => ({surface:'chat', nonce:current.nonce + 1})); };
   const openBotFromRoster = botId => { openBot(botId); setBooksSurface(current => ({surface:'library', nonce:current.nonce + 1})); };
   const addBookToChat = draft => { setBooksDraft(draft); if (shellMode === 'bots') openBot('books'); else applyAgentSelection('books'); };
-  const openBotsPage = page => { setBotsPage(page); setBotsHome(true); };
+  const openBotsPage = (page, routineId) => { setBotsRoutineFocus(routineId ? {id:routineId, at:Date.now()} : null); setBotsPage(page); setBotsHome(true); };
+  useEffect(() => { const open = e => openBotsPage('triggers', e.detail && e.detail.routineId); window.addEventListener('vellum-bots-run-logs', open); return () => window.removeEventListener('vellum-bots-run-logs', open); }, []);
   // ---- your own bots: new bot, threads, the bot menu, greeting, delete ----
   const botErr = err => pushToast(String(err?.detail?.message || err?.message || err || 'Something went wrong.'));
   const botNewThread = id => { if (!id) return; openBot(id); setActiveConvo(current => ({...current, [id]:''})); };
@@ -10090,7 +10156,9 @@ const [slashSkills, setSlashSkills] = useState([]);
       const convo = (agentConvos[bot.id] || []).find(c => c.id === botConvoId(bot.id)), msgs = convo?.messages || [], last = botLastMessage(convo), state = faces.stateFromMessages(msgs);
       const greeting = bot.greeted === false && !msgs.length ? 'Hi, I’m ' + bot.name + '. What would you like me to do?' : '';
       const preview = last && String(last.text || '').replace(/\s+/g, ' ').trim();
-      return {bot, state, live:['thinking', 'working'].includes(state), time:last ? botTime(last, convo) : '',
+      const routine = botRoutineWork[bot.id], computerOn = botComputersOn.includes(bot.id);
+      if (routine) return {bot, computerOn, state:'working', live:true, time:last ? botTime(last, convo) : '', sub:'Running “' + routine + '”…'};
+      return {bot, computerOn, state, live:['thinking', 'working'].includes(state), time:last ? botTime(last, convo) : '',
         sub:greeting || preview || bot.job || (bot.helper ? 'I’m Vellum, your personal helper.' : '')};
     });
   })();
@@ -10166,6 +10234,46 @@ const [slashSkills, setSlashSkills] = useState([]);
       }).catch(() => { botLoadingRef.current[convo.id] = false; });
     });
   }, [shellMode, agentConvos, activeConvo]);
+  // A bot's routine posts its report into the bot's chat on the server (agent.bots.routines): bring new
+  // reports into the chats loaded here, so the next autosave carries them and the chat shows them.
+  const routineReportsRef = useRef({since:Date.now() - 10 * 60000, seen:{}});
+  useEffect(() => {
+    if (!FEATURE_FLAGS.realConversations || shellMode !== 'bots' || !window.VellumApi?.botRoutines) return;
+    let stopped = false;
+    let timer = null;
+    const pull = () => window.VellumApi.botRoutines.list().then(data => {
+      const state = routineReportsRef.current;
+      const working = {};
+      (data?.runs || []).forEach(run => { if (['queued', 'running', 'waiting'].includes(run.status)) working[run.botId] = run.routineName || 'a routine'; });
+      if (!stopped) setBotRoutineWork(current => JSON.stringify(current) === JSON.stringify(working) ? current : working);
+      // While a run works, look again every 3 seconds so its report lands as soon as it's posted.
+      clearTimeout(timer);
+      if (!stopped) timer = setTimeout(() => { if (document.visibilityState === 'visible') pull(); else timer = setTimeout(pull, 3000); }, Object.keys(working).length ? 3000 : 15000);
+      const fresh = (data?.runs || []).filter(run => run.report?.state === 'posted' && run.report.threadId && !state.seen[run.id] && (run.finishedAt || 0) >= state.since);
+      fresh.forEach(run => {
+        state.seen[run.id] = true;
+        API.conversations.get(run.report.threadId).then(result => {
+          const record = result?.conversation;
+          if (stopped || !record) return;
+          const agentId = String(record.agent_id || run.botId), serverMessages = Array.isArray(record.messages) ? record.messages : [];
+          setAgentConvos(current => {
+            const list = current[agentId] || [];
+            const convo = list.find(c => c.id === record.id);
+            if (!convo) return {...current, [agentId]: [{id:record.id, title:record.title || 'Chat', when:'', model:record.model || '', reasoning_mode:record.reasoning_mode || '', updated_at:record.updated_at || '', messages:serverMessages, history_loaded:true}, ...list]};
+            const have = new Set((convo.messages || []).map(m => m.id));
+            const add = serverMessages.filter(m => m && m.routine && !have.has(m.id));
+            if (!add.length) return current;
+            return {...current, [agentId]: list.map(c => c.id === convo.id ? {...c, messages:[...(c.messages || []), ...add]} : c)};
+          });
+        }).catch(() => { state.seen[run.id] = false; });
+      });
+    }).catch(() => {});
+    pull();
+    // Run now from anywhere: look straight away instead of waiting for the next round.
+    const soon = () => { clearTimeout(timer); timer = setTimeout(pull, 600); };
+    window.addEventListener('vellum-bots-routine-started', soon);
+    return () => { stopped = true; clearTimeout(timer); window.removeEventListener('vellum-bots-routine-started', soon); };
+  }, [shellMode]);
   // "@Bot" in a Vellum message hands the message to that bot and opens its chat in Bots mode.
   const handoffToBot = (reference, text, attach, opts = {}) => {
     const id = reference.id, label = reference.label || botDisplayName(availableAgents.find(a => a.id === id)?.name);
@@ -10212,9 +10320,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     }));
   };
   const streamBackendAgentReply = async (agent, convoId, assistantId, message, attachments = [], opts = {}) => {
-    const routedMessage = agent && agent.name && !agent.user && agent.id !== 'vellum'
-      ? `[Vellum UI context: the user is currently chatting in the ${agent.name} view. Answer normally and allow casual conversation. Use ${agent.name} as a specialist tool only when it is actually useful for this request.]\n\n${message}`
-      : message;
+    // Every bot, built-in or the user's own, answers with its own prompt and tools (backend agent/bots/kit.py).
+    const routedMessage = message;
     const completedSpotifyTools = new Set();
     const requestModel=opts.model || resolveModel((agentConvos[agent.id] || []).find(convo => convo.id === convoId)?.model || draftModels['bot:' + agent.id]);
     updateAgentTurn(agent.id,convoId,assistantId,m=>({...m,responseModel:responseModelSnapshot(requestModel,allModels)}));
@@ -10839,7 +10946,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     const keepShown = (shown, text) => resumed && shown && shown.length > text.length && shown.startsWith(text) ? shown : text;
     try {
       await (resumed ? API.chat.attach.bind(null, {thread_id: threadId || chatId, model: modelId, run_id: opts.attach.run_id}) : API.chat.stream.bind(null,
-        {message, action_message: opts.submittedText || message, thread_id: threadId || chatId, model: modelId, reasoning_mode: opts.reasoningMode || null, store: opts.storeToMemory !== false, attachments, force_web_search: !!opts.forceWebSearch, action_context: workspaceActionRuntimeRef.current.context('nlp', chatId), ...(scheduledChat ? {scheduled_chat:scheduledChat} : {})}))(
+        {message, action_message: opts.submittedText || message, thread_id: threadId || chatId, model: modelId, reasoning_mode: opts.reasoningMode || null, store: opts.storeToMemory !== false, attachments, force_web_search: !!opts.forceWebSearch, ...(opts.regenerateOf ? {regenerate_of:String(opts.regenerateOf), replaced_answer:String(opts.replacedAnswer || '').slice(0,4000)} : {}), action_context: workspaceActionRuntimeRef.current.context('nlp', chatId), ...(scheduledChat ? {scheduled_chat:scheduledChat} : {})}))(
         {
           run: run => {
             const ctl = turnCtl.current[assistantId] || {chatId, timers: []};
@@ -10975,6 +11082,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 refShown: FEATURE_FLAGS.realChat ? 0 : (m.refLines || []).length,
                 leadIn: FEATURE_FLAGS.realChat ? '' : m.leadIn,
                 streaming: false,
+                finished_at: new Date().toISOString(),
               } : m),
             }), true);
           },
@@ -11321,6 +11429,16 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (receipt?.status !== 'applied') throw new Error(receipt?.message || 'Could not save your edit. Try again.');
   };
 
+  // Saved on the answer; the backend records it as a learning signal. Returns false when it didn't save.
+  const rateAnswer = async (conversationId, messageId, vote, reason = '') => {
+    if (!FEATURE_FLAGS.realChat) return true;
+    const receipt = await dispatchConversationAction('conversation.message.feedback',
+      {conversation_id:conversationId,message_id:messageId,vote,...(reason ? {reason} : {})}, {conversationId,applyNavigation:false,notify:false});
+    if (receipt?.status === 'applied') return true;
+    pushToast(receipt?.message || 'Could not save your rating. Try again.');
+    return false;
+  };
+
   const regenerate = (msgId, conversationId = activeChatId) => {
     const chat = chats.find(c => c.id === conversationId);
     if (!chat || closingSideChats.current.has(chat.id)) return;
@@ -11335,7 +11453,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (FEATURE_FLAGS.realChat) {
       const stream = () => {
         if (closingSideChats.current.has(chat.id)) return;
-        return streamBackendReply(chat.id, msgId, messageForBackend(prevUser ? prevUser.text : '', prevUser ? prevUser.attachments : [], chat), threadRef.current[chat.id] || chat.thread_id, prevUser ? prevUser.attachments : [], {reasoningMode:chat.reasoning_mode, storeToMemory:!isSideChat(chat) && chat.store_to_memory !== false}, resolveModel(chat.model));
+        return streamBackendReply(chat.id, msgId, messageForBackend(prevUser ? prevUser.text : '', prevUser ? prevUser.attachments : [], chat), threadRef.current[chat.id] || chat.thread_id, prevUser ? prevUser.attachments : [], {reasoningMode:chat.reasoning_mode, storeToMemory:!isSideChat(chat) && chat.store_to_memory !== false, regenerateOf:msgId, replacedAnswer:old?.text || ''}, resolveModel(chat.model));
       };
       if (isSideChat(chat)) enqueueTurn('chat:' + chat.id, stream);
       else stream();
@@ -12238,11 +12356,11 @@ const [slashSkills, setSlashSkills] = useState([]);
   const workspaceItems=Array.isArray(workspaceProperties.items)?workspaceProperties.items:[];
   const workspaceActiveItem=workspaceItems.find(item=>item.id===workspaceProperties.active_item);
   const workspaceSeenRef=useRef(false);
-  const workspacePanelVisible=rightPanelVisible && ['browser','workspace'].includes(workspaceProperties.content) && !['music','apps'].includes(view);
+  const workspacePanelVisible=shellMode!=='bots' && rightPanelVisible && ['browser','workspace'].includes(workspaceProperties.content) && !['music','apps'].includes(view);
   const workspaceBrowserSelected=workspaceProperties.content==='browser';
   const workspaceBrowserVisible=workspacePanelVisible && workspaceBrowserSelected && browserFeature;
   const workspaceMode=workspaceLayout.surfaces['right-panel'].properties.layout==='full'?'full':'split';
-  const featureOwnsSidebar=['apps','music','youtube'].includes(view);
+  const featureOwnsSidebar=shellMode!=='bots'&&['apps','music','youtube'].includes(view);
   const youtubeOpened=useRef(false);
   if(view==='youtube')youtubeOpened.current=true;
   const [youtubeGuideVisible,setYoutubeGuideVisible]=useState(true);
@@ -12258,17 +12376,19 @@ const [slashSkills, setSlashSkills] = useState([]);
   // Scheduled page: the chat shows with the Scheduled sidebar, like any chat otherwise.
   const scheduledContext=view==='scheduled' || view==='chat' && (Boolean(activeScheduledTask) || Boolean(scheduledChatId) && scheduledChatId===activeChatId);
   const mainSidebarContext=shellMode==='bots'?'chat':sidebarPeeking&&['chat','library','scheduled'].includes(railPreview)?railPreview:scheduledContext?'scheduled':view==='library'?'library':'chat';
-  const shellSidebarPinned=!featureOwnsSidebar&&(scheduledContext?scheduledSidebarOpen:sidebarPinned);
+  const shellSidebarPinned=!featureOwnsSidebar&&(shellMode!=='bots'&&scheduledContext?scheduledSidebarOpen:sidebarPinned);
   const shellSidebarVisible=shellSidebarPinned||sidebarPeeking;
   const activeSidebarWidth=mainSidebarContext==='scheduled'?scheduledSidebarWidth:sidebarWidth;
   const [musicSidebarVisible,setMusicSidebarVisible]=useState(true);
-  const contextualSidebarVisible=view==='apps'?pluginSidebarVisible:view==='music'?musicSidebarVisible:view==='youtube'?youtubeGuideVisible:shellSidebarPinned;
+  // Bots mode has one sidebar, the bots list: Vellum's last page (Music, YouTube, Plugins, Scheduled) doesn't take the toggle.
+  const vellumPageSidebar=shellMode!=='bots';
+  const contextualSidebarVisible=!vellumPageSidebar?shellSidebarPinned:view==='apps'?pluginSidebarVisible:view==='music'?musicSidebarVisible:view==='youtube'?youtubeGuideVisible:shellSidebarPinned;
   const toggleContextualSidebar=()=>{
     if(settingsOpen)return;
-    if(view==='music'){window.dispatchEvent(new Event('vellum:music-sidebar-toggle'));return;}
-    if(view==='youtube'){window.dispatchEvent(new Event('vellum:youtube-guide-toggle'));return;}
-    if(view==='apps'){dispatchSurfacePresentation('plugin-sidebar',{visible:!contextualSidebarVisible},{notify:false});return;}
-    if(scheduledContext){
+    if(vellumPageSidebar&&view==='music'){window.dispatchEvent(new Event('vellum:music-sidebar-toggle'));return;}
+    if(vellumPageSidebar&&view==='youtube'){window.dispatchEvent(new Event('vellum:youtube-guide-toggle'));return;}
+    if(vellumPageSidebar&&view==='apps'){dispatchSurfacePresentation('plugin-sidebar',{visible:!contextualSidebarVisible},{notify:false});return;}
+    if(vellumPageSidebar&&scheduledContext){
       sidebarHoverSuppressed.current=scheduledSidebarOpen&&!!document.querySelector('.app-destination-rail:hover')?'scheduled':false;
       dismissSidebarPreview();
       setScheduledSidebarOpen(!scheduledSidebarOpen);
@@ -12293,11 +12413,11 @@ const [slashSkills, setSlashSkills] = useState([]);
     window.addEventListener('vellum:music-sidebar-state',listener);return()=>window.removeEventListener('vellum:music-sidebar-state',listener);
   },[]);
   useEffect(()=>{
-    const publish=()=>window.dispatchEvent(new CustomEvent('vellum:sidebar-state',{detail:{visible:contextualSidebarVisible,context:scheduledContext?'Scheduled':view==='apps'?'Customize':view==='music'?'Music':view==='youtube'?'YouTube':view==='library'?'Library':'Conversations',disabled:settingsOpen}}));
+    const publish=()=>window.dispatchEvent(new CustomEvent('vellum:sidebar-state',{detail:{visible:contextualSidebarVisible,context:!vellumPageSidebar?'Bots':scheduledContext?'Scheduled':view==='apps'?'Customize':view==='music'?'Music':view==='youtube'?'YouTube':view==='library'?'Library':'Conversations',disabled:settingsOpen}}));
     const toggle=()=>toggleContextualSidebar();
     window.addEventListener('vellum:sidebar-toggle',toggle);window.addEventListener('vellum:sidebar-ready',publish);publish();
     return()=>{window.removeEventListener('vellum:sidebar-toggle',toggle);window.removeEventListener('vellum:sidebar-ready',publish);};
-  },[view,contextualSidebarVisible,settingsOpen,sidebarPinned,scheduledContext,scheduledSidebarOpen]);
+  },[view,shellMode,contextualSidebarVisible,settingsOpen,sidebarPinned,scheduledContext,scheduledSidebarOpen]);
   const workspaceHasHeader=['chat','agent','project'].includes(view) || workspacePanelVisible;
   const workspaceConversation=view==='chat' && activeChat && activeChat.messages?.length ? activeChat : null;
   const workspaceDetailsVisible=(chatDetails.visible || legacyDetailsVisible) && (Boolean(workspaceConversation) || Boolean(activityMsg) && view==='agent');
@@ -12625,7 +12745,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         <div inert={settingsOpen?'':undefined} aria-hidden={settingsOpen?true:undefined} data-rail-preview={railPreview||''} className={'body app-shell' + (view==='music'?' music-active':'') + (browserPanelVisible && view !== 'music' ? ' browser-active' : '')} style={{'--workspace-sidebar-width':sidebarWidth+'px'}}>
           <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={()=>openSearch()} onNotifications={openNotifications} unread={notificationState.unread} youtubeUnread={notificationState.youtube && view!=='youtube'} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
-          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={()=>openSearch()} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>railNav('apps')} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects} activeChatId={activeChatId} view={view}
+          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} onTemplates={()=>setNewBotOpen(true)} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={()=>openSearch()} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>{ if (window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps'); }} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
                 secOpen={secOpen} expandedProj={expandedProj} onToggleSec={toggleSec} onToggleProj={toggleProj}
                 onTogglePin={() => {sidebarHoverSuppressed.current=sidebarPinned;setSidebarPeeking(false);dispatchSidebarVisibility(!sidebarPinned, {learn:true});}} pinned={sidebarPinned} onNewChat={newChat} onSearch={() => openSearch()}
@@ -12678,7 +12798,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenBot={openBotFromRoster} onBack={() => { if (activeAgent) setBotsHome(false); else setBotsPage('home'); }}/>}
             {shellMode==='bots' && (botsHome || !activeAgent) && botsPage==='triggers' && (window.VellumUI.BotsRoutines
               // Bots mode's own Automations page (OpenMausBot's), apart from Vellum mode's Scheduled page.
-              ? <window.VellumUI.BotsRoutines.AutomationsPage advanced={botsAdvanced} focusBotId={activeAgentId || undefined} defaultBotId={activeAgentId || undefined}
+              ? <window.VellumUI.BotsRoutines.AutomationsPage key={botsRoutineFocus ? botsRoutineFocus.at : 'automations'} focusRoutineId={botsRoutineFocus ? botsRoutineFocus.id : undefined} advanced={botsAdvanced} focusBotId={activeAgentId || undefined} defaultBotId={activeAgentId || undefined}
                   bots={botRosterRows.map(({bot}) => ({id:bot.id, name:botDisplayName(bot.name), face:bot.face, title:bot.job || (bot.helper ? 'Your personal helper' : '')}))}
                   threadsFor={id => (agentConvos[id] || []).map(c => ({id:c.id, title:c.title}))}
                   onBack={() => { if (activeAgent) setBotsHome(false); else setBotsPage('home'); }}
@@ -12690,7 +12810,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {shellMode==='bots' && !botsHome && activeAgent && <BotsView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} userBot={userBotsById[activeAgentId] || null} isChief={activeAgentId === botRoster.chief} botsAdvanced={botsAdvanced} botPanel={botPanel} onBotPanel={setBotPanel} activity={botActivity} onActivity={setBotActivity} roles={botRoster.roles} onGreetPick={option => greetPick(activeAgentId, option)} onGreetDismiss={() => botRoster.update(activeAgentId, {greeted:true}).catch(botErr)} onUpdateBot={patch => botRoster.update(activeAgentId, patch)} onChiefToggle={() => botRoster.setChief(activeAgentId === botRoster.chief ? null : activeAgentId).catch(botErr)} onDeleteBot={() => deleteBot(activeAgentId)} onOpenThread={convoId => openBotThread(activeAgentId, convoId)} onFind={() => setSurfaceFindOpen(true)} botModels={models} booksSurface={booksSurface} agent={{...activeAgent, name:botDisplayName(activeAgent.name)}} convos={agentConvos[activeAgentId] || []} activeConvoId={botConvoId(activeAgentId)} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled !== false}
               onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled !== false)}}))}
               onNewConvo={() => setActiveConvo(a => ({...a, [activeAgentId]: ''}))} model={selModel} setModel={selectModel} models={composerModels}
-              onSend={sendFromBotChat} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onRunHistory={() => openBotsPage('triggers')} onRetry={id => branchAgentTurn('retry', id)} onEditUser={(id, text) => branchAgentTurn('edit', id, text)} onSwitchBranch={switchAgentBranch} onManageAccounts={() => { setSettingsTab('AI'); dispatchSurfacePresentation('settings', {visible:true}, {notify:false}); }} onViewImage={setViewer}
+              onSend={sendFromBotChat} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onRunHistory={routine => openBotsPage('triggers', routine && routine.id)} onRetry={id => branchAgentTurn('retry', id)} onEditUser={(id, text) => branchAgentTurn('edit', id, text)} onSwitchBranch={switchAgentBranch} onManageAccounts={() => { setSettingsTab('AI'); dispatchSurfacePresentation('settings', {visible:true}, {notify:false}); }} onViewImage={setViewer}
               onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onAppActionReceipt={applyAppActionReceipt} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}
               onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails({visible:true}, {notify:false,persistence:'session'}); }}
               computerActive={!!browserState.running} onComputer={() => { void openBrowser({mode:'split'}); }}
@@ -12701,12 +12821,12 @@ const [slashSkills, setSlashSkills] = useState([]);
                 return {botId:bot.id, botName:botDisplayName(bot.name), convoId:convo.id, title:convo.title, at, state, status,
                   line:botStatusLine(state, last) || String(last?.text || last?.error || '').replace(/\s+/g, ' ').slice(0, 90)}; })}
               onOpenThread={thread => thread.botId ? openBotThread(thread.botId, thread.convoId) : null}
-              onOpenChat={id => runShellMotion('push-back', () => { setShellMode('vellum'); openChat(id); })}
-              onOpenAutomation={id => { const task = (automations || []).find(item => item.id === id); if (task) openTriggerInVellum(task); }}
+              onOpenChat={(id, botId) => botId ? openBotThread(botId, id) : null}
               onClose={() => setBotsInboxOpen(false)}/>}
             {view === 'chat' && <ChatView firstRun={!activeChat && !chats.some(item => !item.archived)} newThread={!activeChat && (draftFolder || (draftProjectId && projects.some(item => item.id === draftProjectId))) ? {folder:draftFolder || {name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
+              onRateMessage={(messageId,vote,reason) => rateAnswer(activeChatId,messageId,vote,reason)}
               onFork={messageId => dispatchConversationAction('conversation.fork', {conversation_id:activeChatId, through_message_id:messageId})}
               onShare={() => activeChatId && dispatchConversationAction('conversation.share', {conversation_id:activeChatId})}
               onViewImage={setViewer}
@@ -12767,6 +12887,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 onAnswerNow={messageId=>answerNow(messageId)} onOpenActivity={message=>{setActivityMsg(message);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
                 onEditVoiceTranscript={(messageId,value)=>updateTurn(chat.id,messageId,m=>({...m,text:value,transcriptEdited:true}),true)}
                 onEditMessage={(messageId,value)=>editUserMessage(chat.id,messageId,value)}
+                onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
                 composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
                   onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
                   voiceEnabled:deviceSettings.values.personalization.voice !== false,
@@ -12824,7 +12945,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           onPersonalization={() => { setMenu(null); setSettingsTab('Personalization'); dispatchSurfacePresentation('settings', {visible:true}); }}
           onAddAccount={() => { setMenu(null); accounts.add(); }}
           onClose={() => setMenu(null)}/>}
-        {settingsOpen && <SettingsModal botsMode={shellMode==='bots'} onConnectApps={()=>{dispatchSurfacePresentation('settings',{visible:false});railNav('apps');}} followUpMode={followUpMode} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
+        {settingsOpen && <SettingsModal botsMode={shellMode==='bots'} onConnectApps={()=>{dispatchSurfacePresentation('settings',{visible:false}); if (shellMode==='bots' && window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps');}} followUpMode={followUpMode} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
           onBrowserSettings={async (actionId,args) => {
             const receipt = await dispatchConversationAction(actionId,args,{conversationId:activeChatId,notify:false});
             if (receipt?.status === 'applied' && args.operation === 'open_profile') { browserSuppressed.current=false; dispatchSurfacePresentation('right-panel',{visible:true,properties:{content:'browser'}},{notify:false,persistence:'session'}); }
