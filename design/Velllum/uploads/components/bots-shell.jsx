@@ -123,6 +123,7 @@
       <span className="bm-face"><Face bot={r.bot} size={40} state={r.state}/>{r.bot.paused && <span className="bm-pz"><Ic n="pause" s={10}/></span>}</span>
       <span className="bm-meta"><span className="bm-name"><span className="nm">{r.bot.name}</span>{advanced && r.bot.id === chiefId && <Ic n="crown" s={14} className="crown"/>}
         {advanced && r.bot.job && <span className="bm-role" title={r.bot.job}>{r.bot.job}</span>}
+        {r.computerOn && <span className="bm-pc-on" title={r.bot.name + "'s computer is on"} aria-label={r.bot.name + "'s computer is on"}><Ic n="monitor" s={12}/></span>}
         {/* OpenMausBot: Advanced shows the time on the selected row only; Simple shows none. */}
         {advanced && r.time && page === 'bot' && r.bot.id === activeBotId && <span className="bm-time">{r.time}</span>}
         <span className="bm-acts" onClick={e => e.stopPropagation()}>

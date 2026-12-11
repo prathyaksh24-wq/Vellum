@@ -1620,6 +1620,8 @@ async def lifespan(app: FastAPI):
         # Bots-mode routines run on their own scheduler (Vellum's Scheduled tasks are separate).
         from agent.bots.routines.runtime import start_routines
         await start_routines()
+        # Bot computers left on by an earlier run go back on the idle clock (in the background: the engine may be slow).
+        threading.Thread(target=_adopt_bot_computers, name="bot-computer-adopt", daemon=True).start()
     try:
         yield
     finally:
@@ -3918,6 +3920,21 @@ def _bot_computer_call(fn, *args):
     except BotComputerError as exc:
         status = 400 if exc.code == "INVALID_BOT" else 409
         raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+def _adopt_bot_computers() -> list[str]:
+    try:
+        from agent.bot_computers import bot_computers
+        return bot_computers().adopt_running()
+    except Exception as exc:  # noqa: BLE001 - no engine, or it isn't set up: nothing is running
+        _LOGGER.debug("bot computers: nothing to adopt (%s)", exc)
+        return []
+
+
+@router.get("/bot-computers")
+async def bot_computers_on() -> dict[str, Any]:
+    """Which bots' computers are on, for the sidebar. Any it finds go on the idle clock too."""
+    return {"on": await asyncio.to_thread(_adopt_bot_computers)}
 
 
 @router.post("/bot-computers/setup")

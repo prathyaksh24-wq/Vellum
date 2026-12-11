@@ -260,6 +260,31 @@ class BotComputers:
                     pass
         return stopped
 
+    def running(self) -> list[str]:
+        """The bots whose computers are on now, from the engine itself (it outlives the app)."""
+        if self.engine_state() != "running":
+            return []
+        result = self._docker_cmd("ps", "--filter", "label=vellum.bot", "--format", "{{.Names}}", timeout=20)
+        if result.returncode != 0:
+            return []
+        prefix = self.container("")
+        return sorted({name.strip()[len(prefix):] for name in result.stdout.splitlines()
+                       if name.strip().startswith(prefix) and _BOT_ID.match(name.strip()[len(prefix):])})
+
+    def adopt_running(self) -> list[str]:
+        """Computers left on by an earlier run of the app: start their idle clock now, so they still turn off
+        after IDLE_SECONDS unused instead of running until someone presses Turn off."""
+        bots = self.running()
+        with self._lock:
+            new = [bot_id for bot_id in bots if bot_id not in self._last_used]
+            for bot_id in new:
+                self._last_used[bot_id] = self._clock()
+        if bots:
+            if not self._docker:
+                self.engine.keep_alive(True)
+            self._ensure_reaper()
+        return bots
+
     def _ensure_reaper(self) -> None:
         if self._reaper and self._reaper.is_alive():
             return

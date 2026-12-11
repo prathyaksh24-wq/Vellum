@@ -3807,6 +3807,8 @@ const useBotComputer = (botId, active) => {
   const refresh = React.useCallback(() => api ? api.status(botId).then(next => { setStatus(next); setError(''); return next; }).catch(err => { setError(String(err?.message || err)); return null; }) : Promise.resolve(null), [botId]);
   useEffect(() => { setStatus(null); refresh(); }, [botId]);
   const waiting = status && (status.building || status.state === 'building' || status.engine === 'installing');
+  // The sidebar marks bots whose computer is on: tell it when this one changes.
+  useEffect(() => { if (status) window.dispatchEvent(new Event('vellum-bot-computers-changed')); }, [status && status.state]);
   useEffect(() => { if (!active && !waiting) return; const id = setInterval(refresh, waiting ? 3000 : 10000); return () => clearInterval(id); }, [active, waiting, refresh]);
   const act = (name, ...args) => { setBusy(name); return api[name](...args).then(next => { if (next && next.bot_id) setStatus(next); else refresh(); setError(''); }).catch(err => setError(String(err?.detail?.message || err?.message || err))).finally(() => setBusy('')); };
   return {status, error, busy, refresh, start:() => act('start', botId), stop:() => act('stop', botId), wipe:() => act('wipe', botId), setup:() => { setStatus(current => current && {...current, engine:'installing'}); return act('setup'); }};
@@ -9286,6 +9288,18 @@ const App = ({setupHandoff = null} = {}) => {
   const [agentConvos, setAgentConvos] = useState({});
   // Bots with a routine run under way: their sidebar row shows them working (OpenMausBot's live face).
   const [botRoutineWork, setBotRoutineWork] = useState({});
+  // Bots whose computer is on, even with its panel closed (closing the panel doesn't turn it off).
+  const [botComputersOn, setBotComputersOn] = useState([]);
+  useEffect(() => {
+    const api = window.VellumApi?.botComputers;
+    if (shellMode !== 'bots' || !api?.on) return;
+    let stopped = false;
+    const pull = () => api.on().then(data => { if (!stopped) setBotComputersOn(current => { const next = (data?.on || []).slice().sort(); return current.join() === next.join() ? current : next; }); }).catch(() => {});
+    pull();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 20000);
+    window.addEventListener('vellum-bot-computers-changed', pull);
+    return () => { stopped = true; clearInterval(timer); window.removeEventListener('vellum-bot-computers-changed', pull); };
+  }, [shellMode]);
   const [activeConvo, setActiveConvo] = useState({});
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false);
   const [agentCfg, setAgentCfg] = useState(() => Object.fromEntries(AGENTS.map(a => [a.id, {model: DEFAULT_MODEL, autonomy: 'ask', tone: '', enabled: true, memory: true}])));
@@ -10110,9 +10124,9 @@ const [slashSkills, setSlashSkills] = useState([]);
       const convo = (agentConvos[bot.id] || []).find(c => c.id === botConvoId(bot.id)), msgs = convo?.messages || [], last = botLastMessage(convo), state = faces.stateFromMessages(msgs);
       const greeting = bot.greeted === false && !msgs.length ? 'Hi, I’m ' + bot.name + '. What would you like me to do?' : '';
       const preview = last && String(last.text || '').replace(/\s+/g, ' ').trim();
-      const routine = botRoutineWork[bot.id];
-      if (routine) return {bot, state:'working', live:true, time:last ? botTime(last, convo) : '', sub:'Running “' + routine + '”…'};
-      return {bot, state, live:['thinking', 'working'].includes(state), time:last ? botTime(last, convo) : '',
+      const routine = botRoutineWork[bot.id], computerOn = botComputersOn.includes(bot.id);
+      if (routine) return {bot, computerOn, state:'working', live:true, time:last ? botTime(last, convo) : '', sub:'Running “' + routine + '”…'};
+      return {bot, computerOn, state, live:['thinking', 'working'].includes(state), time:last ? botTime(last, convo) : '',
         sub:greeting || preview || bot.job || (bot.helper ? 'I’m Vellum, your personal helper.' : '')};
     });
   })();

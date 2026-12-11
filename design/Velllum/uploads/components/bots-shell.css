@@ -165,3 +165,4 @@
 .bm-greet-msg,.bm-card{animation:bm-rise .32s cubic-bezier(.22,1,.36,1) both}
 .bm-card .bm-opt{animation:bm-rise .28s cubic-bezier(.22,1,.36,1) both}
 @media (prefers-reduced-motion:reduce){.bm-greet-msg,.bm-card,.bm-card .bm-opt,.bm-typing i{animation:none}}
+.bm-pc-on{display:inline-flex;align-items:center;flex:none;margin-left:4px;color:var(--accent,#3b82f6)}
