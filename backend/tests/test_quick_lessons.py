@@ -21,10 +21,28 @@ def store(tmp_path):
 
 
 class Model:
-    def __init__(self, *answers):
-        self.answers, self.prompts = list(answers), []
+    """Answers by which question it is asked: the lesson, a replay plan, the judge, or the second look."""
+
+    def __init__(self, *answers, judge=None, verify=True):
+        self.answers, self.prompts, self.calls = list(answers), [], []
+        self.judge, self.verify = judge, verify
 
     def __call__(self, system, prompt):
+        if system == quick_lessons.PLAN_SYSTEM:
+            self.calls.append("plan")
+            with_lesson = RULE in prompt or "short" in prompt
+            return json.dumps({"plan": "Search the web for news on X." if with_lesson else "Say the X connector is not ready."})
+        if system == quick_lessons.JUDGE_SYSTEM:
+            self.calls.append("judge")
+            self.judge_prompt = prompt
+            if self.judge is not None:
+                return json.dumps(self.judge(prompt))
+            web = 1 if prompt.index("Plan 1:") < prompt.find("Search the web") < prompt.index("Plan 2:") else 2
+            return json.dumps({"fixes": [web], "better": web, "why": "It falls back to web search."})
+        if system == dreaming.VERIFY_SYSTEM:
+            self.calls.append("verify")
+            return json.dumps({"ok": self.verify})
+        self.calls.append("lesson")
         self.prompts.append(prompt)
         answer = self.answers.pop(0)
         if isinstance(answer, Exception):
@@ -52,8 +70,10 @@ def test_a_not_right_with_a_reason_becomes_a_lesson(store):
     assert lesson["text"] == RULE and lesson["source_thread_id"] == "t1"
     [row] = signals.for_thread("t1")
     assert row["id"] == signal and row["read_at"] and row["outcome"] == f"lesson: {RULE}"
+    assert model.calls == ["lesson", "plan", "plan", "judge"]  # replayed with and without it before keeping it
     [entry] = dreaming.journal(store)
     assert entry["counts"] == {"lessons": 1, "from_feedback": True} and RULE in entry["entry"] and entry["can_undo"]
+    assert "tested: It falls back to web search." in entry["entry"]
     assert dreaming._seen(store) == {"t1": 2}  # the nightly pass need not read this chat again
 
 
@@ -95,7 +115,7 @@ def test_a_rule_already_known_is_not_saved_twice(store):
     thumbs_down()
     model = Model({"lessons": [{"rule": RULE}]})
     assert learn(store, model)["lessons"] == 0
-    assert f"- {RULE}" in model.prompts[0]  # shown as a rule Vellum already follows
+    assert f"[1] {RULE}" in model.prompts[0]  # shown as a rule Vellum already follows
     assert len([m for m in store.list_saved() if m["kind"] == "correction"]) == 1
 
 
@@ -112,6 +132,7 @@ def test_a_broken_answer_skips_that_chat_but_not_the_rest(store):
     model = Model(ValueError("bad"), {"lessons": [{"rule": "Keep answers short unless asked for detail."}]})
     result = quick_lessons.learn_from_signals(store, model, conversations=lambda: [CHAT])
     assert result["lessons"] == 1 and "(not saved)" in model.prompts[1]
+    assert any("Not checked: the request was not saved." in row["detail"] for row in store.audit_log(limit=5))
     assert signals.for_thread("t1")[0]["outcome"] == "skipped: ValueError"
 
 
@@ -144,3 +165,78 @@ def test_lessons_reach_the_prompt_even_after_newer_preferences(tmp_path):
     assert "## Lessons you have learned" in block and f"- {RULE}\n" in block + "\n"
     assert block.index("## Lessons you have learned") < block.index("## Saved memories")
     assert RULE not in block.split("## Saved memories", 1)[1]
+
+
+def test_a_lesson_that_does_not_fix_the_reply_is_not_kept(store):
+    thumbs_down()
+    model = Model({"lessons": [{"rule": RULE}]}, judge=lambda prompt: {"fixes": [], "better": 0, "why": "Neither plan finds the news."})
+    result = learn(store, model)
+    assert result["lessons"] == 0 and result["not_kept"] == 1
+    assert not [m for m in store.list_saved() if m["kind"] == "correction"]
+    assert signals.for_thread("t1")[0]["outcome"] == f"not kept: {RULE} (Neither plan finds the news.)"
+    [entry] = dreaming.journal(store)
+    assert entry["counts"] == {"not_kept": 1, "from_feedback": True} and "didn't keep it" in entry["entry"]
+    assert not entry["can_undo"]  # nothing changed, nothing to undo
+
+
+def test_the_judge_never_knows_which_plan_has_the_lesson(store):
+    import random
+
+    places = set()
+    for seed in range(6):
+        thumbs_down()
+        model = Model({"lessons": [{"rule": RULE}]})
+        learn(store, model, rng=random.Random(seed))
+        places.add(model.judge_prompt.index("Search the web") < model.judge_prompt.index("Plan 2:"))
+        for memory in store.list_saved():
+            store.archive(memory["id"])
+    assert places == {True, False}
+
+
+def test_a_lesson_that_led_to_a_corrected_reply_is_retired_and_can_come_back(store):
+    bad = store.save_memory(kind="correction", text="Always answer in one short sentence.", source_thread_id="old",
+                            confidence=0.9, scope="user_profile")
+    thumbs_down("too short, I wanted the actual headlines")
+    model = Model({"lessons": [], "caused_by": [1]})
+    result = learn(store, model)
+    assert result["retired"] == 1 and model.calls == ["lesson", "verify"]
+    assert store.get_memory(bad)["status"] == "archived"
+    assert signals.for_thread("t1")[0]["outcome"] == "retired: Always answer in one short sentence."
+    [entry] = dreaming.journal(store)
+    assert entry["counts"] == {"retired": 1, "from_feedback": True} and "I stopped following" in entry["entry"]
+    assert dreaming.undo_last_dream(store)["restored"] == 1
+    assert store.get_memory(bad)["status"] == "saved"
+
+
+def test_a_lesson_is_kept_when_the_second_look_does_not_blame_it(store):
+    rule = store.save_memory(kind="correction", text="Always answer in one short sentence.", source_thread_id="old",
+                             confidence=0.9, scope="user_profile")
+    thumbs_down()
+    result = learn(store, Model({"lessons": [], "caused_by": [1, 7]}, verify=False))  # 7 is not a listed rule
+    assert result["retired"] == 0 and store.get_memory(rule)["status"] == "saved"
+
+
+def test_the_name_the_user_saved_rides_along_and_rules_are_not_said_twice(tmp_path):
+    from agent.memory.memory_context import _format_memory_packet
+    from agent.memory.orchestrator import MemoryOrchestrator
+    from agent.memory.fts5 import FTS5Memory
+    from agent.memory.resolved import ResolvedQuestionsCache
+    from agent.tools.capabilities.memory_service import MemoryCapabilityService
+
+    store = SQLiteMemoryStore(tmp_path / "memory.db")
+    orchestrator = MemoryOrchestrator(fts5=FTS5Memory(tmp_path / "fts5.db"),
+                                      resolved_cache=ResolvedQuestionsCache(tmp_path / "resolved.db"),
+                                      memory_service=MemoryCapabilityService(sessions_db=tmp_path / "sessions.db"),
+                                      store=store, memory_dir=tmp_path / "memory-files")
+    store.save_memory(kind="fact", text="Preferred/professional name: Ravi.", source_thread_id="t", confidence=0.9)
+    store.save_memory(kind="preference", text="The user prefers to be addressed by their first name.",
+                      source_thread_id="t", confidence=0.9, scope="user_profile")
+    store.save_memory(kind="correction", text=RULE, source_thread_id="t", confidence=0.9, scope="user_profile")
+    for n in range(20):  # plenty of other memories competing for the relevance picks
+        store.save_memory(kind="fact", text=f"The user owns a bicycle model number {n} in green.", source_thread_id="t",
+                          confidence=0.9)
+    packet = orchestrator.build_memory_packet(thread_id="t", query="plan my week", select_with_model=True,
+                                              include_external=False, live_honcho=False, include_history=False)
+    block = _format_memory_packet(packet)
+    assert "Preferred/professional name: Ravi." in block
+    assert block.count(RULE) == 1 and block.count("addressed by their first name") == 1

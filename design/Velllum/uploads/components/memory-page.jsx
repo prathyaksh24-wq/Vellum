@@ -453,7 +453,7 @@
     </li>)}</ol>;
   }
 
-  const DREAM_COUNTS = [['new', 'new'], ['lessons', 'lesson', 'lessons'], ['skills', 'skill update', 'skill updates'], ['merged', 'merged'], ['outdated', 'out of date'], ['labeled', 'sorted'], ['set_aside', 'set aside']];
+  const DREAM_COUNTS = [['new', 'new'], ['lessons', 'lesson', 'lessons'], ['not_kept', 'tried, not kept'], ['retired', 'lesson retired', 'lessons retired'], ['skills', 'skill update', 'skill updates'], ['merged', 'merged'], ['outdated', 'out of date'], ['labeled', 'sorted'], ['set_aside', 'set aside']];
   function dreamCounts(counts) {
     return DREAM_COUNTS.filter(([key]) => counts && counts[key]).map(([key, one, many]) => `${counts[key]} ${counts[key] === 1 ? one : (many || one)}`).join(' · ');
   }
@@ -471,7 +471,7 @@
         <div>
           {dream.entry ? <p>{dream.entry}</p> : null}
           <p className="mp-muted">{dream.undone ? 'Undone' : (dream.counts?.from_feedback ? 'From your feedback · ' : '') + dreamCounts(dream.counts)}</p>
-          {dream.can_undo && onMemoryAction && <button type="button" className="btn btn-ghost" disabled={busy} onClick={undo}>{busy ? 'Undoing…' : dream.counts?.from_feedback ? 'Undo this lesson' : 'Undo this night'}</button>}
+          {dream.can_undo && onMemoryAction && <button type="button" className="btn btn-ghost" disabled={busy} onClick={undo}>{busy ? 'Undoing…' : dream.counts?.from_feedback ? (dream.counts?.retired && !dream.counts?.lessons ? 'Bring it back' : 'Undo') : 'Undo this night'}</button>}
         </div>
       </li>)}</ol>
         : <p className="mp-muted">After each night’s dream, Vellum writes here what it merged, set aside and learned from its mistakes.</p>}

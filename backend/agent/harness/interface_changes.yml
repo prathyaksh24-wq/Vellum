@@ -10,6 +10,10 @@
 
 - date: 2026-12-11
   area: memory
+  summary: "Lessons now have to prove themselves: before keeping one, Vellum replays the request it got wrong (as a plan; nothing runs) with and without the lesson, and keeps it only if it fixes what you objected to. A lesson that later leads to a reply you correct is retired. The Dream journal says what was tested, tried but not kept, or retired, with Undo or Bring it back. Vellum also now always knows the name you saved, so it can address you by it, and the memory it reads no longer repeats rules it was already given."
+  where: Memory > Growth > Dream journal
+- date: 2026-12-11
+  area: memory
   summary: "Vellum now learns from your corrections within minutes instead of only overnight: a couple of minutes after you stop chatting, a Not right (with what was wrong), a regenerated answer, an edited request or a mid-answer correction is read and turned into a lesson when there is one. Lessons appear in Growth > Dream journal marked From your feedback, with Undo this lesson, and always reach the model as rules, ahead of other memories."
   where: Memory > Growth > Dream journal
 - date: 2026-12-11

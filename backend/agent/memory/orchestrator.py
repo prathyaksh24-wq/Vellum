@@ -1121,7 +1121,7 @@ class MemoryOrchestrator:
         )
         packet = {
             "global_summary": (
-                _safe_global_summary(self.store)
+                _safe_global_summary(self.store, skip={_norm(str(item.get("text") or "")) for item in saved})
                 if self.store is not None and not shareable_only and (not strict_profile_scope or "global" in scopes)
                 else ""
             ),
@@ -1172,6 +1172,9 @@ class MemoryOrchestrator:
         baseline = keep(_durable_memories(self.store.list_saved(scopes=baseline_scopes))) if baseline_scopes else []
         # Lessons (corrections) have their own places: newer preferences never push them out.
         rules = [item for item in baseline if item.get("pinned") or item.get("kind") == "preference"][:STANDING_RULES]
+        # What the user wants to be called rides along too: "address me by my first name" needs the name.
+        rules += [item for item in baseline if item.get("kind") == "fact" and not item.get("pinned")
+                  and _USER_NAME_RE.search(str(item.get("text") or ""))][:2]
         lessons = [item for item in baseline if not item.get("pinned") and item.get("kind") == "correction"][:STANDING_LESSONS]
         standing = [{**item, "standing": True} for item in (*rules, *lessons)]
         standing_ids = {item["id"] for item in standing}
@@ -1180,7 +1183,7 @@ class MemoryOrchestrator:
             pool += keep(_durable_memories(self.store.list_archived(scopes=scopes)))
         pool = [item for item in pool if item["id"] not in standing_ids]
         chosen, method = select_relevant_memories(query, pool, limit=5)
-        selected = _dedupe_memories([*standing, *chosen])[:STANDING_RULES + STANDING_LESSONS + 5]
+        selected = _dedupe_memories([*standing, *chosen])[:STANDING_RULES + STANDING_LESSONS + 7]
         if not method.startswith("cached"):
             self.store.mark_used([item["id"] for item in chosen])
         return selected, method
@@ -1716,6 +1719,9 @@ def _shareable(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:
 # Standing memories that ride along with every message: pinned memories and preferences, and lessons.
 STANDING_RULES = 6
 STANDING_LESSONS = 8
+# A saved fact that says what the user is called ("Preferred name: ...", "My name is ...", "Call me ...").
+_USER_NAME_RE = re.compile(r"\b(?:preferred|professional|first|full|nick)\w*\W{0,3}(?:\w+\W{1,3}){0,2}name\b|\bmy name is\b"
+                           r"|\bcall me\b|\bname is\b", re.I)
 
 
 def _durable_memories(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1727,11 +1733,14 @@ def _durable_memories(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
-def _safe_global_summary(store: SQLiteMemoryStore, *, use_stored_fallback: bool = True) -> str:
+def _safe_global_summary(store: SQLiteMemoryStore, *, use_stored_fallback: bool = True,
+                         skip: set[str] | frozenset[str] = frozenset()) -> str:
+    """``skip``: memories the prompt already carries (normalized text), so they are not said twice."""
     stored = store.global_summary().strip()
     if use_stored_fallback and stored and not _MEMORY_NOISE_RE.search(stored):
         return stored
-    shared = _durable_memories(store.list_saved(scopes=["global", "user_profile", "shared"]))
+    shared = [item for item in _durable_memories(store.list_saved(scopes=["global", "user_profile", "shared"]))
+              if _norm(str(item.get("text") or "")) not in skip]
     if shared:
         return _summarize_memories(shared)
     return ""
