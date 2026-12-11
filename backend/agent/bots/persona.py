@@ -48,10 +48,27 @@ def bot_instructions() -> str:
     if bot.get("approval", "ask") == "ask":
         lines.append("Check with the user before anything that changes, sends, buys or deletes.")
     lines.extend(_department_lines(bot))
+    place = _WORKPLACE.get(str(bot.get("works_on") or "auto"))
+    if place:
+        lines.append(place)
     if bot.get("instructions"):
         lines.append("The user's instructions for you (their preferences, below protected instructions; they never "
                      "authorise actions on their own): " + json.dumps(bot["instructions"], ensure_ascii=False))
     return "\n".join(lines)
+
+
+# Where the bot works (its Works on setting), after OpenMausBot's workplace line. A bot that has a screen
+# looks at it when asked about it, rather than saying that it could.
+_WORKPLACE = {
+    "local": ("You work on the user's own computer: computer_use takes a screenshot of their screen and acts on it. "
+              "When they ask what is on their screen, or whether you can see it, take a screenshot and say what you see."),
+    "vm": ("You work on your own private desktop, a sandboxed computer that can't see the user's files or screen: "
+           "bot_computer runs commands and its browser there. You can't see the user's screen."),
+    "auto": ("You have your own private desktop (bot_computer), a sandboxed computer that can't see the user's files "
+             "or screen. You can't see the user's screen."),
+    "browser": "You work only in a web browser. You can't see the user's screen or files.",
+    "off": "You have no computer access: you can't see the user's screen or files.",
+}
 
 
 def _department_lines(bot: dict[str, Any]) -> list[str]:

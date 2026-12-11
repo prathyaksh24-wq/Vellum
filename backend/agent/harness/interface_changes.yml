@@ -22,6 +22,30 @@
   where: Under each answer in a chat (the row with Copy, Good, Not right and Regenerate)
 - date: 2026-12-11
   area: bots
+  summary: >-
+    Bots Settings now work like OpenMausBot's and save to this computer. You and your bots
+    keeps your name, email, photo, About me and Rules for every bot, and every bot reads them;
+    Effort for new bots sets a new bot's thinking level; Limits set the group-turn stop, the app
+    tool time limit and how many of a bot's threads run at once (extra messages wait for a free
+    slot). Devices shows a You're here card, this computer's name, the Tailscale private network
+    check, Keep this computer awake and Use this computer as an always-on home. Spending adds up
+    real turns by provider with a daily chart and CSV export. Import & export makes and restores a
+    password-protected backup of your bots. Data shows the bots' files and cleans up old routine
+    run logs. This computer adds a sidebar picture; This app has a Privacy page; General has Open
+    at login. Rows Vellum can't act on yet say "Not in Vellum yet" instead of pretending.
+  where: Bots mode > Settings
+  removed: Local-only switches that saved nothing (Automatic recovery, Backup provider and model, Decision model, Image generation, Repeat computer tasks without AI).
+
+- date: 2026-12-11
+  area: bots
+  summary: "A bot whose private desktop is on shows a small screen badge beside its name in the Bots sidebar, even with its computer panel closed (closing the panel never turns the desktop off). Desktops left on when Vellum restarts go back on the 30-minute idle clock, so an unused one always turns itself off."
+  where: Bots mode sidebar
+- date: 2026-12-11
+  area: bots
+  summary: "Bots tidy-up: a bot's sidebar row shows it working while one of its routines runs, and the report lands within seconds; a one-time routine keeps no on/off switch while Run now works on it; bots are told where they work, so a This computer bot takes a screenshot when asked about the screen; the sidebar footer holds only Bots options (Advanced mode, pages, Connect apps) because account and Settings stay in the rail; New chat starts a fresh conversation with the chosen bot; Templates opens the starting roles in both modes; the chat header has the same More menu in Simple and Advanced mode; built-in bots list every Advanced panel section and say which ones come with them."
+  where: Bots mode sidebar, a bot's chat header and its Advanced panel, Automations
+- date: 2026-12-11
+  area: bots
   summary: "Bot fixes: Connect apps in Simple mode opens the bots' own Apps window; the Edit routine window is solid; Run logs (bot panel, computer panel, chat) opens the Automations page at that routine's runs; Run now always reports, and a routine's title is part of its task; a bot working on This computer shows a live picture of the screen; the sidebar toggle works in Bots mode after visiting Music, YouTube, Plugins or Scheduled; Vellum's browser pane no longer follows you into Bots mode."
   where: Bots mode sidebar, a bot's computer panel (Screen and Routines tabs), Automations
 - date: 2026-12-11

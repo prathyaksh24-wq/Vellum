@@ -50,6 +50,8 @@ class FakeDocker:
         if args[:2] == ["volume", "rm"]:
             self.volumes.discard(args[-1])
             return Result(0, "", "")
+        if args[0] == "ps":
+            return Result(0, "".join(name + "\n" for name, info in self.containers.items() if info["State"]["Running"]), "")
         if args[0] == "exec":
             return Result(0, json.dumps({"ok": True, "url": "https://example.com", "title": "Example"}) + "\n", "")
         return Result(0, "", "")
@@ -254,3 +256,21 @@ def test_manager_reports_engine_setup_needed(tmp_path, monkeypatch):
     with pytest.raises(BotComputerError) as error:
         computers.start("calendar")
     assert error.value.code == "ENGINE_NOT_READY"
+
+
+def test_a_computer_left_on_by_an_earlier_run_still_turns_off_when_idle(tmp_path):
+    now = [1000.0]
+    fake = FakeDocker()
+    first = BotComputers(tmp_path / "s.json", runner=fake, docker="docker", clock=lambda: now[0])
+    first._ensure_reaper = lambda: None
+    first.start("calendar")
+    first.start("indigo")
+    first.stop("indigo")
+    # The app restarts: a new manager knows nothing about what is running.
+    later = BotComputers(tmp_path / "s.json", runner=fake, docker="docker", clock=lambda: now[0])
+    later._ensure_reaper = lambda: None
+    assert later.reap_idle() == []
+    assert later.adopt_running() == ["calendar"]
+    now[0] += IDLE_SECONDS + 1
+    assert later.reap_idle() == ["calendar"]
+    assert later.running() == []

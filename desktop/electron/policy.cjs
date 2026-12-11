@@ -1,7 +1,7 @@
 const {createHash} = require('node:crypto');
 
 const ENTRY = '/design-uploads/Vellum%20Default%20Re-designed.html';
-const COMMANDS = new Set(['notify', 'backend_health', 'workspace_ready', 'protected_audio_ready', 'open_vellum_window', 'open_conversation_window', 'set_overlay', 'skill_file', 'workspace_files', 'local_files', 'open_plugin_oauth']);
+const COMMANDS = new Set(['notify', 'backend_health', 'workspace_ready', 'protected_audio_ready', 'open_vellum_window', 'open_conversation_window', 'set_overlay', 'skill_file', 'workspace_files', 'local_files', 'open_plugin_oauth', 'login_item']);
 
 function workspaceURL(base = 'http://127.0.0.1:5173') {
   const url = new URL(base);
@@ -35,9 +35,10 @@ function validateCommand(command, args) {
   if (!COMMANDS.has(command)) throw new Error('Unknown desktop command.');
   if (args === undefined) args = {};
   if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('Invalid desktop arguments.');
-  const keys = command === 'open_plugin_oauth' ? ['url'] : command === 'local_files' ? ['operation','path'] : command === 'workspace_files' ? ['operation','relativePath'] : command === 'open_conversation_window' ? ['conversationId'] : command === 'set_overlay' ? ['enabled'] : command === 'skill_file' ? ['name','operation'] : command === 'notify' ? ['title','body','target','silent'] : [];
+  const keys = command === 'open_plugin_oauth' ? ['url'] : command === 'local_files' ? ['operation','path'] : command === 'workspace_files' ? ['operation','relativePath'] : command === 'open_conversation_window' ? ['conversationId'] : command === 'set_overlay' ? ['enabled'] : command === 'skill_file' ? ['name','operation'] : command === 'notify' ? ['title','body','target','silent'] : command === 'login_item' ? ['open'] : [];
   if(command==='open_plugin_oauth' && (typeof args.url!=='string'||args.url.length>1024))throw new Error('Choose a valid local plugin sign-in flow.');
   if (Object.keys(args).some(key => !keys.includes(key))) throw new Error('Unexpected desktop argument.');
+  if (command === 'login_item' && args.open !== undefined && typeof args.open !== 'boolean') throw new Error('Expected open at login on or off.');
   if (command === 'set_overlay' && typeof args.enabled !== 'boolean') throw new Error('Expected an overlay state.');
   if (command === 'open_conversation_window') conversationTarget('http://127.0.0.1/', args.conversationId);
   if (command === 'skill_file' && (typeof args.name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,159}$/.test(args.name) || !['open','reveal'].includes(args.operation))) throw new Error('Choose a registered skill and file action.');

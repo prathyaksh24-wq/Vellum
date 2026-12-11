@@ -88,6 +88,8 @@ class RoutineStore:
 
     def _write(self, data: dict[str, Any]) -> None:
         runs = data["runs"]
+        from agent.bots.place import tidy_run_logs
+        runs[:] = tidy_run_logs(runs)  # Data > Event log cleanup
         while len(runs) > MAX_RUNS:
             _drop_one_ended(runs)
         self.path.parent.mkdir(parents=True, exist_ok=True)

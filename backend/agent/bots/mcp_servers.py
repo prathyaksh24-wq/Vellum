@@ -373,7 +373,8 @@ def call(server: dict[str, Any], tool: str, arguments: dict[str, Any]) -> str:
     async def go():
         async with _Session(server) as session:
             import anyio
-            with anyio.fail_after(TIMEOUT * 4):
+            from agent.bots.place import tool_seconds
+            with anyio.fail_after(tool_seconds()):  # You and your bots > Limits > Tool time limit
                 return await session.call_tool(tool, arguments)
     result = _run(go())
     parts = []

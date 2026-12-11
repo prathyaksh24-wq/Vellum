@@ -1625,6 +1625,10 @@ async def lifespan(app: FastAPI):
         # Bots-mode routines run on their own scheduler (Vellum's Scheduled tasks are separate).
         from agent.bots.routines.runtime import start_routines
         await start_routines()
+        # Devices > Keep this computer awake (and an always-on home) holds again after a restart.
+        threading.Thread(target=_apply_bots_place, name="bots-place", daemon=True).start()
+        # Bot computers left on by an earlier run go back on the idle clock (in the background: the engine may be slow).
+        threading.Thread(target=_adopt_bot_computers, name="bot-computer-adopt", daemon=True).start()
     try:
         yield
     finally:
@@ -3993,6 +3997,30 @@ def _bot_computer_call(fn, *args):
         raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message}) from exc
 
 
+def _apply_bots_place() -> None:
+    try:
+        from agent.bots.place import place
+        from agent.bots.this_computer import apply_place
+        apply_place(place())
+    except Exception as exc:  # noqa: BLE001 - settings never stop the app from starting
+        _LOGGER.debug("bots settings: couldn't apply (%s)", exc)
+
+
+def _adopt_bot_computers() -> list[str]:
+    try:
+        from agent.bot_computers import bot_computers
+        return bot_computers().adopt_running()
+    except Exception as exc:  # noqa: BLE001 - no engine, or it isn't set up: nothing is running
+        _LOGGER.debug("bot computers: nothing to adopt (%s)", exc)
+        return []
+
+
+@router.get("/bot-computers")
+async def bot_computers_on() -> dict[str, Any]:
+    """Which bots' computers are on, for the sidebar. Any it finds go on the idle clock too."""
+    return {"on": await asyncio.to_thread(_adopt_bot_computers)}
+
+
 @router.post("/bot-computers/setup")
 async def bot_computer_setup() -> dict[str, Any]:
     """Prepare where bots' computers run: Vellum's own WSL Linux system on Windows."""
@@ -4149,6 +4177,84 @@ def _settings_call(fn, *args):
         raise HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message}) from exc
     except MemoryError_ as exc:
         raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+# ---------- Bots Settings: every bot on This computer (after OpenMausBot's place settings) ----------
+def _place_call(fn, *args):
+    from agent.bots.place import PlaceError
+    try:
+        return fn(*args)
+    except PlaceError as exc:
+        raise HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bots-place")
+async def bots_place() -> dict[str, Any]:
+    from agent.bots.place import place_store
+    return await asyncio.to_thread(_place_call, place_store().get)
+
+
+@router.patch("/bots-place")
+async def patch_bots_place(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.place import place_store
+    from agent.bots.this_computer import apply_place
+    settings = await asyncio.to_thread(_place_call, place_store().patch, payload)
+    if "computer" in payload:
+        await asyncio.to_thread(apply_place, settings)
+    return settings
+
+
+@router.get("/bots-place/computer")
+async def bots_place_computer() -> dict[str, Any]:
+    """This computer's name and state, and Tailscale's, for Devices."""
+    from agent.bots.this_computer import private_network, this_computer
+    computer, network = await asyncio.gather(asyncio.to_thread(this_computer), asyncio.to_thread(private_network))
+    return {**computer, "privateNetwork": network}
+
+
+@router.get("/bots-place/spending")
+async def bots_place_spending(days: int = Query(default=30, ge=1, le=365)) -> dict[str, Any]:
+    from agent.bots.this_computer import spending
+    return await asyncio.to_thread(spending, days)
+
+
+@router.get("/bots-place/spending.csv")
+async def bots_place_spending_csv(days: int = Query(default=30, ge=1, le=365)) -> Response:
+    from agent.bots.this_computer import spending_csv
+    text = await asyncio.to_thread(spending_csv, days)
+    return Response(text, media_type="text/csv", headers={"Content-Disposition": f'attachment; filename="vellum-spending-{days}d.csv"'})
+
+
+@router.get("/bots-place/files")
+async def bots_place_files() -> dict[str, Any]:
+    from agent.bots.this_computer import bot_files
+    return await asyncio.to_thread(bot_files)
+
+
+@router.post("/bots-place/backup")
+async def bots_place_backup(payload: dict[str, Any]) -> Response:
+    """Export full backup: the bots and everything of theirs, encrypted with the password the user typed."""
+    from agent.bots.this_computer import export_backup
+    password = str(payload.get("password") or "")
+    try:
+        blob = await asyncio.to_thread(export_backup, password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"code": "BAD_PASSWORD", "message": str(exc)}) from exc
+    name = "vellum-bots-" + datetime.now().strftime("%Y-%m-%d") + ".vellumbackup"
+    return Response(blob, media_type="application/octet-stream", headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@router.post("/bots-place/restore")
+async def bots_place_restore(backup: UploadFile = File(...), password: str = Form(...)) -> dict[str, Any]:
+    """Import backup. What is here now is kept beside it first; the app reloads the bots afterwards."""
+    from agent.bots.this_computer import import_backup
+    blob = await backup.read()
+    if len(blob) > 512 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail={"code": "TOO_LARGE", "message": "That backup is larger than 512 MB."})
+    try:
+        return await asyncio.to_thread(import_backup, blob, password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail={"code": "BAD_BACKUP", "message": str(exc)}) from exc
 
 
 @router.get("/bots/{bot_id}/settings")
@@ -7515,7 +7621,9 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
         return StreamingResponse(_compact_conversation_stream(request, active_thread_id), media_type='text/event-stream')
     if _bot_engine(bot):
         # Claude Code or Codex answers the whole turn with its own tools; Vellum's actions and models stay out.
-        return _engine_stream_response(bot, clean_message, active_thread_id)
+        events = _engine_turn_events(bot, clean_message, active_thread_id)
+        return StreamingResponse(events if bot.get("builtIn") else _bot_slot(bot, active_thread_id, events), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
     submitted_text = str(request.action_message or "").strip()
     action_message = submitted_text if submitted_text and submitted_text in clean_message else clean_message
     scheduled_prompt = None
@@ -7739,8 +7847,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     else:
         clean_message = f"{scheduled_prompt}\n\nLatest user request:\n{clean_message}"
 
-    return stream_response(
-        _stream_agent_turn(
+    turn_events = _stream_agent_turn(
             clean_message=clean_message,
             active_thread_id=active_thread_id,
             model=effective_model,
@@ -7755,7 +7862,13 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
             explicit_web_search=request.force_web_search,
             bot_persona=bot,
         )
-    )
+    return stream_response(_bot_slot(bot, active_thread_id, turn_events) if bot and not bot.get("builtIn") else turn_events)
+
+
+def _bot_slot(bot: dict[str, Any], thread_id: str, events):
+    """One of the bot's parallel thread slots (You and your bots > Limits > Parallel threads)."""
+    from agent.bots.this_computer import thread_slots
+    return thread_slots.run(bot["id"], thread_id, events)
 
 
 @router.get("/voice/dictation/status", response_model=DictationStatus)

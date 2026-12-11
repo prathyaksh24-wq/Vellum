@@ -166,7 +166,8 @@ def extra_tools(extras: tuple[str, ...]) -> list[StructuredTool]:
 
 # ---------- the bot's prompt ----------
 def bot_system_text(bot: dict[str, Any], runtime_text: str, *, model_reads_files: bool = False) -> str:
-    sections = [bot_instructions()]
+    from agent.bots.place import about_you_block
+    sections = [bot_instructions(), about_you_block()]  # You and your bots > About you
     if bot.get("builtIn"):
         sections.append(f"You work on one thing: {bot.get('job') or bot['name']} Use your {client_id(bot['specialist'])}_tools "
                         "tool for it; it is the only way you reach that service. Chat normally otherwise. For anything "
