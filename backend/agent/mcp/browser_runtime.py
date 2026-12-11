@@ -131,13 +131,16 @@ class _BrowserClient:
                 elif fresh:
                     self._agent_session, self._keep_open = True, False
                 self._keep_open = self._keep_open or keep_open
-                if self._dedicated is None:
+                if fresh:
                     if action in {"close", "close_tab"}:
                         return "Dedicated browser closed."
                     ready, reason = browser_readiness()
                     if not ready:
                         return f"Browser action unavailable. {reason}"
-                    browser = DedicatedBrowser()
+                    # A session object can exist while closed: closed at the end of the last task, or made by a
+                    # background read (YouTube history) that never opened it. Open it and take the agent's turn
+                    # either way, or the call fails with "BrowserAgent is paused".
+                    browser = self._dedicated or DedicatedBrowser()
                     await browser.request_agent_control()
                     self._dedicated = browser
                 text = await self._dedicated.tool(params)

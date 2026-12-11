@@ -108,3 +108,27 @@ def test_a_refused_browser_action_says_why(monkeypatch):
         return await client.call({"action": "browser.open"})
 
     assert "Use one of: navigate" in asyncio.run(run())
+
+
+def test_the_next_task_reopens_a_closed_browser(monkeypatch):
+    """Closing at the end of a task (or a background read that never opened it) leaves a closed session behind;
+    the next task must open it again, not fail with "BrowserAgent is paused"."""
+    client = _client(monkeypatch)
+    opened = []
+
+    async def tool(params):
+        if client._dedicated.context is None:
+            raise dedicated_browser.BrowserSessionError("BrowserAgent is paused in Vellum.")
+        return "page text"
+
+    async def run():
+        results = []
+        for _ in range(2):
+            results.append(await client.call({"action": "navigate", "url": "https://example.com"}))
+            client._dedicated.tool = tool
+            opened.append(client._dedicated)
+            results.append(await client.finish_agent_turn())
+        return results
+
+    assert asyncio.run(run()) == ["page text", True, "page text", True]
+    assert opened[0] is opened[1]  # the same session, reopened
