@@ -248,3 +248,19 @@ def test_a_stored_summary_drops_lines_the_prompt_already_carries(tmp_path):
     store = SQLiteMemoryStore(tmp_path / "memory.db")
     store.update_global_summary(f"- correction: {RULE}\n- fact: Lives near the sea.")
     assert _safe_global_summary(store, skip={_norm(RULE)}) == "- fact: Lives near the sea."
+
+
+def test_a_rule_the_user_stated_is_kept_without_a_replay(store):
+    thumbs_down("next time be concise")
+    rule = "Keep answers concise unless asked for detail."
+    model = Model({"lessons": [{"rule": rule, "stated": True}]})
+    result = learn(store, model)
+    assert result["lessons"] == 1 and model.calls == ["lesson"]  # no plans, no judge: the user is the judge
+    [lesson] = [m for m in store.list_saved() if m["kind"] == "correction"]
+    assert lesson["text"] == rule and lesson["origin"] == "stated"
+    assert dreaming.journal(store)[0]["entry"] == f'You asked me in "latest news on x", so I\'ll remember: {rule}'
+
+
+def test_the_judge_is_told_to_judge_by_what_the_user_asked_for():
+    assert "not by your own taste" in quick_lessons.JUDGE_SYSTEM
+    assert '"stated"' in quick_lessons.FEEDBACK_LESSON_SYSTEM

@@ -37,9 +37,10 @@ RETIRED_EVENT = "lesson_retired"
 REJECTED_EVENT = "lesson_not_kept"
 
 FEEDBACK_LESSON_SYSTEM = """You help a personal assistant, Vellum, learn from the user's feedback. Below is the end of a conversation and what the user did about Vellum's reply: marked it not right, asked for it again, changed their request, added something while Vellum was still answering, or said a skill didn't work. Answer with JSON only:
-{"lessons": [{"rule": "When a connector fails, try web search before giving up.", "about": "work", "private": false}], "caused_by": []}
+{"lessons": [{"rule": "When a connector fails, try web search before giving up.", "about": "work", "private": false, "stated": false}], "caused_by": []}
 - A lesson is one standing rule, in the imperative, that would have made the reply right. It must hold beyond this one request.
 - The user's own words about what was wrong matter most: when they say what Vellum should have done, make that the rule.
+- "stated" is true only when the rule says what the user themselves told Vellum to do (e.g. they wrote "next time be concise"); false when you inferred it.
 - A service being down or a missing sign-in is not itself a lesson, but how Vellum should have handled it can be (for example: try another way before giving up, or say plainly what is missing).
 - No lesson for details of this one task, or when the user only fixed a typo, rephrased, or asked something new. Then answer {"lessons": []}.
 - At most 2 lessons. "about" is "project" when the rule is about this project's code or repository, else "work". "private" is true when the rule reveals something personal about the user.
@@ -51,7 +52,7 @@ PLAN_SYSTEM = """You are Vellum, a personal assistant with tools: web search, a 
 JUDGE_SYSTEM = """You check whether a lesson fixes an assistant's mistake. Below are a request, what the user objected to in the assistant's earlier reply, and two plans for answering the request again. Answer with JSON only:
 {"fixes": [2], "better": 2, "why": "Plan 2 falls back to web search when the connector fails."}
 - fixes: the plans (1 and/or 2) that would avoid what the user objected to; [] for none.
-- better: the plan that serves the user better (1 or 2), or 0 when they are about equally good.
+- better: the plan that serves the user better (1 or 2), or 0 when they are about equally good. Judge by what the user objected to and asked for, not by your own taste: if they wanted shorter answers, the shorter plan is better even though it says less.
 - why: one short sentence."""
 
 
@@ -134,6 +135,14 @@ def check_lesson(ask: Callable[[str, str], str], rule: str, *, request: str, wen
     other = 3 - lesson_plan
     kept = lesson_plan in verdict["fixes"] and verdict["better"] != other
     return {"kept": kept, "why": verdict["why"], "with": with_lesson, "without": without}
+
+
+def _lessons(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """parse_lessons, keeping whether the user stated the rule themselves."""
+    lessons = parse_lessons(data)
+    stated = {_norm(str(row.get("rule") or "")) for row in data.get("lessons") or []
+              if isinstance(row, dict) and row.get("stated") is True}
+    return [{**lesson, "stated": _norm(lesson["rule"]) in stated} for lesson in lessons]
 
 
 def _caused_by(data: dict[str, Any]) -> list[int]:
@@ -219,7 +228,7 @@ def learn_from_signals(store: Any, ask: Callable[[str, str], str], *,
         outcome: list[str] = []
         try:
             found = _ask_json(ask, FEEDBACK_LESSON_SYSTEM, prompt,
-                              lambda data: (parse_lessons(data), _caused_by(data)))
+                              lambda data: (_lessons(data), _caused_by(data)))
             lessons, blamed = found
             for n in blamed:  # a rule Vellum followed made this reply wrong: retire it after a second look
                 if not 1 <= n <= len(known) or known[n - 1]["id"] in result["retired_ids"]:
@@ -238,8 +247,11 @@ def learn_from_signals(store: Any, ask: Callable[[str, str], str], *,
                 key = _norm(lesson["rule"])
                 if not key or key in known_texts:
                     continue
-                verdict = check_lesson(ask, lesson["rule"], request=request, went_wrong=what, rules=rules_now,
-                                       rng=rng) if request else None
+                if lesson["stated"]:  # the user said it in their own words: they are the judge
+                    verdict = {"kept": True, "why": "", "stated": True}
+                else:
+                    verdict = check_lesson(ask, lesson["rule"], request=request, went_wrong=what, rules=rules_now,
+                                           rng=rng) if request else None
                 checked.append((lesson, verdict))
         except ModelUnavailable as exc:  # the signals stay unread; the next pass carries on
             result["paused"], result["model_away"] = str(exc) or "the model is unavailable", True
@@ -262,14 +274,17 @@ def learn_from_signals(store: Any, ask: Callable[[str, str], str], *,
                 continue
             memory_id = store.save_memory(kind="correction", text=lesson["rule"], source_thread_id=thread_id,
                                           confidence=0.85, scope=memory_scope({**lesson, "kind": "correction"}, project),
-                                          origin="inferred", sensitivity=memory_sensitivity(lesson))
-            checked_note = f" Checked: {verdict['why']}" if verdict and verdict["why"] else (
-                "" if verdict else " Not checked: the request was not saved.")
+                                          origin="stated" if lesson["stated"] else "inferred",
+                                          sensitivity=memory_sensitivity(lesson))
+            checked_note = " You asked for it." if lesson["stated"] else (
+                f" Checked: {verdict['why']}" if verdict and verdict["why"] else (
+                    "" if verdict else " Not checked: the request was not saved."))
             store.audit(LESSON_EVENT, memory_id, f'Learned from your feedback on "{title}".{checked_note}'[:500])
             known_texts.add(key)
             learned.append(lesson["rule"])
             result["lesson_ids"].append(memory_id)
-            journal_lines.append(f'From your feedback on "{title}", I\'ll remember: {lesson["rule"]}'
+            journal_lines.append(f'You asked me in "{title}", so I\'ll remember: {lesson["rule"]}' if lesson["stated"] else
+                                 f'From your feedback on "{title}", I\'ll remember: {lesson["rule"]}'
                                  + (f" (tested: {verdict['why']})" if verdict and verdict["why"] else ""))
         result["lessons"] += len(learned)
         result["examples"] += learned
