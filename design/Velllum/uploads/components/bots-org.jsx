@@ -193,15 +193,17 @@
       </div>
     </div>;
   }
-  function NewChatDialog({bots, onClose, onOpenBot, onNewBot}) {
+  function NewChatDialog({bots, onClose, onOpenBot, onNewThread, onNewBot}) {
+    // New chat starts a fresh conversation with the chosen bot (OpenMausBot), not its last one.
+    const start = id => { (onNewThread || onOpenBot)(id); onClose(); };
     const [q, setQ] = useState('');
     useEscape(onClose);
     const list = bots.filter(b => b.name.toLowerCase().includes(q.trim().toLowerCase()));
     return <div className="og-scrim" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label="New chat" className="og-room-dialog wide om-pop-in">
         <div className="og-15 om-semibold">New chat</div>
-        <label className="og-to mt3"><span className="om-dim">To:</span><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Start a chat with…" onKeyDown={e => { if (e.key === 'Enter' && list[0]) { onOpenBot(list[0].id); onClose(); } }}/></label>
-        <div className="og-picker mt2">{list.map(b => <button key={b.id} type="button" className="og-pick" onClick={() => { onOpenBot(b.id); onClose(); }}><Face bot={b} size={28}/><span className="om-trunc om-grow og-14">{b.name}</span><span className="og-12 om-dim">Open</span></button>)}
+        <label className="og-to mt3"><span className="om-dim">To:</span><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Start a chat with…" onKeyDown={e => { if (e.key === 'Enter' && list[0]) start(list[0].id); }}/></label>
+        <div className="og-picker mt2">{list.map(b => <button key={b.id} type="button" className="og-pick" onClick={() => start(b.id)}><Face bot={b} size={28}/><span className="om-trunc om-grow og-14">{b.name}</span><span className="og-12 om-dim">Open</span></button>)}
           {q.trim() && !list.length && <div className="og-picker-empty">{'No bot matches “' + q.trim() + '”'}</div>}</div>
         <div className="og-newchat-foot"><button type="button" className="og-link" onClick={() => { onClose(); onNewBot(); }}><Ic n="bot" s={14}/>Create new bot</button><button type="button" className="og-link" onClick={() => { onClose(); openDialog('group'); }}><Ic n="users" s={14}/>Create group chat</button></div>
       </div>
@@ -258,7 +260,7 @@
       </div>
     </div>;
   }
-  function Dialogs({bots, onOpenBot, onNewBot, onOpenGroup}) {
+  function Dialogs({bots, onOpenBot, onNewThread, onNewBot, onOpenGroup}) {
     const [dialog, setDialog] = useState(null);
     useEffect(() => { const on = e => setDialog(e.detail); window.addEventListener('vellum-org-dialog', on); return () => window.removeEventListener('vellum-org-dialog', on); }, []);
     if (!dialog) return null;
@@ -269,7 +271,7 @@
       : dialog.kind === 'import' ? <ImportDialog onClose={close}/>
       : dialog.kind === 'instructions' ? <InstructionsDialog section={dialog.section} groupId={dialog.groupId} onClose={close}/>
       : dialog.kind === 'groupSettings' ? <GroupSettingsDialog groupId={dialog.groupId} bots={bots} onClose={close}/>
-      : dialog.kind === 'newchat' ? <NewChatDialog bots={bots} onClose={close} onOpenBot={onOpenBot} onNewBot={onNewBot}/>
+      : dialog.kind === 'newchat' ? <NewChatDialog bots={bots} onClose={close} onOpenBot={onOpenBot} onNewThread={onNewThread} onNewBot={onNewBot}/>
       : dialog.kind === 'confirm' ? <ConfirmBox title={dialog.title} body={dialog.body} confirm={dialog.confirm} tone={dialog.tone} onConfirm={() => { close(); dialog.onConfirm(); }} onCancel={close}/> : null}</div>;
     return ReactDOM.createPortal(root, document.body);
   }
@@ -284,14 +286,14 @@
   const confirmDeleteGroup = (group, after) => openDialog('confirm', {title:'Delete ' + group.name + '?', body:'This permanently deletes the ' + group.name + ' group chat, its messages, and every thread in it, and turns off the routines that run there. The bots in it are not deleted. This cannot be undone.', confirm:'Delete group chat', onConfirm:() => { org.deleteGroup(group.id); after && after(); }});
 
   /* ---------- the + menu (OpenMausBot Sidebar plus menu) ---------- */
-  function plusMenuItems({advanced, bot, onNewChat, onNewConversation, onNewBot}) {
+  function plusMenuItems({advanced, bot, onNewChat, onNewConversation, onNewBot, onTemplates}) {
     return [
       advanced ? {icon:'chat', label:'New chat', onClick:() => openDialog('newchat')} : bot && {icon:'edit', label:'New conversation with ' + bot.name, onClick:onNewConversation},
       !advanced && bot && '-',
       {icon:'bot', label:'New bot', kbd:advanced ? 'Ctrl N' : undefined, onClick:onNewBot},
       {icon:'users', label:'New group chat', onClick:() => openDialog('group')},
       {icon:'folderplus', label:'Add department', onClick:() => openDialog('department')},
-      {icon:'grid', label:'Templates', onClick:onNewBot},
+      {icon:'grid', label:'Templates', onClick:onTemplates || onNewBot},
       {icon:'archive', label:'Import…', onClick:() => openDialog('import')},
     ].filter(Boolean);
   }

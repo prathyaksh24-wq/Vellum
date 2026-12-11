@@ -145,7 +145,7 @@
       rapi().remove(id).then(refresh, fail);
     },
     setAll(enabled, botId) { if (rapi()) rapi().setAll(enabled, botId).then(refresh, fail); },
-    runNow(id) { return rapi() ? rapi().runNow(id).then(result => { refresh(); return result; }) : Promise.reject(new Error('Routines need the app.')); },
+    runNow(id) { return rapi() ? rapi().runNow(id).then(result => { refresh(); window.dispatchEvent(new Event('vellum-bots-routine-started')); return result; }) : Promise.reject(new Error('Routines need the app.')); },
     refresh,
   };
   function useRoutines(botId) {
@@ -220,7 +220,9 @@
   }
   // The backend's next time when it's still ahead (it knows custom cron rules); else worked out here.
   const nextRunAt = r => { if (!r.enabled) return null; const now = Date.now(); if (r.nextRunAt && r.nextRunAt > now) return r.nextRunAt; const next = occurrences(r.schedule, now, now + 400 * DAY, 1); return next[0] ?? null; };
-  const finished = r => r.schedule?.type === 'once' && r.schedule.at < Date.now() && !(r.runs || []).some(run => run.status === 'Running' || run.status === 'Starting');
+  const runningNow = r => (r.runs || []).some(run => run.status === 'Running' || run.status === 'Starting');
+  // A one-time routine whose time has passed stays finished while Run now works on it, so its switch doesn't come and go.
+  const finished = r => r.schedule?.type === 'once' && r.schedule.at < Date.now();
   // A run that went wrong and hasn't been seen, never a quiet counted skip: it needs the person.
   const problemRun = r => { const real = (r.runs || []).filter(x => !(x.run && x.run.skipped && !x.run.skipped.told)); const last = real[real.length - 1];
     return last && last.run && (last.run.status === 'failed' || last.run.status === 'missed') && !last.run.seenAt ? last.run : null; };
@@ -229,7 +231,7 @@
   function statusOf(r) {
     const problem = problemRun(r);
     if (problem) return {state:'needs-you', reason:problem.error || 'Its last run didn’t finish.'};
-    if (finished(r)) return {state:'done', reason:'Its time has passed. Edit it to pick a new time.'};
+    if (finished(r)) return runningNow(r) ? {state:'done', running:true, reason:'Running now…'} : {state:'done', reason:'Its time has passed. Edit it to pick a new time.'};
     return {state:r.enabled ? 'working' : 'paused'};
   }
   const STATUS_WORD = {working:'On', paused:'Paused', 'needs-you':'Needs you', done:'Done'};
@@ -246,6 +248,7 @@
   const sentenceOf = (r, botName) => whenLabel(r.schedule) + ', ' + botName + ' ' + (r.description?.trim() ? lowerFirst(r.description.trim().split('\n')[0]) : "does what it's asked");
   function StatusMark({status, className}) {
     if (status.state === 'needs-you') return <Ic n="alert" s={15} className={cx('om-warn', className)}/>;
+    if (status.running) return <Ic n="loader" s={14} className={cx('om-spin', className)}/>;
     if (status.state === 'done') return <Ic n="check" s={14} className={cx('om-ink3', className)}/>;
     return <span aria-hidden="true" className={cx('om-status-dot', status.state === 'working' ? 'on' : '', className)}/>;
   }

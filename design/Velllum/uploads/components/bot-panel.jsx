@@ -638,10 +638,12 @@
       return Promise.resolve(onUpdate(patch)).then(() => { setError(''); if (summary) record(summary, before !== undefined ? {field:'instructions', before} : undefined); }).catch(err => setError(errText(err)));
     };
     const q = query.trim().toLowerCase();
-    const allowed = SECTIONS.filter(s => user || BUILT_IN.includes(s.id));
+    // Built-in bots list the same sections as yours; the ones they can't change yet say so instead of offering controls that do nothing.
+    const allowed = SECTIONS;
     const visible = allowed.filter(s => matches(s, q));
     const ctx = {bot, user, local, patchLocal, record, save};
     const body = id => {
+      if (!user && !BUILT_IN.includes(id)) return <p className="bp-muted bp-pad-x">{bot.name + ' is built into Vellum: these settings come with it and can’t be changed here yet. To change them, duplicate ' + bot.name + ' from its ⋯ menu in the sidebar and edit your copy.'}</p>;
       switch (id) {
         case 'overview': return <Overview {...ctx} threads={threads} onOpen={setOpen}/>;
         case 'identity': return <Identity {...ctx}/>;

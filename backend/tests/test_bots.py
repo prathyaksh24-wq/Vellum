@@ -217,3 +217,11 @@ def test_starting_points_fit_the_user_and_fall_back_when_the_model_fails():
 
     assert suggest_starting_points(bot, others, ask=broken) == {"options": default_options(), "source": "default"}
     assert suggest_starting_points(bot, others, ask=lambda s, p: "no json")["source"] == "default"
+
+
+def test_a_bot_is_told_where_it_works():
+    from agent.bots.persona import bot_instructions, bot_scope
+    with bot_scope({"id": "rook", "name": "Rook", "works_on": "local"}):
+        assert "take a screenshot" in bot_instructions()
+    with bot_scope({"id": "rook", "name": "Rook", "works_on": "vm"}):
+        assert "can't see the user's screen" in bot_instructions()

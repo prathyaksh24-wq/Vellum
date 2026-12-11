@@ -109,16 +109,16 @@
       <span className="bm-navic"><Ic n="inbox" s={15}/></span>Inbox{count > 0 && <span className="ib-nav-count">{count}</span>}</button>;
   }
   // rows: [{bot, sub, time, unread}] for every bot; chief first in Advanced mode, as a tile in Simple mode.
-  function Sidebar({rows, chiefId, activeBotId, page, inboxOpen, advanced, mode, onMode, onOpenBot, onNewThread, menuFor, onNewBot, onNewChat, onSearch, onInbox, onAutomations, onPage, onOpenGroup, onSettings, onConnectApps, onToggleAdvanced, profileName='You'}) {
+  function Sidebar({rows, chiefId, activeBotId, page, inboxOpen, advanced, mode, onMode, onOpenBot, onNewThread, menuFor, onNewBot, onNewChat, onSearch, onInbox, onAutomations, onPage, onOpenGroup, onSettings, onConnectApps, onTemplates, onToggleAdvanced, profileName='You'}) {
     const [openMenu, menuNode] = useMenu();
     const [toolsOpen, setToolsOpen] = useStored('vellum-bots-tools-open', true);
     const chief = rows.find(r => r.bot.id === chiefId), others = rows.filter(r => r.bot.id !== chiefId);
     // OpenMausBot's + menu: departments, group chats, templates and import (bots-org.jsx).
     const Org = window.VellumUI.BotsOrg, activeRow = rows.find(r => r.bot.id === activeBotId);
-    const plusItems = Org ? Org.plusMenuItems({advanced, bot:activeRow && activeRow.bot, onNewChat, onNewConversation:() => onNewThread(activeBotId), onNewBot})
+    const plusItems = Org ? Org.plusMenuItems({advanced, bot:activeRow && activeRow.bot, onNewChat, onNewConversation:() => onNewThread(activeBotId), onNewBot, onTemplates})
       : [{icon:'chat', label:'New chat', onClick:onNewChat}, {icon:'bot', label:'New bot', kbd:'Ctrl N', onClick:onNewBot}];
     const body = Org ? <Org.SidebarBody rows={rows} chiefId={chiefId} advanced={advanced} page={page} onNewBot={onNewBot} openMenu={openMenu} onOpenGroup={id => onOpenGroup && onOpenGroup(id)} renderBot={r => row(r)}/> : null;
-    const dialogs = Org ? <Org.Dialogs bots={rows.map(r => r.bot)} onOpenBot={onOpenBot} onNewBot={onNewBot} onOpenGroup={id => onOpenGroup && onOpenGroup(id)}/> : null;
+    const dialogs = Org ? <Org.Dialogs bots={rows.map(r => r.bot)} onOpenBot={onOpenBot} onNewThread={onNewThread} onNewBot={onNewBot} onOpenGroup={id => onOpenGroup && onOpenGroup(id)}/> : null;
     const row = r => <div key={r.bot.id} role="listitem" className={'bm-bot' + (page === 'bot' && r.bot.id === activeBotId ? ' sel' : '') + (r.bot.paused ? ' paused' : '')} onClick={() => onOpenBot(r.bot.id)} onContextMenu={e => { e.preventDefault(); openMenu(e, menuFor(r.bot)); }}>
       <span className="bm-face"><Face bot={r.bot} size={40} state={r.state}/>{r.bot.paused && <span className="bm-pz"><Ic n="pause" s={10}/></span>}</span>
       <span className="bm-meta"><span className="bm-name"><span className="nm">{r.bot.name}</span>{advanced && r.bot.id === chiefId && <Ic n="crown" s={14} className="crown"/>}
@@ -132,9 +132,9 @@
         <span className={'bm-sub' + (r.live ? ' live' : '')}>{r.bot.paused ? 'Paused' : r.sub}</span></span>
       {r.unread && <span className="bm-udot"/>}
     </div>;
+    // Account and Settings live once, in the rail at the left (as in Vellum mode); the sidebar's own footer only
+    // holds what is Bots mode's: Advanced mode, its pages and Connect apps.
     const profileItems = [
-      {node:<div className="bm-menu-you"><span className="bm-avq">{(profileName || 'Y')[0]}</span><span>{profileName}</span></div>}, '-',
-      {icon:'gear', label:'Settings', kbd:'Ctrl ,', onClick:onSettings},
       {icon:'toggle', label:'Advanced mode', hint:'More tools in the sidebar', on:advanced, onClick:onToggleAdvanced}, '-',
       ...(!advanced ? [{icon:'inbox', label:'Inbox', onClick:onInbox}, {icon:'bolt', label:'Automations', onClick:onAutomations}, onPage && {icon:'users', label:'Team map', onClick:() => onPage('teammap')}, onPage && {icon:'rocket', label:'Published apps', onClick:() => onPage('published')}, '-'] : []),
       {icon:'plug', label:'Connect apps', onClick:onConnectApps},
@@ -148,7 +148,7 @@
         {body || others.map(row)}
       </div>
       {dialogs}
-      <div className="bm-foot"><button type="button" className="bm-avq dot" title="You" onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="user" s={16}/></button><button type="button" className="bm-connect" onClick={onConnectApps}>Connect apps</button></div>
+      <div className="bm-foot"><button type="button" className="bm-ib" title="Bots options" aria-label="Bots options" onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="dots" s={16}/></button><button type="button" className="bm-connect" onClick={onConnectApps}>Connect apps</button></div>
       {menuNode}
     </aside>;
     return <aside className="sidebar shell-conversations bm-side" aria-label="Bots">
@@ -170,7 +170,7 @@
           {onPage && <button type="button" className={'bm-tool' + (page === 'published' ? ' sel' : '')} aria-current={page === 'published' ? 'page' : undefined} onClick={() => onPage('published')}><Ic n="rocket" s={16}/><span>Published apps</span></button>}
         </nav>}
       </div>
-      <div className="bm-foot"><button type="button" className="bm-avq" onClick={e => openMenu(e, profileItems, {up:true})}>{(profileName || 'Y')[0]}</button><span className="bm-you">{profileName}</span><button type="button" className="bm-ib" title="Settings" aria-label="Settings" onClick={onSettings}><Ic n="gear"/></button></div>
+      <div className="bm-foot"><button type="button" className="bm-foot-opts" aria-label="Bots options" onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="dots" s={16}/><span>Bots options</span></button></div>
       {menuNode}
     </aside>;
   }
@@ -233,7 +233,8 @@
         {modelSlot}
         <button type="button" className={'bm-ib' + (computerOpen ? ' on' : '') + (computerOn ? ' live' : '')} title={bot.name + "'s screen"} aria-pressed={computerOpen} onClick={onComputer}><Ic n="monitor"/></button>
         <button type="button" className="bm-ib" title="New thread  Ctrl T" aria-label="New thread" onClick={onNewThread}><Ic n="plus"/></button>
-        {advanced && <button type="button" className={'bm-ib' + (menuNode ? ' on' : '')} title="More" aria-label="More" aria-expanded={!!menuNode} onClick={more} onMouseEnter={hoverOpen} onMouseLeave={leave}><Ic n="dots"/></button>}
+        {/* The same ⋯ menu in Simple and Advanced mode; only Advanced opens it on hover (OpenMausBot). */}
+        <button type="button" className={'bm-ib' + (menuNode ? ' on' : '')} title="More" aria-label="More" aria-expanded={!!menuNode} onClick={more} onMouseEnter={advanced ? hoverOpen : undefined} onMouseLeave={advanced ? leave : undefined}><Ic n="dots"/></button>
       </div>
       {menuNode}
     </header>;
