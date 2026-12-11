@@ -143,7 +143,12 @@ class _BrowserClient:
                 text = await self._dedicated.tool(params)
                 return _decorate_snapshot(text) if action == "snapshot" else text
             except Exception as exc:
-                logger.debug("[BROWSER] Action failed: %s", type(exc).__name__)
+                from agent.mcp.dedicated_browser import BrowserSessionError
+
+                logger.warning("[BROWSER] %s failed: %s", action, type(exc).__name__)
+                if isinstance(exc, BrowserSessionError) and str(exc):
+                    # Its messages are written to be read: the model can correct the call instead of repeating it.
+                    return f"Browser action unavailable: {exc}"
                 return "Browser action unavailable. Review the browser panel before retrying."
             finally:
                 self._busy = False

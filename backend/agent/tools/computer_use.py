@@ -168,6 +168,7 @@ def computer_use(
         )
         return workspace_result.message
     if selected_mode == "browser":
+        action = _browser_action(action)
         params = _browser_params(
             action=action,
             target=target,
@@ -212,6 +213,14 @@ def computer_use(
         )
         return result
     return "computer_use mode must be workspace or browser. Use agent_desktop for desktop apps."
+
+
+def _browser_action(action: str) -> str:
+    """Workspace names used in browser mode ("browser.open", "browser.navigate") mean the browser's own action."""
+    name = action.strip()
+    if name.casefold().startswith("browser."):
+        name = name[len("browser."):]
+    return {"open": "navigate", "goto": "navigate", "go_to": "navigate", "open_url": "navigate"}.get(name.casefold(), name)
 
 
 def _public_params(params: dict[str, Any]) -> dict[str, Any]:

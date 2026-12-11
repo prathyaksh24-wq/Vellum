@@ -1472,7 +1472,8 @@ class DedicatedBrowser(BrowserSettingsMixin):
             else:
                 await dialog.accept(str(params.get("prompt_text", "")))
         else:
-            raise BrowserSessionError(f"{action} is not supported in the dedicated session.")
+            raise BrowserSessionError(f"{action} is not a browser action. Use one of: navigate, snapshot, click, type, "
+                                      "hover, select_option, scroll, press_key, back, forward, reload, screenshot, wait, tabs, close.")
         self.activity = action.replace("_", " ").capitalize()
         return await self.snapshot(full=True)
 

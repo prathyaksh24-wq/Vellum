@@ -86,3 +86,25 @@ def test_the_browser_agents_session_closes_even_after_it_hands_back_control(monk
 
     assert asyncio.run(run()) is True
     assert client._dedicated.closed
+
+
+def test_workspace_action_names_work_in_browser_mode():
+    from agent.tools.computer_use import _browser_action
+
+    assert _browser_action("browser.open") == "navigate"
+    assert _browser_action("browser.navigate") == "navigate"
+    assert _browser_action("snapshot") == "snapshot"
+
+
+def test_a_refused_browser_action_says_why(monkeypatch):
+    client = _client(monkeypatch)
+
+    async def tool(params):
+        raise dedicated_browser.BrowserSessionError("browser.open is not a browser action. Use one of: navigate, snapshot.")
+
+    async def run():
+        await client.call({"action": "snapshot"})
+        client._dedicated.tool = tool
+        return await client.call({"action": "browser.open"})
+
+    assert "Use one of: navigate" in asyncio.run(run())
