@@ -119,7 +119,7 @@
     const routines = R.useRoutines(bot.id), [editing, setEditing] = useState(null);
     return <div className="sp-surface om-root">
       <button type="button" className="oc-create" onClick={() => setEditing('new')}><Ic n="plus" s={14}/>Create schedule</button>
-      <div className="mt3"><R.RoutineList routines={routines} bots={[bot]} onOpen={setEditing} onLogs={() => {}} onToggle={r => R.store.patch(r.id, {enabled:!r.enabled})}/></div>
+      <div className="mt3"><R.RoutineList routines={routines} bots={[bot]} onOpen={setEditing} onLogs={r => window.dispatchEvent(new CustomEvent('vellum-bots-run-logs', {detail:{routineId:r && r.id}}))} onToggle={r => R.store.patch(r.id, {enabled:!r.enabled})}/></div>
       {editing && <R.RoutineEditor routine={editing === 'new' ? undefined : editing} bots={[bot]} lockedBotId={bot.id} advanced={false} threadsFor={() => (threads || []).map(t => ({id:t.id, title:t.title}))} onClose={() => setEditing(null)}/>}
     </div>;
   }

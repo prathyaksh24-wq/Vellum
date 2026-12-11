@@ -489,3 +489,15 @@ def test_a_routine_prompt_asks_for_the_result_only():
     assert "no offers, suggestions or next steps" in prompt
     assert "go-ahead" in prompt
     assert "go-ahead" not in scheduler._prompt({"id": "wren", "approval": "full"}, routine, run)
+
+
+def test_the_title_is_part_of_the_task_and_run_now_always_reports():
+    from agent.bots.routines.scheduler import RoutineScheduler
+    scheduler = RoutineScheduler.__new__(RoutineScheduler)
+    scheduler._clock = lambda: 0
+    scheduler.store = None
+    routine = {"id": "rt", "name": "atomic book summary", "description": "efefkkdf", "continuity": False}
+    manual = scheduler._prompt({"id": "wren"}, routine, {"triggerSource": "manual", "manual": True, "scheduledFor": 0})
+    assert manual.endswith("atomic book summary\n\nefefkkdf") and "QUIET" not in manual
+    scheduled = scheduler._prompt({"id": "wren"}, {**routine, "description": ""}, {"triggerSource": "schedule", "scheduledFor": 0})
+    assert scheduled.endswith("atomic book summary") and "QUIET" in scheduled

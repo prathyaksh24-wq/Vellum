@@ -745,7 +745,7 @@
 
   /* ---------- Automations page (OpenMausBot TriggersPage) ---------- */
   const AWAKE_KEY = 'vellum-bots-keep-awake';
-  function AutomationsPage({bots, focusBotId, initialView = 'list', defaultBotId, advanced = true, threadsFor, onBack, onAskBot}) {
+  function AutomationsPage({bots, focusBotId, focusRoutineId, initialView = 'list', defaultBotId, advanced = true, threadsFor, onBack, onAskBot}) {
     const routines = useRoutines();
     useMinuteTick();
     const [view, setView] = useState(initialView);
@@ -757,6 +757,8 @@
     useEffect(() => { backRef.current?.focus({preventScroll:true}); }, []);
     useEffect(() => { setBotFilter(focusBotId || 'all'); }, [focusBotId]);
     useEffect(() => { setView(initialView); }, [initialView]);
+    // Run logs from a chat or the computer panel opens that routine's runs.
+    useEffect(() => { if (focusRoutineId) { setView('list'); setOpenId(focusRoutineId); } }, [focusRoutineId]);
     // OpenMausBot's calendar has the whole window: the bots sidebar (with Inbox) steps aside while it shows.
     useEffect(() => {
       if (view !== 'calendar') return;
