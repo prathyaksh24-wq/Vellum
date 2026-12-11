@@ -313,13 +313,18 @@ class RoutineScheduler:
         late = ""
         if run.get("triggerSource") == "schedule" and self._clock() - run["scheduledFor"] > 5 * 60_000:
             late = " This run is late: the computer was asleep or the app was closed when it came due."
+        # Run now is the user asking for a result: it always reports. Only scheduled runs may stay quiet.
+        quiet = "" if run.get("manual") else (f" If there is nothing worth telling the user this time, reply with exactly "
+                                              f"{QUIET} and nothing else.")
         note = (f"[Routine run: \"{routine['name']}\". {APP} runs this routine on its schedule, so this message is one "
                 "occurrence of it; don't set up or discuss scheduling. Nobody will answer questions during this run: do "
                 f"the task completely now and write only the result for the user, with no offers, suggestions or next steps "
-                f"it didn't ask for.{approval}{late} If there is nothing worth "
-                f"telling the user this time, reply with exactly {QUIET} and nothing else.]")
+                f"it didn't ask for.{approval}{late}{quiet}]")
         previous = self._previous_report(routine) if routine.get("continuity") else ""
-        body = routine.get("description") or routine["name"]
+        # The title is part of the task (OpenMausBot sends both): "atomic book summary" with a scribbled description
+        # still says what to do.
+        description = (routine.get("description") or "").strip()
+        body = routine["name"] if not description or description == routine["name"] else f"{routine['name']}\n\n{description}"
         return f"{note}\n\n{previous}{body}"
 
     def _previous_report(self, routine: dict[str, Any]) -> str:

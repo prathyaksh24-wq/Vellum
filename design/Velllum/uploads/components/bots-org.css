@@ -385,3 +385,8 @@ html .sp-panel.om-root,html .oc-panel.om-root{
 .bx-pair input{flex:1}
 .ba-botrow.dim{opacity:.6}
 .sp-subhead{margin:16px 14px 6px;font-size:12px;font-weight:600;color:var(--o-ink2)}
+
+/* Pop-ups opened from a see-through side panel (the panel above clears --o-app/--o-panel) get Vellum's solid pop-up
+   colour back, in every theme, so an Edit routine or similar window never shows the chat through it. */
+.sp-panel.om-root .om-scrim,.oc-panel.om-root .om-scrim,.sp-panel.om-root .og-scrim,.oc-panel.om-root .og-scrim{
+  --o-app:var(--menu-solid,#141414);--o-panel:var(--menu-solid,#0e0e0e)}

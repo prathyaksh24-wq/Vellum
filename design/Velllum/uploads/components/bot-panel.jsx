@@ -438,10 +438,10 @@
     return <div className="bp-stack om-root">
       <Card>
         <div className="bp-flex gap2"><Ic n="calendar" className="bp-accent"/><h2 className="bp-title bp-grow">Routines</h2><span className="bp-tiny">{routines.length}</span></div>
-        <div className="bp-flex wrap gap2 mt3"><Btn kind="primary" className="bp-grow center" onClick={() => setEditing('new')}><Ic n="plus" s={14}/>Create schedule</Btn><Btn onClick={onRunHistory}><Ic n="logs" s={13}/>Run logs</Btn></div>
+        <div className="bp-flex wrap gap2 mt3"><Btn kind="primary" className="bp-grow center" onClick={() => setEditing('new')}><Ic n="plus" s={14}/>Create schedule</Btn><Btn onClick={() => onRunHistory()}><Ic n="logs" s={13}/>Run logs</Btn></div>
       </Card>
       <R.RoutineList routines={routines} bots={[bot]} onOpen={setEditing} onLogs={onRunHistory} onToggle={r => R.store.patch(r.id, {enabled:!r.enabled})}/>
-      <button type="button" className="bp-link self-start" onClick={onRunHistory}>Open schedules <Ic n="right" s={14}/></button>
+      <button type="button" className="bp-link self-start" onClick={() => onRunHistory()}>Open schedules <Ic n="right" s={14}/></button>
       {editing && <R.RoutineEditor routine={editing === 'new' ? undefined : editing} bots={[bot]} lockedBotId={bot.id} threadsFor={() => (threads || []).map(t => ({id:t.id, title:t.title}))} onClose={() => setEditing(null)}/>}
     </div>;
   }
@@ -649,7 +649,7 @@
         case 'skills': return <Skills {...ctx}/>;
         case 'memory': return <Memory {...ctx}/>;
         case 'library': return <Library threads={threads}/>;
-        case 'routines': return <Routines {...ctx} threads={threads} onRunHistory={onRunHistory || (() => {})}/>;
+        case 'routines': return <Routines {...ctx} threads={threads} onRunHistory={onRunHistory || (routine => window.dispatchEvent(new CustomEvent('vellum-bots-run-logs', {detail:{routineId:routine && routine.id}})))}/>;
         case 'access': return <Access {...ctx} computer={computer} onComputer={onComputer}/>;
         case 'model': return <Model {...ctx} models={models} others={others}/>;
         case 'permissions': return <Permissions {...ctx} isChief={isChief} onChief={onChief}/>;

@@ -10,6 +10,10 @@
 
 - date: 2026-12-11
   area: bots
+  summary: "Bot fixes: Connect apps in Simple mode opens the bots' own Apps window; the Edit routine window is solid; Run logs (bot panel, computer panel, chat) opens the Automations page at that routine's runs; Run now always reports, and a routine's title is part of its task; a bot working on This computer shows a live picture of the screen; the sidebar toggle works in Bots mode after visiting Music, YouTube, Plugins or Scheduled; Vellum's browser pane no longer follows you into Bots mode."
+  where: Bots mode sidebar, a bot's computer panel (Screen and Routines tabs), Automations
+- date: 2026-12-11
+  area: bots
   summary: >-
     A bot's "Send to {app}?" card now shows inside its own chat (Don't send / Always allow / Send), and the
     window-wide approval box leaves it to that chat when it is open. Always allow sends it and stops the bot asking

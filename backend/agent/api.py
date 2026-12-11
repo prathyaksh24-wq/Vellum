@@ -3980,6 +3980,28 @@ async def bot_computer_wipe(bot_id: str, payload: dict[str, Any]) -> dict[str, A
     return await asyncio.to_thread(_bot_computer_call, bot_computers().wipe, bot_id)
 
 
+def _this_screen_jpeg(width: int) -> bytes:
+    import io
+    from PIL import ImageGrab
+    image = ImageGrab.grab()
+    if image.width > width:
+        image = image.resize((width, max(1, round(image.height * width / image.width))))
+    buffer = io.BytesIO()
+    image.convert("RGB").save(buffer, "JPEG", quality=70)
+    return buffer.getvalue()
+
+
+@router.get("/bot-screen/local")
+async def bot_this_screen(width: int = 960) -> Response:
+    """A small, fresh picture of this computer's screen, for a bot that works on "This computer"
+    (OpenMausBot's preview). It is made on request, shown only in the app and never stored."""
+    try:
+        data = await asyncio.to_thread(_this_screen_jpeg, max(240, min(int(width), 1920)))
+    except Exception as exc:  # noqa: BLE001 - a locked screen or a remote session has no picture
+        raise HTTPException(status_code=409, detail={"code": "NO_SCREEN", "message": "This computer's screen can't be shown right now."}) from exc
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 def _bot_call(fn, *args):
     from agent.bots import BotError
     try:
