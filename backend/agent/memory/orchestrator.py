@@ -1169,18 +1169,18 @@ class MemoryOrchestrator:
         # Standing memories ride along with every message (like custom instructions);
         # they're marked so the chat doesn't show them as "recalled" each time.
         keep = _shareable if shareable_only else (lambda items: items)
-        standing = [
-            {**item, "standing": True}
-            for item in keep(_durable_memories(self.store.list_saved(scopes=baseline_scopes)))
-            if item.get("pinned") or item.get("kind") in {"preference", "correction"}
-        ][:6] if baseline_scopes else []
+        baseline = keep(_durable_memories(self.store.list_saved(scopes=baseline_scopes))) if baseline_scopes else []
+        # Lessons (corrections) have their own places: newer preferences never push them out.
+        rules = [item for item in baseline if item.get("pinned") or item.get("kind") == "preference"][:STANDING_RULES]
+        lessons = [item for item in baseline if not item.get("pinned") and item.get("kind") == "correction"][:STANDING_LESSONS]
+        standing = [{**item, "standing": True} for item in (*rules, *lessons)]
         standing_ids = {item["id"] for item in standing}
         pool = keep(_durable_memories(self.store.list_saved(scopes=scopes)))
         if settings.get("use_archived_memories", True):
             pool += keep(_durable_memories(self.store.list_archived(scopes=scopes)))
         pool = [item for item in pool if item["id"] not in standing_ids]
         chosen, method = select_relevant_memories(query, pool, limit=5)
-        selected = _dedupe_memories([*standing, *chosen])[:10]
+        selected = _dedupe_memories([*standing, *chosen])[:STANDING_RULES + STANDING_LESSONS + 5]
         if not method.startswith("cached"):
             self.store.mark_used([item["id"] for item in chosen])
         return selected, method
@@ -1713,11 +1713,17 @@ def _shareable(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [item for item in memories if item.get("sensitivity") == "shareable"]
 
 
+# Standing memories that ride along with every message: pinned memories and preferences, and lessons.
+STANDING_RULES = 6
+STANDING_LESSONS = 8
+
+
 def _durable_memories(memories: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [
         item for item in memories
-        if not item.get("suppressed") and _is_durable_memory_text(str(item.get("text") or ""))
-        and not junk_reason(item)
+        if not item.get("suppressed") and not junk_reason(item)
+        # Rules and preferences are saved as statements: "When a connector fails, ..." is not a question.
+        and _is_durable_memory_text(str(item.get("text") or ""), explicit=item.get("kind") in {"preference", "correction"})
     ]
 
 

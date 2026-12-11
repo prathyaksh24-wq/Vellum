@@ -465,13 +465,13 @@
       try { await onMemoryAction('memory.dreaming.run', {undo:true}); } finally { setBusy(false); }
     };
     return <section className="mp-growth-card mp-dreams">
-      <h3>Dream journal <span className="mp-muted">What Vellum tidied and learned overnight</span></h3>
+      <h3>Dream journal <span className="mp-muted">What Vellum tidied overnight and learned from your feedback</span></h3>
       {dreams.length ? <ol>{dreams.map((dream, index) => <li key={dream.id} className={'av-enter' + (dream.undone ? ' mp-dream-undone' : '')} style={{'--slot': Math.min(index, 14)}}>
         <span className="mp-day">{shortDate(dream.created_at)}</span>
         <div>
           {dream.entry ? <p>{dream.entry}</p> : null}
-          <p className="mp-muted">{dream.undone ? 'Undone' : dreamCounts(dream.counts)}</p>
-          {dream.can_undo && onMemoryAction && <button type="button" className="btn btn-ghost" disabled={busy} onClick={undo}>{busy ? 'Undoing…' : 'Undo this night'}</button>}
+          <p className="mp-muted">{dream.undone ? 'Undone' : (dream.counts?.from_feedback ? 'From your feedback · ' : '') + dreamCounts(dream.counts)}</p>
+          {dream.can_undo && onMemoryAction && <button type="button" className="btn btn-ghost" disabled={busy} onClick={undo}>{busy ? 'Undoing…' : dream.counts?.from_feedback ? 'Undo this lesson' : 'Undo this night'}</button>}
         </div>
       </li>)}</ol>
         : <p className="mp-muted">After each night’s dream, Vellum writes here what it merged, set aside and learned from its mistakes.</p>}

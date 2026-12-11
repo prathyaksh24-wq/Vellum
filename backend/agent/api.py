@@ -1603,6 +1603,9 @@ async def lifespan(app: FastAPI):
     set_server_loop(asyncio.get_running_loop())
     scheduler = start_scheduler()
     app.state.scheduler = scheduler
+    if scheduler is not None and serving():
+        scheduler.add_job(_quick_lessons_tick, "interval", seconds=60, id="memory_quick_lessons",
+                          replace_existing=True, max_instances=1, coalesce=True)
     startup_mark("scheduler started")
     # Compose the harness (every plugin entry) once, off the event loop.
     from agent.harness import get_harness
@@ -3110,12 +3113,54 @@ def _run_model_dream(reason: str = "scheduled") -> dict[str, Any]:
                                      "finished_at": datetime.now(timezone.utc).isoformat()}
         return result
     except Exception as exc:  # noqa: BLE001 - a failed night never breaks the API
-        logger.warning("[MEMORY] model dreaming failed: %s", exc)
+        _LOGGER.warning("[MEMORY] model dreaming failed: %s", exc)
         _dreaming_status["model"] = {"status": "error", "reason": reason, "error": str(exc),
                                      "finished_at": datetime.now(timezone.utc).isoformat()}
         return {"error": str(exc)}
     finally:
         _dream_model_lock.release()
+
+
+def _run_quick_lessons() -> dict[str, Any]:
+    """Learn from the user's recent corrections (agent.memory.quick_lessons), never at the same time as a dream."""
+    store = getattr(_memory_orchestrator, "store", None)
+    if store is None:
+        return {"skipped": "memory is unavailable"}
+    try:
+        settings = store.get_settings()
+    except Exception:  # noqa: BLE001
+        settings = {}
+    if not (settings.get("memory_enabled", True) and settings.get("save_new_memories", True)
+            and settings.get("dreaming_enabled", True)):
+        return {"skipped": "learning is off"}
+    if not _dream_model_lock.acquire(blocking=False):
+        return {"skipped": "already dreaming"}
+    try:
+        from agent.memory.quick_lessons import default_learn
+
+        result = default_learn(store)
+        if result.get("lessons"):
+            _LOGGER.info("[MEMORY] learned %d lesson(s) from feedback", result["lessons"])
+            try:
+                _memory_orchestrator.sync_context_files()
+            except Exception:  # noqa: BLE001 - context files catch up on the next sync
+                pass
+        return result
+    except Exception as exc:  # noqa: BLE001 - learning never breaks the API
+        _LOGGER.warning("[MEMORY] quick lessons failed: %s", exc)
+        return {"error": str(exc)}
+    finally:
+        _dream_model_lock.release()
+
+
+async def _quick_lessons_tick() -> None:
+    """Every minute: once the user has been quiet for a while, learn from corrections they made."""
+    from agent.foreground import user_is_active
+    from agent.memory import signals
+
+    if user_is_active() or not await asyncio.to_thread(signals.has_unread):
+        return
+    await asyncio.to_thread(_run_quick_lessons)
 
 
 def _undo_last_dream() -> dict[str, Any]:

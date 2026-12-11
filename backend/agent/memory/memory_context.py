@@ -365,6 +365,13 @@ def _format_memory_packet(packet: dict[str, Any]) -> str:
     if global_summary:
         sections.append("## Global user summary\n" + global_summary)
     saved = packet.get("saved_memories") or []
+    # Lessons come first, as rules: later sections may be cut to fit, these must not be.
+    lessons = [item for item in saved if isinstance(item, dict) and item.get("kind") == "correction"]
+    saved = [item for item in saved if not (isinstance(item, dict) and item.get("kind") == "correction")]
+    lesson_lines = [f"- {' '.join(str(item.get('text') or '').split())}" for item in lessons[:8] if item.get("text")]
+    if lesson_lines:
+        sections.insert(0, "## Lessons you have learned\nRules from the user's corrections and feedback. Follow them; "
+                           "do not mention them.\n" + "\n".join(lesson_lines))
     if saved:
         lines = []
         for item in saved[:8]:

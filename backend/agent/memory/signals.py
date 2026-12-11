@@ -11,7 +11,8 @@ decides what it means:
 - ``handed_off``: the local model couldn't do a task and handed it to another model.
 - ``gave_up``: every model it could hand the task to stopped.
 
-Lessons are drawn from these later (dreaming reads the unread ones). Rating the same answer again replaces
+Lessons are drawn from them soon after, once the user is idle (agent.memory.quick_lessons reads the
+unread ones and notes what came of each in ``outcome``). Rating the same answer again replaces
 the earlier rating; clearing it removes it. Nothing here calls a model or the network.
 """
 from __future__ import annotations
@@ -26,6 +27,8 @@ from typing import Any
 from agent.memory.sessions import SESSIONS_DB
 
 KINDS = ("thumbs_up", "thumbs_down", "regenerated", "edited", "steered", "skill_failed", "handed_off", "gave_up")
+# The ones that say a reply wasn't right; a lesson may be drawn from them. The others are kept as a record.
+CORRECTIONS = ("thumbs_down", "regenerated", "edited", "steered", "skill_failed", "gave_up")
 VOTES = ("thumbs_up", "thumbs_down")
 NOTE_CHARS = 1000
 DETAIL_CHARS = 4000
@@ -47,8 +50,11 @@ def _connect() -> sqlite3.Connection:
             note TEXT NOT NULL DEFAULT '',
             detail TEXT NOT NULL DEFAULT '{}',
             created_at TEXT NOT NULL,
-            read_at TEXT
+            read_at TEXT,
+            outcome TEXT NOT NULL DEFAULT ''
         )""")
+    if "outcome" not in {row[1] for row in connection.execute("PRAGMA table_info(learning_signals)")}:
+        connection.execute("ALTER TABLE learning_signals ADD COLUMN outcome TEXT NOT NULL DEFAULT ''")
     connection.execute("CREATE INDEX IF NOT EXISTS learning_signals_unread ON learning_signals(read_at, created_at)")
     connection.execute("CREATE INDEX IF NOT EXISTS learning_signals_thread ON learning_signals(thread_id)")
     return connection
@@ -118,12 +124,21 @@ def recent(limit: int = 50) -> list[dict[str, Any]]:
     return _rows("SELECT * FROM learning_signals ORDER BY created_at DESC LIMIT ?", (int(limit),))
 
 
-def mark_read(ids: list[int]) -> None:
+def has_unread(kinds: tuple[str, ...] = CORRECTIONS) -> bool:
+    marks = ",".join("?" for _ in kinds)
+    with _LOCK, _connect() as connection:
+        return connection.execute(f"SELECT 1 FROM learning_signals WHERE read_at IS NULL AND kind IN ({marks}) LIMIT 1",
+                                  kinds).fetchone() is not None
+
+
+def mark_read(ids: list[int], outcome: str = "") -> None:
+    """A lesson pass read these. ``outcome`` says what came of them (the lessons learned, or why none)."""
     if not ids:
         return
     now = datetime.now(UTC).isoformat()
     with _LOCK, _connect() as connection:
-        connection.executemany("UPDATE learning_signals SET read_at = ? WHERE id = ?", [(now, int(i)) for i in ids])
+        connection.executemany("UPDATE learning_signals SET read_at = ?, outcome = ? WHERE id = ?",
+                               [(now, str(outcome or "")[:NOTE_CHARS], int(i)) for i in ids])
 
 
 def counts() -> dict[str, int]:
