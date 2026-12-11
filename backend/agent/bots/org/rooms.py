@@ -269,7 +269,8 @@ class RoomRunner:
         self.store.mark_seen(group_id, bot["id"])
         self._working[group_id] = {"botId": bot["id"], "name": bot["name"]}
         try:
-            reply = await asyncio.wait_for(self._run_turn(bot, prompt, f"room-{group_id}-{bot['id']}"), self._turn_timeout)
+            limit = self._turn_timeout() if callable(self._turn_timeout) else self._turn_timeout
+            reply = await asyncio.wait_for(self._run_turn(bot, prompt, f"room-{group_id}-{bot['id']}"), limit)
         except asyncio.TimeoutError:
             self._note(group_id, f"{bot['name']} took too long and was stopped.", bot)
             return

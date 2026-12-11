@@ -17,7 +17,7 @@
     bolt:'M13 2 4 14h7l-1 8 9-12h-7z', user:'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21c0-4 4-6 8-6s8 2 8 6', grid:'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', maximize:'M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7', minimize:'M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7',
     sparkle:'M12 3l1.8 4.7L18 9l-4.2 1.3L12 15l-1.8-4.7L6 9l4.2-1.3z', chip:'M6 6h12v12H6zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4',
     shield:'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4', history:'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2', check:'M5 12l4 4 10-10',
-    laptop:'M4 5h16v10H4zM2 19h20', network:'M12 3v6M5 15v-3h14v3M3 15h4v6H3zM10 15h4v6h-4zM17 15h4v6h-4zM9 3h6v6H9z', lock:'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+    laptop:'M4 5h16v10H4zM2 19h20', alert:'M12 3l10 18H2zM12 10v5M12 18v.01', network:'M12 3v6M5 15v-3h14v3M3 15h4v6H3zM10 15h4v6h-4zM17 15h4v6h-4zM9 3h6v6H9z', lock:'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
     coins:'M9 4a6 3 0 1 0 0 .01M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7M9 14v3c0 1.7 2.7 3 6 3s6-1.3 6-3v-4c0-1.6-2.4-2.9-5.5-3', swap:'M4 8h14l-3-3M20 16H6l3 3', archive:'M3 5h18v4H3zM5 9v10h14V9M10 13h4',
     card:'M3 6h18v12H3zM3 10h18M7 15h3', sliders:'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0M14 4v4M8 10v4M16 16v4', palette:'M12 3a9 9 0 1 0 0 18c1 0 1.5-.8 1.5-1.5 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.8.7-1.5 1.5-1.5H16a5 5 0 0 0 5-5c0-4.4-4-7.8-9-7.8ZM7.5 12h.01M9.5 8h.01M14.5 8h.01',
     toggle:'M8 7h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 7ZM16 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z', plug:'M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4',

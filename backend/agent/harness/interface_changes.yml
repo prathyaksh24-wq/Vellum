@@ -10,6 +10,22 @@
 
 - date: 2026-12-11
   area: bots
+  summary: >-
+    Bots Settings now work like OpenMausBot's and save to this computer. You and your bots
+    keeps your name, email, photo, About me and Rules for every bot, and every bot reads them;
+    Effort for new bots sets a new bot's thinking level; Limits set the group-turn stop, the app
+    tool time limit and how many of a bot's threads run at once (extra messages wait for a free
+    slot). Devices shows a You're here card, this computer's name, the Tailscale private network
+    check, Keep this computer awake and Use this computer as an always-on home. Spending adds up
+    real turns by provider with a daily chart and CSV export. Import & export makes and restores a
+    password-protected backup of your bots. Data shows the bots' files and cleans up old routine
+    run logs. This computer adds a sidebar picture; This app has a Privacy page; General has Open
+    at login. Rows Vellum can't act on yet say "Not in Vellum yet" instead of pretending.
+  where: Bots mode > Settings
+  removed: Local-only switches that saved nothing (Automatic recovery, Backup provider and model, Decision model, Image generation, Repeat computer tasks without AI).
+
+- date: 2026-12-11
+  area: bots
   summary: "A bot whose private desktop is on shows a small screen badge beside its name in the Bots sidebar, even with its computer panel closed (closing the panel never turns the desktop off). Desktops left on when Vellum restarts go back on the 30-minute idle clock, so an unused one always turns itself off."
   where: Bots mode sidebar
 - date: 2026-12-11

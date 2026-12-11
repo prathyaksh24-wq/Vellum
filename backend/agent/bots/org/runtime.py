@@ -40,7 +40,9 @@ async def decide_responder(group: dict[str, Any], members: list[dict[str, Any]],
 def room_runner() -> RoomRunner:
     global _runner
     if _runner is None:
-        _runner = RoomRunner(org_store(), bot=_bot, run_turn=run_member_turn, decide=decide_responder)
+        from agent.bots.place import group_turn_seconds  # You and your bots > Limits > Stop a group turn after
+        _runner = RoomRunner(org_store(), bot=_bot, run_turn=run_member_turn, decide=decide_responder,
+                             turn_timeout=group_turn_seconds)
     return _runner
 
 

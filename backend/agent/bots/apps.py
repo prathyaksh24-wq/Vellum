@@ -118,7 +118,8 @@ def forget_key() -> None:
 
 # ---------- Composio Connect over MCP ----------
 def _rpc(client: httpx.Client, key: str, body: dict[str, Any]) -> dict[str, Any]:
-    response = client.post(MCP_URL, json=body, timeout=90, headers={
+    from agent.bots.place import tool_seconds  # You and your bots > Limits > Tool time limit
+    response = client.post(MCP_URL, json=body, timeout=max(30.0, tool_seconds()), headers={
         "x-consumer-api-key": key, "content-type": "application/json",
         "accept": "application/json, text/event-stream"})
     if response.status_code in (401, 403):
