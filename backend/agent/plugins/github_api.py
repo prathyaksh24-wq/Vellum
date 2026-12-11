@@ -2,6 +2,7 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from agent.account_api import trusted_view, local_client, AccountRoute
@@ -93,6 +94,31 @@ def workspace_folders(path: str = ""):
 def workspace_details(conversation_id: str):
     from agent.plugins.git_projects import projects
     return _workspace(lambda: projects().details(conversation_id))
+
+
+@router.get("/workspace/instructions")
+def workspace_instructions(conversation_id: str = "", model: str = ""):
+    """The instruction files the app answering this chat reads, for the Activity panel."""
+    from agent.plugins import chat_instructions
+    return chat_instructions.instructions(conversation_id, model)
+
+
+class InstructionsDraft(BaseModel):
+    conversation_id: str = ""
+    model: str = ""
+    scope: Literal["project", "local", "personal"]
+
+
+@router.post("/workspace/instructions/draft")
+def workspace_instructions_draft(body: InstructionsDraft):
+    """A first draft of an instruction file, written by Vellum's model from the project (or, for personal, from memory)."""
+    from agent.plugins import chat_instructions
+    try:
+        return {"text": chat_instructions.draft(body.conversation_id, body.model, body.scope)}
+    except chat_instructions.InstructionsError as exc:
+        raise HTTPException(400, str(exc)) from None
+    except Exception:  # noqa: BLE001 - the model being unreachable is said in one word, as elsewhere
+        raise HTTPException(503, "Unreachable.") from None
 
 
 @router.get("/workspace/changed", response_model=workspace.ChangedFiles)

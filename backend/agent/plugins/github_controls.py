@@ -95,6 +95,15 @@ def _workspace_actions():
         pull = github_workspace().pull(args.repo, args.pull) if args.pull else None
         return worktrees().create(args, pull=pull)
 
+    def save_instructions(args, _):
+        from agent.plugins import chat_instructions
+        try:
+            return chat_instructions.save(args.conversation_id, args.model, args.scope, args.text).model_dump()
+        except chat_instructions.InstructionsError as exc:
+            raise GitHubWorkspaceError(str(exc)) from None
+        except OSError:
+            raise GitHubWorkspaceError("Couldn't save the instructions.") from None
+
     both, ui = frozenset({"VellumAgent", "VellumUI"}), frozenset({"VellumUI"})
     table = (
         ("github.pull.merge", "Merge a pull request", "external_write", "operation_bound", ui, c.PullMerge, lambda args, _: github_workspace().merge(args)),
@@ -107,6 +116,7 @@ def _workspace_actions():
         ("github.project.link", "Give a project its folder", "write", "none", ui, c.ProjectLink, lambda args, _: projects().link_project(args)),
         ("github.folder.open", "Open a project's folder", "write", "none", ui, c.FolderOpen, lambda args, _: projects().open(args)),
         ("github.scripts.save", "Save a project's scripts", "write", "none", ui, c.ScriptsSave, lambda args, _: projects().save_scripts(args)),
+        ("github.instructions.save", "Save a chat's instruction file", "write", "none", ui, c.InstructionsSave, save_instructions),
         ("github.branch.switch", "Switch branch", "write", "none", ui, c.BranchSwitch, lambda args, _: projects().switch(args)),
         ("github.changes.pull", "Pull a branch", "write", "none", ui, c.FolderTarget, lambda args, _: projects().update(args)),
         ("github.changes.publish", "Commit, push and open a pull request", "external_write", "operation_bound", ui, c.ChangesPublish, lambda args, _: projects().publish(args)),

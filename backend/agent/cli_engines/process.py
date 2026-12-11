@@ -154,6 +154,7 @@ class RpcPeer:
         self._next = 0
         self._waiting: dict[Any, asyncio.Future] = {}
         self._incoming: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+        self._front: deque[dict[str, Any]] = deque()  # put back to be read first (a held app's first word after a quiet spell)
         self._pump = asyncio.create_task(self._run())
 
     async def _run(self) -> None:
@@ -207,7 +208,16 @@ class RpcPeer:
     async def refuse(self, ident: Any, message: str, code: int = -32601) -> None:
         await self.process.send({**self._version, "id": ident, "error": {"code": code, "message": message}})
 
+    @property
+    def closed(self) -> bool:
+        return self._pump.done()
+
+    def unget(self, message: dict[str, Any]) -> None:
+        self._front.append(message)
+
     async def incoming(self, timeout: float) -> dict[str, Any] | None:
+        if self._front:
+            return self._front.popleft()
         message = await asyncio.wait_for(self._incoming.get(), timeout)
         if message is None:
             self._incoming.put_nowait(None)
@@ -225,6 +235,11 @@ class RpcPeer:
                 break
             out.append(message)
         return out
+
+    def close_now(self) -> None:
+        """Close without waiting: for an app kept open between replies, closed from ordinary code."""
+        self._pump.cancel()
+        self.process.close()
 
     async def close(self) -> None:
         self._pump.cancel()

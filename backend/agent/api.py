@@ -1638,8 +1638,8 @@ async def lifespan(app: FastAPI):
         if get_music_library.cache_info().currsize:
             await asyncio.to_thread(get_music_library().close)
         with suppress(Exception):  # the apps kept open between replies end with the backend
-            from agent.cli_engines.protocols import claude_release_all
-            claude_release_all()
+            from agent.cli_engines.protocols import release_all
+            release_all()
         await browser_shutdown_async()
         if _memory_orchestrator.provider_extensions is not None:
             await asyncio.to_thread(_memory_orchestrator.provider_extensions.shutdown)
@@ -5339,7 +5339,7 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
     from agent.tools.app_actions import drain_app_action_events
 
     running: dict[str, dict[str, Any]] = {}
-    thought, thought_id, problem, started = "", "", "", False
+    thought, thought_id, problem, started, notices = "", "", "", False, []
 
     def activity(kind: str, label: str, **more: Any) -> str:
         return _agent_activity_event(response_id=response_id, thread_id=thread_id, activity_type=kind, label=label, **more)
@@ -5369,6 +5369,7 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
         for done in thought_done():
             yield done
         if event.kind == "notice":
+            notices.append(event.text)
             yield activity("background_task_completed", "Background work finished", detail=event.text, status="completed", item_id=_stream_id("bg"), name="background_task")
             continue
         if event.kind == "plan":
@@ -5407,6 +5408,14 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
         yield done
     for receipt in receipts():
         yield receipt
+    if not problem and not reply.answer and notices:
+        # Background work finished and the app had nothing more to say (Codex's image is ready): say that.
+        note = " ".join(f"{text.rstrip('.')}." for text in notices)
+        if not started:
+            yield _response_output_item_added(response_id=response_id, thread_id=thread_id, item=item)
+        reply.parts.append(note)
+        yield _response_output_text_delta(response_id=response_id, thread_id=thread_id, item_id=item_id, delta=note)
+        yield _sse("token", {"text": note})
     if problem and reply.answer:
         note = f"\n\n_It stopped early: {problem}_"
         reply.parts.append(note)
@@ -5469,6 +5478,7 @@ async def _account_turn_events(*, message: str, shown_message: str, thread_id: s
                     yield frame
         except asyncio.CancelledError:
             await asyncio.shield(keep())  # stopped: what was said so far stays in the chat
+            _account_waiting(thread_id, model)  # the app stays open after Stop, with any background work
             raise
         if reply.failed:
             return
@@ -5495,6 +5505,7 @@ async def _account_turn_events(*, message: str, shown_message: str, thread_id: s
 
 # Replies an account's app begins by itself, once background work it left running has finished.
 _wake_watchers: dict[str, asyncio.Task] = {}
+_rewatch: dict[str, str] = {}
 
 
 def _watch_wakes(thread_id: str, model: str) -> None:
@@ -5504,6 +5515,8 @@ def _watch_wakes(thread_id: str, model: str) -> None:
     watcher = _wake_watchers.get(thread_id)
     if watcher is None or watcher.done():
         _wake_watchers[thread_id] = asyncio.get_running_loop().create_task(_wake_loop(thread_id, model), name=f"wakes-{thread_id[:24]}")
+    else:
+        _rewatch[thread_id] = model  # it may be ending (the reply that just finished took the app): start again after
 
 
 async def _wake_loop(thread_id: str, model: str) -> None:
@@ -5524,8 +5537,28 @@ async def _wake_loop(thread_id: str, model: str) -> None:
         _LOGGER.warning("Watching for an app's own replies stopped.", exc_info=True)
     finally:
         registry.set_waiting(thread_id, [])
+        gone = turns.lost(model, thread_id)
+        if gone:  # the app closed with work unfinished: the chat says so, as T3 Code's background_work.lost
+            registry.start(thread_id, _background_lost_events(thread_id, gone), kind="wake", detail="Background work stopped")
         if _wake_watchers.get(thread_id) is asyncio.current_task():
             _wake_watchers.pop(thread_id, None)
+            again = _rewatch.pop(thread_id, None)
+            if again and turns.held(again, thread_id):
+                _watch_wakes(thread_id, again)
+
+
+async def _background_lost_events(thread_id: str, tasks: list[str]):
+    """A short note in the chat: background work ended unfinished because its app closed."""
+    response_id, item_id = _stream_id("resp"), _stream_id("msg")
+    item = {"id": item_id, "type": "message", "role": "assistant", "status": "in_progress"}
+    names = ", ".join(tasks[:3]) + (f" and {len(tasks) - 3} more" if len(tasks) > 3 else "")
+    text = f"Background work stopped before it finished: {names}. The app closed, so ask again to run it."
+    yield _response_created(response_id=response_id, thread_id=thread_id)
+    yield _response_output_item_added(response_id=response_id, thread_id=thread_id, item=item)
+    yield _response_output_text_delta(response_id=response_id, thread_id=thread_id, item_id=item_id, delta=text)
+    yield _sse("final", ChatResponse(answer=text, thread_id=thread_id, tools=[], sources=[]).model_dump_json())
+    yield _response_output_item_done(response_id=response_id, thread_id=thread_id, item=item)
+    yield _response_completed(response_id=response_id, thread_id=thread_id, answer=text, tools=[], sources=[])
 
 
 async def _account_wake_events(thread_id: str, model: str, first: Any, rest: Any):
@@ -5557,6 +5590,7 @@ async def _account_wake_events(thread_id: str, model: str, first: Any, rest: Any
     finally:
         with suppress(Exception):
             await rest.aclose()
+        _account_waiting(thread_id, model)  # stopped or not, keep listening while the app is open
     if reply.failed:
         return
     await keep()

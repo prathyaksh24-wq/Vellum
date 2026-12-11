@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1193,
-      "sha256": "48ac06394286e305321d82d997638aa3e54dce6b34d3e10353b3fa97fe208cf8"
+      "count": 1201,
+      "sha256": "de63672ab8617ba5f4977f1fbe67405c2bfe1999d8ee55bebe2d6a268849cd01"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -270,8 +270,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/workspace-controller.jsx": {
-      "count": 37,
-      "sha256": "29f3d560cf30c71ef21e4119a6b75f0cf4f92c17456ed7145c6cd3ad347b3c05"
+      "count": 38,
+      "sha256": "eeb4b76bf37c063f6fbb67e82e4d93386b1260b7dd8d3dc428585102b27feab1"
     },
     "design/Velllum/uploads/components/workspace-content.jsx": {
       "count": 14,
@@ -412,6 +412,10 @@
     "design/Velllum/uploads/components/t3-settings.jsx": {
       "count": 104,
       "sha256": "450a5589228aa66a45c54b8584f4eaf5a2935cb19cb12c23288fa409622abd1d"
+    },
+    "design/Velllum/uploads/components/activity-panel.jsx": {
+      "count": 50,
+      "sha256": "d0206b31eaca3a8114bf9c2ef7353f212973e73302195ea6e7963eb84e365424"
     }
   },
   "covered": [
@@ -3159,6 +3163,42 @@
         "path": "design/Velllum/uploads/components/github-details.jsx",
         "text": "github.changes.publish"
       }
+    },
+    {
+      "surface": "Activity panel",
+      "name": "edit a memory",
+      "actionId": "memory.entry.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/activity-panel.jsx",
+        "text": "act('memory.entry.update'"
+      }
+    },
+    {
+      "surface": "Activity panel",
+      "name": "delete a memory",
+      "actionId": "memory.entry.delete",
+      "probe": {
+        "path": "design/Velllum/uploads/components/activity-panel.jsx",
+        "text": "act('memory.entry.delete'"
+      }
+    },
+    {
+      "surface": "Activity panel",
+      "name": "save an instruction file (project, only me or personal)",
+      "actionId": "github.instructions.save",
+      "probe": {
+        "path": "design/Velllum/uploads/components/activity-panel.jsx",
+        "text": "run('github.instructions.save'"
+      }
+    },
+    {
+      "surface": "Activity panel",
+      "name": "commit, push and open a pull request from Changes",
+      "actionId": "github.changes.publish",
+      "probe": {
+        "path": "design/Velllum/uploads/components/activity-panel.jsx",
+        "text": "run('github.changes.publish'"
+      }
     }
   ],
   "exemptions": [
@@ -3505,6 +3545,10 @@
     {
       "scope": "GitHub list search, sort, filters, saved views, the detail panel toggle, sidebar page icons and running a saved script in a terminal tab",
       "reason": "List presentation is kept on this device. The sidebar icons are navigation, and a script opens the existing terminal tab the user could type it in."
+    },
+    {
+      "scope": "Activity panel visibility, section order by drag or Alt+Up/Down, Context breakdown disclosure, connector list folding, opening Chat details, Diff, a pull request, Plugins, Memory settings and a terminal or preview tab, instruction scope switching, Draft for me and unsaved instruction or memory drafts",
+      "reason": "Presentation, navigation to existing surfaces and unsaved drafts only; the panel visibility and section order are local display preferences. Draft for me only fills the editor (its project facts are scrubbed when the model is not local) and nothing is written until Save. Saving an instruction file uses github.instructions.save; editing or deleting a memory uses memory.entry.update and memory.entry.delete; Create PR uses github.changes.publish."
     }
   ],
   "deferred": [

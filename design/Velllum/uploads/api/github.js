@@ -30,6 +30,10 @@
     foundProjects: function () { return read('/found-projects'); },
     found: function () { return read('/worktrees/found'); },
     details: function (conversationId) { return read('/details', {conversation_id: conversationId}); },
+    instructions: function (conversationId, model) { return read('/instructions', {conversation_id: conversationId, model: model}); },
+    draftInstructions: function (conversationId, model, scope) {
+      return client.request(base + '/instructions/draft', Object.assign(client.jsonOptions('POST', {conversation_id: conversationId || '', model: model || '', scope: scope}), {headers: {'Content-Type': 'application/json', 'X-Vellum-Accounts': '1'}, signal: AbortSignal.timeout(90000)}));
+    },
     changed: function (path) { return read('/changed', {path: path}); },
     branchMenu: function (path) { return read('/branches', {path: path}); },
     commits: function (path) { return read('/worktrees/commits', {path: path}); },
