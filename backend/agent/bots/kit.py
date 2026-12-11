@@ -26,9 +26,7 @@ from agent.bots.persona import bot_instructions, current_bot
 CORE = ("update_plan",)
 BROWSER = ("web_search", "web_extract", "web_extract_pages", "web_research")
 IMAGES = ("image_generate",)
-APP_NAMES = {"plugin_mcp", "github_read", "github_write", "google_workspace_read", "google_api_describe",
-             "spotify_listening", "product_hunt", "search_amazon"}
-APP_PREFIXES = ("google_", "gmail_", "linear_", "github_")
+# A bot's connected apps are its own Composio connections (agent/bots/apps.py), never Vellum's Plugins.
 
 
 def client_id(profile_id: str) -> str:
@@ -92,17 +90,13 @@ def toolset(bot: dict[str, Any] | None = None) -> tuple[frozenset[str], tuple[st
         names.add("computer_use")
     extras_key = tuple(extras)
     if settings.get("apps"):
-        extras_key += ("apps", "email") if "email" not in off else ("apps",)
+        extras_key += ("apps",)
     return frozenset(names), extras_key
 
 
 def allowed(name: str, plan: tuple[frozenset[str], tuple[str, ...]]) -> bool:
     names, extras = plan
-    if name in names:
-        return True
-    if "apps" in extras and (name in APP_NAMES or "_mcp_" in name or name.startswith(APP_PREFIXES)):
-        return "email" in extras or not name.startswith("gmail_")
-    return False
+    return name in names
 
 
 # ---------- the bot-only tools ----------
@@ -157,6 +151,9 @@ def extra_tools(extras: tuple[str, ...]) -> list[StructuredTool]:
     for key in extras:
         if key == "bot_memory":
             tools.append(_memory_tool())
+        elif key == "apps":
+            from agent.bots.apps import app_tools
+            tools.extend(app_tools())
         elif key.startswith("specialist:"):
             tools.append(_specialist_tool(key.split(":", 1)[1]))
     return tools

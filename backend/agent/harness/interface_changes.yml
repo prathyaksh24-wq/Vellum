@@ -8,6 +8,19 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-11
+  area: bots
+  summary: >-
+    Bots have their own connected apps, through the person's own Composio account (Composio Connect, a ck_ key kept
+    in the system credential store), apart from Vellum's Plugins: nothing Vellum has connected carries over, and
+    connecting an app for bots never touches Vellum's sign-ins. The Apps window (Tools, Apps in the bots sidebar;
+    or Connect an app from a bot's settings) lists apps with search and categories, Connect opens Composio's
+    sign-in page in the browser and the tile turns Connected by itself; Disconnect removes it. Each bot switches
+    apps on one by one - Advanced mode, Access, Connected apps; Simple mode, Computer, Apps it can use - and then
+    gets apps_find, apps_tool_schemas and apps_run, which run only the tools of its own switched-on apps.
+    Built-in bots (X, YouTube...) keep their specialist tools. Bots' own MCP servers are not built yet.
+  where: Bots mode - sidebar Tools, Apps; a bot's panel (Access, Connected apps; Simple mode Computer, Apps it can use)
+
 - date: 2026-12-10
   area: bots
   summary: Each bot now works with its own tools, prompt and memory instead of Vellum's, after OpenMausBot. A built-in bot (X, YouTube, Books, Sports, Music, Calendar, Browser, Discord, Memory) has only its specialist's tools, so the X bot only reaches X. Your own bots have planning and their memory, plus what their Access settings allow - Browser (web search and reading pages), Images, Connected apps (with the Email group) and their computer (Works on). Vellum's settings, skills, chats and plugin tools, and Vellum's personal memory, stay out of every bot. A bot's prompt is its name, job, your instructions and its own MEMORY.md; it saves lasting facts there itself, and Vellum's quick answers no longer answer for a bot. Vellum still uses the bots - it hands X or YouTube questions to those bots' specialists, and can hand a task to one of your bots by name (ask_bot) and get its answer back. A bot's settings (Access, Soul reply style, memory switches, voice and the rest) are kept by Vellum instead of this device; settings saved on this device before are moved up once. Memory is real files in the bot's folder - MEMORY.md and topic files - with every change, yours, the bot's or one made outside Vellum, listed under Changes with Undo; Show in file manager and Open in Obsidian work. Claude Code and Codex bots run in the working folder chosen in Access and can edit their notes there. The Inbox lists only bots - their approvals, finished routine reports and failed runs - and no longer Vellum's own notifications such as YouTube or Scheduled tasks; a finished report opens the bot's chat, and the panel follows OpenMausBot's look (expand button, two filters, Read threads as Bot · Read · time). In Simple mode the bot panel uses the same saved settings (Where it works, Browser, Working folder), and What it remembers shows the bot's real notes as OpenMausBot does - Everywhere (MEMORY.md) and each topic file as text you edit in place, saved as you type; the row says Off or Nothing yet. Memory upkeep and Tidy up now are not built yet.

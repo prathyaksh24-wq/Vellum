@@ -4,7 +4,7 @@
   // back. Values this device kept before the backend held them are moved up once.
   var client = window.VellumApi.client;
   var one = function (id) { return "/api/bots/" + encodeURIComponent(id); };
-  var BACKEND = ["folder", "browser", "apps", "toolsOff", "alwaysAllow", "approvalExtra", "memoryEnabled", "memoryUpkeep",
+  var BACKEND = ["folder", "browser", "apps", "appsOnly", "toolsOff", "alwaysAllow", "approvalExtra", "memoryEnabled", "memoryUpkeep",
     "upkeepModel", "learnRooms", "aboutMe", "lastTidy", "replyStyle", "readAloud", "voiceNotes", "voiceSpeed",
     "voiceProvider", "voice", "outbound", "notifications", "recordSteps", "checkWork", "backups", "skills", "history", "routines"];
   var KEY = function (id) { return "vellum-bot-panel:" + id; };

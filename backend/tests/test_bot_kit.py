@@ -41,14 +41,12 @@ def test_a_users_bot_has_its_access_and_nothing_of_vellums(workspace):
     assert _names(kit.toolset({**NOVA, "works_on": "off"})) == {"update_plan"}
 
 
-def test_connected_apps_switch_and_email_group(workspace):
+def test_connected_apps_are_composio_not_vellums_plugins(workspace):
     settings_module.settings_store().patch("nova", {"apps": True})
     names = _names(kit.toolset(NOVA))
-    assert "gmail_users_messages_send" in names and "linear_list_issues" in names
-    assert not {"app_action", "skill_manage", "vellum_chats", "delegate_to_agent", "ask_bot"} & names
-    settings_module.settings_store().patch("nova", {"toolsOff": ["email"]})
-    names = _names(kit.toolset(NOVA))
-    assert "linear_list_issues" in names and not any(n.startswith("gmail_") for n in names)
+    assert {"apps_find", "apps_tool_schemas", "apps_run"} <= names
+    assert not any(n.startswith(("gmail_", "linear_", "github_", "google_")) for n in names)
+    assert not {"plugin_mcp", "app_action", "skill_manage", "vellum_chats", "delegate_to_agent", "ask_bot"} & names
 
 
 def test_vellum_keeps_its_tools_and_can_ask_bots(workspace):

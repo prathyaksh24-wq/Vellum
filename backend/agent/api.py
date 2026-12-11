@@ -4063,7 +4063,61 @@ async def bot_settings(bot_id: str) -> dict[str, Any]:
     bot = await asyncio.to_thread(_known_bot, bot_id)
     settings = await asyncio.to_thread(settings_store().get, bot["id"])
     plan = await asyncio.to_thread(toolset, bot)
-    return {"botId": bot["id"], "settings": settings, "tools": sorted(plan[0]) + [e for e in plan[1] if e not in {"apps", "email"}]}
+    tools = sorted(plan[0]) + [e for e in plan[1] if e != "apps"]
+    if "apps" in plan[1]:
+        tools += ["apps_find", "apps_tool_schemas", "apps_run"]
+    return {"botId": bot["id"], "settings": settings, "tools": tools}
+
+
+# ---------- Bots' connected apps, through Composio (agent/bots/apps.py) ----------
+
+def _apps_call(fn, *args, **kwargs):
+    from agent.bots.apps import AppsError
+    try:
+        return fn(*args, **kwargs)
+    except AppsError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bot-apps")
+async def bot_apps_overview(fresh: bool = False) -> dict[str, Any]:
+    from agent.bots import apps
+    return await asyncio.to_thread(_apps_call, apps.overview, fresh)
+
+
+@router.put("/bot-apps/key")
+async def bot_apps_save_key(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots import apps
+    await asyncio.to_thread(_apps_call, apps.save_key, str(payload.get("key") or ""))
+    return await asyncio.to_thread(_apps_call, apps.overview, True)
+
+
+@router.delete("/bot-apps/key")
+async def bot_apps_forget_key() -> dict[str, Any]:
+    from agent.bots import apps
+    await asyncio.to_thread(apps.forget_key)
+    return await asyncio.to_thread(_apps_call, apps.overview)
+
+
+@router.post("/bot-apps/{slug}/connect")
+async def bot_apps_connect(slug: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    from agent.bots import apps
+    open_browser = (payload or {}).get("open", True) is not False
+    return await asyncio.to_thread(_apps_call, apps.connect, slug, open_browser=open_browser)
+
+
+@router.get("/bot-apps/{slug}/status")
+async def bot_apps_status(slug: str) -> dict[str, Any]:
+    from agent.bots import apps
+    status = await asyncio.to_thread(_apps_call, apps.connections().status, True)
+    slug = apps.canonical(slug)
+    return {**apps.card(slug), **(status.get(slug) or {"connected": False, "pending": False, "accounts": []})}
+
+
+@router.delete("/bot-apps/{slug}")
+async def bot_apps_disconnect(slug: str) -> dict[str, Any]:
+    from agent.bots import apps
+    return await asyncio.to_thread(_apps_call, apps.disconnect, slug)
 
 
 @router.patch("/bots/{bot_id}/settings")

@@ -2,12 +2,13 @@
    Sections, layout and wording follow OpenMausBot (Apache-2.0, Copyright 2026 Milind Soni and OpenMausBot
    contributors): src/components/BotSettingsDialog.tsx and src/components/bot-settings/*. Colours, type and
    bot faces are Vellum's own. Fields the bots store already keeps (name, job, face, instructions, model,
-   reasoning, approval, paused) save through onUpdate; everything else keeps its value on this device until
-   its backend lands. Replaces window.VellumUI.Bots.Panel with the same props. */
+   reasoning, approval, paused) save through onUpdate; the rest are the bot's settings kept by the backend
+   (api/bot-settings.js); connected apps are the bots' own Composio apps (bots-apps.jsx). Replaces window.VellumUI.Bots.Panel with the same props. */
 (function () {
   const {useState, useEffect, useRef, useMemo, useCallback} = React;
   const Bots = window.VellumUI && window.VellumUI.Bots;
   if (!Bots) return;
+  const BotsApps = window.VellumUI.BotsApps;
 
   /* ---------- icons (lucide paths, ISC) ---------- */
   const P = {
@@ -452,6 +453,7 @@
     useEffect(() => { setFolder(readLocal(bot.id).folder || ''); }, [bot.id]);
     const off = local.toolsOff || [], always = local.alwaysAllow || [];
     const browser = local.browser !== false, apps = !!local.apps;
+    const appsState = BotsApps.useApps(), appsReady = (appsState.apps || []).some(a => a.connected);
     // Works on is chosen in the computer panel (bot-computer.jsx) and kept in this record.
     const where = ({cloud:'Cloud desktop', vm:'Private desktop', local:'This computer', browser:'Browser', off:'Off'})[local.worksOn] || 'Auto';
     const set = (patch, summary) => { patchLocal(patch); if (summary) record(summary); };
@@ -465,9 +467,10 @@
         <div className="bp-tiny mt2">{local.folder ? 'New tasks start in ' + local.folder + '.' : 'New tasks start in this bot’s private folder.'}</div>
       </Card>
       <Card>
-        <CardHead title="Connected apps" hint={apps ? 'Let this bot use your connected Gmail, Calendar, Slack, and other apps.' : 'Keep your connected apps unavailable to this bot.'}>
-          <Switch checked={apps} label="Allow this bot to use connected apps" onClick={() => set({apps:!apps}, apps ? 'Connected apps turned off' : 'Connected apps turned on')}/></CardHead>
-        {apps && <Btn className="mt3" onClick={() => window.dispatchEvent(new CustomEvent('vellum-open-settings', {detail:{tab:'integrations'}}))}><Ic n="plus" s={14}/>Connect an app…</Btn>}
+        <CardHead title="Connected apps" hint={!appsReady ? 'Connect apps in Apps before giving this bot access.' : apps ? (Array.isArray(local.appsOnly) ? 'Only the apps switched on below.' : 'Let this bot use your connected Gmail, Calendar, Slack, and other apps.') : 'Keep your connected apps unavailable to this bot.'}>
+          <Switch checked={apps} label="Allow this bot to use connected apps" disabled={!apps && !appsReady} title={!apps && !appsReady ? 'Connect apps in Apps first' : undefined} onClick={() => set({apps:!apps, appsOnly:null}, apps ? 'Connected apps turned off' : 'Connected apps turned on')}/></CardHead>
+        {apps && <div className="mt3"><BotsApps.BotAppsList bot={bot} settings={local} onPatch={p => set(p, 'Apps updated')}/></div>}
+        {!apps && <Btn className="mt3" onClick={() => window.VellumBotApps && window.VellumBotApps.open()}><Ic n="plus" s={14}/>Connect an app…</Btn>}
       </Card>
       <Card>
         <div className="bp-title">MCP servers</div><div className="bp-hint">Controls which servers are offered to this bot. Individual tool approvals depend on the model provider and approval mode.</div>

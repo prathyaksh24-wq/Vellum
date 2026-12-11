@@ -123,8 +123,8 @@
       {editing && <R.RoutineEditor routine={editing === 'new' ? undefined : editing} bots={[bot]} lockedBotId={bot.id} advanced={false} threadsFor={() => (threads || []).map(t => ({id:t.id, title:t.title}))} onClose={() => setEditing(null)}/>}
     </div>;
   }
-  const PAGE_TITLE = {settings:'Bot settings', memory:'What it remembers', skills:'Skills', folder:'Working folder', routines:'Routines', where:'Where {name} works'};
-  const PAGE_INTRO = {skills:'Step-by-step know-how {name} has learned. It uses one when a task calls for it.', folder:'Where {name} runs its shell and file tools.'};
+  const PAGE_TITLE = {apps:'Apps it can use', settings:'Bot settings', memory:'What it remembers', skills:'Skills', folder:'Working folder', routines:'Routines', where:'Where {name} works'};
+  const PAGE_INTRO = {apps:'Switch on the apps {name} may use. Everything else stays off.', skills:'Step-by-step know-how {name} has learned. It uses one when a task calls for it.', folder:'Where {name} runs its shell and file tools.'};
 
   /* ---------- the panel (PanelShell.tsx) ---------- */
   function SimplePanel(props) {
@@ -133,6 +133,9 @@
     const [tab, setTab] = useState('details'), [page, setPage] = useState(null), [shareOpen, setShareOpen] = useState(false), [folder, setFolder] = useState(local.folder || '');
     const routines = R.useRoutines(bot.id), on = routines.filter(r => r.enabled).length;
     const memView = useMemory(bot.id, local.memoryEnabled !== false && !page);
+    const appsState = UI.BotsApps.useApps();
+    const appsOn = window.VellumBotApps.enabled(local, (appsState.apps || []).filter(a => a.connected).map(a => a.slug))
+      .map(slug => ((appsState.apps || []).find(a => a.slug === slug) || {label:slug}).label);
     useEffect(() => { const s = String(initialSection || '').toLowerCase(); if (s === 'identity' || s === 'soul' || s === 'permissions') setPage('settings'); else if (s === 'access') setTab('computer'); else if (s === 'routines') setPage('routines'); }, [initialSection]);
     useEffect(() => { setPage(null); setTab('details'); setFolder(readLocal(bot.id).folder || ''); }, [bot.id]);
     const Face = UI.BotFace;
@@ -143,6 +146,7 @@
     if (page === 'settings') body = <SettingsPage bot={bot} user={user} isChief={isChief} onUpdate={onUpdate} onChief={onChief} onDelete={onDelete}/>;
     else if (page === 'where') body = <WherePage bot={bot} local={local} patchLocal={patchLocal} onComputer={onComputer}/>;
     else if (page === 'routines') body = <RoutinesPage bot={bot} threads={threads}/>;
+    else if (page === 'apps') body = <UI.BotsApps.BotAppsList bot={bot} settings={local} onPatch={patchLocal}/>;
     else if (page === 'memory') body = <MemoryPage bot={bot} local={local}/>;
     else if (page === 'skills') body = <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-hint">No skills yet. Ask {bot.name} to remember how to do something, and it saves the steps as a skill.</span></div></div></div>;
     else if (page === 'folder') body = <div className="sp-surface"><div className="sp-card"><form className="sp-row" onSubmit={e => { e.preventDefault(); patchLocal({folder:folder.trim()}); }}>
@@ -154,6 +158,7 @@
       <div className="sp-flat">
         <NavRow icon="monitor" title={bot.name + '’s screen'} hint="Watch it work, or take over." onClick={onComputer}/>
         <NavRow icon="sparkles" title={'Where ' + bot.name + ' works'} value={whereLabel(local.worksOn)} onClick={() => setPage('where')}/>
+        {user && <NavRow icon="apps" title="Apps it can use" value={appsOn.length ? appsOn.join(', ') : 'None yet'} onClick={() => setPage('apps')}/>}
         <NavRow icon="globe" title="Browser" value={local.browser === false ? 'Off' : 'On'} onClick={() => patchLocal({browser:local.browser === false})} drill={false}/>
         <NavRow icon="folderInput" title="Working folder" value={local.folder ? local.folder.split(/[\\/]/).pop() : 'Private'} onClick={() => setPage('folder')}/>
       </div>
