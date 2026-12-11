@@ -883,6 +883,13 @@ def _claim_nudge(missing: list[str]) -> str:
             "gmail_users_messages_send with to [\"me\"] for email, with the real content. Do not write a reply first.")
 
 
+def _tidy_up_node(state):
+    from agent.mcp.browser_runtime import finish_agent_turn
+
+    finish_agent_turn()
+    return {}
+
+
 def _unverified_node(state):
     missing = _unmade_changes(state) or []
     what = " and ".join(name.capitalize() for name in missing)
@@ -1859,7 +1866,10 @@ def _build_agent_runtime(
                                                      tool_defs_for_state, assembled.tool_defs),
                    'plain_model': llm} if local else {}
         graph.add_node('final_answer', _make_model_node(llm, runtime_model=runtime_model, final_answer=True, **closing))
-        graph.add_edge('final_answer', END)
+        # Every finished turn passes here: a browser the agent opened for the task closes (keep_open keeps it).
+        graph.add_node('tidy_up', _tidy_up_node)
+        graph.add_edge('tidy_up', END)
+        graph.add_edge('final_answer', 'tidy_up')
         def after_agent(state):
             route = tools_condition(state)
             if route == END and _unmade_changes(state) is not None:
@@ -1870,9 +1880,9 @@ def _build_agent_runtime(
         graph.add_node("act_now", lambda state: {"vellum_nudged_for": _latest_human_id(state),
             **({"vellum_claim_nudges": f"{_latest_human_id(state)}:{_claim_nudges(state) + 1}"} if _unmade_changes(state) is not None else {})})
         graph.add_node("unverified", _unverified_node)
-        graph.add_edge("unverified", END)
+        graph.add_edge("unverified", 'tidy_up')
         graph.add_edge("act_now", "agent")
-        graph.add_conditional_edges("agent", after_agent, {"tools": "tools", "act_now": "act_now", "unverified": "unverified", END: END})
+        graph.add_conditional_edges("agent", after_agent, {"tools": "tools", "act_now": "act_now", "unverified": "unverified", END: 'tidy_up'})
         def after_tools(state):
             if app_action_confirmation_pending():
                 return END
@@ -1895,9 +1905,9 @@ def _build_agent_runtime(
                 return 'tool_failure'
             return "context"
         graph.add_node('tool_failure', _failure_node(llm, runtime_model, **closing))
-        graph.add_edge('tool_failure', END)
+        graph.add_edge('tool_failure', 'tidy_up')
         graph.add_node('specialist_final', _specialist_final_node)
-        graph.add_edge('specialist_final', END)
+        graph.add_edge('specialist_final', 'tidy_up')
         graph.add_conditional_edges("tools", after_tools, {END: END, "context": "context", 'tool_failure': 'tool_failure',
                                                            'final_answer': 'final_answer', 'specialist_final': 'specialist_final'})
     else:

@@ -59,6 +59,9 @@ Return only JSON: {"skip": false, "name": "kebab-case-name", "title": "Short tit
 Rules:
 - Steps name the exact tools and arguments that worked, and the mistake to avoid if a first try failed.
 - 2 to 8 steps, each one short sentence. General enough to reuse with different details.
+- Steps say how the task is done, not how you got around a tool that was refused, blocked or broken this time:
+  that was a fault of the moment, so never write "do not use <tool>" because it failed here.
+- The answer is for the user: never tell the model to mention tool names, modes, models or which browser it used.
 - Never include personal details: no names, addresses, phone numbers, order ids, prices, dates or account data.
 - Check "Skills already installed" first. A connector's own skill or a tool's description is not replaced by a copy:
   - If an installed skill already covers this and following it would have done the job, return

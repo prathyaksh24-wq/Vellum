@@ -1,0 +1,72 @@
+"""A browser the agent opened for a task closes when the turn ends, unless it was asked to stay or the person used it."""
+import asyncio
+
+from agent.mcp import browser_runtime, dedicated_browser
+
+
+class FakeBrowser:
+    def __init__(self):
+        self.context, self.control, self.closed = None, "agent", False
+
+    async def request_agent_control(self):
+        self.context = object()
+
+    async def tool(self, params):
+        return "page text"
+
+    async def close(self):
+        self.closed, self.context = True, None
+
+
+def _client(monkeypatch):
+    monkeypatch.setattr(dedicated_browser, "DedicatedBrowser", FakeBrowser)
+    monkeypatch.setattr(dedicated_browser, "browser_readiness", lambda: (True, ""))
+    monkeypatch.setattr(browser_runtime, "_mutations_allowed", lambda: True)
+    return browser_runtime._BrowserClient()
+
+
+def test_the_agents_own_browser_closes_when_the_turn_ends(monkeypatch):
+    client = _client(monkeypatch)
+
+    async def run():
+        await client.call({"action": "navigate", "url": "https://news.ycombinator.com"})
+        return await client.finish_agent_turn()
+
+    assert asyncio.run(run()) is True
+    assert client._dedicated.closed
+
+
+def test_keep_open_leaves_it_for_the_user(monkeypatch):
+    client = _client(monkeypatch)
+
+    async def run():
+        await client.call({"action": "navigate", "url": "https://news.ycombinator.com", "keep_open": True})
+        return await client.finish_agent_turn()
+
+    assert asyncio.run(run()) is False
+    assert not client._dedicated.closed
+
+
+def test_a_browser_the_person_took_over_stays_open(monkeypatch):
+    client = _client(monkeypatch)
+
+    async def run():
+        await client.call({"action": "navigate", "url": "https://news.ycombinator.com"})
+        client._dedicated.control = "user"
+        return await client.finish_agent_turn()
+
+    assert asyncio.run(run()) is False
+    assert not client._dedicated.closed
+
+
+def test_a_browser_that_was_already_open_stays_open(monkeypatch):
+    client = _client(monkeypatch)
+
+    async def run():
+        client._dedicated = FakeBrowser()
+        client._dedicated.context = object()  # the person had it open before the task
+        await client.call({"action": "navigate", "url": "https://news.ycombinator.com"})
+        return await client.finish_agent_turn()
+
+    assert asyncio.run(run()) is False
+    assert not client._dedicated.closed

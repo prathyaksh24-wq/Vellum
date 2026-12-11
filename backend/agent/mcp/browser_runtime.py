@@ -21,6 +21,8 @@ from agent.config import _resolve_against_repo, get_settings
 
 logger = logging.getLogger(__name__)
 
+# What the person does in the browser panel that makes the session theirs (status polls and frames don't count).
+_PERSON_BROWSES = {"navigate", "new_tab", "select_tab", "close_tab", "reopen_tab", "take_over", "back", "forward"}
 MUTATING_ACTIONS = {"click", "type", "press_key", "select_option", "hover", "drag", "fill_form", "evaluate", "dialog", "cdp"}
 
 
@@ -82,6 +84,9 @@ class _BrowserClient:
         self._last_activity = time.monotonic()
         self._busy = False
         self._dedicated: Any | None = None
+        # A session the agent started for a task closes when the turn ends, unless a call asked to keep it open.
+        self._agent_session = False
+        self._keep_open = False
 
     def _lock_for_current_loop(self) -> asyncio.Lock:
         loop = asyncio.get_running_loop()
@@ -111,6 +116,8 @@ class _BrowserClient:
     async def call(self, params: dict[str, Any]) -> str:
         from agent.mcp.dedicated_browser import DedicatedBrowser, browser_readiness
 
+        params = dict(params)
+        keep_open = bool(params.pop("keep_open", False))
         action = _action_name(params)
         if action in MUTATING_ACTIONS and not _mutations_allowed():
             return f"Browser action '{action}' requires BROWSER_ALLOW_MUTATIONS=true."
@@ -118,6 +125,12 @@ class _BrowserClient:
             self._busy = True
             self._last_activity = time.monotonic()
             try:
+                fresh = self._dedicated is None or getattr(self._dedicated, "context", None) is None
+                if action == "close":
+                    self._agent_session = self._keep_open = False
+                elif fresh:
+                    self._agent_session, self._keep_open = True, False
+                self._keep_open = self._keep_open or keep_open
                 if self._dedicated is None:
                     if action in {"close", "close_tab"}:
                         return "Dedicated browser closed."
@@ -138,6 +151,17 @@ class _BrowserClient:
     async def close(self) -> None:
         if self._dedicated is not None:
             await self._dedicated.close()
+
+    async def finish_agent_turn(self) -> bool:
+        """Close the session the agent opened for this turn's task, unless it was asked to stay or the person took over."""
+        started, keep = self._agent_session, self._keep_open
+        self._agent_session = self._keep_open = False
+        browser = self._dedicated
+        if not started or keep or browser is None or getattr(browser, "context", None) is None or browser.control != "agent":
+            return False
+        async with self._lock_for_current_loop():
+            await browser.close()
+        return True
 
     async def shutdown(self) -> None:
         """Release transport selection when its owning worker ends, not on UI close."""
@@ -177,6 +201,8 @@ class _BrowserClient:
                     operation == "control" and (arguments or {}).get("operation") == "close"):
                 ready, reason = browser_readiness()
                 return BrowserStatus(available=ready, reason=reason, preferences=DedicatedBrowser.read_preferences())
+            if operation == "control" and (arguments or {}).get("operation") in _PERSON_BROWSES:
+                self._agent_session = False  # the person browsed in it: it is theirs now
             if self._dedicated is None:
                 if operation not in {"youtube_history", "settings", "manage", "agent_open"} and (operation != "control" or (arguments or {}).get("operation") not in {"open", "preferences"}):
                     raise ValueError("Open the dedicated browser first.")
@@ -389,6 +415,18 @@ async def shutdown_async() -> None:
 
 def shutdown() -> None:
     _worker.shutdown()
+
+
+def finish_agent_turn() -> bool:
+    """At the end of a turn: close the browser the agent opened for it (see _BrowserClient.finish_agent_turn)."""
+    if not _client._agent_session:
+        return False
+    future = _worker.submit(_client.finish_agent_turn())
+    try:
+        return bool(future.result(timeout=get_settings().mcp_timeout_seconds))
+    except Exception as exc:  # noqa: BLE001 - tidying up never fails the turn
+        logger.debug("[BROWSER] Closing after the turn failed: %s", type(exc).__name__)
+        return False
 
 
 def browser_session(operation: str, arguments: dict[str, Any] | None = None) -> Any:
