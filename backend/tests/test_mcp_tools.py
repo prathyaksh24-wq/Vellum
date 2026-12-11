@@ -57,6 +57,8 @@ class FakeSession:
 
 def test_worker_shutdown_resets_dedicated_transport_before_restart(monkeypatch, tmp_path):
     class ClosedDedicatedBrowser:
+        context = object()  # an open session whose own tool reports it closed
+
         async def tool(self, _params):
             return "Dedicated browser is closed."
 

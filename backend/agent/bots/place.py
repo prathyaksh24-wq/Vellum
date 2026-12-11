@@ -71,12 +71,21 @@ def _whole(value: Any, name: str, low: int, high: int) -> int:
     return int(value)
 
 
+def _looks_like_email(value: str) -> bool:
+    # name@domain.tld, checked without a regex so long input can't make it slow.
+    if any(ch.isspace() for ch in value) or value.count("@") != 1:
+        return False
+    local, domain = value.split("@")
+    labels = domain.split(".")
+    return bool(local) and len(labels) >= 2 and all(labels)
+
+
 def _clean(section: str, key: str, value: Any) -> Any:
     where = f"{section}.{key}"
     if section == "profile":
         if key == "email":
             value = _text(value, "Email", 254).strip().lower()
-            if value and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            if value and not _looks_like_email(value):
                 raise PlaceError("BAD_EMAIL", "That email address doesn't look right.")
             return value
         if key == "photo":

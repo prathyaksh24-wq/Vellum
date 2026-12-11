@@ -19,3 +19,17 @@ PYSEC-2026-311
 CVE-2026-45830
 CVE-2026-45831
 CVE-2026-45833
+#
+# orjson 3.13.0 is the latest release and these four advisories (published
+# 2026-12-11) list no fixed version. Vellum does not import orjson; it arrives
+# through chromadb (embedded client), langsmith and langgraph-sdk. Upgrade orjson
+# as soon as a fixed release exists and drop these four lines.
+# https://pypi.org/project/orjson/
+# https://osv.dev/vulnerability/PYSEC-2026-4403
+# https://osv.dev/vulnerability/PYSEC-2026-4404
+# https://osv.dev/vulnerability/PYSEC-2026-4405
+# https://osv.dev/vulnerability/PYSEC-2026-4406
+PYSEC-2026-4403
+PYSEC-2026-4404
+PYSEC-2026-4405
+PYSEC-2026-4406
