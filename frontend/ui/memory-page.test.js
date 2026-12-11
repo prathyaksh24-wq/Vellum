@@ -195,10 +195,10 @@ test('settings rows save each memory preference and the import dialog reviews be
   const onMemorySettings=vi.fn(),onOpenMemory=vi.fn();
   await render(React.createElement(window.VellumUI.MemorySettings,{settings:{memory_enabled:true,include_sensitive:false},onMemorySettings,onMemoryAction,onOpenMemory}));
   const switches=[...host.querySelectorAll('[role="switch"]')];
-  expect(switches.map(node=>node.getAttribute('aria-label'))).toEqual(['Enable memory','Reference chat history','Generate memory from chats','Private memories for cloud models','Include sensitive topics','Automatically manage memory']);
+  expect(switches.map(node=>node.getAttribute('aria-label'))).toEqual(['Enable memory','Reference chat history','Generate memory from chats','Hand off hard tasks','Learn skills from hand-offs','Private memories for cloud models','Include sensitive topics','Automatically manage memory']);
   expect(host.textContent).toContain('Archives guesses after 30 days, removes them after 90; keeps what you told Vellum');
-  await click(switches[0]);await click(switches[3]);await click(switches[4]);await click(switches[5]);
-  expect(onMemorySettings.mock.calls.map(call=>call[0])).toEqual([{memory_enabled:false},{cloud_brain_private:false},{include_sensitive:true},{auto_archive_enabled:false}]);
+  await click(switches[0]);await click(switches[3]);await click(switches[4]);await click(switches[5]);await click(switches[6]);await click(switches[7]);
+  expect(onMemorySettings.mock.calls.map(call=>call[0])).toEqual([{memory_enabled:false},{handoff_enabled:false},{learn_from_handoffs:false},{cloud_brain_private:false},{include_sensitive:true},{auto_archive_enabled:false}]);
   await click(button('Open'));
   expect(onOpenMemory).toHaveBeenCalled();
   await click(button('Start import'));
@@ -283,4 +283,19 @@ test('Growth shows the dream journal, and only the latest night offers Undo thro
   expect(nights[1].querySelector('button')).toBeNull();
   await click(button('Undo this night'));
   expect(onMemoryAction).toHaveBeenCalledWith('memory.dreaming.run',{undo:true},undefined);
+});
+
+test('the hand-off model is chosen under Hand off hard tasks and only changes hand-offs',async()=>{
+  const onMemorySettings=vi.fn();
+  const request=vi.fn(async()=>({value:'',chain:[{id:'cli/claude/claude-haiku-5-5',label:'Claude Haiku 5.5 (Claude Code)'},{id:'nvidia/x:free',label:'Nemotron 3 Ultra'}],
+    options:[{value:'',label:'Automatic',sub:'Now: Claude Haiku 5.5 (Claude Code), then Nemotron 3 Ultra'},{value:'cli/codex/gpt-6-luna',label:'GPT-6 Luna',sub:'Codex on this computer'}]}));
+  window.VellumApi={...(window.VellumApi||{}),client:{request}};
+  await render(React.createElement(window.VellumUI.MemorySettings,{settings:{handoff_enabled:true,handoff_model:''},onMemorySettings,onMemoryAction,onOpenMemory:vi.fn()}));
+  expect(request).toHaveBeenCalledWith('/api/handoffs/models');
+  expect(host.textContent).toContain('Tried in this order: Claude Haiku 5.5 (Claude Code), then Nemotron 3 Ultra.');
+  const picker=host.querySelector('select[aria-label="Hand-off model"]');
+  await act(async()=>{picker.value='cli/codex/gpt-6-luna';picker.dispatchEvent(new Event('change',{bubbles:true}));});
+  expect(onMemorySettings).toHaveBeenCalledWith({handoff_model:'cli/codex/gpt-6-luna'});
+  await render(React.createElement(window.VellumUI.MemorySettings,{settings:{handoff_enabled:false},onMemorySettings,onMemoryAction,onOpenMemory:vi.fn()}));
+  expect(host.querySelector('[aria-label="Hand-off model"]')).toBeNull();
 });

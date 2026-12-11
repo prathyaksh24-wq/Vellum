@@ -18,15 +18,17 @@ def _run_browser(params: dict) -> str:
 
 
 @tool
-def browser_navigate(url: str) -> str:
+def browser_navigate(url: str, keep_open: bool = False) -> str:
     """Navigate the persistent browser's current tab to a URL.
 
     Must be called before any other browser tool on a fresh session. Use for
     interacting with pages (clicking, filling forms, dynamic content); prefer
-    web_search or web_extract for simple information retrieval.
+    web_search or web_extract for simple information retrieval. A browser
+    opened for a task closes on its own when the task is done; pass
+    keep_open=True when the user asked to open, show or keep the page.
     """
 
-    return _run_browser({"action": "navigate", "url": url})
+    return _run_browser({"action": "navigate", "url": url, **({"keep_open": True} if keep_open else {})})
 
 
 @tool

@@ -23,9 +23,10 @@ PATH = "/api/ai-providers/tools"
 # and Vellum's handling of its own context window, which the app manages for itself.
 APP_OWN = frozenset({"update_plan", "run_command", "dev_server", "read_file", "list_files",
                      "context_status", "search_context", "decompress", "compress"})
-# Never for a cloud coding agent: it reads saved memories whatever their label. The agent gets the chat's
-# shareable memories with its prompt instead, and Vellum learns from the conversation afterwards.
-PRIVATE_TO_VELLUM = frozenset({"memory_orchestrator"})
+# Never for a cloud coding agent. memory_orchestrator reads saved memories whatever their label: the agent gets
+# the chat's shareable memories with its prompt instead, and Vellum learns from the conversation afterwards.
+# hand_off only moves a local model's turn to a cloud model.
+PRIVATE_TO_VELLUM = frozenset({"memory_orchestrator", "hand_off"})
 RESULT_CHARS = 40_000
 
 
@@ -45,7 +46,11 @@ def tools_session(thread_id: str, model: str, *, keep: str = "") -> Iterator[dic
     """``keep``: the key of an app held open between replies (agent.cli_engines.protocols). Its token stays the
     same, so the open app keeps its tools, and follows each reply's context until release(keep)."""
     token = (_kept.get(keep) if keep else None) or secrets.token_urlsafe(32)
-    _sessions[token] = _Session(contextvars.copy_context(), thread_id, model)
+    from agent.handoffs import CODING_AGENT
+
+    context = contextvars.copy_context()
+    context.run(CODING_AGENT.set, True)
+    _sessions[token] = _Session(context, thread_id, model)
     if keep:
         _kept[keep] = token
     try:

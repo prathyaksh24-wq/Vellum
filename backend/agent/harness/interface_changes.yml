@@ -9,6 +9,18 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-11
+  area: memory
+  summary: "Lessons now have to prove themselves: before keeping one, Vellum replays the request it got wrong (as a plan; nothing runs) with and without the lesson, and keeps it only if it fixes what you objected to. A lesson that later leads to a reply you correct is retired. The Dream journal says what was tested, tried but not kept, or retired, with Undo or Bring it back. Vellum also now always knows the name you saved, so it can address you by it, and the memory it reads no longer repeats rules it was already given."
+  where: Memory > Growth > Dream journal
+- date: 2026-12-11
+  area: memory
+  summary: "Vellum now learns from your corrections within minutes instead of only overnight: a couple of minutes after you stop chatting, a Not right (with what was wrong), a regenerated answer, an edited request or a mid-answer correction is read and turned into a lesson when there is one. Lessons appear in Growth > Dream journal marked From your feedback, with Undo this lesson, and always reach the model as rules, ahead of other memories."
+  where: Memory > Growth > Dream journal
+- date: 2026-12-11
+  area: chat
+  summary: "Vellum's answers now show the day and time they finished, like your messages do. Good and Not right on an answer are saved (they stay lit after a reload) and Vellum learns from them; Not right asks, optionally, what was wrong. Regenerating an answer, editing a request you sent, a message sent while Vellum is still answering, a learned skill marked Didn't work, and hand-offs to another model are also recorded for learning."
+  where: Under each answer in a chat (the row with Copy, Good, Not right and Regenerate)
+- date: 2026-12-11
   area: bots
   summary: >-
     Bots Settings now work like OpenMausBot's and save to this computer. You and your bots
@@ -81,6 +93,15 @@
   area: bots
   summary: Bots' routines now really run. A routine belongs to one bot and runs on its schedule (once, daily or weekdays, every N minutes, monthly, yearly or a cron rule) while Vellum is open; each run is an ordinary turn of that bot on its own engine, and its report is posted in the bot's chat (a run with nothing to tell posts nothing). After the computer slept, the newest missed run still goes if it is under 12 hours late and the rest show as one Missed row. A failed run is retried once, a run stops at its limit (3 hours by default), and a failed or missed run marks the routine Needs you until it is opened. Run now works. A bot can add, change, pause, run or delete its routines when asked in chat. Deleting a bot deletes its routines. Routines saved on this device before are moved into Vellum once. This is Bots mode only; Vellum's Scheduled tasks are unchanged.
   where: Bots mode, Automations (list, calendar and the routine drawer); a bot's panel, Routines; or ask the bot in its chat.
+- date: 2026-12-10
+  area: chat
+  summary: Hand-offs can go to the user's coding agents, and a failed hand-off passes to the next model. Settings has a Hand-off model choice (only hand-offs use it, never the chat's own model). Automatic tries Claude Haiku through Claude Code, then a Luna model through Codex, then free OpenRouter models; the user can pick any coding-agent model or cloud model instead, and it is tried first. When the model taking over errors, is rate limited or signed out, or its tool calls keep failing, the next one takes over and the chip reads "Solved by <model> after <model> stopped"; when every one fails the answer says what was tried and the chip reads "Couldn't hand off". A coding agent gets a brief of the turn and Vellum's tools, never memories. Learned skills now check the installed skills first (a connector's own skill is used instead of a copy, shown as "Already had skill"), record the connector tools they use, and are Paused, hidden from the model, while that connector is off.
+  where: Settings, Personalization, Memory, Hand-off model (under Hand off hard tasks); a handed-off answer's footer; Plugins, Skills, Learned by Vellum (Paused pill and detail).
+- date: 2026-12-10
+  area: chat
+  summary: When the local model can't do a task (it calls hand_off, or its tool calls keep failing), a free cloud model finishes the turn with the same tools. The live status line says "Handed to <model> · <why>". Under the answer, chips show who solved it, what was shared (opens Sent / Kept on this computer) and the skill Vellum saved from it. The saved skill is listed under Skills as "Learned by Vellum" (Learning, then "<local model> handles it" after three wins, or Retired when it keeps failing), and its detail can stop, resume, delete it or switch it Private / Shareable (private skills are never given to coding agents). When a later answer uses one, a "Used skill" chip asks Worked / Didn't work. The Memory Growth tab has a "What <local model> can do on its own" card, and the dream journal mentions new and graduated skills. The old escalate_to_cloud tool, which saved notes to the retired Obsidian vault, is gone.
+  where: A chat answer's footer; Plugins, Skills, Learned by Vellum; Memory page, Growth tab; Settings, Personalization, Memory (Hand off hard tasks, Learn skills from hand-offs).
+  removed: escalate_to_cloud tool
 - date: 2026-12-10
   area: memory
   summary: Dreaming now uses the memory model. Each night (2 AM, or "Consolidate memories now" on the Memory page, which carries on in the background) it labels new memories, folds duplicate memories into the clearest one, archives memories a newer one makes untrue (a guess never overrules what the user said; pinned memories are never touched), reads recent conversations where a reply failed or went back and forth and saves a standing lesson when one would have avoided it, then writes a short journal entry. It stops when the user comes back or the model is away and carries on the next night. Past-chat search also stays inside a chat's project now - a chat with no project only searches chats with no project.

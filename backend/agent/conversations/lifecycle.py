@@ -416,9 +416,36 @@ class ConversationLifecycle:
                 raise ConversationLifecycleError("USER_MESSAGE_NOT_FOUND", "The request is no longer available to edit.")
             if message.get("transcribing") or any(row.get("streaming") for row in messages):
                 raise ConversationLifecycleError("CONVERSATION_BUSY", "Wait for the current response before editing a request.")
-            if message.get("text") != text:
+            before = message.get("text")
+            if before != text:
                 message["text"] = text
                 message["edited_at"] = self._now().isoformat(timespec="seconds")
+            mutation = self.patch(conversation_id, {"messages": messages}, expected_revision=expected_revision)
+        if before != text:
+            from agent.memory import signals
+
+            signals.record_quietly("edited", thread_id=str(conversation.get("thread_id") or conversation_id),
+                                   message_id=message_id, detail={"before": before or "", "after": text})
+        return mutation
+
+    def set_message_feedback(
+        self, conversation_id: str, message_id: str, vote: str, reason: str = "", *,
+        expected_revision: int | None = None,
+    ) -> dict[str, Any]:
+        """Rate an answer: vote "up", "down" or "none" (take the rating back). Kept on the message so it shows again."""
+        if vote not in {"up", "down", "none"}:
+            raise ConversationLifecycleError("INVALID_FEEDBACK", "Rate an answer up, down or none.")
+        with self._lock:
+            conversation = self.get(conversation_id)
+            messages = deepcopy(conversation.get("messages") or [])
+            message = next((row for row in messages if str(row.get("id")) == message_id), None)
+            if message is None or message.get("role") != "assistant":
+                raise ConversationLifecycleError("ANSWER_NOT_FOUND", "That answer is no longer in this chat.")
+            if vote == "none":
+                message.pop("feedback", None)
+            else:
+                message["feedback"] = {"vote": vote, "reason": " ".join(str(reason or "").split())[:1000],
+                                       "at": self._now().isoformat(timespec="seconds")}
             return self.patch(conversation_id, {"messages": messages}, expected_revision=expected_revision)
 
     def set_organization(

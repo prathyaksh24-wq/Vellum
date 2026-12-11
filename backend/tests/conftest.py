@@ -57,6 +57,16 @@ def no_real_gh_login():
 
 
 @pytest.fixture(autouse=True)
+def private_learning_signals(tmp_path_factory):
+    """Edits, ratings and hand-offs record learning signals; tests never write the user's real ones."""
+    from agent.memory import signals
+    real = signals.DB_PATH
+    signals.DB_PATH = tmp_path_factory.mktemp("signals") / "signals.db"
+    yield
+    signals.DB_PATH = real
+
+
+@pytest.fixture(autouse=True)
 def user_starts_idle():
     """Chat tests mark the user active; background-work tests must not inherit that."""
     from agent import foreground
@@ -187,3 +197,22 @@ def isolated_context_sizing():
     context_sizing.sizing_path = lambda: folder / "context-sizing.json"
     yield
     context_sizing.sizing_path = previous
+
+
+@pytest.fixture(autouse=True)
+def isolated_handoffs():
+    """A test never hands a turn to the user's real Claude Code, Codex or OpenRouter, and never writes to the
+    real hand-off records or learned skills. Tests that want a chain set one themselves."""
+
+    from agent import handoffs
+
+    previous = (handoffs._agent_models, handoffs._free_models, handoffs.DB_PATH, handoffs.SKILLS_ROOT)
+    folder = Path(tempfile.mkdtemp(prefix="handoffs-", dir=_ROOT))
+    handoffs._agent_models = lambda: []
+    handoffs._free_models = lambda limit=2: []
+    handoffs.DB_PATH, handoffs.SKILLS_ROOT = folder / "handoffs.db", folder / ".skills"
+    handoffs.forget_choices()
+    handoffs._CACHE.pop("tools", None)
+    yield
+    handoffs._agent_models, handoffs._free_models, handoffs.DB_PATH, handoffs.SKILLS_ROOT = previous
+    handoffs.forget_choices()

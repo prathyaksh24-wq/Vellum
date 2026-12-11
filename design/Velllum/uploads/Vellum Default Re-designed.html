@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="components/settings-workspace.css?v=20261030-vellum-polish"/>
 <link rel="stylesheet" href="components/settings-overview.css?v=20261030-vellum-polish"/>
 <script type="text/babel" data-presets="react" src="components/settings-overview.jsx?v=20261030-vellum-polish"></script>
-<link rel="stylesheet" href="components/plugin-workspace.css?v=20261030-vellum-polish"/>
+<link rel="stylesheet" href="components/plugin-workspace.css?v=20261210-handoff1"/>
 <script defer src="components/desktop-chrome.js"></script>
 <script type="text/babel" data-presets="react" src="components/profile.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/accounts.jsx"></script>
@@ -103,8 +103,8 @@
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
 <script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261202-stream2"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
-<link rel="stylesheet" href="components/memory-page.css?v=20261208-sheet"/>
-<script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261208-sheet"></script>
+<link rel="stylesheet" href="components/memory-page.css?v=20261210-handoff1"/>
+<script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261210-handoff1"></script>
 <script src="api/automations.js"></script>
 <link rel="stylesheet" href="components/automation-notifications.css"/>
 <script type="text/babel" data-presets="react" src="components/automation-notifications.jsx?v=20261208-yt14"></script>
@@ -116,12 +116,12 @@
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
 <script src="components/answer-markdown.js?v=20261021-streaming-v5"></script>
-<link rel="stylesheet" href="components/agent-response.css?v=20261209-runs1"/>
+<link rel="stylesheet" href="components/agent-response.css?v=20261210-handoff1"/>
 <script src="components/morphic-ui.js?v=20261030-morphic-3"></script>
 <script src="components/streaming-text.js?v=20261209-runs1"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
 <script src="components/response-progress.js?v=20261207-follow1"></script>
-<script src="components/agent-response.js?v=20261209-runs1"></script>
+<script src="components/agent-response.js?v=20261210-handoff1"></script>
 <script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
@@ -902,6 +902,10 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .act-btn:hover{background:var(--hover);color:var(--txt2)}
 .act-btn.on{color:var(--ember)}
 .copied{font-size:11px;color:var(--dim);align-self:center;padding:0 6px}
+.answer-time{font-size:11px;line-height:1.4;color:var(--dim);align-self:center;margin-left:6px;font-variant-numeric:tabular-nums}
+.answer-feedback{display:flex;align-items:center;gap:8px;margin-top:6px;max-width:520px}
+.answer-feedback input{flex:1;min-width:0;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bubble);color:var(--txt2);font:inherit;font-size:13px;outline:none}
+.answer-feedback input:focus-visible{border-color:var(--ember)}
 /* reusable vertical preview rail - shared by chats and sub-agent chats */
 .conversation-preview-anchor{position:absolute;inset:56px 0 24px;z-index:24;pointer-events:none;container-type:inline-size}
 .preview-rail{position:absolute;inset-block:0;left:4px;width:52px;display:flex;align-items:center;overflow:visible;isolation:isolate;pointer-events:none}
@@ -5112,24 +5116,51 @@ const UserMessage = ({msg, onViewImage, onEdit, busy=false}) => {
   </div>;
 };
 
-const MsgActions = ({msg, onRegen, onFork, onShare}) => {
+// Good / Not right are saved on the answer and Vellum learns from them (agent.memory.signals).
+// Not right asks, optionally, what was wrong. The answer's time sits at the end of the row.
+const MsgActions = ({msg, onRegen, onFork, onShare, onRate}) => {
   const [copied, setCopied] = useState(false);
-  const [vote, setVote] = useState(null);
+  const [vote, setVote] = useState(msg.feedback?.vote || null);
+  const [asking, setAsking] = useState(false), [reason, setReason] = useState('');
+  useEffect(() => { setVote(msg.feedback?.vote || null); }, [msg.feedback?.vote]);
   const copy = () => {
     try { navigator.clipboard.writeText(msg.text); } catch {}
     setCopied(true); setTimeout(() => setCopied(false), 1200);
   };
-  return (
+  const rate = (next, why = '') => {
+    const previous = vote;
+    setVote(next === 'none' ? null : next);
+    Promise.resolve(onRate?.(next, why)).then(ok => { if (ok === false) setVote(previous); });
+  };
+  const down = () => {
+    if (vote === 'down') { setAsking(false); rate('none'); return; }
+    rate('down'); setReason(''); setAsking(!!onRate);
+  };
+  const sendReason = event => {
+    event.preventDefault();
+    const why = reason.trim();
+    setAsking(false);
+    if (why) rate('down', why);
+  };
+  const stamp = !msg.streaming && userMessageTime({sent_at: msg.finished_at || msg.sent_at});
+  return (<>
     <div className="act-row">
       <button className="act-btn" title="Copy" onClick={copy}><IcCopy size={14}/></button>
       {copied && <span className="copied">copied</span>}
-      <button className={'act-btn' + (vote === 'up' ? ' on' : '')} title="Good" onClick={() => setVote(v => v === 'up' ? null : 'up')}><IcThumbUp size={14}/></button>
-      <button className={'act-btn' + (vote === 'down' ? ' on' : '')} title="Not right" onClick={() => setVote(v => v === 'down' ? null : 'down')}><IcThumbDown size={14}/></button>
+      <button className={'act-btn' + (vote === 'up' ? ' on' : '')} title="Good" aria-pressed={vote === 'up'} onClick={() => { setAsking(false); rate(vote === 'up' ? 'none' : 'up'); }}><IcThumbUp size={14}/></button>
+      <button className={'act-btn' + (vote === 'down' ? ' on' : '')} title="Not right" aria-pressed={vote === 'down'} onClick={down}><IcThumbDown size={14}/></button>
       {onShare && <button className="act-btn" title="Share chat" onClick={onShare}><IcShare size={14}/></button>}
       {onFork && <button className="act-btn" title="Fork chat from here" onClick={onFork}><IcBranch size={14}/></button>}
       <button className="act-btn" title="Regenerate" onClick={onRegen}><IcRefresh size={14}/></button>
+      {stamp && <time className="answer-time" dateTime={stamp.iso} title={stamp.full}>{stamp.label}</time>}
     </div>
-  );
+    {asking && <form className="answer-feedback" onSubmit={sendReason}>
+      <input autoFocus aria-label="What was wrong?" placeholder="What was wrong? (optional)" maxLength={1000} value={reason}
+        onChange={event => setReason(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') setAsking(false); }}/>
+      <button type="button" className="btn" onClick={() => setAsking(false)}>Skip</button>
+      <button type="submit" className="btn" disabled={!reason.trim()}>Send</button>
+    </form>}
+  </>);
 };
 
 function sourceName(s) {
@@ -6143,14 +6174,14 @@ const noThreadPrefs = () => ({});
 const noLimitResume = () => {};
 // While a reply streams, Settings › Threads › Response streaming may hold back the paragraph still being written.
 const finishedParagraphs = text => { const value = String(text || ''), end = value.lastIndexOf('\n\n'); return end < 0 ? '' : value.slice(0, end); };
-const AssistantTurn = ({msg, onRegen, onAnswerNow, onOpenActivity, onFork, onShare}) => {
+const AssistantTurn = ({msg, onRegen, onAnswerNow, onOpenActivity, onFork, onShare, onRate}) => {
   const streaming = (window.VellumUI.useThreadPrefs || noThreadPrefs)().streaming;
   if (msg.streaming && streaming === 'paragraphs') msg = {...msg, text:finishedParagraphs(msg.text)};
   if (msg.phase === 'queued') return <div className="turn"><div className="ref-line"><IcChat size={14}/>Queued — this message will run after the current response.</div></div>;
   const visibleMsg={...msg,text:cleanVisibleAnswer(msg.text,msg)};
   return <div className="turn"><window.VellumUI.StreamingResponse
     msg={{...visibleMsg, sources:sourcesForMsg(msg)}} onOpenActivity={onOpenActivity}
-    actions={<MsgActions msg={visibleMsg} onRegen={onRegen} onFork={onFork} onShare={onShare}/>}/></div>;
+    actions={<MsgActions msg={visibleMsg} onRegen={onRegen} onFork={onFork} onShare={onShare} onRate={onRate}/>}/></div>;
 };
 
 const ActivityPanel = ({msg, onClose}) => (
@@ -6162,7 +6193,7 @@ const ActivityPanel = ({msg, onClose}) => (
   </div>
 );
 
-const ChatView = ({newThread=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, sideChat=false, hidePreviewRail=false, githubBar=null}) => {
+const ChatView = ({newThread=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, onRateMessage, sideChat=false, hidePreviewRail=false, githubBar=null}) => {
   const [text, setText] = useState('');
   const endRef = useRef(null);
   const msgs = chat ? chat.messages : [];
@@ -6208,7 +6239,7 @@ const ChatView = ({newThread=null, firstRun=false, chat, project, model, setMode
             <UserMessage key={m.id} msg={m} onViewImage={onViewImage} onEdit={onEditMessage} busy={busy}/>
           ) : (
             <div key={m.id} id={'m-' + m.id}>
-              <AssistantTurn msg={m} onRegen={() => onRegen(m.id)} onFork={onFork ? () => onFork(m.id) : undefined} onShare={onShare} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
+              <AssistantTurn msg={m} onRegen={() => onRegen(m.id)} onFork={onFork ? () => onFork(m.id) : undefined} onShare={onShare} onRate={onRateMessage ? (vote, reason) => onRateMessage(m.id, vote, reason) : undefined} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
             </div>
           ))}
           <div ref={endRef}/>
@@ -10915,7 +10946,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     const keepShown = (shown, text) => resumed && shown && shown.length > text.length && shown.startsWith(text) ? shown : text;
     try {
       await (resumed ? API.chat.attach.bind(null, {thread_id: threadId || chatId, model: modelId, run_id: opts.attach.run_id}) : API.chat.stream.bind(null,
-        {message, action_message: opts.submittedText || message, thread_id: threadId || chatId, model: modelId, reasoning_mode: opts.reasoningMode || null, store: opts.storeToMemory !== false, attachments, force_web_search: !!opts.forceWebSearch, action_context: workspaceActionRuntimeRef.current.context('nlp', chatId), ...(scheduledChat ? {scheduled_chat:scheduledChat} : {})}))(
+        {message, action_message: opts.submittedText || message, thread_id: threadId || chatId, model: modelId, reasoning_mode: opts.reasoningMode || null, store: opts.storeToMemory !== false, attachments, force_web_search: !!opts.forceWebSearch, ...(opts.regenerateOf ? {regenerate_of:String(opts.regenerateOf), replaced_answer:String(opts.replacedAnswer || '').slice(0,4000)} : {}), action_context: workspaceActionRuntimeRef.current.context('nlp', chatId), ...(scheduledChat ? {scheduled_chat:scheduledChat} : {})}))(
         {
           run: run => {
             const ctl = turnCtl.current[assistantId] || {chatId, timers: []};
@@ -11051,6 +11082,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 refShown: FEATURE_FLAGS.realChat ? 0 : (m.refLines || []).length,
                 leadIn: FEATURE_FLAGS.realChat ? '' : m.leadIn,
                 streaming: false,
+                finished_at: new Date().toISOString(),
               } : m),
             }), true);
           },
@@ -11397,6 +11429,16 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (receipt?.status !== 'applied') throw new Error(receipt?.message || 'Could not save your edit. Try again.');
   };
 
+  // Saved on the answer; the backend records it as a learning signal. Returns false when it didn't save.
+  const rateAnswer = async (conversationId, messageId, vote, reason = '') => {
+    if (!FEATURE_FLAGS.realChat) return true;
+    const receipt = await dispatchConversationAction('conversation.message.feedback',
+      {conversation_id:conversationId,message_id:messageId,vote,...(reason ? {reason} : {})}, {conversationId,applyNavigation:false,notify:false});
+    if (receipt?.status === 'applied') return true;
+    pushToast(receipt?.message || 'Could not save your rating. Try again.');
+    return false;
+  };
+
   const regenerate = (msgId, conversationId = activeChatId) => {
     const chat = chats.find(c => c.id === conversationId);
     if (!chat || closingSideChats.current.has(chat.id)) return;
@@ -11411,7 +11453,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (FEATURE_FLAGS.realChat) {
       const stream = () => {
         if (closingSideChats.current.has(chat.id)) return;
-        return streamBackendReply(chat.id, msgId, messageForBackend(prevUser ? prevUser.text : '', prevUser ? prevUser.attachments : [], chat), threadRef.current[chat.id] || chat.thread_id, prevUser ? prevUser.attachments : [], {reasoningMode:chat.reasoning_mode, storeToMemory:!isSideChat(chat) && chat.store_to_memory !== false}, resolveModel(chat.model));
+        return streamBackendReply(chat.id, msgId, messageForBackend(prevUser ? prevUser.text : '', prevUser ? prevUser.attachments : [], chat), threadRef.current[chat.id] || chat.thread_id, prevUser ? prevUser.attachments : [], {reasoningMode:chat.reasoning_mode, storeToMemory:!isSideChat(chat) && chat.store_to_memory !== false, regenerateOf:msgId, replacedAnswer:old?.text || ''}, resolveModel(chat.model));
       };
       if (isSideChat(chat)) enqueueTurn('chat:' + chat.id, stream);
       else stream();
@@ -12784,6 +12826,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {view === 'chat' && <ChatView firstRun={!activeChat && !chats.some(item => !item.archived)} newThread={!activeChat && (draftFolder || (draftProjectId && projects.some(item => item.id === draftProjectId))) ? {folder:draftFolder || {name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
+              onRateMessage={(messageId,vote,reason) => rateAnswer(activeChatId,messageId,vote,reason)}
               onFork={messageId => dispatchConversationAction('conversation.fork', {conversation_id:activeChatId, through_message_id:messageId})}
               onShare={() => activeChatId && dispatchConversationAction('conversation.share', {conversation_id:activeChatId})}
               onViewImage={setViewer}
@@ -12844,6 +12887,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 onAnswerNow={messageId=>answerNow(messageId)} onOpenActivity={message=>{setActivityMsg(message);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
                 onEditVoiceTranscript={(messageId,value)=>updateTurn(chat.id,messageId,m=>({...m,text:value,transcriptEdited:true}),true)}
                 onEditMessage={(messageId,value)=>editUserMessage(chat.id,messageId,value)}
+                onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
                 composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
                   onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
                   voiceEnabled:deviceSettings.values.personalization.voice !== false,

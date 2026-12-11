@@ -103,6 +103,89 @@
     }
     return [...seen.values()];
   }
+  // Hand-offs (backend agent/handoffs.py): the local model passed the turn to a free cloud model.
+  // Under the answer: who solved it, what it was given, and the skill Vellum saved from it.
+  function SpriteIcon({name, kind, size=14}) {
+    return window.VellumUI?.AppIcon ? h(window.VellumUI.AppIcon,{name,size}) : h(Icon,{kind,size});
+  }
+  const handoffOf = msg => activityItems(msg).find(item => item.type === 'handoff' && item.metadata?.handoff_id);
+  function skillUsesOf(msg) {
+    const seen = new Map();
+    for (const item of activityItems(msg)) if (item.type === 'skill_used' && item.metadata?.use_id && !seen.has(item.metadata.use_id)) seen.set(item.metadata.use_id, item.metadata);
+    return [...seen.values()];
+  }
+  const shortDate = value => { const date = new Date(value); return isNaN(date) ? '' : date.toLocaleDateString(undefined,{month:'short',day:'numeric'}); };
+  function HandoffChips({msg}) {
+    const meta = handoffOf(msg)?.metadata || {};
+    const [open,setOpen] = window.React.useState(false);
+    const [record,setRecord] = window.React.useState(null);
+    const region = 'handoff-shared-' + window.React.useId().replace(/:/g,'');
+    window.React.useEffect(() => {
+      if (!meta.handoff_id) return undefined;
+      // The skill is written in the background after the answer; look again until it's saved or skipped.
+      let stopped = false, timer = null, tries = 0;
+      const look = async () => {
+        try {
+          const found = await window.VellumApi.client.request('/api/handoffs/' + encodeURIComponent(meta.handoff_id));
+          if (stopped) return;
+          setRecord(found);
+          if (found.learn_state === 'pending' && tries++ < 40) timer = setTimeout(look, 3000);
+        } catch (_) { if (!stopped && tries++ < 3) timer = setTimeout(look, 3000); }
+      };
+      look();
+      return () => { stopped = true; clearTimeout(timer); };
+    }, [meta.handoff_id]);
+    if (!meta.handoff_id) return null;
+    const shared = meta.shared || [], kept = meta.kept || [];
+    const privateSent = shared.some(text => / \(private\)$/.test(text));
+    const failed = !!meta.failed || record?.learn_state === 'gave_up';
+    const tried = (meta.tried || []).map(row => row.model).filter(Boolean);
+    const learning = !failed && (record?.learn_state === 'pending' || (!record && !msg.streaming));
+    return h('div',{className:'agent-handoff'},
+      h('div',{className:'agent-handoff-chips'},
+        failed
+          ? h('span',{className:'agent-handoff-chip agent-handoff-failed'},h(SpriteIcon,{name:'Agent',kind:'agent'}),h('span',null,'Couldn’t hand off: tried ',h('b',null,tried.join(', ') || 'every model')))
+          : h('span',{className:'agent-handoff-chip'},h(SpriteIcon,{name:'Agent',kind:'agent'}),h('span',null,'Solved by ',h('b',null,meta.model || 'a cloud model'),
+              tried.length ? ' after ' + tried.join(', ') + (tried.length === 1 ? ' stopped' : ' all stopped') : '')),
+        h('button',{type:'button',className:'agent-handoff-chip','aria-expanded':open,'aria-controls':region,onClick:()=>setOpen(!open)},
+          h(SpriteIcon,{name:'ShieldCheck',kind:'step'}),h('span',null,'Shared ',h('b',null,shared.length + (shared.length === 1 ? ' thing' : ' things')),
+          privateSent ? ', including private memories' : kept.length ? ', nothing private' : ''),h(Icon,{kind:'chevron',size:12})),
+        record?.learn_state === 'saved' && record.skill_title
+          ? h('span',{className:'agent-handoff-chip'},h(SpriteIcon,{name:'Sparkle',kind:'reasoning'}),h('span',null,'Saved skill ',h('b',null,record.skill_title)))
+          : record?.learn_state === 'covered' && record.skill_title
+          ? h('span',{className:'agent-handoff-chip'},h(SpriteIcon,{name:'Sparkle',kind:'reasoning'}),h('span',null,'Already had skill ',h('b',null,record.skill_title)))
+          : learning && h('span',{className:'agent-handoff-chip agent-handoff-pending',role:'status'},h(SpriteIcon,{name:'Sparkle',kind:'reasoning'}),'Saving what it learned…')),
+      open && h('div',{id:region,className:'agent-handoff-shared'},
+        h('span',{className:'agent-detail-label'},'Sent to ' + (failed ? tried.join(', ') || 'the hand-off models' : meta.model || 'the cloud model')),
+        h('ul',null,shared.map(text => h('li',{key:text},text))),
+        kept.length > 0 && h('span',{className:'agent-detail-label'},'Kept on this computer'),
+        kept.length > 0 && h('ul',{className:'agent-handoff-kept'},kept.map(text => h('li',{key:text},text))),
+        !kept.length && h('p',{className:'agent-memory-meta'},'Cloud models may read private memories. Change this in Settings › Memory.')));
+  }
+  function SkillUseChips({msg}) {
+    const uses = skillUsesOf(msg);
+    const [marks,setMarks] = window.React.useState({});
+    if (!uses.length || msg.streaming) return null;
+    const rate = async (use, worked) => {
+      setMarks(current => ({...current,[use.use_id]:'busy'}));
+      try {
+        const receipt = await window.VellumApi.appActions.dispatch({action_id:'skills.learned.feedback', arguments:{use_id:use.use_id, worked}}, {source:'ui'});
+        if (receipt?.status !== 'applied') throw new Error('not saved');
+        setMarks(current => ({...current,[use.use_id]:worked ? 'worked' : 'failed'}));
+      } catch (_) { setMarks(current => ({...current,[use.use_id]:'error'})); }
+    };
+    return h('div',{className:'agent-handoff'},uses.map(use => {
+      const mark = marks[use.use_id], busy = mark === 'busy', learned = shortDate(use.learned_at);
+      return h('div',{key:use.use_id,className:'agent-handoff-chips'},
+        h('span',{className:'agent-handoff-chip'},h(SpriteIcon,{name:'Sparkle',kind:'reasoning'}),h('span',null,'Used skill ',h('b',null,use.title || use.skill),learned ? ' · learned ' + learned : '')),
+        mark === 'worked' || mark === 'failed'
+          ? h('span',{className:'agent-memory-meta',role:'status'},mark === 'worked' ? 'Thanks: it counts toward handling this alone.' : 'Noted: if it keeps failing, Vellum hands this off again.')
+          : h('span',{className:'agent-handoff-rate'},
+            h('button',{type:'button',disabled:busy,onClick:()=>rate(use,true)},'Worked'),
+            h('button',{type:'button',disabled:busy,onClick:()=>rate(use,false)},'Didn’t work'),
+            mark === 'error' && h('span',{className:'agent-memory-error'},'That did not save. Try again.')));
+    }));
+  }
   const ORIGIN_LABELS = {stated:'Stated', inferred:'Inferred', imported:'Imported'};
   const MARK_LABELS = {relevant:'Marked relevant', irrelevant:'Marked not relevant', forget:'Vellum will stop using this'};
   // "Recalled from memory · N": which memories shaped this answer, with feedback.
@@ -563,6 +646,8 @@
       !msg.streaming && (msg.backgroundWork || []).length>0 && h('div',{className:'agent-background-work',role:'status'},
         h('span',{className:'agent-background-dot','aria-hidden':true}),
         h('span',null,'Still running in the background: '+msg.backgroundWork.slice(0,3).join(', ')+(msg.backgroundWork.length>3?' and '+(msg.backgroundWork.length-3)+' more':'')+'. It answers here when done.')),
+      !msg.streaming && h(HandoffChips,{msg}),
+      h(SkillUseChips,{msg}),
       !msg.streaming && h(MemoryRecall,{msg}),
       h(Citations,{sources:shownSources,idPrefix:prefix,activeId,onActivate:setActiveId}),
       !msg.streaming && !reveal.pending && h('div',{className:'agent-response-actions'},actions));
@@ -573,5 +658,5 @@
     return h('div',{className:'agent-response'},h(AgentActivity,{msg,defaultOpen:true}),
       h(Citations,{sources:msg.sources || msg.trace?.sources || [],idPrefix:prefix,activeId,onActivate:setActiveId}));
   }
-  window.VellumUI={...window.VellumUI,TaskPlan,AgentActivity,StreamingResponse,Citations,ActivityInspector,MemoryRecall,activityItems,responseSources,recalledMemories,responsePreviews};
+  window.VellumUI={...window.VellumUI,TaskPlan,AgentActivity,StreamingResponse,Citations,ActivityInspector,MemoryRecall,HandoffChips,SkillUseChips,activityItems,responseSources,recalledMemories,responsePreviews};
 })();

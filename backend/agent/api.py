@@ -482,6 +482,8 @@ class ChatRequest(BaseModel):
     action_context: AppActionContext | None = None
     scheduled_chat: ScheduledChatContext | None = None
     bot_id: str | None = None  # the bot this chat is with; its tools act on that bot's own computer
+    regenerate_of: str | None = None  # the answer's message id when the user asked for it again
+    replaced_answer: str | None = None  # that answer's text, which the user didn't keep
 
 
 class ChatAttachment(ConversationAttachment):
@@ -1601,6 +1603,9 @@ async def lifespan(app: FastAPI):
     set_server_loop(asyncio.get_running_loop())
     scheduler = start_scheduler()
     app.state.scheduler = scheduler
+    if scheduler is not None and serving():
+        scheduler.add_job(_quick_lessons_tick, "interval", seconds=60, id="memory_quick_lessons",
+                          replace_existing=True, max_instances=1, coalesce=True)
     startup_mark("scheduler started")
     # Compose the harness (every plugin entry) once, off the event loop.
     from agent.harness import get_harness
@@ -3112,12 +3117,54 @@ def _run_model_dream(reason: str = "scheduled") -> dict[str, Any]:
                                      "finished_at": datetime.now(timezone.utc).isoformat()}
         return result
     except Exception as exc:  # noqa: BLE001 - a failed night never breaks the API
-        logger.warning("[MEMORY] model dreaming failed: %s", exc)
+        _LOGGER.warning("[MEMORY] model dreaming failed: %s", exc)
         _dreaming_status["model"] = {"status": "error", "reason": reason, "error": str(exc),
                                      "finished_at": datetime.now(timezone.utc).isoformat()}
         return {"error": str(exc)}
     finally:
         _dream_model_lock.release()
+
+
+def _run_quick_lessons() -> dict[str, Any]:
+    """Learn from the user's recent corrections (agent.memory.quick_lessons), never at the same time as a dream."""
+    store = getattr(_memory_orchestrator, "store", None)
+    if store is None:
+        return {"skipped": "memory is unavailable"}
+    try:
+        settings = store.get_settings()
+    except Exception:  # noqa: BLE001
+        settings = {}
+    if not (settings.get("memory_enabled", True) and settings.get("save_new_memories", True)
+            and settings.get("dreaming_enabled", True)):
+        return {"skipped": "learning is off"}
+    if not _dream_model_lock.acquire(blocking=False):
+        return {"skipped": "already dreaming"}
+    try:
+        from agent.memory.quick_lessons import default_learn
+
+        result = default_learn(store)
+        if result.get("lessons"):
+            _LOGGER.info("[MEMORY] learned %d lesson(s) from feedback", result["lessons"])
+            try:
+                _memory_orchestrator.sync_context_files()
+            except Exception:  # noqa: BLE001 - context files catch up on the next sync
+                pass
+        return result
+    except Exception as exc:  # noqa: BLE001 - learning never breaks the API
+        _LOGGER.warning("[MEMORY] quick lessons failed: %s", exc)
+        return {"error": str(exc)}
+    finally:
+        _dream_model_lock.release()
+
+
+async def _quick_lessons_tick() -> None:
+    """Every minute: once the user has been quiet for a while, learn from corrections they made."""
+    from agent.foreground import user_is_active
+    from agent.memory import signals
+
+    if user_is_active() or not await asyncio.to_thread(signals.has_unread):
+        return
+    await asyncio.to_thread(_run_quick_lessons)
 
 
 def _undo_last_dream() -> dict[str, Any]:
@@ -3553,6 +3600,32 @@ async def delete_conversation(conversation_id: str) -> dict[str, Any]:
 @router.get("/skills")
 async def list_skills_catalog() -> dict[str, Any]:
     return _skill_surface().catalog()
+
+
+@router.get("/skills/learned")
+async def learned_skills_list() -> dict[str, Any]:
+    from agent import handoffs
+
+    skills = await asyncio.to_thread(handoffs.learned_skills)
+    return {"skills": skills, "local": await asyncio.to_thread(handoffs.local_label), "needed": handoffs.WINS_TO_GRADUATE}
+
+
+@router.get("/handoffs/models")
+async def handoff_models() -> dict[str, Any]:
+    """Who a hand-off can go to: Automatic (and what that means here now), coding agents, free and paid models."""
+    from agent import handoffs
+
+    return await asyncio.to_thread(handoffs.options)
+
+
+@router.get("/handoffs/{handoff_id}")
+async def handoff_detail(handoff_id: str) -> dict[str, Any]:
+    from agent import handoffs
+
+    record = await asyncio.to_thread(handoffs.handoff, handoff_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Hand-off not found")
+    return record
 
 
 @router.post("/skills/action")
@@ -4822,7 +4895,8 @@ def _is_primary_chat_model_stream_event(event: dict[str, Any]) -> bool:
     node = (event.get('metadata') or {}).get('langgraph_node')
     # Specialist synthesis and compaction also use RoutedChatModel. Their
     # structured/internal output is tool evidence, never the main answer stream.
-    return (not name or name == "RoutedChatModel") and node in {None, 'agent', 'final_answer'}
+    # A hand-off to a coding agent, and the answer when every hand-off model stopped, are models of their own.
+    return (not name or name in {"RoutedChatModel", "CodingAgentModel", "GaveUpModel"}) and node in {None, 'agent', 'final_answer'}
 
 
 def _chunk_tool_call_chunks(chunk: Any) -> list[dict[str, Any]]:
@@ -5452,9 +5526,12 @@ def _agent_message_for_runtime_mode(clean_message: str) -> str:
         "Computer use mode is enabled. When the user's message asks for something "
         "on the computer, do it on screen with agent_desktop or browser tools, even "
         "when you could answer directly, and verify each step; ask for a missing "
-        "runtime permission instead of pretending the action happened. Requests that "
-        "do not involve the screen (questions, automations, settings) are handled "
-        "normally with their own tools.]"
+        "runtime permission instead of pretending the action happened. When a task on "
+        "screen needs a web page, use Vellum's own browser (computer_use with "
+        "mode='browser'), not a desktop browser, unless the user names one. "
+        "When the task is done, close any app or window you opened for it, unless the "
+        "user asked to open it or keep it. Requests that do not involve the screen "
+        "(questions, automations, settings) are handled normally with their own tools.]"
     )
 
 
@@ -7460,6 +7537,10 @@ async def chat_steer(request: SteerRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if held is None:
         return {"status": "no_active_turn", "id": request.id}
+    from agent.memory import signals
+
+    signals.record_quietly("steered", thread_id=request.thread_id, message_id=str(held.id),
+                           detail={"message": request.message})
     return {"status": "pending", "id": held.id}
 
 
@@ -7531,6 +7612,11 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     if not clean_message:
         raise HTTPException(status_code=400, detail="message cannot be empty")
     active_thread_id = request.thread_id or get_settings().thread_id
+    if request.regenerate_of and request.store:
+        from agent.memory import signals
+
+        signals.record_quietly("regenerated", thread_id=active_thread_id, message_id=request.regenerate_of,
+                               detail={"request": clean_message, "answer": request.replaced_answer or ""})
     if _is_compact_command(clean_message):
         return StreamingResponse(_compact_conversation_stream(request, active_thread_id), media_type='text/event-stream')
     if _bot_engine(bot):
@@ -7999,6 +8085,9 @@ class MemorySettingsRequest(BaseModel):
     use_archived_memories: bool | None = None
     include_sensitive: bool | None = None
     cloud_brain_private: bool | None = None
+    handoff_enabled: bool | None = None
+    learn_from_handoffs: bool | None = None
+    handoff_model: str | None = None
     archive_after_days: int | None = None
     delete_after_days: int | None = None
 
@@ -8343,6 +8432,12 @@ async def memory_growth() -> dict[str, Any]:
     def view() -> dict[str, Any]:
         body = dict(growth_view(_memory_orchestrator.store))
         body["dreams"] = journal(_memory_orchestrator.store)
+        try:
+            from agent import handoffs
+
+            body["handoffs"] = handoffs.growth()
+        except Exception:  # noqa: BLE001 - growth still shows without hand-offs
+            _LOGGER.warning("Hand-off growth failed", exc_info=True)
         return body
 
     return await asyncio.to_thread(view)

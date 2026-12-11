@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1202,
-      "sha256": "5ddb7239ad88da659592b1259d592eb5e31892d5f163e6c515dc58abbe1d7d96"
+      "count": 1210,
+      "sha256": "256d6d66389301b891e614239643a0c6a7fbf8224aa0c5578ae2480f400ea1e8"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -154,8 +154,8 @@
       "sha256": "42e0e4cbd918d5eb8538c70fa2ca8a3167766bf6635a7e2e751ea359d1bde0d2"
     },
     "design/Velllum/uploads/components/plugin-workspace.jsx": {
-      "count": 134,
-      "sha256": "266c7e59370b7dc526e770ad2f44f6fd6119f0f967969893afa55551da66b7ac"
+      "count": 142,
+      "sha256": "b6c9e6b535a7b169f20772e4b80584033c43f69ad28a4924ee357a0eae6703e9"
     },
     "design/Velllum/uploads/books-entry.js": {
       "count": 0,
@@ -234,8 +234,8 @@
       "sha256": "8a4cc4089ca492df5c5a7e19fa1598671ceb201649cefcad1c36cd74e9a6cbad"
     },
     "design/Velllum/uploads/components/agent-response.js": {
-      "count": 50,
-      "sha256": "2129ee16ab98707fca5c377acfcce735b6249d84554d89318e393b2389bd3a12"
+      "count": 53,
+      "sha256": "e6a47151ab4632c90e62636456e9eee47648a3b59f034b8ccf6cfa0bc23b9bf5"
     },
     "design/Velllum/uploads/components/streaming-text.js": {
       "count": 0,
@@ -330,8 +330,8 @@
       "sha256": "5ff4f0e85a5186933c31a58932b7e776f7eb164e2b977daaa420bf3b381cf481"
     },
     "design/Velllum/uploads/components/memory-page.jsx": {
-      "count": 60,
-      "sha256": "a989f89bb192740ee3e46175b06bc418cb5e6248c9d3f7074fe8554e2a3c9135"
+      "count": 63,
+      "sha256": "60a79d7d9349c0a4f56fe595ccdbf079ebb0c178a2b1183e11e68102a91faa06"
     },
     "design/Velllum/uploads/components/analytics-components.jsx": {
       "count": 16,
@@ -3252,6 +3252,51 @@
         "path": "design/Velllum/uploads/components/settings-shell.jsx",
         "text": "<PSwitch section=\"data\" k=\"deleteOldLogs\""
       }
+    },
+    {
+      "surface": "Assistant answers",
+      "name": "Rate an answer Good or Not right",
+      "actionId": "conversation.message.feedback",
+      "probe": {
+        "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
+        "text": "dispatchConversationAction('conversation.message.feedback',"
+      }
+    },
+    {
+      "surface": "Chat answer",
+      "name": "say whether a learned skill worked (Worked / Didn't work)",
+      "actionId": "skills.learned.feedback",
+      "probe": {
+        "path": "design/Velllum/uploads/components/agent-response.js",
+        "text": "action_id:'skills.learned.feedback'"
+      }
+    },
+    {
+      "surface": "Skills page",
+      "name": "stop using, use again, delete, or mark a learned skill private or shareable",
+      "actionId": "skills.learned.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/plugin-workspace.jsx",
+        "text": "action_id: 'skills.learned.update'"
+      }
+    },
+    {
+      "surface": "Settings memory",
+      "name": "hand off hard tasks and learn skills from hand-offs",
+      "actionId": "memory.settings.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/memory-page.jsx",
+        "text": "['learn_from_handoffs', 'Learn skills from hand-offs'"
+      }
+    },
+    {
+      "surface": "Settings memory",
+      "name": "hand-off model",
+      "actionId": "memory.settings.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/memory-page.jsx",
+        "text": "toggle('handoff_model', value)"
+      }
     }
   ],
   "exemptions": [
@@ -3610,6 +3655,14 @@
     {
       "scope": "Bots apps and MCP servers panels (bots-apps.jsx, bots-mcp.jsx): connect, sign in, add server, Always allow",
       "reason": "Each bot's own apps and MCP servers are wired through their own backend routes with sign-in in the user's browser; they are bot-scoped connections, not Vellum App Actions. Send approvals stay with the user."
+    },
+    {
+      "scope": "Answer finished-time labels and the optional Not right reason draft",
+      "reason": "The answer row projects saved per-message finished_at/sent_at timestamps in local time. The reason box is an unsaved draft; Send dispatches conversation.message.feedback with the reason, Skip and Escape discard it."
+    },
+    {
+      "scope": "Hand-off Shared list disclosure and Learned by Vellum skill tiles and detail dialog opening",
+      "reason": "Opening the list of what a hand-off sent and opening a learned skill's details only show records Vellum already has (GET /api/handoffs/{id}, GET /api/skills/learned). Every change goes through skills.learned.update or skills.learned.feedback."
     }
   ],
   "deferred": [

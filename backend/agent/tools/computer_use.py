@@ -117,6 +117,7 @@ def computer_use(
     end_target: str = "",
     start_element: str = "",
     end_element: str = "",
+    keep_open: bool = False,
 ) -> str:
     """Control Vellum's visible workspace or its persistent browser.
 
@@ -125,6 +126,8 @@ def computer_use(
     terminal.run, and screen.screenshot. Use mode='browser' for direct
     browser page automation. For desktop apps on the user's computer
     (windows, the taskbar, notifications, the clipboard) use agent_desktop.
+    A browser Vellum opens for a task closes on its own when the task is done;
+    pass keep_open=True when the user asked to open, show or keep the page.
     """
 
     selected_mode = mode.strip().casefold()
@@ -165,6 +168,7 @@ def computer_use(
         )
         return workspace_result.message
     if selected_mode == "browser":
+        action = _browser_action(action)
         params = _browser_params(
             action=action,
             target=target,
@@ -187,6 +191,8 @@ def computer_use(
             start_element=start_element,
             end_element=end_element,
         )
+        if keep_open:
+            params["keep_open"] = True
         if params.get("fields_json"):
             try:
                 json.loads(str(params["fields_json"]))
@@ -207,6 +213,14 @@ def computer_use(
         )
         return result
     return "computer_use mode must be workspace or browser. Use agent_desktop for desktop apps."
+
+
+def _browser_action(action: str) -> str:
+    """Workspace names used in browser mode ("browser.open", "browser.navigate") mean the browser's own action."""
+    name = action.strip()
+    if name.casefold().startswith("browser."):
+        name = name[len("browser."):]
+    return {"open": "navigate", "goto": "navigate", "go_to": "navigate", "open_url": "navigate"}.get(name.casefold(), name)
 
 
 def _public_params(params: dict[str, Any]) -> dict[str, Any]:

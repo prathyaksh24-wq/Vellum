@@ -37,7 +37,7 @@ CORE_TOOL_NAMES = {
     "agent_desktop",
     "bot_computer",
     "context_mode",
-    "escalate_to_cloud",
+    "hand_off",
     "git_action",
     "github_read",
     "github_write",
