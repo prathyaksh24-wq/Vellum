@@ -19,7 +19,7 @@
   const activityUnread = view => (view?.rows || []).some(row => row.tab === 'info' && row.unread && groupOf(row) === 'activity');
   const quickActions = row => row.kind === 'ask' ? ['allow', 'deny'] : row.tab === 'info' ? ['done', 'open'] : ['open'];
   const ACTION = {allow:['check', 'Allow once'], deny:['x', 'Deny'], done:['check', 'Done'], open:['right', 'Open']};
-  const matches = (row, q) => { const term = q.trim().toLowerCase(); return !term || [row.from?.name, row.title, row.text].some(v => String(v || '').toLowerCase().includes(term)); };
+  const matches = (row, q) => { const term = q.trim().toLowerCase(); return !term || [row.from?.name, row.title, row.text, row.origin?.title].some(v => String(v || '').toLowerCase().includes(term)); };
   const when = (at, now) => {
     if (!at) return '';
     const ms = at > 1e12 ? at : at * 1000, mins = Math.round((now - ms) / 60000);
@@ -105,7 +105,7 @@
           : <div className="ib-answer">
             {!settled && <button type="button" className="bm-btn small" disabled={busy} onClick={onDone}><Ic n="check" s={14}/>Done</button>}
             <button type="button" className="bm-btn ghost small" disabled={busy} onClick={onUnread}>Mark as unread</button>
-            {(row.origin?.threadId || row.origin?.automationId) && <button type="button" className="bm-btn ghost small" onClick={onOpenOrigin}>{row.origin?.threadId ? 'Open in chat' : 'Open automation'}</button>}
+            {row.origin?.threadId && <button type="button" className="bm-btn ghost small" onClick={onOpenOrigin}>Open in chat</button>}
           </div>}
         {row.kind === 'ask' && <p className="ib-hint">Answering here answers it in the chat too.</p>}
       </div>
@@ -113,20 +113,29 @@
   }
 
   /* ---------- the conversations: working now, and finished ---------- */
-  const STATUS = {run:'Working', wait:'Waiting', ok:'Finished', bad:'Stopped'};
+  const STATUS = {run:'Working', wait:'Waiting', ok:'Read', bad:'Stopped'};
+  // OpenMausBot's "5 h ago", or the date and time once it is older than a day.
+  const ago = (at, now) => {
+    if (!at) return '';
+    const ms = at > 1e12 ? at : at * 1000, mins = Math.round((now - ms) / 60000);
+    if (mins < 1) return 'just now';
+    if (mins < 60) return mins + ' min ago';
+    if (mins < 24 * 60) return Math.round(mins / 60) + ' h ago';
+    return new Date(ms).toLocaleString([], {month:'numeric', day:'numeric', year:'2-digit', hour:'numeric', minute:'2-digit'});
+  };
   function ThreadRow({thread, now, onOpen}) {
     const Face = window.VellumUI.BotFace;
-    return <button type="button" className="ib-thread" onClick={() => onOpen(thread)}>
-      {Face && <Face bot={thread.botId} size={22} state={thread.state || 'idle'} label={thread.botName}/>}
-      <span className="ib-lines"><span className="ib-l1"><span className="ib-reason">{thread.title || 'Chat'}</span><span className="ib-time">{when(thread.at, now)}</span></span>
-        <span className="ib-l2"><span className="ib-from">{thread.botName}</span>{thread.line && <span className="ib-place">{thread.line}</span>}</span></span>
-      {thread.status && thread.status !== 'ok' && <span className={'ib-status ' + thread.status}>{STATUS[thread.status]}</span>}
+    const status = STATUS[thread.status] || thread.line || 'Read';
+    return <button type="button" className="ib-thread" data-status={thread.status || 'ok'} onClick={() => onOpen(thread)}>
+      <span className="ib-thread-face">{Face && <Face bot={thread.botId} size={22} state={thread.state || 'idle'} label={thread.botName}/>}<i className={'ib-badge ' + (thread.status || 'ok')} aria-hidden="true"/></span>
+      <span className="ib-lines"><span className="ib-thread-title">{thread.title || 'Main'}</span>
+        <span className="ib-thread-meta">{[thread.botName, status, ago(thread.at, now)].filter(Boolean).join(' · ')}</span></span>
     </button>;
   }
 
   /* ---------- the panel ---------- */
   const FINISHED_LIMIT = 10;
-  function Panel({threads = [], onOpenThread, onOpenChat, onOpenAutomation, onClose}) {
+  function Panel({threads = [], onOpenThread, onOpenChat, onClose}) {
     const inbox = useInbox({open:true});
     const view = inbox.view;
     const [now, setNow] = useState(Date.now());
@@ -151,6 +160,8 @@
     const openRow = row => {
       setHeld(row.id); setError('');
       if (row.unread) inbox.read(row.id).catch(() => {});
+      // OpenMausBot: what waits on the person opens here; finished work opens the chat it came from.
+      if (row.kind === 'result' && row.origin?.threadId && onOpenChat) { onOpenChat(row.origin.threadId, row.origin.botId); return; }
       setReading(row.id);
     };
     const step = by => { const row = ordered[at + by]; if (row) openRow(row); };
@@ -173,14 +184,14 @@
       <div className="ib-head">
         <span className="ib-chip"><Ic n="inbox" s={16}/><b>Inbox</b>{count > 0 && <span className="ib-count">{count}</span>}</span>
         {rows.some(row => row.unread) && <button type="button" className="ib-link" onClick={() => run(inbox.readAll())} disabled={busy}>Mark all as read</button>}
-        <button type="button" className="bm-ib small" aria-pressed={!!wide} aria-label={wide ? 'Narrower' : 'Wider'} title={wide ? 'Narrower' : 'Wider'} onClick={() => setWide(!wide)}><Ic n={wide ? 'right' : 'grid'} s={14}/></button>
+        <button type="button" className="bm-ib small" aria-pressed={!!wide} aria-label={wide ? 'Narrower' : 'Wider'} title={wide ? 'Narrower' : 'Wider'} onClick={() => setWide(!wide)}><Ic n={wide ? 'minimize' : 'maximize'} s={15}/></button>
         <button type="button" className="bm-ib small" aria-label="Close inbox" title="Close inbox" onClick={onClose}><Ic n="x" s={15}/></button>
       </div>
       {current ? <Reading row={current} now={now} busy={busy} error={error} position={at >= 0 ? {index:at, count:ordered.length} : null} onStep={step} onBack={() => setReading(null)}
           onAnswer={approved => run(inbox.answer(current.id, approved), afterSettled)}
           onDone={() => run(inbox.done(current.id), afterSettled)}
           onUnread={() => run(inbox.unread(current.id), () => { setReading(null); setHeld(null); })}
-          onOpenOrigin={() => current.origin?.threadId ? onOpenChat?.(current.origin.threadId) : onOpenAutomation?.(current.origin?.automationId)}/>
+          onOpenOrigin={() => current.origin?.threadId && onOpenChat?.(current.origin.threadId, current.origin.botId)}/>
         : <div className="ib-scroll">
           {rows.some(row => row.tab !== 'done') && <label className="ib-search"><Ic n="search" s={14}/><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search inbox" aria-label="Search inbox"/></label>}
           {inbox.error && !view && <p className="bm-error" role="alert">{inbox.error}</p>}
@@ -199,12 +210,12 @@
               })}
           </div>
           {!query.trim() && owners.length > 0 && <div className="ib-filter">
-            <select className="ib-select" aria-label="Bot" value={filter.owner} onChange={e => setFilter({...filter, owner:e.target.value})}><option value="">All bots</option>{owners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
-            <select className="ib-select" aria-label="Status" value={filter.status} onChange={e => setFilter({...filter, status:e.target.value})}><option value="">Any status</option><option value="working">Working</option><option value="waiting">Waiting</option><option value="finished">Finished</option></select>
+            <select className="ib-select" aria-label="Bot or room" value={filter.owner} onChange={e => setFilter({...filter, owner:e.target.value})}><option value="">All bots and rooms</option>{owners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+            <select className="ib-select" aria-label="Status" value={filter.status} onChange={e => setFilter({...filter, status:e.target.value})}><option value="">Any status</option><option value="working">Working</option><option value="waiting">Waiting</option><option value="finished">Read</option></select>
             {filtered && <button type="button" className="ib-link" onClick={() => setFilter({owner:'', status:''})}>Clear filters</button>}
           </div>}
           {!query.trim() && active.length > 0 && <section className="ib-group"><h3>Working now</h3>{active.map(t => <ThreadRow key={t.botId + t.convoId} thread={t} now={now} onOpen={onOpenThread}/>)}</section>}
-          {!query.trim() && finished.length > 0 && <section className="ib-group"><h3>Finished</h3>{finished.map(t => <ThreadRow key={t.botId + t.convoId} thread={t} now={now} onOpen={onOpenThread}/>)}</section>}
+          {!query.trim() && finished.length > 0 && <section className="ib-group"><h3>Read</h3>{finished.map(t => <ThreadRow key={t.botId + t.convoId} thread={t} now={now} onOpen={onOpenThread}/>)}</section>}
           {!query.trim() && filtered && !active.length && !finished.length && <p className="ib-empty-line">No conversations match these filters.</p>}
           {done.length > 0 && <section className="ib-group ib-done">
             <button type="button" className="ib-done-toggle" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}><Ic n="check" s={13}/>Done<span>{done.length}</span></button>

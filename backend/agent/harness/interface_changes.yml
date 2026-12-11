@@ -8,6 +8,51 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-11
+  area: bots
+  summary: >-
+    A bot's "Send to {app}?" card now shows inside its own chat (Don't send / Always allow / Send), and the
+    window-wide approval box leaves it to that chat when it is open. Always allow sends it and stops the bot asking
+    about that tool (listed in its Access > Always allowed). MCP servers at a URL that need a sign-in show
+    "Needs sign-in" with a Sign in button that opens the server's page in the browser; once back they show
+    "Signed in" and a Sign out button. A bot never opens a sign-in page by itself.
+  where: A bot's chat; Bots > Tools > Apps > MCP servers; a bot's settings > Access > Always allowed
+
+- date: 2026-12-11
+  area: bots
+  summary: >-
+    Bots have their own MCP servers: the bots' Apps window has an MCP servers view (add a server by URL or by
+    command, with hidden headers or environment values; Test, on/off, edit, remove), and each bot switches servers
+    on or off in Advanced Access > MCP servers or Simple Computer > Apps it can use. A bot sending an email, message,
+    post, invite or payment through a connected app or MCP server now shows a "Send to {app}?" card with what it
+    will send (Don't send / Send), unless its Sending on your behalf rule is Send without asking.
+  where: Bots > Tools > Apps > MCP servers; a bot's settings > Access > MCP servers and Sending on your behalf
+
+- date: 2026-12-11
+  area: bots
+  summary: >-
+    Bots have their own connected apps, through the person's own Composio account (Composio Connect, a ck_ key kept
+    in the system credential store), apart from Vellum's Plugins: nothing Vellum has connected carries over, and
+    connecting an app for bots never touches Vellum's sign-ins. The Apps window (Tools, Apps in the bots sidebar;
+    or Connect an app from a bot's settings) lists apps with search and categories, Connect opens Composio's
+    sign-in page in the browser and the tile turns Connected by itself; Disconnect removes it. Each bot switches
+    apps on one by one - Advanced mode, Access, Connected apps; Simple mode, Computer, Apps it can use - and then
+    gets apps_find, apps_tool_schemas and apps_run, which run only the tools of its own switched-on apps.
+    Built-in bots (X, YouTube...) keep their specialist tools. Bots' own MCP servers are not built yet.
+  where: Bots mode - sidebar Tools, Apps; a bot's panel (Access, Connected apps; Simple mode Computer, Apps it can use)
+
+- date: 2026-12-10
+  area: bots
+  summary: Each bot now works with its own tools, prompt and memory instead of Vellum's, after OpenMausBot. A built-in bot (X, YouTube, Books, Sports, Music, Calendar, Browser, Discord, Memory) has only its specialist's tools, so the X bot only reaches X. Your own bots have planning and their memory, plus what their Access settings allow - Browser (web search and reading pages), Images, Connected apps (with the Email group) and their computer (Works on). Vellum's settings, skills, chats and plugin tools, and Vellum's personal memory, stay out of every bot. A bot's prompt is its name, job, your instructions and its own MEMORY.md; it saves lasting facts there itself, and Vellum's quick answers no longer answer for a bot. Vellum still uses the bots - it hands X or YouTube questions to those bots' specialists, and can hand a task to one of your bots by name (ask_bot) and get its answer back. A bot's settings (Access, Soul reply style, memory switches, voice and the rest) are kept by Vellum instead of this device; settings saved on this device before are moved up once. Memory is real files in the bot's folder - MEMORY.md and topic files - with every change, yours, the bot's or one made outside Vellum, listed under Changes with Undo; Show in file manager and Open in Obsidian work. Claude Code and Codex bots run in the working folder chosen in Access and can edit their notes there. The Inbox lists only bots - their approvals, finished routine reports and failed runs - and no longer Vellum's own notifications such as YouTube or Scheduled tasks; a finished report opens the bot's chat, and the panel follows OpenMausBot's look (expand button, two filters, Read threads as Bot · Read · time). In Simple mode the bot panel uses the same saved settings (Where it works, Browser, Working folder), and What it remembers shows the bot's real notes as OpenMausBot does - Everywhere (MEMORY.md) and each topic file as text you edit in place, saved as you type; the row says Off or Nothing yet. Memory upkeep and Tidy up now are not built yet.
+  where: Bots mode - a bot's chat; a bot's panel (Access, Soul, Memory; in Simple mode Details, What it remembers, and the Computer tab); the computer panel's Works on; the Inbox panel; Vellum's chat (ask for a bot by name).
+- date: 2026-12-10
+  area: bots
+  summary: Bots' group chats now answer, and departments and the Team map are kept by Vellum instead of the browser. In a group chat, bots you @mention answer (by name, by department, or @everyone); otherwise its setting decides - one bot, everyone, only mentioned bots, or Auto, where a model picks who the message is for. Each bot answers in turn and sees what was said since it last spoke, a bot can bring a teammate in with @Name (up to three hand-offs), "(pass)" posts nothing, and Stop ends a round. A group chat's settings set who answers, how many turns each bot takes per message (1-5) and shared instructions. A department has shared instructions that every bot in it reads in all its chats. Deleting a bot takes it out of its department and group chats. Bots can make and change departments and group chats, or post in one, when asked in chat. Department memory, shared desktops and importing a team are not available yet.
+  where: Bots mode sidebar (departments, group chats and their menus); a group chat's name button for its settings; Team map, a department's menu, Shared instructions.
+- date: 2026-12-10
+  area: bots
+  summary: Bots' routines now really run. A routine belongs to one bot and runs on its schedule (once, daily or weekdays, every N minutes, monthly, yearly or a cron rule) while Vellum is open; each run is an ordinary turn of that bot on its own engine, and its report is posted in the bot's chat (a run with nothing to tell posts nothing). After the computer slept, the newest missed run still goes if it is under 12 hours late and the rest show as one Missed row. A failed run is retried once, a run stops at its limit (3 hours by default), and a failed or missed run marks the routine Needs you until it is opened. Run now works. A bot can add, change, pause, run or delete its routines when asked in chat. Deleting a bot deletes its routines. Routines saved on this device before are moved into Vellum once. This is Bots mode only; Vellum's Scheduled tasks are unchanged.
+  where: Bots mode, Automations (list, calendar and the routine drawer); a bot's panel, Routines; or ask the bot in its chat.
 - date: 2026-12-10
   area: chat
   summary: Hand-offs can go to the user's coding agents, and a failed hand-off passes to the next model. Settings has a Hand-off model choice (only hand-offs use it, never the chat's own model). Automatic tries Claude Haiku through Claude Code, then a Luna model through Codex, then free OpenRouter models; the user can pick any coding-agent model or cloud model instead, and it is tried first. When the model taking over errors, is rate limited or signed out, or its tool calls keep failing, the next one takes over and the chip reads "Solved by <model> after <model> stopped"; when every one fails the answer says what was tried and the chip reads "Couldn't hand off". A coding agent gets a brief of the turn and Vellum's tools, never memories. Learned skills now check the installed skills first (a connector's own skill is used instead of a copy, shown as "Already had skill"), record the connector tools they use, and are Paused, hidden from the model, while that connector is off.

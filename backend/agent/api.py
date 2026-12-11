@@ -1437,6 +1437,9 @@ def _contextual_presentation_message(message: str, thread_id: str) -> str:
 def _direct_contextual_answer(clean_message: str, thread_id: str) -> str | None:
     if any(marker in clean_message for marker in ("[Current conversation follow-up]", "[Conversation follow-up context]")):
         return None
+    from agent.bots.persona import current_bot
+    if str(thread_id or "").startswith("room-") or current_bot():
+        return None  # a bot answers for itself, with its own tools: Vellum's quick answers are Vellum's
     from agent.agents.base import user_query_text
     clean_message = user_query_text(clean_message)
     failure_answer = _failed_tool_followup_answer(clean_message, thread_id)
@@ -1614,6 +1617,9 @@ async def lifespan(app: FastAPI):
         # Connector sign-ins renew themselves even when nobody uses them.
         from agent.plugins.grant_refresh import start_keep_alive
         app.state.connector_keep_alive = start_keep_alive()
+        # Bots-mode routines run on their own scheduler (Vellum's Scheduled tasks are separate).
+        from agent.bots.routines.runtime import start_routines
+        await start_routines()
     try:
         yield
     finally:
@@ -1624,6 +1630,10 @@ async def lifespan(app: FastAPI):
         warmup = getattr(app.state, "local_warmup", None)
         if warmup is not None:
             warmup.cancel()
+        from agent.bots.routines.runtime import stop_routines
+        await stop_routines()
+        from agent.bots.org.runtime import stop_rooms
+        await stop_rooms()
         await _finish_waiting_memory_work()
         set_server_loop(None)
         if scheduler is not None:
@@ -3206,14 +3216,18 @@ def _bind_bot_chat(request: ChatRequest) -> None:
 
 
 def _user_bot(request: ChatRequest) -> dict[str, Any] | None:
-    """The user's own bot this chat is with, or None for Vellum and the built-in agents."""
-    if not request.bot_id:
+    """The bot this chat is with: one of the user's own, or a built-in one (a Vellum specialist shown as a bot,
+    which then works with that specialist's tools only). None for Vellum itself."""
+    if not request.bot_id or str(request.bot_id) == "vellum":
         return None
     from agent.bots import BotError, bot_store
     try:
         bot = bot_store().get(str(request.bot_id))
     except BotError:
-        return None
+        bot = None
+    if bot is None:
+        from agent.bots.kit import builtin_bot
+        return builtin_bot(str(request.bot_id))
     if bot and bot.get("paused"):
         raise HTTPException(status_code=409, detail={"code": "BOT_PAUSED", "message": f"{bot['name']} is paused. Resume it to chat."})
     return bot
@@ -3229,9 +3243,14 @@ def _bot_engine(bot: dict[str, Any] | None) -> str | None:
 
 
 def _engine_persona(bot: dict[str, Any]) -> str:
-    from agent.bots.persona import bot_instructions, bot_scope
+    """Claude Code or Codex works in the bot's folder with its own tools; its notes are files it can edit there."""
+    from agent.bots.kit import bot_system_text
+    from agent.bots.memory import bot_home
+    from agent.bots.persona import bot_scope
     with bot_scope(bot):
-        return bot_instructions()
+        text = bot_system_text(bot, "", model_reads_files=True)
+    return text + (f"\n\nYour notes are files in {bot_home(bot['id'])}: MEMORY.md is the index and memory/ holds topic files. "
+                   "Edit them there to remember something; the user sees every change and can undo it.")
 
 
 async def _engine_turn_events(bot: dict[str, Any], message: str, thread_id: str):
@@ -4027,7 +4046,477 @@ async def delete_bot(bot_id: str) -> dict[str, Any]:
     """Delete a bot. Its chats stay as archived conversations (the UI archives them); its computer is kept
     until the user wipes it, because those files are theirs."""
     from agent.bots import bot_store
-    return await asyncio.to_thread(_bot_call, bot_store().delete, bot_id)
+    from agent.bots.routines import routine_store
+    result = await asyncio.to_thread(_bot_call, bot_store().delete, bot_id)
+    await asyncio.to_thread(_routine_call, routine_store().delete_for_bot, bot_id)  # its routines and runs go with it
+    from agent.bots.org import org_store
+    await asyncio.to_thread(_org_call, org_store().forget_bot, bot_id)  # it leaves its department and group chats
+    from agent.bots.settings import settings_store
+    await asyncio.to_thread(settings_store().forget, bot_id)  # its memory files stay in its folder, like its computer
+    return result
+
+
+# ---------- A bot's own settings and memory (after OpenMausBot) ----------
+
+def _known_bot(bot_id: str) -> dict[str, Any]:
+    from agent.bots import BotError, bot_store
+    from agent.bots.kit import builtin_bot
+    try:
+        bot = bot_store().get(bot_id)
+    except BotError:
+        bot = None
+    bot = bot or builtin_bot(bot_id)
+    if not bot:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "No such bot."})
+    return bot
+
+
+def _settings_call(fn, *args):
+    from agent.bots.memory import MemoryError_
+    from agent.bots.settings import SettingsError
+    try:
+        return fn(*args)
+    except SettingsError as exc:
+        raise HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message}) from exc
+    except MemoryError_ as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bots/{bot_id}/settings")
+async def bot_settings(bot_id: str) -> dict[str, Any]:
+    from agent.bots.kit import toolset
+    from agent.bots.settings import settings_store
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    settings = await asyncio.to_thread(settings_store().get, bot["id"])
+    plan = await asyncio.to_thread(toolset, bot)
+    tools = sorted(plan[0]) + [e for e in plan[1] if e != "apps" and not e.startswith("mcp:")]
+    if "apps" in plan[1]:
+        tools += ["apps_find", "apps_tool_schemas", "apps_run"]
+    tools += ["mcp:" + e[4:].rsplit("@", 1)[0] for e in plan[1] if e.startswith("mcp:")]
+    return {"botId": bot["id"], "settings": settings, "tools": tools}
+
+
+# ---------- Bots' connected apps, through Composio (agent/bots/apps.py) ----------
+
+def _apps_call(fn, *args, **kwargs):
+    from agent.bots.apps import AppsError
+    try:
+        return fn(*args, **kwargs)
+    except AppsError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bot-apps")
+async def bot_apps_overview(fresh: bool = False) -> dict[str, Any]:
+    from agent.bots import apps
+    return await asyncio.to_thread(_apps_call, apps.overview, fresh)
+
+
+@router.put("/bot-apps/key")
+async def bot_apps_save_key(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots import apps
+    await asyncio.to_thread(_apps_call, apps.save_key, str(payload.get("key") or ""))
+    return await asyncio.to_thread(_apps_call, apps.overview, True)
+
+
+@router.delete("/bot-apps/key")
+async def bot_apps_forget_key() -> dict[str, Any]:
+    from agent.bots import apps
+    await asyncio.to_thread(apps.forget_key)
+    return await asyncio.to_thread(_apps_call, apps.overview)
+
+
+@router.post("/bot-apps/{slug}/connect")
+async def bot_apps_connect(slug: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    from agent.bots import apps
+    open_browser = (payload or {}).get("open", True) is not False
+    return await asyncio.to_thread(_apps_call, apps.connect, slug, open_browser=open_browser)
+
+
+@router.get("/bot-apps/{slug}/status")
+async def bot_apps_status(slug: str) -> dict[str, Any]:
+    from agent.bots import apps
+    status = await asyncio.to_thread(_apps_call, apps.connections().status, True)
+    slug = apps.canonical(slug)
+    return {**apps.card(slug), **(status.get(slug) or {"connected": False, "pending": False, "accounts": []})}
+
+
+@router.delete("/bot-apps/{slug}")
+async def bot_apps_disconnect(slug: str) -> dict[str, Any]:
+    from agent.bots import apps
+    return await asyncio.to_thread(_apps_call, apps.disconnect, slug)
+
+
+# ---------- Bots' own MCP servers (agent/bots/mcp_servers.py) ----------
+
+def _mcp_call(fn, *args, **kwargs):
+    from agent.bots.mcp_servers import McpError
+    try:
+        return fn(*args, **kwargs)
+    except McpError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bot-mcp")
+async def bot_mcp_list() -> dict[str, Any]:
+    from agent.bots.mcp_servers import mcp_store, public
+    return {"servers": [public(s) for s in await asyncio.to_thread(mcp_store().list)]}
+
+
+@router.post("/bot-mcp")
+async def bot_mcp_add(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.mcp_servers import McpError, mcp_store, public, test
+    server = await asyncio.to_thread(_mcp_call, mcp_store().save, payload)
+    try:
+        server = await asyncio.to_thread(test, server["name"])
+    except McpError:  # saved but off; its row shows why it didn't answer
+        server = public(await asyncio.to_thread(mcp_store().get, server["name"]))
+    return {"server": server}
+
+
+@router.put("/bot-mcp/{name}")
+async def bot_mcp_edit(name: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.mcp_servers import mcp_store
+    if not await asyncio.to_thread(mcp_store().get, name):
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "No such MCP server."})
+    return {"server": await asyncio.to_thread(_mcp_call, mcp_store().save, payload, name)}
+
+
+@router.patch("/bot-mcp/{name}")
+async def bot_mcp_switch(name: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.mcp_servers import mcp_store, public
+    enabled = payload.get("enabled")
+    if not isinstance(enabled, bool):
+        raise HTTPException(status_code=400, detail={"code": "BAD_VALUE", "message": "enabled must be true or false."})
+    server = await asyncio.to_thread(_mcp_call, mcp_store().update, name, enabled=enabled)
+    return {"server": public(server)}
+
+
+@router.post("/bot-mcp/{name}/test")
+async def bot_mcp_test(name: str) -> dict[str, Any]:
+    from agent.bots.mcp_servers import test
+    return {"server": await asyncio.to_thread(_mcp_call, test, name)}
+
+
+@router.post("/bot-mcp/{name}/sign-in")
+async def bot_mcp_sign_in(name: str, request: Request) -> dict[str, Any]:
+    from urllib.parse import quote
+    from agent.bots.mcp_servers import start_sign_in
+    redirect = str(request.base_url).rstrip("/") + "/api/bot-mcp/" + quote(name, safe="") + "/oauth/callback"
+    return await asyncio.to_thread(_mcp_call, start_sign_in, name, redirect)
+
+
+@router.get("/bot-mcp/{name}/sign-in")
+async def bot_mcp_sign_in_status(name: str) -> dict[str, Any]:
+    from agent.bots.mcp_servers import sign_in_status
+    return sign_in_status(name)
+
+
+@router.get("/bot-mcp/{name}/oauth/callback", response_class=HTMLResponse)
+async def bot_mcp_oauth_callback(name: str, code: str | None = None, state: str | None = None,
+                                 error: str | None = None) -> HTMLResponse:
+    """Where a server's sign-in page sends the browser back; the waiting sign-in takes the code."""
+    from html import escape
+    from agent.bots.mcp_servers import finish_sign_in
+    taken = finish_sign_in(name, code, state, error)
+    text = (f"Signed in to {escape(name)}. You can close this tab and go back to Vellum." if taken and code
+            else "Sign-in didn't finish. Go back to Vellum and try again.")
+    return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>Vellum</title>"
+                        f"<body style='font:15px system-ui;padding:48px;background:#111;color:#eee'><p>{text}</p>")
+
+
+@router.post("/bot-mcp/{name}/sign-out")
+async def bot_mcp_sign_out(name: str) -> dict[str, Any]:
+    from agent.bots.mcp_servers import sign_out
+    return {"server": await asyncio.to_thread(_mcp_call, sign_out, name)}
+
+
+@router.delete("/bot-mcp/{name}")
+async def bot_mcp_remove(name: str) -> dict[str, Any]:
+    from agent.bots.mcp_servers import mcp_store
+    await asyncio.to_thread(_mcp_call, mcp_store().delete, name)
+    return {"removed": name}
+
+
+@router.patch("/bots/{bot_id}/settings")
+async def patch_bot_settings(bot_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.settings import settings_store
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    settings = await asyncio.to_thread(_settings_call, settings_store().patch, bot["id"], payload)
+    return {"botId": bot["id"], "settings": settings}
+
+
+@router.get("/bots/{bot_id}/memory")
+async def bot_memory_view(bot_id: str) -> dict[str, Any]:
+    from agent.bots.memory import bot_memory
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    return await asyncio.to_thread(_settings_call, lambda: bot_memory(bot["id"]).view())
+
+
+@router.put("/bots/{bot_id}/memory")
+async def bot_memory_write(bot_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Write MEMORY.md or a topic file: {"name": "MEMORY.md" | "clients.md", "text": "..."}."""
+    from agent.bots.memory import bot_memory
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    return await asyncio.to_thread(_settings_call, lambda: bot_memory(bot["id"]).write(
+        str(payload.get("name") or "MEMORY.md"), payload.get("text", "")))
+
+
+@router.delete("/bots/{bot_id}/memory/{name}")
+async def bot_memory_delete(bot_id: str, name: str) -> dict[str, Any]:
+    from agent.bots.memory import bot_memory
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    return await asyncio.to_thread(_settings_call, lambda: bot_memory(bot["id"]).delete(name))
+
+
+@router.post("/bots/{bot_id}/memory/journal/{entry_id}/revert")
+async def bot_memory_revert(bot_id: str, entry_id: str) -> dict[str, Any]:
+    from agent.bots.memory import bot_memory
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    return await asyncio.to_thread(_settings_call, lambda: bot_memory(bot["id"]).revert(entry_id))
+
+
+@router.post("/bots/{bot_id}/memory/open")
+async def bot_memory_open(bot_id: str, payload: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Show the bot's notes folder in the file manager, or open it in Obsidian ({"in": "obsidian"})."""
+    import subprocess
+    import sys
+    from urllib.parse import quote
+    from agent.bots.memory import bot_home
+    bot = await asyncio.to_thread(_known_bot, bot_id)
+    folder = bot_home(bot["id"])
+    target = f"obsidian://open?path={quote(str(folder))}" if (payload or {}).get("in") == "obsidian" else str(folder)
+    try:
+        if sys.platform == "win32":
+            os.startfile(target)  # noqa: S606 - the bot's own folder or Obsidian's URL, nothing from the request
+        else:
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", target])  # noqa: S603
+    except OSError as exc:
+        raise HTTPException(status_code=409, detail={"code": "CANNOT_OPEN", "message": str(exc)}) from exc
+    return {"ok": True, "folder": str(folder)}
+
+
+# ---------- Bots-mode departments, group chats and the Team map (after OpenMausBot) ----------
+
+def _org_call(fn, *args, **kwargs):
+    from agent.bots.org import OrgError
+    try:
+        return fn(*args, **kwargs)
+    except OrgError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+def _bot_names(ids: list[str]) -> list[str]:
+    from agent.bots import bot_store
+    bots = {b["id"]: b["name"] for b in bot_store().list()["bots"]}
+    return [bots.get(i, i) for i in ids]
+
+
+@router.get("/bots/org")
+async def bots_org() -> dict[str, Any]:
+    """Departments (with their shared instructions), which bot is in which, group chats and the Team map layout."""
+    from agent.bots.org import org_store
+    return await asyncio.to_thread(_org_call, org_store().view)
+
+
+@router.post("/bots/org/departments", status_code=201)
+async def bots_add_department(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    record = await asyncio.to_thread(_org_call, org_store().add_department, payload.get("name"), list(payload.get("botIds") or []), payload.get("instructions") or "")
+    return {"department": record}
+
+
+@router.post("/bots/org/departments/update")
+async def bots_update_department(payload: dict[str, Any]) -> dict[str, Any]:
+    """Rename a department (its bots, group chats and map tile follow) or change its shared instructions."""
+    from agent.bots.org import org_store
+    record = await asyncio.to_thread(_org_call, org_store().update_department, str(payload.get("name") or ""),
+                                     new_name=payload.get("newName"), instructions=payload.get("instructions"))
+    return {"department": record}
+
+
+@router.post("/bots/org/departments/delete")
+async def bots_delete_department(payload: dict[str, Any]) -> dict[str, Any]:
+    """Its bots and group chats move to General; nothing else is deleted."""
+    from agent.bots.org import org_store
+    await asyncio.to_thread(_org_call, org_store().delete_department, str(payload.get("name") or ""))
+    return {"deleted": True}
+
+
+@router.post("/bots/org/departments/members")
+async def bots_department_members(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    await asyncio.to_thread(_org_call, org_store().set_department_bots, str(payload.get("name") or ""), [str(i) for i in payload.get("botIds") or []])
+    return await asyncio.to_thread(_org_call, org_store().view)
+
+
+@router.post("/bots/org/move-bot")
+async def bots_move_to_department(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    await asyncio.to_thread(_org_call, org_store().move_bot, str(payload.get("botId") or ""), payload.get("department") or None)
+    return await asyncio.to_thread(_org_call, org_store().view)
+
+
+@router.post("/bots/org/map")
+async def bots_team_map_layout(payload: dict[str, Any]) -> dict[str, Any]:
+    """Where department tiles sit on the Team map and the order of their cards (null removes one)."""
+    from agent.bots.org import org_store
+    return await asyncio.to_thread(_org_call, lambda: org_store().set_map(positions=payload.get("positions"), order=payload.get("order")))
+
+
+@router.post("/bots/groups", status_code=201)
+async def bots_add_group(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    members = [str(i) for i in payload.get("memberIds") or []]
+    names = await asyncio.to_thread(_bot_names, members)
+    group = await asyncio.to_thread(_org_call, lambda: org_store().add_group(members, name=payload.get("name"), section=payload.get("section") or "",
+                                                                             member_names=names, group_id=payload.get("id")))
+    return {"group": group}
+
+
+@router.patch("/bots/groups/{group_id}")
+async def bots_update_group(group_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Name, department, members, who answers a plain message, turns per member and shared instructions."""
+    from agent.bots.org import org_store
+    return {"group": await asyncio.to_thread(_org_call, org_store().update_group, group_id, payload)}
+
+
+@router.delete("/bots/groups/{group_id}")
+async def bots_delete_group(group_id: str) -> dict[str, Any]:
+    from agent.bots.org import org_store
+    from agent.bots.org.runtime import room_runner
+    room_runner().stop(group_id)
+    await asyncio.to_thread(_org_call, org_store().delete_group, group_id)
+    return {"deleted": True}
+
+
+@router.get("/bots/groups/{group_id}/messages")
+async def bots_group_messages(group_id: str) -> dict[str, Any]:
+    """The group chat's messages, and which bot is answering right now."""
+    from agent.bots.org import org_store
+    from agent.bots.org.runtime import room_runner
+    if await asyncio.to_thread(org_store().group, group_id) is None:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "That group chat no longer exists."})
+    messages = await asyncio.to_thread(_org_call, org_store().messages, group_id)
+    return {"messages": messages, **room_runner().state(group_id)}
+
+
+@router.post("/bots/groups/{group_id}/messages", status_code=201)
+async def bots_group_send(group_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Post the person's message; the bots it is for answer in turn (read them from GET .../messages)."""
+    from agent.bots.org.runtime import room_runner
+    return {"message": _org_call(room_runner().send, group_id, str(payload.get("text") or ""))}  # on the loop: it starts the round
+
+
+@router.post("/bots/groups/{group_id}/stop")
+async def bots_group_stop(group_id: str) -> dict[str, Any]:
+    from agent.bots.org.runtime import room_runner
+    return {"stopped": room_runner().stop(group_id)}
+
+
+# ---------- Bots-mode routines (after OpenMausBot / Grok Bot; Vellum's Scheduled tasks are separate) ----------
+
+def _routine_call(fn, *args):
+    from agent.bots.routines import RoutineError
+    try:
+        return fn(*args)
+    except RoutineError as exc:
+        raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": exc.message}) from exc
+
+
+@router.get("/bots/routines")
+async def list_bot_routines(bot_id: str | None = None, since: int | None = None) -> dict[str, Any]:
+    """Every routine of the user's bots (or one bot's) and their runs, newest last."""
+    from agent.bots.routines import routine_store
+    return await asyncio.to_thread(_routine_call, lambda: routine_store().view(bot_id=bot_id, since=since))
+
+
+@router.post("/bots/routines", status_code=201)
+async def create_bot_routine(payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots import bot_store
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.runtime import routine_scheduler
+    if not await asyncio.to_thread(_bot_call, bot_store().get, str(payload.get("botId") or "")):
+        raise HTTPException(status_code=404, detail={"code": "BOT_NOT_FOUND", "message": "That bot doesn't exist."})
+    routine = await asyncio.to_thread(_routine_call, routine_store().create, payload)
+    routine_scheduler().poke()
+    return {"routine": routine}
+
+
+@router.patch("/bots/routines/{routine_id}")
+async def update_bot_routine(routine_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.runtime import routine_scheduler
+    routine = await asyncio.to_thread(_routine_call, routine_store().update, routine_id, payload)
+    routine_scheduler().poke()
+    return {"routine": routine}
+
+
+@router.delete("/bots/routines/{routine_id}")
+async def delete_bot_routine(routine_id: str) -> dict[str, Any]:
+    from agent.bots.routines import routine_store
+    if not await asyncio.to_thread(_routine_call, routine_store().delete, routine_id):
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "That routine doesn't exist."})
+    return {"ok": True}
+
+
+@router.post("/bots/routines/set-all")
+async def set_all_bot_routines(payload: dict[str, Any]) -> dict[str, Any]:
+    """Pause all or Resume all, for every bot or one (botId)."""
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.runtime import routine_scheduler
+    count = await asyncio.to_thread(_routine_call, lambda: routine_store().set_all(payload.get("enabled") is not False, bot_id=payload.get("botId")))
+    routine_scheduler().poke()
+    return {"count": count}
+
+
+@router.post("/bots/routines/{routine_id}/run", status_code=201)
+async def run_bot_routine_now(routine_id: str) -> dict[str, Any]:
+    """Run now: real work, separate from the schedule."""
+    from agent.bots.routines.runtime import routine_scheduler
+    run = _routine_call(routine_scheduler().run_now, routine_id)  # on the loop: it starts the run's task
+    if run is None:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "That routine doesn't exist."})
+    return {"run": run}
+
+
+@router.get("/bots/routines/wake")
+async def bot_routines_wake() -> dict[str, Any]:
+    """Whether to keep the computer awake: a run is working, or one comes due within the hour."""
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.store import ACTIVE
+    store = routine_store()
+    runs, routines = await asyncio.to_thread(lambda: (_routine_call(store.runs), _routine_call(store.routines)))
+    if any(run["status"] in ACTIVE for run in runs):
+        return {"hold": True, "reason": "running"}
+    import time as _time
+    now = int(_time.time() * 1000)
+    due = [r["nextRunAt"] for r in routines if r.get("enabled") and r.get("nextRunAt")]
+    soonest = min(due, default=None)
+    if soonest is not None and soonest - now <= 3_600_000:
+        return {"hold": True, "reason": "due", "at": soonest}
+    return {"hold": False}
+
+
+@router.post("/bots/routine-runs/seen-all")
+async def bot_routine_runs_seen_all() -> dict[str, Any]:
+    from agent.bots.routines import routine_store
+    return {"runs": await asyncio.to_thread(_routine_call, routine_store().mark_all_seen)}
+
+
+@router.post("/bots/routine-runs/{run_id}/{action}")
+async def bot_routine_run_action(run_id: str, action: str) -> dict[str, Any]:
+    from agent.bots.routines import routine_store
+    from agent.bots.routines.runtime import routine_scheduler
+    if action == "cancel":
+        run = await routine_scheduler().cancel(run_id)
+    elif action == "seen":
+        run = await asyncio.to_thread(_routine_call, routine_store().mark_seen, run_id)
+    else:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "Unknown run action."})
+    if run is None:
+        raise HTTPException(status_code=404, detail={"code": "NOT_FOUND", "message": "No such active run."})
+    return {"run": run}
 
 
 def _inbox_call(fn, *args):

@@ -325,6 +325,7 @@ class ConversationLifecycle:
             # Membership changes belong to patch/App Actions. An in-flight message
             # autosave must not move a chat back after a sidebar assignment.
             payload = {**payload, 'projectId': current.get('projectId')} if current else payload
+            payload = _keep_routine_reports(payload, current)
             record = self._normalize(clean_id, payload, current=current)
             changed = current is None or self._comparable(current) != self._comparable(record)
             if current is not None:
@@ -730,3 +731,24 @@ class ConversationLifecycle:
     def _now(self) -> datetime:
         value = self._clock()
         return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+def _keep_routine_reports(payload: dict[str, Any], current: dict[str, Any] | None) -> dict[str, Any]:
+    """A bot's routine report is posted by the server, so an autosave from a window that hasn't loaded it yet
+    must not drop it. Bot chats have no way to delete one message (Start fresh opens a new chat), so a report
+    the save leaves out goes back after the message it followed."""
+    if not current or not isinstance(payload.get("messages"), list):
+        return payload
+    incoming = list(payload["messages"])
+    ids = {m.get("id") for m in incoming if isinstance(m, dict) and m.get("id")}
+    previous = [m for m in current.get("messages") or [] if isinstance(m, dict)]
+    if not any(m.get("routine") and m.get("id") not in ids for m in previous):
+        return payload
+    for index, message in enumerate(previous):
+        if not message.get("routine") or message.get("id") in ids:
+            continue
+        anchor = next((previous[j].get("id") for j in range(index - 1, -1, -1) if previous[j].get("id") in ids), None)
+        at = 0 if anchor is None else next(k + 1 for k, m in enumerate(incoming) if isinstance(m, dict) and m.get("id") == anchor)
+        incoming.insert(at, message)
+        ids.add(message.get("id"))
+    return {**payload, "messages": incoming}

@@ -13,9 +13,9 @@
 
   const TABS = [['computer', 'monitor', 'Screen'], ['routines', 'calendarClock', 'Routines'], ['browser', 'globe', 'Browser'], ['data', 'database', 'Data']];
   const VIEW_KEY = id => 'vellum-bot-computer-view:' + id;
-  const PANEL_KEY = id => 'vellum-bot-panel:' + id; // the bot panel's own local settings (Access reads the same)
-  const readPanel = id => { try { return JSON.parse(localStorage.getItem(PANEL_KEY(id)) || '{}') || {}; } catch { return {}; } };
-  const patchPanel = (id, patch) => { const next = {...readPanel(id), ...patch}; try { localStorage.setItem(PANEL_KEY(id), JSON.stringify(next)); } catch { /* storage full */ } window.dispatchEvent(new CustomEvent('vellum-bot-panel-local', {detail:{id}})); return next; };
+  // The bot's settings, shared with the bot panel and kept by the backend (api/bot-settings.js); Works on is the bot's works_on.
+  const readPanel = id => window.VellumBotSettings.read(id);
+  const patchPanel = (id, patch) => window.VellumBotSettings.patch(id, patch);
   const WIDTH_KEY = 'vellum-bot-computer-width', MIN_W = 360;
 
   // [mode, label, description, icon, simple label] — OpenMausBot's WORKS_ON_CHOICES.
@@ -34,8 +34,9 @@
     : mode === 'off' ? name + ' has no computer access. It can still chat and use connected apps.'
     : 'Vellum picks where ' + name + ' works for each task.';
 
-  function usePanelLocal(botId) {
+  function usePanelLocal(botId, worksOn) {
     const [local, setLocal] = useState(() => readPanel(botId));
+    useEffect(() => { window.VellumBotSettings.load(botId, worksOn).then(setLocal); }, [botId, worksOn]);
     useEffect(() => { setLocal(readPanel(botId)); const sync = e => { if (!e.detail || e.detail.id === botId) setLocal(readPanel(botId)); }; window.addEventListener('vellum-bot-panel-local', sync); return () => window.removeEventListener('vellum-bot-panel-local', sync); }, [botId]);
     return [local, patch => setLocal(patchPanel(botId, patch))];
   }
@@ -113,7 +114,7 @@
   /* ---------- the panel ---------- */
   function Panel({bot, advanced = true, computer, bots, threadsFor, full, onFull, onSettings, onClose, onOpenSchedules, onRunLogs}) {
     const [view, setView] = useState(() => localStorage.getItem(VIEW_KEY(bot.id)) || 'computer');
-    const [local, patchLocal] = usePanelLocal(bot.id);
+    const [local, patchLocal] = usePanelLocal(bot.id, bot.works_on);
     const [editing, setEditing] = useState(null), [live, setLive] = useState(false);
     const [width, setWidth] = useState(() => { const stored = Number(localStorage.getItem(WIDTH_KEY)); return stored >= MIN_W ? stored : 400; });
     const routines = useRoutines(bot.id), panelRef = useRef(null), drag = useRef(null);

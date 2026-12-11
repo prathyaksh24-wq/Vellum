@@ -342,6 +342,50 @@
     </details>;
   }
 
+  /* ---------- a bot asking before it sends (OpenMausBot PendingApproval + ApprovalCard's send card) ----------
+     The backend's send check (agent/bots/outbound.py) raises a bot_send approval naming its chat; that chat shows it
+     here, and the window-wide approval box leaves it to the chat (window.VellumBotSends.shown). */
+  const shownSends = new Set();
+  const tellShown = () => window.dispatchEvent(new CustomEvent('vellum-bot-sends-shown'));
+  window.VellumBotSends = {
+    shown: id => shownSends.has(id),
+    // Always allow: these tools join the bot's alwaysAllow list (saved first), then this send goes out.
+    alwaysAllow: (item) => {
+      const d = item.details || {}, keys = d.allow_keys || (d.calls || []).map(c => c.tool);
+      const S = window.VellumBotSettings;
+      return S.load(d.bot_id).catch(() => null).then(() => {
+        const list = Array.from(new Set((S.read(d.bot_id).alwaysAllow || []).concat(keys)));
+        return window.VellumApi.botSettings.patch(d.bot_id, {alwaysAllow:list}).then(() => { S.patch(d.bot_id, {alwaysAllow:list}); });
+      }).then(() => window.VellumHarness.decide(item.id, true));
+    },
+  };
+  function SendCard({item}) {
+    const d = item.details || {}, [busy, setBusy] = useState(false), [error, setError] = useState('');
+    useEffect(() => { shownSends.add(item.id); tellShown(); return () => { shownSends.delete(item.id); tellShown(); }; }, [item.id]);
+    const answer = run => { setBusy(true); setError(''); run().catch(() => { setBusy(false); setError('Couldn\u2019t send your answer. Try again.'); }); };
+    const keys = d.allow_keys || [];
+    return <div className="bc-send" role="group" aria-label={item.title} data-bot-send={item.id}>
+      <div className="bc-send-head">{item.title}</div>
+      {d.description && <div className="bc-send-sub">{d.description}</div>}
+      {(d.calls || []).map((c, i) => <div key={i} className="bc-send-call"><span>{c.tool}</span><pre tabIndex={0} aria-label="What it will send">{c.arguments}</pre></div>)}
+      {d.more > 0 && <div className="bc-send-sub">{'+' + d.more + ' more'}</div>}
+      {error && <div className="bc-send-err" role="alert">{error}</div>}
+      <div className="bc-send-actions">
+        <button type="button" className="bc-send-quiet" disabled={busy} onClick={() => answer(() => window.VellumHarness.decide(item.id, false))}>Don't send</button>
+        {keys.length > 0 && <button type="button" className="bc-send-quiet" disabled={busy} title={'Stop asking ' + (d.bot_name || 'this bot') + ' about ' + keys.join(', ') + '. Remove it in its settings \u203a Access \u203a Always allowed.'}
+          onClick={() => answer(() => window.VellumBotSends.alwaysAllow(item))}>Always allow</button>}
+        <button type="button" className="bc-send-primary" disabled={busy} onClick={() => answer(() => window.VellumHarness.decide(item.id, true))}>Send</button>
+      </div>
+    </div>;
+  }
+  function SendCards({convoId, botId}) {
+    const H = window.VellumHarness;
+    const approvals = H && H.useApprovals ? H.useApprovals() : [];
+    const mine = (approvals || []).filter(a => a.status === 'pending' && a.details && a.details.kind === 'bot_send' && a.details.bot_id === botId
+      && (a.details.thread_id ? a.details.thread_id === convoId : false));
+    return mine.map(item => <SendCard key={item.id} item={item}/>);
+  }
+
   function Transcript({msgs, convoId, bot, face, botName, busy, showTools = true, advanced = false, onReply, onRegen, onRetry, onEditUser, onSwitchBranch, onOpenActivity, onAnswerNow, onViewImage, endRef}) {
     const [editing, setEditing] = useState(null);
     const {divider, fading} = useUnreadDivider(convoId, msgs);
@@ -379,6 +423,7 @@
               onRegen={onRegen ? () => onRegen(m.id) : null} onRetry={onRetry ? () => onRetry(m.id) : null}/>}
       </React.Fragment>)}
       {working && <Presence bot={bot} face={face} state={presenceState} seed={String(last.id)}/>}
+      <SendCards convoId={convoId} botId={bot}/>
       <div ref={endRef}/>
     </div>;
   }

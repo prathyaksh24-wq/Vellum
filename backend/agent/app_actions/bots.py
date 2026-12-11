@@ -21,6 +21,25 @@ ENGINES_UPDATE_ACTION_ID = "engines.update"
 ENGINES_IMPORT_ACTION_ID = "engines.import"
 INBOX_LIST_ACTION_ID = "inbox.list"
 INBOX_MARK_ACTION_ID = "inbox.mark"
+ROUTINES_LIST_ACTION_ID = "bots.routines.list"
+ROUTINES_CREATE_ACTION_ID = "bots.routines.create"
+ROUTINES_UPDATE_ACTION_ID = "bots.routines.update"
+ROUTINES_RUN_ACTION_ID = "bots.routines.run"
+ROUTINES_DELETE_ACTION_ID = "bots.routines.delete"
+ROUTINE_ACTION_IDS = frozenset({ROUTINES_LIST_ACTION_ID, ROUTINES_CREATE_ACTION_ID, ROUTINES_UPDATE_ACTION_ID,
+                                ROUTINES_RUN_ACTION_ID, ROUTINES_DELETE_ACTION_ID})
+ORG_LIST_ACTION_ID = "bots.org.list"
+DEPT_CREATE_ACTION_ID = "bots.departments.create"
+DEPT_UPDATE_ACTION_ID = "bots.departments.update"
+DEPT_DELETE_ACTION_ID = "bots.departments.delete"
+DEPT_MOVE_BOT_ACTION_ID = "bots.departments.move_bot"
+GROUP_CREATE_ACTION_ID = "bots.groups.create"
+GROUP_UPDATE_ACTION_ID = "bots.groups.update"
+GROUP_DELETE_ACTION_ID = "bots.groups.delete"
+GROUP_SEND_ACTION_ID = "bots.groups.send"
+ORG_ACTION_IDS = frozenset({ORG_LIST_ACTION_ID, DEPT_CREATE_ACTION_ID, DEPT_UPDATE_ACTION_ID, DEPT_DELETE_ACTION_ID,
+                            DEPT_MOVE_BOT_ACTION_ID, GROUP_CREATE_ACTION_ID, GROUP_UPDATE_ACTION_ID, GROUP_DELETE_ACTION_ID,
+                            GROUP_SEND_ACTION_ID})
 AI_PROVIDERS_LIST_ACTION_ID = "ai.providers.list"
 AI_PROVIDER_INSTALL_ACTION_ID = "ai.providers.install"
 AI_PROVIDER_TERMINAL_ACTION_ID = "ai.providers.terminal"
@@ -33,8 +52,8 @@ AI_ACTION_IDS = frozenset({AI_PROVIDERS_LIST_ACTION_ID, AI_PROVIDER_INSTALL_ACTI
 BOT_ACTION_IDS = frozenset({BOT_CREATE_ACTION_ID, BOT_UPDATE_ACTION_ID, BOT_CHIEF_SET_ACTION_ID,
                             BOT_PAUSE_ALL_ACTION_ID, BOT_DELETE_ACTION_ID, BOT_LIST_ACTION_ID,
                             ENGINES_LIST_ACTION_ID, ENGINES_UPDATE_ACTION_ID, ENGINES_IMPORT_ACTION_ID,
-                            INBOX_LIST_ACTION_ID, INBOX_MARK_ACTION_ID}) | AI_ACTION_IDS
-BOT_CONFIRMED_ACTION_IDS = frozenset({BOT_DELETE_ACTION_ID, AI_PROVIDER_INSTALL_ACTION_ID})
+                            INBOX_LIST_ACTION_ID, INBOX_MARK_ACTION_ID}) | AI_ACTION_IDS | ROUTINE_ACTION_IDS | ORG_ACTION_IDS
+BOT_CONFIRMED_ACTION_IDS = frozenset({BOT_DELETE_ACTION_ID, AI_PROVIDER_INSTALL_ACTION_ID, GROUP_DELETE_ACTION_ID})
 _UPDATABLE = ("name", "job", "instructions", "face", "engine", "model", "reasoning", "approval", "paused", "pinned", "role")
 _ENGINE_ALIASES = {"claude": "claude", "claude code": "claude", "claude-code": "claude", "codex": "codex", "openai codex": "codex"}
 
@@ -143,6 +162,10 @@ def _ai_action(action_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
 
 
 def execute_bot_action(action_id: str, arguments: dict[str, Any], context: AppActionContext) -> dict[str, Any]:
+    if action_id in ROUTINE_ACTION_IDS:
+        return _routine_action(action_id, arguments, context)
+    if action_id in ORG_ACTION_IDS:
+        return _org_action(action_id, arguments)
     if action_id in (INBOX_LIST_ACTION_ID, INBOX_MARK_ACTION_ID):
         return _inbox_action(action_id, arguments)
     if action_id in (ENGINES_LIST_ACTION_ID, ENGINES_UPDATE_ACTION_ID, ENGINES_IMPORT_ACTION_ID):
@@ -189,6 +212,10 @@ def execute_bot_action(action_id: str, arguments: dict[str, Any], context: AppAc
         if action_id == BOT_DELETE_ACTION_ID:
             target = _find(arguments)
             store.delete(target["id"])
+            from agent.bots.routines import routine_store
+            routine_store().delete_for_bot(target["id"])  # its routines and runs go with it
+            from agent.bots.org import org_store
+            org_store().forget_bot(target["id"])  # and it leaves its department and group chats
             return {"changed": True, "bots_changed": True, "deleted": target["id"], "_target_kind": "bot", "_target_id": target["id"],
                     "_message": f"Deleted {target['name']}. Its chats stay in your archive."}
     except BotError as exc:
@@ -280,6 +307,242 @@ def _inbox_action(action_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
         raise BotActionError(exc.code, exc.message, unavailable=exc.code == "NOT_FOUND") from exc
 
 
+def _when_ms(value: Any) -> int:
+    """A time as epoch ms: a number, or an ISO date-time (without a zone it is this computer's time)."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return int(value if value > 10_000_000_000 else value * 1000)
+    from datetime import datetime
+    try:
+        moment = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except ValueError:
+        raise BotActionError("INVALID_ACTION_ARGUMENTS", "Give the time as a date and time, like 2026-12-11T09:00.") from None
+    return int((moment if moment.tzinfo else moment.astimezone()).timestamp() * 1000)
+
+
+_DAY_NAMES = {"sun": 0, "mon": 1, "tue": 2, "wed": 3, "thu": 4, "fri": 5, "sat": 6}
+
+
+def _schedule_arg(value: Any) -> dict[str, Any]:
+    """The model's schedule argument as the routine store's shape."""
+    if not isinstance(value, dict):
+        raise BotActionError("INVALID_ACTION_ARGUMENTS", "Say when the routine runs.")
+    kind = value.get("type")
+    schedule = dict(value)
+    if "weekdays" in schedule and isinstance(schedule["weekdays"], list):
+        schedule["weekdays"] = [_DAY_NAMES.get(str(day)[:3].casefold(), day) if isinstance(day, str) else day for day in schedule["weekdays"]]
+    if kind == "once":
+        schedule["at"] = _when_ms(value.get("at"))
+    elif kind == "daily":
+        schedule.setdefault("weekdays", [0, 1, 2, 3, 4, 5, 6])
+    elif kind == "interval":
+        schedule["anchorAt"] = _when_ms(value["anchorAt"]) if value.get("anchorAt") is not None else _now_ms()
+        if value.get("endsAt") is not None:
+            schedule["endsAt"] = _when_ms(value["endsAt"])
+    elif kind == "cron":
+        schedule.setdefault("choice", "cron")
+        if not schedule.get("timeZone"):
+            try:  # tzlocal comes with APScheduler; without it the rule reads this computer's clock
+                from tzlocal import get_localzone_name
+                schedule["timeZone"] = get_localzone_name()
+            except Exception:  # noqa: BLE001
+                schedule["timeZone"] = None
+    return schedule
+
+
+def _now_ms() -> int:
+    import time
+    return int(time.time() * 1000)
+
+
+def _routine_brief(routine: dict[str, Any]) -> dict[str, Any]:
+    return {"id": routine["id"], "name": routine["name"], "bot_id": routine["botId"], "enabled": routine["enabled"],
+            "schedule": routine["schedule"], "next_run_at": routine.get("nextRunAt"), "instructions": routine.get("description", "")[:300]}
+
+
+def _find_routine(arguments: dict[str, Any], routines: list[dict[str, Any]]) -> dict[str, Any]:
+    wanted = str(arguments.get("routine_id") or arguments.get("routine") or "").strip()
+    if not wanted:
+        raise BotActionError("INVALID_ACTION_ARGUMENTS", "Say which routine.")
+    match = next((r for r in routines if r["id"] == wanted), None) or \
+        next((r for r in routines if r["name"].casefold() == wanted.casefold()), None)
+    if match is None:
+        raise BotActionError("NOT_FOUND", f"There is no routine called {wanted}.", unavailable=True)
+    return match
+
+
+def _routine_action(action_id: str, arguments: dict[str, Any], context: AppActionContext) -> dict[str, Any]:
+    """A bot's routines, as Grok Bot lets you change them by asking in chat. Changes apply at once."""
+    from agent.bots.routines import RoutineError, routine_store
+    from agent.bots.routines.runtime import routine_scheduler
+    store = routine_store()
+    try:
+        bot = _find(arguments) if (arguments.get("bot_id") or arguments.get("bot")) else None
+        routines = [r for r in store.routines() if not bot or r["botId"] == bot["id"]]
+        if action_id == ROUTINES_LIST_ACTION_ID:
+            lines = [_routine_brief(r) for r in routines]
+            return {"changed": False, "routines": lines, "_target_kind": "routines", "_target_id": bot["id"] if bot else "all",
+                    "_message": f"{len(lines)} routine{'s' if len(lines) != 1 else ''}." if lines else "No routines yet."}
+        if action_id == ROUTINES_CREATE_ACTION_ID:
+            if bot is None:
+                raise BotActionError("INVALID_ACTION_ARGUMENTS", "Say which bot the routine belongs to.")
+            payload = {"botId": bot["id"], "name": arguments.get("name"), "description": arguments.get("instructions") or "",
+                       "schedule": _schedule_arg(arguments.get("schedule"))}
+            for key in ("overlap", "timeoutMinutes", "continuity", "runOnStartup"):
+                if key in arguments:
+                    payload[key] = arguments[key]
+            routine = store.create(payload)
+            routine_scheduler().poke()
+            return {"changed": True, "routines_changed": True, "routine": _routine_brief(routine), "_target_kind": "routine",
+                    "_target_id": routine["id"], "_message": f"Added the routine “{routine['name']}” for {bot['name']}."}
+        routine = _find_routine(arguments, routines)
+        if action_id == ROUTINES_UPDATE_ACTION_ID:
+            patch: dict[str, Any] = {}
+            if "name" in arguments:
+                patch["name"] = arguments["name"]
+            if "instructions" in arguments:
+                patch["description"] = arguments["instructions"]
+            if "schedule" in arguments:
+                patch["schedule"] = _schedule_arg(arguments["schedule"])
+            if "enabled" in arguments:
+                patch["enabled"] = bool(arguments["enabled"])
+            for key in ("overlap", "timeoutMinutes", "continuity", "runOnStartup"):
+                if key in arguments:
+                    patch[key] = arguments[key]
+            if not patch:
+                raise BotActionError("INVALID_ACTION_ARGUMENTS", "Say what to change.")
+            updated = store.update(routine["id"], patch)
+            routine_scheduler().poke()
+            verb = "Paused" if patch.get("enabled") is False else "Turned on" if patch.get("enabled") is True else "Updated"
+            return {"changed": True, "routines_changed": True, "routine": _routine_brief(updated), "_target_kind": "routine",
+                    "_target_id": updated["id"], "_message": f"{verb} “{updated['name']}”."}
+        if action_id == ROUTINES_RUN_ACTION_ID:
+            run = routine_scheduler().run_now(routine["id"])
+            return {"changed": True, "routines_changed": True, "run_id": (run or {}).get("id"), "_target_kind": "routine",
+                    "_target_id": routine["id"], "_message": f"Started “{routine['name']}”. Its report comes to the bot's chat."}
+        if action_id == ROUTINES_DELETE_ACTION_ID:
+            store.delete(routine["id"])
+            return {"changed": True, "routines_changed": True, "deleted": routine["id"], "_target_kind": "routine",
+                    "_target_id": routine["id"], "_message": f"Deleted “{routine['name']}”."}
+    except RoutineError as exc:
+        raise BotActionError(exc.code, exc.message, unavailable=exc.code == "NOT_FOUND") from exc
+    raise BotActionError("ACTION_UNAVAILABLE", f"{action_id} is unavailable.", unavailable=True)
+
+
+RESPONDER_WORDS = {"auto": "Auto (a model picks who the message is for)", "everyone": "everyone", "mentions": "only bots that are mentioned"}
+
+
+def _find_department(org: dict[str, Any], value: Any) -> dict[str, Any]:
+    text = str(value or "").strip().lower()
+    found = next((d for d in org["departments"] if d["name"].lower() == text), None)
+    if found is None:
+        raise BotActionError("NOT_FOUND", f"There is no department called {value}.", unavailable=True)
+    return found
+
+
+def _find_group(org: dict[str, Any], value: Any) -> dict[str, Any]:
+    text = str(value or "").strip()
+    found = next((g for g in org["groups"] if g["id"] == text), None) or next((g for g in org["groups"] if g["name"].lower() == text.lower()), None)
+    if found is None:
+        raise BotActionError("NOT_FOUND", f"There is no group chat called {value}.", unavailable=True)
+    return found
+
+
+def _bot_ids(values: Any) -> list[str]:
+    return [_find({"bot_id": value})["id"] for value in values or []]
+
+
+def _org_action(action_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Departments, group chats and who answers in them, as the Bots sidebar and Team map change them."""
+    from agent.bots import bot_store
+    from agent.bots.org import OrgError, org_store
+    store = org_store()
+    try:
+        org = store.view()
+        names = {b["id"]: b["name"] for b in bot_store().list()["bots"]}
+        if action_id == ORG_LIST_ACTION_ID:
+            departments = [{"name": d["name"], "bots": [names.get(i, i) for i, dept in org["botDept"].items() if dept == d["name"]],
+                            "shared_instructions": d.get("instructions") or ""} for d in org["departments"]]
+            groups = []
+            for g in org["groups"]:
+                answers = g.get("defaultResponder") or {}
+                groups.append({"id": g["id"], "name": g["name"], "department": g.get("section") or "General",
+                               "bots": [names.get(i, i) for i in g["memberIds"]], "turns_per_member": g.get("turnsPerMember", 1),
+                               "answers": names.get(answers.get("botId"), "") if answers.get("kind") == "member" else RESPONDER_WORDS.get(answers.get("kind"), "")})
+            general = [names[i] for i in names if i not in org["botDept"]]
+            return {"changed": False, "departments": departments, "general_bots": general, "group_chats": groups,
+                    "_target_kind": "bots_org", "_target_id": "all",
+                    "_message": f"{len(departments)} department{'s' if len(departments) != 1 else ''}, {len(groups)} group chat{'s' if len(groups) != 1 else ''}."}
+        if action_id == DEPT_CREATE_ACTION_ID:
+            record = store.add_department(arguments.get("name"), _bot_ids(arguments.get("bots")), arguments.get("shared_instructions") or "")
+            return {"changed": True, "org_changed": True, "_target_kind": "department", "_target_id": record["name"],
+                    "_message": f"Made the {record['name']} department."}
+        if action_id == DEPT_UPDATE_ACTION_ID:
+            dept = _find_department(org, arguments.get("department"))
+            name = dept["name"]
+            if "new_name" in arguments or "shared_instructions" in arguments:
+                name = store.update_department(name, new_name=arguments.get("new_name"), instructions=arguments.get("shared_instructions"))["name"]
+            if "bots" in arguments:
+                store.set_department_bots(name, _bot_ids(arguments["bots"]))
+            return {"changed": True, "org_changed": True, "_target_kind": "department", "_target_id": name,
+                    "_message": f"Updated the {name} department."}
+        if action_id == DEPT_DELETE_ACTION_ID:
+            dept = _find_department(org, arguments.get("department"))
+            store.delete_department(dept["name"])
+            return {"changed": True, "org_changed": True, "_target_kind": "department", "_target_id": dept["name"],
+                    "_message": f"Deleted the {dept['name']} department. Its bots and group chats moved to General."}
+        if action_id == DEPT_MOVE_BOT_ACTION_ID:
+            bot = _find(arguments)
+            target = str(arguments.get("department") or "").strip()
+            dept = _find_department(org, target)["name"] if target and target.lower() != "general" else None
+            store.move_bot(bot["id"], dept)
+            return {"changed": True, "org_changed": True, "_target_kind": "bot", "_target_id": bot["id"],
+                    "_message": f"Moved {bot['name']} to {dept or 'General'}."}
+        if action_id == GROUP_CREATE_ACTION_ID:
+            ids = _bot_ids(arguments.get("bots"))
+            section = _find_department(org, arguments["department"])["name"] if arguments.get("department") else ""
+            group = store.add_group(ids, name=arguments.get("name"), section=section, member_names=[names.get(i, i) for i in ids])
+            return {"changed": True, "org_changed": True, "group_id": group["id"], "_target_kind": "group_chat", "_target_id": group["id"],
+                    "_message": f"Made the group chat {group['name']}."}
+        group = _find_group(org, arguments.get("group_id"))
+        if action_id == GROUP_UPDATE_ACTION_ID:
+            patch: dict[str, Any] = {}
+            if "name" in arguments:
+                patch["name"] = arguments["name"]
+            if "department" in arguments:
+                target = str(arguments["department"] or "").strip()
+                patch["section"] = _find_department(org, target)["name"] if target and target.lower() != "general" else ""
+            if "bots" in arguments:
+                patch["memberIds"] = _bot_ids(arguments["bots"])
+            if "answers" in arguments:
+                answers = str(arguments["answers"] or "").strip()
+                patch["defaultResponder"] = ({"kind": answers.lower()} if answers.lower() in ("everyone", "mentions")
+                                             else {"kind": "auto", "fallbackBotId": (patch.get("memberIds") or group["memberIds"])[0]} if answers.lower() == "auto"
+                                             else {"kind": "member", "botId": _find({"bot_id": answers})["id"]})
+            if "turns_per_member" in arguments:
+                patch["turnsPerMember"] = arguments["turns_per_member"]
+            if "shared_instructions" in arguments:
+                patch["bulletin"] = arguments["shared_instructions"]
+            if not patch:
+                raise BotActionError("INVALID_ACTION_ARGUMENTS", "Say what to change.")
+            updated = store.update_group(group["id"], patch)
+            return {"changed": True, "org_changed": True, "_target_kind": "group_chat", "_target_id": updated["id"],
+                    "_message": f"Updated the group chat {updated['name']}."}
+        if action_id == GROUP_DELETE_ACTION_ID:
+            from agent.bots.org.runtime import room_runner
+            room_runner().stop(group["id"])
+            store.delete_group(group["id"])
+            return {"changed": True, "org_changed": True, "deleted": group["id"], "_target_kind": "group_chat", "_target_id": group["id"],
+                    "_message": f"Deleted the group chat {group['name']}."}
+        if action_id == GROUP_SEND_ACTION_ID:
+            from agent.bots.org.runtime import room_runner
+            room_runner().send(group["id"], str(arguments.get("text") or ""))
+            return {"changed": True, "org_changed": True, "_target_kind": "group_chat", "_target_id": group["id"],
+                    "_message": f"Posted in {group['name']}. Its bots answer there in turn."}
+    except OrgError as exc:
+        raise BotActionError(exc.code, exc.message, unavailable=exc.code == "NOT_FOUND") from exc
+    raise BotActionError("ACTION_UNAVAILABLE", f"{action_id} is unavailable.", unavailable=True)
+
+
 def _changed(bot: dict[str, Any], message: str) -> dict[str, Any]:
     return {"changed": True, "bots_changed": True, "bot": {key: bot.get(key) for key in ("id", "name", "job", "chief", "paused")},
             "_target_kind": "bot", "_target_id": bot["id"], "_message": message}
@@ -293,6 +556,22 @@ def bot_action_definitions() -> list[AppActionDefinition]:
     engines_common = {**common, "owner": "engines", "ui_reference": "settings.engines"}
     inbox_common = {**common, "owner": "inbox", "ui_reference": "bots.inbox"}
     ai_common = {**common, "owner": "ai_providers", "ui_reference": "settings.ai"}
+    routines_common = {**common, "owner": "bots", "ui_reference": "bots.automations"}
+    routine_ref = {"routine_id": {"type": "string", "description": "The routine's id or its name."}}
+    org_common = {**common, "owner": "bots", "ui_reference": "bots.organisation"}
+    bot_list = {"type": "array", "items": {"type": "string"}, "description": "Bot names or ids."}
+    group_ref = {"group_id": {"type": "string", "description": "The group chat's id or its name."}}
+    schedule = {"type": "object", "required": ["type"], "properties": {
+        "type": {"enum": ["once", "daily", "interval", "cron"]},
+        "at": {"type": "string", "description": "once: the date and time, like 2026-12-11T09:00 (this computer's time)."},
+        "time": {"type": "string", "description": "daily: the time, HH:MM."},
+        "weekdays": {"type": "array", "items": {"type": "integer", "minimum": 0, "maximum": 6}, "description": "daily or interval: days it runs, 0 = Sunday. Daily defaults to every day."},
+        "everyMinutes": {"type": "integer", "minimum": 5, "maximum": 1440, "description": "interval: minutes between runs."},
+        "window": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}}, "description": "interval: hours it runs, HH:MM to HH:MM."},
+        "expression": {"type": "string", "description": "cron: five fields, minute hour day-of-month month day-of-week; L, W and # allowed."},
+        "timeZone": {"type": "string", "description": "cron: an IANA zone like Asia/Kolkata; defaults to this computer's."}}}
+    schedule_help = ("schedule: once {at}; daily {time, weekdays}; interval {everyMinutes, weekdays?, window?}; "
+                     "cron {expression, timeZone} for monthly, yearly or anything else. For a single reminder use once.")
     provider_arg = {"provider": {"enum": ["grok", "kimi", "cursor", "antigravity", "mistral"],
                                  "description": "Grok, Kimi, Cursor, Google Gemini (Antigravity) or Mistral (Vibe)."}}
     engine_arg = {"engine": {"enum": ["claude", "codex"], "description": "Claude Code or Codex."}}
@@ -373,6 +652,83 @@ def bot_action_definitions() -> list[AppActionDefinition]:
                             description="Check a saved key with a read-only call to its own provider. Saving or clearing a key is provider.credential.configure.",
                             argument_schema={"type": "object", "required": ["key"], "properties": {"key": {"type": "string"}}}, audit_label="ai.keys.check",
                             access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **ai_common),
+        AppActionDefinition(id=ROUTINES_LIST_ACTION_ID, title="List a bot's routines",
+                            description="The routines of one bot (bot_id) or of every bot: name, schedule, whether it is on and when it runs next.",
+                            argument_schema={"type": "object", "required": [], "properties": bot_ref}, audit_label="bots.routines.list",
+                            access_class=CapabilityAccess.READ.value, confirmation_rule="none", idempotent=True, **routines_common),
+        AppActionDefinition(id=ROUTINES_CREATE_ACTION_ID, title="Add a routine to a bot",
+                            description="Give a bot work it does on its own on a schedule; each run's report is posted in the bot's chat. "
+                                        "Use this for repeating work; at most 50 per bot, runs at least 5 minutes apart. "
+                                        + schedule_help,
+                            argument_schema={"type": "object", "required": ["bot_id", "name", "instructions", "schedule"], "properties": {
+                                **bot_ref, "name": {"type": "string", "description": "A short title."},
+                                "instructions": {"type": "string", "description": "What the bot does on each run, in full."},
+                                "schedule": schedule, "overlap": {"enum": ["skip", "queue"]},
+                                "timeoutMinutes": {"type": "integer", "minimum": 5, "maximum": 1440},
+                                "continuity": {"type": "boolean", "description": "Each run starts with the previous run's report."},
+                                "runOnStartup": {"type": "boolean"}}},
+                            audit_label="bots.routines.create", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=False, **routines_common),
+        AppActionDefinition(id=ROUTINES_UPDATE_ACTION_ID, title="Change, pause or resume a routine",
+                            description="Rename a routine, change its instructions or schedule, or pause it (enabled false) or turn it back on (enabled true). "
+                                        + schedule_help,
+                            argument_schema={"type": "object", "required": ["routine_id"], "properties": {
+                                **bot_ref, **routine_ref, "name": {"type": "string"}, "instructions": {"type": "string"}, "schedule": schedule,
+                                "enabled": {"type": "boolean"}, "overlap": {"enum": ["skip", "queue"]},
+                                "timeoutMinutes": {"type": "integer", "minimum": 5, "maximum": 1440},
+                                "continuity": {"type": "boolean"}, "runOnStartup": {"type": "boolean"}}},
+                            audit_label="bots.routines.update", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **routines_common),
+        AppActionDefinition(id=ROUTINES_RUN_ACTION_ID, title="Run a routine now",
+                            description="Run a routine once now (a test run: it does real work). Its report is posted in the bot's chat.",
+                            argument_schema={"type": "object", "required": ["routine_id"], "properties": {**bot_ref, **routine_ref}},
+                            audit_label="bots.routines.run", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=False, **routines_common),
+        AppActionDefinition(id=ROUTINES_DELETE_ACTION_ID, title="Delete a routine",
+                            description="Delete a routine and its run history. It applies at once.",
+                            argument_schema={"type": "object", "required": ["routine_id"], "properties": {**bot_ref, **routine_ref}},
+                            audit_label="bots.routines.delete", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **routines_common),
+        AppActionDefinition(id=ORG_LIST_ACTION_ID, title="List departments and group chats",
+                            description="The user's bot departments (their bots and shared instructions), the bots in General, and every group chat: its bots, department and who answers a plain message.",
+                            argument_schema={"type": "object", "required": [], "properties": {}}, audit_label="bots.org.list",
+                            access_class=CapabilityAccess.READ.value, confirmation_rule="none", idempotent=True, **org_common),
+        AppActionDefinition(id=DEPT_CREATE_ACTION_ID, title="Make a department",
+                            description="Group bots into a department. Every bot in it reads the department's shared instructions in every chat.",
+                            argument_schema={"type": "object", "required": ["name"], "properties": {
+                                "name": {"type": "string"}, "bots": bot_list, "shared_instructions": {"type": "string"}}},
+                            audit_label="bots.departments.create", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=False, **org_common),
+        AppActionDefinition(id=DEPT_UPDATE_ACTION_ID, title="Change a department",
+                            description="Rename a department, change its shared instructions, or set exactly which bots are in it (bots).",
+                            argument_schema={"type": "object", "required": ["department"], "properties": {
+                                "department": {"type": "string", "description": "The department's name."}, "new_name": {"type": "string"},
+                                "shared_instructions": {"type": "string"}, "bots": bot_list}},
+                            audit_label="bots.departments.update", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **org_common),
+        AppActionDefinition(id=DEPT_DELETE_ACTION_ID, title="Delete a department",
+                            description="Delete a department. Its bots and group chats move to General; no bot or chat is deleted.",
+                            argument_schema={"type": "object", "required": ["department"], "properties": {"department": {"type": "string"}}},
+                            audit_label="bots.departments.delete", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **org_common),
+        AppActionDefinition(id=DEPT_MOVE_BOT_ACTION_ID, title="Move a bot to a department",
+                            description="Move one bot into a department, or to General with department \"General\".",
+                            argument_schema={"type": "object", "required": ["bot_id", "department"], "properties": {**bot_ref, "department": {"type": "string"}}},
+                            audit_label="bots.departments.move_bot", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **org_common),
+        AppActionDefinition(id=GROUP_CREATE_ACTION_ID, title="Make a group chat",
+                            description="Make a group chat with some of the user's bots. A plain message goes to a bot a model picks (Auto); @mentions pick who answers.",
+                            argument_schema={"type": "object", "required": ["bots"], "properties": {
+                                "bots": bot_list, "name": {"type": "string", "description": "Optional; named after its bots otherwise."},
+                                "department": {"type": "string"}}},
+                            audit_label="bots.groups.create", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=False, **org_common),
+        AppActionDefinition(id=GROUP_UPDATE_ACTION_ID, title="Change a group chat",
+                            description="Rename a group chat, move it to a department, set its bots, who answers a plain message (a bot's name, auto, everyone or mentions), turns each bot takes per message (1-5), or its shared instructions.",
+                            argument_schema={"type": "object", "required": ["group_id"], "properties": {
+                                **group_ref, "name": {"type": "string"}, "department": {"type": "string"}, "bots": bot_list,
+                                "answers": {"type": "string"}, "turns_per_member": {"type": "integer", "minimum": 1, "maximum": 5},
+                                "shared_instructions": {"type": "string"}}},
+                            audit_label="bots.groups.update", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **org_common),
+        AppActionDefinition(id=GROUP_DELETE_ACTION_ID, title="Delete a group chat",
+                            description="Delete a group chat and its messages after the user confirms. The bots are not deleted.",
+                            argument_schema={"type": "object", "required": ["group_id"], "properties": group_ref},
+                            audit_label="bots.groups.delete", access_class=CapabilityAccess.DESTRUCTIVE.value, confirmation_rule="operation_bound", idempotent=False, **org_common),
+        AppActionDefinition(id=GROUP_SEND_ACTION_ID, title="Post in a group chat",
+                            description="Post a message in a group chat as the user; the bots it is for answer there in turn (mention them with @Name).",
+                            argument_schema={"type": "object", "required": ["group_id", "text"], "properties": {**group_ref, "text": {"type": "string"}}},
+                            audit_label="bots.groups.send", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=False, **org_common),
         AppActionDefinition(id=BOT_DELETE_ACTION_ID, title="Delete a bot",
                             description="Delete one of the user's bots after they confirm. Its chats go to the archive; its computer's files are kept.",
                             argument_schema={"type": "object", "required": ["bot_id"], "properties": bot_ref},

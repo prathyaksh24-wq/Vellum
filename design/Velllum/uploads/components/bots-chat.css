@@ -234,3 +234,16 @@
 .bot-chat.simple-composer .bm-hr .bc-model-chip{width:36px;height:36px;padding:0;justify-content:center;border-radius:50%}
 .bot-chat.simple-composer .bm-hr .bc-model-chip .t,.bot-chat.simple-composer .bm-hr .bc-model-chip svg:last-child{display:none}
 .bot-chat.simple-composer .bm-hr .bc-model-chip img{width:18px;height:18px}
+
+/* A bot asking before it sends (SendCard), after OpenMausBot's send card */
+.bc-send{align-self:stretch;max-width:640px;border:1px solid color-mix(in srgb,var(--bc-blue) 40%,transparent);border-radius:16px;background:var(--bc-card);padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.bc-send-head{font-size:15px;font-weight:600;color:var(--txt)}
+.bc-send-sub{font-size:13px;line-height:18px;color:var(--bc-ink2)}
+.bc-send-call span{display:block;font:11px/16px var(--font-m,monospace);color:var(--bc-ink3);margin-top:4px}
+.bc-send-call pre{margin:2px 0 0;max-height:160px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px;background:color-mix(in srgb,var(--txt) 5%,transparent);padding:8px 10px;font:12.5px/1.5 var(--font-m,monospace);color:var(--txt)}
+.bc-send-err{font-size:13px;color:var(--danger,#ff6b6b)}
+.bc-send-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
+.bc-send-actions button{height:32px;border-radius:999px;padding:0 14px;font-size:13px;font-weight:500;cursor:pointer;border:0}
+.bc-send-quiet{background:color-mix(in srgb,var(--txt) 8%,transparent);color:var(--txt)}
+.bc-send-primary{background:var(--bc-blue);color:#fff}
+.bc-send-actions button:disabled{opacity:.5;cursor:default}

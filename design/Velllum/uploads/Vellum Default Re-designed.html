@@ -128,11 +128,18 @@
 <script src="components/agent-catalog.js"></script>
 <script src="components/bot-face.js"></script>
 <script src="api/bots.js"></script>
+<script src="api/bot-settings.js"></script>
+<script src="api/bot-apps.js"></script>
+<script src="api/bot-mcp.js"></script>
+<script src="api/bot-routines.js"></script>
+<script src="api/bot-org.js"></script>
 <script src="api/engines.js"></script>
 <script src="api/github.js"></script>
 <script src="api/providers.js"></script>
 <script src="api/inbox.js"></script>
 <script type="text/babel" data-presets="react" src="components/bots-shell.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/bots-mcp.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/bots-apps.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/bot-panel.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/bots-chat.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/inbox-panel.jsx"></script>
@@ -3184,14 +3191,20 @@ window.__VellumModuleLoader__.load({id:'@vellum/ui-analytics', factory(){ return
 }}; }});
 // The user's approval for one plugin_manager call. The agent's tool call waits on it.
 const HarnessApprovals = () => {
-  const approvals = window.VellumHarness.useApprovals();
+  const all = window.VellumHarness.useApprovals();
   const [busy, setBusy] = useState('');
+  // A bot's send shows in its own chat when that chat is open (bots-chat.jsx SendCard); this box takes the rest.
+  const [, setShownTick] = useState(0);
+  useEffect(() => { const tick = () => setShownTick(n => n + 1); window.addEventListener('vellum-bot-sends-shown', tick); return () => window.removeEventListener('vellum-bot-sends-shown', tick); }, []);
+  const approvals = all.filter(a => !(window.VellumBotSends && window.VellumBotSends.shown(a.id)));
   if (!approvals.length) return null;
   const item = approvals[0];
   const details = item.details || {};
   const decide = approved => { setBusy(item.id); window.VellumHarness.decide(item.id, approved).catch(() => {}).finally(() => setBusy('')); };
   // provider: an AI account's own app (Claude, Codex, an ACP agent) asking to edit a file or use a tool.
   const computer = details.kind === 'computer_use', terminal = details.kind === 'terminal', provider = details.kind === 'provider';
+  // send: a bot sending through a connected app or MCP server (backend agent/bots/outbound.py), after OpenMausBot's send card.
+  const send = details.kind === 'bot_send';
   const allowAllCommands = () => API.appActions.dispatch({action_id:'terminal.approval.set', arguments:{mode:'full'}}, {source:'ui'}).then(receipt => {
     if (receipt?.status !== 'applied') throw new Error('Command approval could not be changed.');
     window.dispatchEvent(new CustomEvent('vellum:terminal-approval', {detail:{mode:'full'}}));
@@ -3202,17 +3215,20 @@ const HarnessApprovals = () => {
       <h3>{item.title}</h3>
       <div className="harness-approval-body">
         {!terminal && details.description && <p>{details.description}</p>}
+        {send && Array.isArray(details.calls) && details.calls.map((c, i) => <React.Fragment key={i}><p className="harness-approval-files">{c.tool}</p><pre>{c.arguments}</pre></React.Fragment>)}
+        {send && details.more > 0 && <p className="harness-approval-files">{'+' + details.more + ' more'}</p>}
         {terminal && <React.Fragment><pre className="confirm-command">{details.command}</pre><p className="harness-approval-note">{details.description && details.description.startsWith('Install') ? details.description : `Runs in ${details.cwd} with ${details.shell}.`}</p></React.Fragment>}
         {details.runsHostCode && <p className="harness-approval-warn">This plugin includes code that runs in Vellum's backend with full access.</p>}
         {details.patch && <pre>{details.patch}</pre>}
         {computer && details.command && <pre>{['agent-desktop', details.headed ? '--headed' : '', details.command, ...(details.args || [])].filter(Boolean).join(' ')}</pre>}
         {Array.isArray(details.files) && details.files.length > 0 && <p className="harness-approval-files">{details.files.join(' · ')}</p>}
-        {!terminal && <p className="harness-approval-note">{provider ? 'Asked because of the approval setting under the message box.' : computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>}
+        {!terminal && <p className="harness-approval-note">{send ? 'Asked because ' + (details.bot_name || 'this bot') + '’s Sending on your behalf is set to Ask every time. Change it in its settings › Access.' : provider ? 'Asked because of the approval setting under the message box.' : computer ? 'Stand it down any time in Settings › Computer use.' : 'Applies to every chat and stays after restart. You can turn it off later in Plugins or by asking Vellum.'}</p>}
       </div>
       <div className="au-confirm-actions">
-        <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy === item.id} onClick={() => decide(false)}>{terminal ? "Don't run" : 'Deny'}</button>
-        <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal || provider ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>
-        <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>{terminal ? 'Run' : 'Approve'}</button>
+        <button type="button" className="btn" data-dialog-initial-focus="" disabled={busy === item.id} onClick={() => decide(false)}>{terminal ? "Don't run" : send ? "Don't send" : 'Deny'}</button>
+        {!send && <button type="button" className="btn" disabled={busy === item.id} data-tip={terminal || provider ? 'Run every command without asking. Change it back with the approval button under the message box.' : computer ? 'Approve this and give computer use full access. Turn it off in Settings › Computer use.' : 'Approve this and let Vellum change itself without asking. Turn it off in Settings › Self-changes.'} onClick={allowAll}>Always allow</button>}
+        {send && Array.isArray(details.allow_keys) && details.allow_keys.length > 0 && window.VellumBotSends && <button type="button" className="btn" disabled={busy === item.id} data-tip={'Send this and stop asking ' + (details.bot_name || 'this bot') + ' about ' + details.allow_keys.join(', ') + '. Remove it in its settings › Access › Always allowed.'} onClick={() => { setBusy(item.id); window.VellumBotSends.alwaysAllow(item).catch(() => {}).finally(() => setBusy('')); }}>Always allow</button>}
+        <button type="button" className="btn primary" disabled={busy === item.id} onClick={() => decide(true)}>{terminal ? 'Run' : send ? 'Send' : 'Approve'}</button>
       </div>
     </div>
   </AutomationDialog>;
@@ -10166,6 +10182,37 @@ const [slashSkills, setSlashSkills] = useState([]);
       }).catch(() => { botLoadingRef.current[convo.id] = false; });
     });
   }, [shellMode, agentConvos, activeConvo]);
+  // A bot's routine posts its report into the bot's chat on the server (agent.bots.routines): bring new
+  // reports into the chats loaded here, so the next autosave carries them and the chat shows them.
+  const routineReportsRef = useRef({since:Date.now() - 10 * 60000, seen:{}});
+  useEffect(() => {
+    if (!FEATURE_FLAGS.realConversations || shellMode !== 'bots' || !window.VellumApi?.botRoutines) return;
+    let stopped = false;
+    const pull = () => window.VellumApi.botRoutines.list().then(data => {
+      const state = routineReportsRef.current;
+      const fresh = (data?.runs || []).filter(run => run.report?.state === 'posted' && run.report.threadId && !state.seen[run.id] && (run.finishedAt || 0) >= state.since);
+      fresh.forEach(run => {
+        state.seen[run.id] = true;
+        API.conversations.get(run.report.threadId).then(result => {
+          const record = result?.conversation;
+          if (stopped || !record) return;
+          const agentId = String(record.agent_id || run.botId), serverMessages = Array.isArray(record.messages) ? record.messages : [];
+          setAgentConvos(current => {
+            const list = current[agentId] || [];
+            const convo = list.find(c => c.id === record.id);
+            if (!convo) return {...current, [agentId]: [{id:record.id, title:record.title || 'Chat', when:'', model:record.model || '', reasoning_mode:record.reasoning_mode || '', updated_at:record.updated_at || '', messages:serverMessages, history_loaded:true}, ...list]};
+            const have = new Set((convo.messages || []).map(m => m.id));
+            const add = serverMessages.filter(m => m && m.routine && !have.has(m.id));
+            if (!add.length) return current;
+            return {...current, [agentId]: list.map(c => c.id === convo.id ? {...c, messages:[...(c.messages || []), ...add]} : c)};
+          });
+        }).catch(() => { state.seen[run.id] = false; });
+      });
+    }).catch(() => {});
+    pull();
+    const timer = setInterval(() => { if (document.visibilityState === 'visible') pull(); }, 15000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [shellMode]);
   // "@Bot" in a Vellum message hands the message to that bot and opens its chat in Bots mode.
   const handoffToBot = (reference, text, attach, opts = {}) => {
     const id = reference.id, label = reference.label || botDisplayName(availableAgents.find(a => a.id === id)?.name);
@@ -10212,9 +10259,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     }));
   };
   const streamBackendAgentReply = async (agent, convoId, assistantId, message, attachments = [], opts = {}) => {
-    const routedMessage = agent && agent.name && !agent.user && agent.id !== 'vellum'
-      ? `[Vellum UI context: the user is currently chatting in the ${agent.name} view. Answer normally and allow casual conversation. Use ${agent.name} as a specialist tool only when it is actually useful for this request.]\n\n${message}`
-      : message;
+    // Every bot, built-in or the user's own, answers with its own prompt and tools (backend agent/bots/kit.py).
+    const routedMessage = message;
     const completedSpotifyTools = new Set();
     const requestModel=opts.model || resolveModel((agentConvos[agent.id] || []).find(convo => convo.id === convoId)?.model || draftModels['bot:' + agent.id]);
     updateAgentTurn(agent.id,convoId,assistantId,m=>({...m,responseModel:responseModelSnapshot(requestModel,allModels)}));
@@ -12701,8 +12747,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 return {botId:bot.id, botName:botDisplayName(bot.name), convoId:convo.id, title:convo.title, at, state, status,
                   line:botStatusLine(state, last) || String(last?.text || last?.error || '').replace(/\s+/g, ' ').slice(0, 90)}; })}
               onOpenThread={thread => thread.botId ? openBotThread(thread.botId, thread.convoId) : null}
-              onOpenChat={id => runShellMotion('push-back', () => { setShellMode('vellum'); openChat(id); })}
-              onOpenAutomation={id => { const task = (automations || []).find(item => item.id === id); if (task) openTriggerInVellum(task); }}
+              onOpenChat={(id, botId) => botId ? openBotThread(botId, id) : null}
               onClose={() => setBotsInboxOpen(false)}/>}
             {view === 'chat' && <ChatView firstRun={!activeChat && !chats.some(item => !item.archived)} newThread={!activeChat && (draftFolder || (draftProjectId && projects.some(item => item.id === draftProjectId))) ? {folder:draftFolder || {name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat && draftFolder ? sendInFolder : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}

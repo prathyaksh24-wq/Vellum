@@ -159,11 +159,13 @@ def _specialist_directory_block() -> str:
 
         logging.getLogger(__name__).warning("specialist directory load failed: %s", exc)
         return ""
+    from agent.bots.kit import bots_directory_block
+    bots = bots_directory_block()
     if not entries:
-        return ""
+        return bots
     lines = ["## Specialist directory"]
     lines.extend(f"- {item['id']}: {item['description']}" for item in entries)
-    return "\n".join(lines)
+    return "\n".join(lines) + ("\n\n" + bots if bots else "")
 
 
 _prompt_assembly: ContextVar[dict | None] = ContextVar('vellum_prompt_assembly', default=None)
@@ -210,6 +212,9 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
         thread_id = config.get("configurable", {}).get("thread_id")
     if not thread_id:
         thread_id = get_settings().thread_id
+    from agent.bots.persona import current_bot
+    if current_bot():
+        return _assemble_bot_prompt(state, thread_id, current_bot(), runtime_model=runtime_model)
 
     from agent.personalization import fast_answers_enabled, personalization_instructions, use_personal_memory
     include_memory = use_personal_memory(_memory_query_from_user_message(_latest_user_query(state)))
@@ -422,6 +427,29 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
     conversation = _with_sent_times(list(state.get("messages", [])), local_now)
     after = max((i for i, m in enumerate(conversation, 1) if isinstance(m, HumanMessage)), default=len(conversation))
     return layers + conversation[:after] + tail + conversation[after:]
+
+
+def _assemble_bot_prompt(state, thread_id: str, bot: dict, *, runtime_model: str | None = None):
+    """A bot's prompt (agent.bots.kit): who it is, the user's words for it and its own memory. Vellum's
+    instructions, skills, connected-service notes and personal memory are Vellum's, not the bot's."""
+    from agent.bots.kit import bot_system_text
+    registry = get_provider_registry()
+    active_model = registry.resolve(runtime_model) if runtime_model is not None else registry.current_model()
+    if active_model is None:
+        raise ValueError(f"Unknown runtime model: {runtime_model}")
+    user_timezone = os.getenv("VELLUM_USER_TIMEZONE", "Asia/Kolkata")
+    local_now = datetime.now(ZoneInfo(user_timezone))
+    runtime_text = (f"Today is {local_now.date().isoformat()} ({user_timezone}). Each user message starts with [sent ...], "
+                    "the local date and time it was sent; the latest one is the current time. "
+                    f"You run on the model {active_model.id} ({active_model.label}).")
+    if active_model.tool_calling_compatibility == "unsupported":
+        runtime_text += " This model has no tools: do not claim to use any."
+    layers = [SystemMessage(content=bot_system_text(bot, runtime_text))]
+    from agent.llm.context import digest_message
+    summary = digest_message(_digest_with_archive(state.get("context_digest") or {}, thread_id))
+    if summary is not None:
+        layers.append(summary)
+    return layers + _with_sent_times(list(state.get("messages", [])), local_now)
 
 
 def _with_sent_times(messages: list, now: datetime) -> list:
@@ -1016,8 +1044,9 @@ def _all_runtime_tools() -> tuple[list[StructuredTool], set[str]]:
 def _runtime_tools_snapshot() -> tuple[list[StructuredTool], set[str]]:
     # Spotify's raw tools and skill belong to MusicAgent. Preserve other portables.
     portables = [tool for tool in portable_agent_tools() if not tool.name.startswith("spotify_")]
-    tools = [*core_tools(), *portables]
-    directly_visible = {"update_plan", "run_command", "dev_server", "conversation_history", "vellum_chats", "spotify_listening", "gmail_users_messages_send", "web_search", "delegate_to_agent", "app_action", "cronjob", "google_workspace_read", "plugins_list", "skills_list",
+    from agent.bots.kit import ask_bot_tool
+    tools = [*core_tools(), *portables, ask_bot_tool()]
+    directly_visible = {"ask_bot", "update_plan", "run_command", "dev_server", "conversation_history", "vellum_chats", "spotify_listening", "gmail_users_messages_send", "web_search", "delegate_to_agent", "app_action", "cronjob", "google_workspace_read", "plugins_list", "skills_list",
                         "context_status", "search_context", "decompress", "compress",
                         "harness_inspect", "plugin_manager", "workspace_files", "skill_view", "skill_manage", "hand_off"}
     deferred_names = {tool.name for tool in tools if tool.name not in directly_visible}
@@ -1917,8 +1946,18 @@ def _build_agent_runtime(
     return compiled
 
 
-def build_agent(model: str | None = None, reasoning_mode: Any = None):
+def _tools_for(plan):
+    """Vellum's tools, or a bot's own (agent.bots.kit): its allowed Vellum tools plus its bot-only ones."""
     tools, deferred_names = _all_runtime_tools()
+    if plan is None:
+        return tools, deferred_names
+    from agent.bots.kit import allowed, extra_tools
+    tools = [tool for tool in tools if allowed(tool.name, plan)] + extra_tools(plan[1])
+    return tools, {tool.name for tool in tools} & deferred_names
+
+
+def build_agent(model: str | None = None, reasoning_mode: Any = None, plan=None):
+    tools, deferred_names = _tools_for(plan)
     return _build_agent_runtime(
         llm=build_llm(model, reasoning_mode=reasoning_mode),
         tools=tools,
@@ -1928,8 +1967,8 @@ def build_agent(model: str | None = None, reasoning_mode: Any = None):
     )
 
 
-async def build_async_agent(model: str | None = None, reasoning_mode: Any = None):
-    tools, deferred_names = _all_runtime_tools()
+async def build_async_agent(model: str | None = None, reasoning_mode: Any = None, plan=None):
+    tools, deferred_names = _tools_for(plan)
     return _build_agent_runtime(
         llm=build_llm(model, reasoning_mode=reasoning_mode),
         tools=tools,
@@ -2001,6 +2040,11 @@ def apply_tool_search_config(overlay: dict[str, Any]) -> dict[str, Any]:
     return tool_search_status()
 
 
+def _plan_of(key: tuple) -> dict:
+    """The build argument for a bot's own tool set; nothing for Vellum's."""
+    return {} if len(key) < 3 else {"plan": (frozenset(key[2][0]), key[2][1])}
+
+
 class LazyAgent:
     """Cache LangGraph runtimes by model + reasoning mode so turn selection stays request-scoped."""
 
@@ -2010,13 +2054,17 @@ class LazyAgent:
         self._async_build_locks: dict[tuple[str, str | None], asyncio.Lock] = {}
 
     @staticmethod
-    def _model_key(model: str | None, reasoning_mode: Any = None) -> tuple[str, str | None]:
-        return (model or "__default__", reasoning_mode.value if reasoning_mode is not None else None)
+    def _model_key(model: str | None, reasoning_mode: Any = None) -> tuple:
+        from agent.bots.kit import toolset
+        plan = toolset()
+        key = (model or "__default__", reasoning_mode.value if reasoning_mode is not None else None)
+        # Vellum's runtime keeps its two-part key; a bot's adds its tool set, so each set gets its own graph.
+        return key if plan is None else (*key, (tuple(sorted(plan[0])), plan[1]))
 
     def _get(self, model: str | None = None, reasoning_mode: Any = None):
         key = self._model_key(model, reasoning_mode)
         if key not in self._agents:
-            self._agents[key] = build_agent(model, reasoning_mode=reasoning_mode)
+            self._agents[key] = build_agent(model, reasoning_mode=reasoning_mode, **_plan_of(key))
         return self._agents[key]
 
     def invalidate(self, model: str | None = None, reasoning_mode: Any = None) -> None:
@@ -2025,10 +2073,10 @@ class LazyAgent:
             self._async_agents.clear()
             self._async_build_locks.clear()
             return
-        key = self._model_key(model, reasoning_mode)
-        self._agents.pop(key, None)
-        self._async_agents.pop(key, None)
-        self._async_build_locks.pop(key, None)
+        key = self._model_key(model, reasoning_mode)[:2]
+        for cache in (self._agents, self._async_agents, self._async_build_locks):
+            for stale in [k for k in cache if k[:2] == key]:
+                cache.pop(stale, None)
 
     async def _aget(self, model: str | None = None, reasoning_mode: Any = None):
         key = self._model_key(model, reasoning_mode)
@@ -2049,7 +2097,7 @@ class LazyAgent:
         async with lock:
             target = self._async_agents.get(key)
             if target is None:
-                target = await build_async_agent(model, reasoning_mode=reasoning_mode)
+                target = await build_async_agent(model, reasoning_mode=reasoning_mode, **_plan_of(key))
                 self._async_agents[key] = target
                 loops[key] = loop
         return target
