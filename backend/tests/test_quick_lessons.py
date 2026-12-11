@@ -240,3 +240,11 @@ def test_the_name_the_user_saved_rides_along_and_rules_are_not_said_twice(tmp_pa
     block = _format_memory_packet(packet)
     assert "Preferred/professional name: Ravi." in block
     assert block.count(RULE) == 1 and block.count("addressed by their first name") == 1
+
+
+def test_a_stored_summary_drops_lines_the_prompt_already_carries(tmp_path):
+    from agent.memory.orchestrator import _norm, _safe_global_summary
+
+    store = SQLiteMemoryStore(tmp_path / "memory.db")
+    store.update_global_summary(f"- correction: {RULE}\n- fact: Lives near the sea.")
+    assert _safe_global_summary(store, skip={_norm(RULE)}) == "- fact: Lives near the sea."

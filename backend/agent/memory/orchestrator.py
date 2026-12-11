@@ -1738,7 +1738,12 @@ def _safe_global_summary(store: SQLiteMemoryStore, *, use_stored_fallback: bool 
     """``skip``: memories the prompt already carries (normalized text), so they are not said twice."""
     stored = store.global_summary().strip()
     if use_stored_fallback and stored and not _MEMORY_NOISE_RE.search(stored):
-        return stored
+        if not skip:
+            return stored
+        # A stored summary written as "- kind: text" lines drops the lines the prompt already carries.
+        kept = [line for line in stored.splitlines()
+                if _norm(re.sub(r"^\s*-\s*(?:[a-z_]+:\s*)?", "", line)) not in skip]
+        return "\n".join(kept).strip()
     shared = [item for item in _durable_memories(store.list_saved(scopes=["global", "user_profile", "shared"]))
               if _norm(str(item.get("text") or "")) not in skip]
     if shared:
