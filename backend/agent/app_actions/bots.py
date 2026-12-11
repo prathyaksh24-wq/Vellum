@@ -37,6 +37,9 @@ GROUP_CREATE_ACTION_ID = "bots.groups.create"
 GROUP_UPDATE_ACTION_ID = "bots.groups.update"
 GROUP_DELETE_ACTION_ID = "bots.groups.delete"
 GROUP_SEND_ACTION_ID = "bots.groups.send"
+SETTINGS_GET_ACTION_ID = "bots.settings.get"
+SETTINGS_UPDATE_ACTION_ID = "bots.settings.update"
+SETTINGS_ACTION_IDS = frozenset({SETTINGS_GET_ACTION_ID, SETTINGS_UPDATE_ACTION_ID})
 ORG_ACTION_IDS = frozenset({ORG_LIST_ACTION_ID, DEPT_CREATE_ACTION_ID, DEPT_UPDATE_ACTION_ID, DEPT_DELETE_ACTION_ID,
                             DEPT_MOVE_BOT_ACTION_ID, GROUP_CREATE_ACTION_ID, GROUP_UPDATE_ACTION_ID, GROUP_DELETE_ACTION_ID,
                             GROUP_SEND_ACTION_ID})
@@ -52,7 +55,7 @@ AI_ACTION_IDS = frozenset({AI_PROVIDERS_LIST_ACTION_ID, AI_PROVIDER_INSTALL_ACTI
 BOT_ACTION_IDS = frozenset({BOT_CREATE_ACTION_ID, BOT_UPDATE_ACTION_ID, BOT_CHIEF_SET_ACTION_ID,
                             BOT_PAUSE_ALL_ACTION_ID, BOT_DELETE_ACTION_ID, BOT_LIST_ACTION_ID,
                             ENGINES_LIST_ACTION_ID, ENGINES_UPDATE_ACTION_ID, ENGINES_IMPORT_ACTION_ID,
-                            INBOX_LIST_ACTION_ID, INBOX_MARK_ACTION_ID}) | AI_ACTION_IDS | ROUTINE_ACTION_IDS | ORG_ACTION_IDS
+                            INBOX_LIST_ACTION_ID, INBOX_MARK_ACTION_ID}) | AI_ACTION_IDS | ROUTINE_ACTION_IDS | ORG_ACTION_IDS | SETTINGS_ACTION_IDS
 BOT_CONFIRMED_ACTION_IDS = frozenset({BOT_DELETE_ACTION_ID, AI_PROVIDER_INSTALL_ACTION_ID, GROUP_DELETE_ACTION_ID})
 _UPDATABLE = ("name", "job", "instructions", "face", "engine", "model", "reasoning", "approval", "paused", "pinned", "role")
 _ENGINE_ALIASES = {"claude": "claude", "claude code": "claude", "claude-code": "claude", "codex": "codex", "openai codex": "codex"}
@@ -172,6 +175,8 @@ def execute_bot_action(action_id: str, arguments: dict[str, Any], context: AppAc
         return _engine_action(action_id, arguments)
     if action_id in AI_ACTION_IDS:
         return _ai_action(action_id, arguments)
+    if action_id in SETTINGS_ACTION_IDS:
+        return _settings_action(action_id, arguments)
     from agent.bots import BotError
     store = _store()
     try:
@@ -543,6 +548,31 @@ def _org_action(action_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
     raise BotActionError("ACTION_UNAVAILABLE", f"{action_id} is unavailable.", unavailable=True)
 
 
+def _settings_action(action_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    # Bots Settings shared by every bot on this computer (the same store the Settings page saves to).
+    from agent.bots.place import PlaceError, place_store
+    store = place_store()
+    if action_id == SETTINGS_GET_ACTION_ID:
+        settings = store.get()
+        settings["profile"] = {**settings["profile"], "photo": bool(settings["profile"].get("photo"))}
+        return {"changed": False, "settings": settings, "_target_kind": "bots_settings", "_target_id": "this_computer",
+                "_message": "Bots Settings for this computer."}
+    patch = arguments.get("settings")
+    if not isinstance(patch, dict) or not patch:
+        raise BotActionError("BAD_VALUE", "Send the settings to change, by section.")
+    if "photo" in (patch.get("profile") or {}):
+        raise BotActionError("BAD_VALUE", "Your photo is chosen in Settings, not here.")
+    try:
+        saved = store.patch(patch)
+    except PlaceError as error:
+        raise BotActionError(error.code, str(error)) from error
+    if "computer" in patch:
+        from agent.bots.this_computer import apply_place
+        apply_place(saved)
+    changed = ", ".join(f"{section}.{key}" for section, fields in patch.items() for key in fields)
+    return {"changed": True, "_target_kind": "bots_settings", "_target_id": "this_computer", "_message": f"Saved {changed}."}
+
+
 def _changed(bot: dict[str, Any], message: str) -> dict[str, Any]:
     return {"changed": True, "bots_changed": True, "bot": {key: bot.get(key) for key in ("id", "name", "job", "chief", "paused")},
             "_target_kind": "bot", "_target_id": bot["id"], "_message": message}
@@ -559,6 +589,7 @@ def bot_action_definitions() -> list[AppActionDefinition]:
     routines_common = {**common, "owner": "bots", "ui_reference": "bots.automations"}
     routine_ref = {"routine_id": {"type": "string", "description": "The routine's id or its name."}}
     org_common = {**common, "owner": "bots", "ui_reference": "bots.organisation"}
+    settings_common = {**common, "owner": "bots", "ui_reference": "settings"}
     bot_list = {"type": "array", "items": {"type": "string"}, "description": "Bot names or ids."}
     group_ref = {"group_id": {"type": "string", "description": "The group chat's id or its name."}}
     schedule = {"type": "object", "required": ["type"], "properties": {
@@ -685,6 +716,26 @@ def bot_action_definitions() -> list[AppActionDefinition]:
                             description="Delete a routine and its run history. It applies at once.",
                             argument_schema={"type": "object", "required": ["routine_id"], "properties": {**bot_ref, **routine_ref}},
                             audit_label="bots.routines.delete", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **routines_common),
+        AppActionDefinition(id=SETTINGS_GET_ACTION_ID, title="Read Bots Settings",
+                            description="Settings shared by every bot on this computer: About you and Rules for every bot, effort for new bots, limits, "
+                                        "data cleanup, this computer's name, keep awake and always-on home.",
+                            argument_schema={"type": "object", "required": [], "properties": {}}, audit_label="bots.settings.get",
+                            access_class=CapabilityAccess.READ.value, confirmation_rule="none", idempotent=True, **settings_common),
+        AppActionDefinition(id=SETTINGS_UPDATE_ACTION_ID, title="Change Bots Settings",
+                            description="Change settings shared by every bot, by section: profile {name, email, aboutMe, rules}; newBots {effort: null, low, "
+                                        "medium or high}; limits {groupTurnMinutes 1-120, toolMinutes 1-120, parallel 1-32}; data {deleteOldLogs, limitLogs}; "
+                                        "computer {name, keepAwake, alwaysOn}. Only the fields sent change.",
+                            argument_schema={"type": "object", "required": ["settings"], "properties": {"settings": {"type": "object", "properties": {
+                                "profile": {"type": "object", "properties": {"name": {"type": "string"}, "email": {"type": "string"},
+                                            "aboutMe": {"type": "string"}, "rules": {"type": "string"}}},
+                                "newBots": {"type": "object", "properties": {"effort": {"enum": [None, "low", "medium", "high"]}}},
+                                "limits": {"type": "object", "properties": {"groupTurnMinutes": {"type": "integer", "minimum": 1, "maximum": 120},
+                                           "toolMinutes": {"type": "integer", "minimum": 1, "maximum": 120},
+                                           "parallel": {"type": "integer", "minimum": 1, "maximum": 32}}},
+                                "data": {"type": "object", "properties": {"deleteOldLogs": {"type": "boolean"}, "limitLogs": {"type": "boolean"}}},
+                                "computer": {"type": "object", "properties": {"name": {"type": "string"}, "keepAwake": {"type": "boolean"},
+                                             "alwaysOn": {"type": "boolean"}}}}}}},
+                            audit_label="bots.settings.update", access_class=CapabilityAccess.WRITE.value, confirmation_rule="none", idempotent=True, **settings_common),
         AppActionDefinition(id=ORG_LIST_ACTION_ID, title="List departments and group chats",
                             description="The user's bot departments (their bots and shared instructions), the bots in General, and every group chat: its bots, department and who answers a plain message.",
                             argument_schema={"type": "object", "required": [], "properties": {}}, audit_label="bots.org.list",

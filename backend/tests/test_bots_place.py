@@ -139,3 +139,15 @@ def test_keep_awake_turns_on_and_off():
     keeper = this_computer.KeepAwake()
     assert keeper.set(True) is True or keeper.error
     assert keeper.set(False) is False
+
+
+def test_vellum_can_read_and_change_bots_settings_through_app_actions(settings):
+    from agent.app_actions.bots import BotActionError, bot_action_definitions, execute_bot_action
+    ids = {action.id for action in bot_action_definitions()}
+    assert {"bots.settings.get", "bots.settings.update"} <= ids
+    result = execute_bot_action("bots.settings.update", {"settings": {"limits": {"parallel": 4}, "profile": {"rules": "Be brief."}}}, None)
+    assert result["changed"] and settings.get()["limits"]["parallel"] == 4
+    read = execute_bot_action("bots.settings.get", {}, None)
+    assert read["settings"]["profile"]["rules"] == "Be brief." and read["settings"]["profile"]["photo"] is False
+    with pytest.raises(BotActionError):
+        execute_bot_action("bots.settings.update", {"settings": {"limits": {"parallel": 99}}}, None)

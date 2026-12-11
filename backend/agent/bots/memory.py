@@ -38,9 +38,12 @@ def bot_home(bot_id: str) -> Path:
     clean = re.sub(r"[^a-zA-Z0-9_-]", "", str(bot_id))[:80]
     if not clean:
         raise MemoryError_("BAD_BOT", "Unknown bot.")
-    folder = workspace_root() / "data" / "bots" / clean / "workspace"
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder
+    base = os.path.realpath(workspace_root() / "data" / "bots")
+    folder = os.path.realpath(os.path.join(base, clean, "workspace"))
+    if not folder.startswith(base + os.sep):  # stays inside data/bots
+        raise MemoryError_("BAD_BOT", "Unknown bot.")
+    os.makedirs(folder, exist_ok=True)
+    return Path(folder)
 
 
 def _now_ms() -> int:
@@ -62,7 +65,11 @@ class BotMemory:
         file = name.removeprefix("memory/")
         if not _NAME.match(file) or file == INDEX:
             raise MemoryError_("BAD_NAME", "A topic file is a lowercase name ending in .md.")
-        return self.topics_dir / file
+        base = os.path.realpath(self.topics_dir)
+        path = os.path.realpath(os.path.join(base, file))
+        if not path.startswith(base + os.sep):  # stays inside this bot's memory folder
+            raise MemoryError_("BAD_NAME", "A topic file is a lowercase name ending in .md.")
+        return Path(path)
 
     @staticmethod
     def _read(path: Path) -> str:
