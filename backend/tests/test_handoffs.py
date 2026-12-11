@@ -546,3 +546,26 @@ def test_learning_that_never_finished_stops_showing_as_saving(store):
         db.execute("UPDATE handoffs SET created_at='2026-01-01T00:00:00+00:00' WHERE id=?", (handoff_id,))
         db.commit()
     assert handoffs.handoff(handoff_id)["learn_state"] == "stopped"
+
+
+def test_hand_off_answers_reach_the_chat_stream(monkeypatch):
+    """The chat shows what streams: a coding agent's answer, and the answer when every model stopped, must stream
+    like any model's (they used to send no events, and the chat said "No response.")."""
+    import asyncio
+    from agent import handoff_agent
+    from agent.api import _is_primary_chat_model_stream_event
+
+    async def run_handoff(model, messages, config):
+        assert config["configurable"]["thread_id"] == "chat-9"
+        return AIMessage(content="The top story is X.", response_metadata={"vellum_agent_steps": []})
+
+    monkeypatch.setattr(handoff_agent, "run_handoff", run_handoff)
+    config = {"configurable": {"thread_id": "chat-9"}, "metadata": {"langgraph_node": "agent"}}
+
+    async def streamed(model):
+        return "".join([str(event["data"]["chunk"].content) async for event in
+                        model.astream_events([HumanMessage(content="x")], config, version="v2")
+                        if event["event"] == "on_chat_model_stream" and _is_primary_chat_model_stream_event(event)])
+
+    assert asyncio.run(streamed(handoff_agent.CodingAgentModel("cli/claude/x"))) == "The top story is X."
+    assert asyncio.run(streamed(handoff_agent.GaveUpModel([("m", "rate limited")], "Gemma"))).startswith("I couldn't finish this.")

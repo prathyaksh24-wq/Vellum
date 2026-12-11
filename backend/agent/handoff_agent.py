@@ -9,10 +9,13 @@ learned skill can name them. An error, a sign-out or an empty reply raises, and 
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import threading
 from typing import Any
 
+from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk
+from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
 TURN_SECONDS = 600
 HISTORY_TURNS = 10
@@ -148,31 +151,96 @@ def ask_agent(model: str, prompt: str) -> str:
     return _text(reply)
 
 
-class CodingAgentModel:
-    """Looks like a chat model to the graph: one call runs the agent's whole turn and returns its answer."""
+_CALL_CONFIG: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar("vellum_handoff_config", default=None)
 
-    def __init__(self, model: str) -> None:
-        self.model = model
 
-    def bind_tools(self, *_args, **_kwargs) -> "CodingAgentModel":
+def _graph_config() -> dict[str, Any]:
+    """The config of the call in progress (its thread id names the chat the agent works for)."""
+    if _CALL_CONFIG.get():
+        return _CALL_CONFIG.get() or {}
+    try:
+        from langgraph.config import get_config
+
+        return get_config() or {}
+    except Exception:  # noqa: BLE001 - called outside a graph run
+        return {}
+
+
+class _OneAnswerModel(BaseChatModel):
+    """A real chat model to LangChain, so the chat streams its answer like any other model's (a plain object
+    sends no stream events, and the chat showed "No response." while the answer sat in the history)."""
+
+    def bind_tools(self, *_args, **_kwargs) -> "_OneAnswerModel":
         return self
 
-    def invoke(self, messages, config=None, **_kwargs) -> AIMessage:
-        return _run(run_handoff(self.model, messages, config))
+    # LangChain does not hand the call's config to _generate: keep it for the length of the call.
+    def invoke(self, input, config=None, **kwargs):
+        token = _CALL_CONFIG.set(config)
+        try:
+            return super().invoke(input, config, **kwargs)
+        finally:
+            _CALL_CONFIG.reset(token)
 
-    async def ainvoke(self, messages, config=None, **_kwargs) -> AIMessage:
-        return await run_handoff(self.model, messages, config)
+    async def ainvoke(self, input, config=None, **kwargs):
+        token = _CALL_CONFIG.set(config)
+        try:
+            return await super().ainvoke(input, config, **kwargs)
+        finally:
+            _CALL_CONFIG.reset(token)
 
-    async def astream(self, messages, config=None, **_kwargs):
-        message = await run_handoff(self.model, messages, config)
-        yield AIMessageChunk(content=message.content, response_metadata=message.response_metadata)
+    async def astream(self, input, config=None, **kwargs):
+        token = _CALL_CONFIG.set(config)
+        try:
+            async for chunk in super().astream(input, config, **kwargs):
+                yield chunk
+        finally:
+            _CALL_CONFIG.reset(token)
+
+    async def _answer(self, messages: list[Any]) -> AIMessage:
+        raise NotImplementedError
+
+    def _generate(self, messages, stop=None, run_manager=None, **_kwargs) -> ChatResult:
+        return ChatResult(generations=[ChatGeneration(message=_run(self._answer(messages)))])
+
+    async def _agenerate(self, messages, stop=None, run_manager=None, **_kwargs) -> ChatResult:
+        return ChatResult(generations=[ChatGeneration(message=await self._answer(messages))])
+
+    async def _astream(self, messages, stop=None, run_manager=None, **_kwargs):
+        message = await self._answer(messages)
+        chunk = ChatGenerationChunk(message=AIMessageChunk(content=message.content, response_metadata=message.response_metadata))
+        if run_manager is not None:
+            await run_manager.on_llm_new_token(str(message.content), chunk=chunk)
+        yield chunk
 
 
-class GaveUpModel:
+class CodingAgentModel(_OneAnswerModel):
+    """One call runs the coding agent's whole turn and returns its answer."""
+
+    model: str
+
+    def __init__(self, model: str, **kwargs: Any) -> None:
+        super().__init__(model=model, **kwargs)
+
+    @property
+    def _llm_type(self) -> str:
+        return "vellum-coding-agent"
+
+    async def _answer(self, messages: list[Any]) -> AIMessage:
+        return await run_handoff(self.model, list(messages), _graph_config())
+
+
+class GaveUpModel(_OneAnswerModel):
     """Every model in the chain failed: the turn ends with what was tried, instead of guessing."""
 
-    def __init__(self, tried: list[tuple[str, str]], local: str) -> None:
-        self.tried, self.local = tried, local
+    tried: list[tuple[str, str]]
+    local: str
+
+    def __init__(self, tried: list[tuple[str, str]], local: str, **kwargs: Any) -> None:
+        super().__init__(tried=list(tried), local=local, **kwargs)
+
+    @property
+    def _llm_type(self) -> str:
+        return "vellum-gave-up"
 
     def answer(self) -> AIMessage:
         from agent import handoffs
@@ -183,15 +251,5 @@ class GaveUpModel:
                 "another hand-off model in Settings › Memory.")
         return AIMessage(content=text, response_metadata={"vellum_gave_up": True})
 
-    def bind_tools(self, *_args, **_kwargs) -> "GaveUpModel":
-        return self
-
-    def invoke(self, messages, config=None, **_kwargs) -> AIMessage:
+    async def _answer(self, messages: list[Any]) -> AIMessage:
         return self.answer()
-
-    async def ainvoke(self, messages, config=None, **_kwargs) -> AIMessage:
-        return self.answer()
-
-    async def astream(self, messages, config=None, **_kwargs):
-        message = self.answer()
-        yield AIMessageChunk(content=message.content, response_metadata=message.response_metadata)

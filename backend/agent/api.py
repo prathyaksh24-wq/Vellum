@@ -4231,7 +4231,8 @@ def _is_primary_chat_model_stream_event(event: dict[str, Any]) -> bool:
     node = (event.get('metadata') or {}).get('langgraph_node')
     # Specialist synthesis and compaction also use RoutedChatModel. Their
     # structured/internal output is tool evidence, never the main answer stream.
-    return (not name or name == "RoutedChatModel") and node in {None, 'agent', 'final_answer'}
+    # A hand-off to a coding agent, and the answer when every hand-off model stopped, are models of their own.
+    return (not name or name in {"RoutedChatModel", "CodingAgentModel", "GaveUpModel"}) and node in {None, 'agent', 'final_answer'}
 
 
 def _chunk_tool_call_chunks(chunk: Any) -> list[dict[str, Any]]:
