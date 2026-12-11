@@ -416,7 +416,16 @@ def handoff(handoff_id: str) -> dict[str, Any] | None:
         skill = learned_skill(data["skill"])
         data["skill_title"] = skill["title"] if skill else data["skill"]  # "covered": an installed skill's name
     data["model_label"] = label(data["model"])
+    if data["learn_state"] == "pending" and _older_than(data["created_at"], minutes=20):
+        data["learn_state"] = "stopped"  # the turn never finished (stopped, or the app closed): nothing is coming
     return data
+
+
+def _older_than(stamp: str, *, minutes: int) -> bool:
+    try:
+        return datetime.now(timezone.utc) - datetime.fromisoformat(stamp) > timedelta(minutes=minutes)
+    except (TypeError, ValueError):
+        return False
 
 
 def switch(handoff_id: str, model: str) -> None:
@@ -446,7 +455,7 @@ def transcript(messages: list[Any], limit: int = 9000) -> str:
         kind = getattr(message, "type", "")
         content = str(getattr(message, "content", "") or "")
         if kind in {"human", "user"}:
-            lines = [f"User: {content[:600]}"] if not str(getattr(message, "id", "")).startswith("steer-") else [*lines, f"User: {content[:300]}"]
+            lines = [f"User: {content[:1500]}"] if not str(getattr(message, "id", "")).startswith("steer-") else [*lines, f"User: {content[:300]}"]
         elif kind == "ai":
             for call in getattr(message, "tool_calls", None) or []:
                 lines.append(f"Tool call {_call_name(call)}: {json.dumps(call.get('args') or {}, default=str)[:500]}")
@@ -585,15 +594,20 @@ def finished(messages: list[Any]) -> bool:
     """Whether the model that took over ended on a working step: a turn whose last tool call failed (it gave
     up, or asked the user what to do next) shows no way that works, so it teaches nothing."""
     handed = False
-    last = None
+    ok = True  # no tool step at all: judged by acted() instead
     for message in _turn_messages(messages):
         metadata = getattr(message, "response_metadata", None) or {}
         if metadata.get("vellum_gave_up"):
             return False
         handed = handed or bool(metadata.get("vellum_handoff"))
-        if handed and getattr(message, "type", "") == "tool":
-            last = message
-    return last is None or not _failed(last)
+        if not handed:
+            continue
+        if getattr(message, "type", "") == "tool":
+            ok = not _failed(message)
+        steps = metadata.get("vellum_agent_steps") or []
+        if steps:  # a coding agent's own steps: they come after whatever the model before it tried
+            ok = not steps[-1].get("failed")
+    return ok
 
 
 def acted(messages: list[Any]) -> bool:
@@ -605,12 +619,15 @@ def _handoff_calls(messages: list[Any]) -> list[str]:
     """Every tool the model that took over called in this turn, by name, once each."""
     names: list[str] = []
     handed = False
-    for message in _turn_messages(messages):
+    turn = _turn_messages(messages)
+    failed_ids = {str(getattr(message, "tool_call_id", "")) for message in turn if _failed(message)}
+    for message in turn:
         metadata = getattr(message, "response_metadata", None) or {}
         handed = handed or bool(metadata.get("vellum_handoff"))
         if getattr(message, "type", "") != "ai" or not handed:
             continue
-        calls = [(_call_name(call), call.get("args") or {}) for call in getattr(message, "tool_calls", None) or []]
+        calls = [(_call_name(call), call.get("args") or {}) for call in getattr(message, "tool_calls", None) or []
+                 if str(call.get("id") or "") not in failed_ids]  # a call that failed shows no tool the skill needs
         calls += [(str(step.get("name") or ""), step.get("arguments") or {}) for step in metadata.get("vellum_agent_steps") or []
                   if not step.get("failed")]
         for name, args in calls:

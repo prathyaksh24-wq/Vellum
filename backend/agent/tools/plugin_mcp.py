@@ -107,6 +107,11 @@ def connected_services_context(refresh: bool = False) -> str:
 
 def requested_plugins(query: str, *, references: list[dict] = ()) -> list[dict]:
     """Resolve user-selected or explicitly named identities against PluginRegistry."""
+    from agent.agents.base import user_query_text
+
+    # Only the user's own words: Vellum's notes after them (such as "Computer use mode is enabled") never name
+    # a plugin, or every message in computer use mode would count as asking for Computer Use and refuse web search.
+    query = user_query_text(query)
     registry = get_plugin_registry()
     requested = {str(ref.get('owner_plugin_id') or ref.get('id') or '')
                  for ref in references if ref.get('kind') in {'plugin', 'app', 'mcp'}}

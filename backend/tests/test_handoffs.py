@@ -523,3 +523,26 @@ def test_a_turn_that_ended_on_a_failed_step_teaches_nothing(store):
     assert not handoffs.finished(messages) and handoffs.finished(_solved(handoff_id))
     assert handoffs.learn(handoff_id, messages, model="free/model", ask=lambda s, u: SKILL_REPLY) == ""
     assert handoffs.handoff(handoff_id)["learn_state"] == "skipped" and handoffs.learned_skills() == []
+
+
+def test_a_coding_agent_that_finished_after_a_stuck_model_counts_as_finished(store):
+    handoff_id, _ = handoffs.begin("t1", "h1", model="free/model", reason="using the computer", shared=[], kept=[])
+    blocked = ToolMessage(content=json.dumps({"ok": False, "error": "Use the computer first."}), tool_call_id="w", status="error")
+    messages = [HumanMessage(content="find the top Hacker News story", id="h1"),
+                AIMessage(content="", response_metadata={"vellum_handoff": handoff_id}, tool_calls=[{"name": "web_search", "args": {}, "id": "w"}]),
+                blocked,
+                AIMessage(content="The top story is X.", response_metadata={"vellum_handoff": handoff_id, "vellum_handoff_try": 1,
+                          "vellum_agent_steps": [{"name": "agent_desktop", "arguments": {"command": "launch"}}, {"name": "agent_desktop", "arguments": {}}]})]
+    assert handoffs.finished(messages)
+    failed_last = [*messages[:3], AIMessage(content="Couldn't.", response_metadata={"vellum_handoff": handoff_id,
+                   "vellum_agent_steps": [{"name": "agent_desktop", "arguments": {}, "failed": True}]})]
+    assert not handoffs.finished(failed_last)
+
+
+def test_learning_that_never_finished_stops_showing_as_saving(store):
+    handoff_id, _ = handoffs.begin("t1", "h1", model="free/model", reason="r", shared=[], kept=[])
+    assert handoffs.handoff(handoff_id)["learn_state"] == "pending"
+    with handoffs.closing(handoffs._connect()) as db:
+        db.execute("UPDATE handoffs SET created_at='2026-01-01T00:00:00+00:00' WHERE id=?", (handoff_id,))
+        db.commit()
+    assert handoffs.handoff(handoff_id)["learn_state"] == "stopped"

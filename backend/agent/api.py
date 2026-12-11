@@ -4861,9 +4861,12 @@ def _agent_message_for_runtime_mode(clean_message: str) -> str:
         "Computer use mode is enabled. When the user's message asks for something "
         "on the computer, do it on screen with agent_desktop or browser tools, even "
         "when you could answer directly, and verify each step; ask for a missing "
-        "runtime permission instead of pretending the action happened. Requests that "
-        "do not involve the screen (questions, automations, settings) are handled "
-        "normally with their own tools.]"
+        "runtime permission instead of pretending the action happened. When a task on "
+        "screen needs a web page, use Vellum's own browser (computer_use with "
+        "mode='browser'), not a desktop browser, unless the user names one. "
+        "When the task is done, close any app or window you opened for it, unless the "
+        "user asked to open it or keep it. Requests that do not involve the screen "
+        "(questions, automations, settings) are handled normally with their own tools.]"
     )
 
 
