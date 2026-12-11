@@ -57,6 +57,16 @@ def no_real_gh_login():
 
 
 @pytest.fixture(autouse=True)
+def private_learning_signals(tmp_path_factory):
+    """Edits, ratings and hand-offs record learning signals; tests never write the user's real ones."""
+    from agent.memory import signals
+    real = signals.DB_PATH
+    signals.DB_PATH = tmp_path_factory.mktemp("signals") / "signals.db"
+    yield
+    signals.DB_PATH = real
+
+
+@pytest.fixture(autouse=True)
 def user_starts_idle():
     """Chat tests mark the user active; background-work tests must not inherit that."""
     from agent import foreground

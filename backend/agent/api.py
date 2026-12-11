@@ -482,6 +482,8 @@ class ChatRequest(BaseModel):
     action_context: AppActionContext | None = None
     scheduled_chat: ScheduledChatContext | None = None
     bot_id: str | None = None  # the bot this chat is with; its tools act on that bot's own computer
+    regenerate_of: str | None = None  # the answer's message id when the user asked for it again
+    replaced_answer: str | None = None  # that answer's text, which the user didn't keep
 
 
 class ChatAttachment(ConversationAttachment):
@@ -7384,6 +7386,10 @@ async def chat_steer(request: SteerRequest) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if held is None:
         return {"status": "no_active_turn", "id": request.id}
+    from agent.memory import signals
+
+    signals.record_quietly("steered", thread_id=request.thread_id, message_id=str(held.id),
+                           detail={"message": request.message})
     return {"status": "pending", "id": held.id}
 
 
@@ -7455,6 +7461,11 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     if not clean_message:
         raise HTTPException(status_code=400, detail="message cannot be empty")
     active_thread_id = request.thread_id or get_settings().thread_id
+    if request.regenerate_of and request.store:
+        from agent.memory import signals
+
+        signals.record_quietly("regenerated", thread_id=active_thread_id, message_id=request.regenerate_of,
+                               detail={"request": clean_message, "answer": request.replaced_answer or ""})
     if _is_compact_command(clean_message):
         return StreamingResponse(_compact_conversation_stream(request, active_thread_id), media_type='text/event-stream')
     if _bot_engine(bot):

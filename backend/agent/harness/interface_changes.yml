@@ -9,6 +9,10 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-11
+  area: chat
+  summary: "Vellum's answers now show the day and time they finished, like your messages do. Good and Not right on an answer are saved (they stay lit after a reload) and Vellum learns from them; Not right asks, optionally, what was wrong. Regenerating an answer, editing a request you sent, a message sent while Vellum is still answering, a learned skill marked Didn't work, and hand-offs to another model are also recorded for learning."
+  where: Under each answer in a chat (the row with Copy, Good, Not right and Regenerate)
+- date: 2026-12-11
   area: bots
   summary: "Bot fixes: Connect apps in Simple mode opens the bots' own Apps window; the Edit routine window is solid; Run logs (bot panel, computer panel, chat) opens the Automations page at that routine's runs; Run now always reports, and a routine's title is part of its task; a bot working on This computer shows a live picture of the screen; the sidebar toggle works in Bots mode after visiting Music, YouTube, Plugins or Scheduled; Vellum's browser pane no longer follows you into Bots mode."
   where: Bots mode sidebar, a bot's computer panel (Screen and Routines tabs), Automations

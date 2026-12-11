@@ -404,7 +404,11 @@ def begin(thread_id: str, turn_key: str, *, model: str, reason: str, shared: lis
         db.execute("INSERT INTO handoffs(id, thread_id, turn_key, created_at, model, reason, shared, kept) VALUES(?,?,?,?,?,?,?,?)",
                    (handoff_id, thread_id, turn_key, _now(), model, reason, json.dumps(shared), json.dumps(kept)))
         db.commit()
-        return handoff_id, True
+    from agent.memory import signals
+
+    signals.record_quietly("handed_off", thread_id=thread_id, message_id=handoff_id,
+                           detail={"model": model, "reason": reason})
+    return handoff_id, True
 
 
 def handoff(handoff_id: str) -> dict[str, Any] | None:
@@ -439,8 +443,13 @@ def switch(handoff_id: str, model: str) -> None:
 
 
 def give_up(handoff_id: str) -> None:
-    """Every model in the chain failed: nothing to learn from."""
+    """Every model in the chain failed: no skill to learn, but the failure itself is a signal."""
     _set_learn_state(handoff_id, "gave_up")
+    row = handoff(handoff_id)
+    from agent.memory import signals
+
+    signals.record_quietly("gave_up", thread_id=str((row or {}).get("thread_id") or ""), message_id=handoff_id,
+                           detail={"model": str((row or {}).get("model") or ""), "reason": str((row or {}).get("reason") or "")})
 
 
 def _set_learn_state(handoff_id: str, state: str, skill: str = "") -> None:
@@ -761,6 +770,12 @@ def feedback(use_id: str, worked: bool) -> dict[str, Any] | None:
             return None
         db.execute("UPDATE skill_uses SET feedback=? WHERE id=?", (1 if worked else -1, use_id))
         db.commit()
+        thread = db.execute("SELECT thread_id FROM skill_uses WHERE id=?", (use_id,)).fetchone()
+    if not worked:
+        from agent.memory import signals
+
+        signals.record_quietly("skill_failed", thread_id=str(thread["thread_id"] if thread else ""), message_id=use_id,
+                               detail={"skill": row["skill"]})
     _retire_if_failing(row["skill"])
     return learned_skill(row["skill"])
 
