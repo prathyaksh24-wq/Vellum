@@ -78,10 +78,10 @@ def _clean_up(action: str, rows: list[dict], *, query: str, older_than_days: int
 
 
 @tool
-def vellum_chats(action: Literal["list", "archive", "delete", "create_project", "move_to_project"] = "list", name: str = "",
+def vellum_chats(action: Literal["list", "archive", "delete", "create_project", "move_to_project", "start_thread"] = "list", name: str = "",
                  query: str = "", conversation_id: str = "", limit: int = 20, offset: int = 0, older_than_days: int = 0,
                  conversation_ids: list[str] | None = None, include_archived: bool = False,
-                 include_pinned: bool = False) -> str:
+                 include_pinned: bool = False, task: str = "") -> str:
     """The user's own Vellum chats (also called threads or conversations) and projects: count, list, archive or delete chats, and make projects.
 
     action='list' says how many chats and projects there are and names the most recent
@@ -98,9 +98,18 @@ def vellum_chats(action: Literal["list", "archive", "delete", "create_project", 
     existing project if that name is already used.
     action='move_to_project' with name and conversation_id files a chat in a project;
     leave conversation_id empty for this chat.
+    action='start_thread' (only in a project's main chat) starts a project thread that
+    works on one task on its own: name is its short title, task is the full request
+    the thread receives as its first message, with everything it needs to know. Start
+    one thread per independent task; several calls run in parallel.
     """
     from agent.tools.app_actions import app_action
 
+    if action == "start_thread":
+        if not task.strip():
+            return json.dumps({"ok": False, "error": "Give the thread's task: the full request it should work on."})
+        return app_action.invoke({"operation": "execute", "action_id": "project.thread.start",
+                                  "arguments": {"title": " ".join(name.split())[:80] or "New task", "task": task.strip()}})
     lifecycle = _lifecycle()
     projects = lifecycle.projects()
     names = {project["id"]: project["name"] for project in projects}

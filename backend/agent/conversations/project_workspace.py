@@ -196,12 +196,27 @@ class ProjectWorkspace:
                            'threads_done': sum(1 for row in threads if row.get('archived'))}, 'threads': rows}
 
     # ------------------------------------------------------------------ prompt
-    def prompt_section(self, project: dict[str, Any]) -> str:
-        """The project's goal, instructions, context and memory, for every thread's system prompt."""
-        parts = [f"## Project: {project['name']}\n"
-                 "This chat is a thread in the user's project. Every thread in the project shares the goal, "
-                 "instructions, context and memory below. Follow the project instructions unless the user's "
-                 "current message says otherwise."]
+    def prompt_section(self, project: dict[str, Any], *, coordinator: bool = False, threads: list[dict[str, Any]] | None = None) -> str:
+        """The project's goal, instructions, context and memory, for every thread's system prompt.
+        The project's main chat (coordinator) also gets its role and the project's threads."""
+        if coordinator:
+            parts = [f"## Project: {project['name']}\n"
+                     "This chat is the project's main chat. You coordinate the project: answer quick questions "
+                     "yourself, and hand work that takes real effort (research, writing, code, a list of tasks) to "
+                     "threads with vellum_chats action='start_thread' (name: a short title, task: the full request "
+                     "with everything the thread needs). Start one thread per independent task; they run in "
+                     "parallel. When the user asks for a new thread with no task yet, start one titled 'Start a "
+                     "new task' with the user's own message as its task. After starting threads, reply "
+                     "in one short sentence; the app shows each thread as a card. Never claim a thread finished "
+                     "work it has not reported."]
+            if threads:
+                parts.append('### Threads in this project\n' + '\n'.join(
+                    f"- {row.get('title') or 'Untitled'}" + (' (done)' if row.get('archived') else '') for row in threads[:40]))
+        else:
+            parts = [f"## Project: {project['name']}\n"
+                     "This chat is a thread in the user's project. Every thread in the project shares the goal, "
+                     "instructions, context and memory below. Follow the project instructions unless the user's "
+                     "current message says otherwise."]
         if project.get('goal', '').strip():
             parts.append('### Project goal\n' + project['goal'].strip())
         if project.get('instructions', '').strip():
@@ -256,7 +271,16 @@ def project_prompt_for_thread(thread_id: str) -> str:
     """The project section for this chat's system prompt, or "" when it is in no project."""
     try:
         workspace = default_workspace()
-        project = project_for_thread(workspace._lifecycle(), thread_id)
-        return workspace.prompt_section(project) if project else ''
+        lifecycle = workspace._lifecycle()
+        project = project_for_thread(lifecycle, thread_id)
+        if not project and thread_id.startswith('pjc_'):
+            project = next((row for row in lifecycle.projects() if row['id'] == thread_id[4:]), None)
+        if not project:
+            return ''
+        if thread_id.startswith('pjc_'):
+            threads = [row for row in lifecycle.list_view() if row.get('projectId') == project['id']
+                       and not str(row.get('id') or '').startswith('pjc_') and not row.get('deleted')]
+            return workspace.prompt_section(project, coordinator=True, threads=threads)
+        return workspace.prompt_section(project)
     except Exception:  # noqa: BLE001 - a broken project must never stop a reply
         return ''

@@ -94,13 +94,13 @@ def test_project_settings_round_trip_and_merge(tmp_path):
     assert created.status == 'applied', created
     project = created.result['project']
     assert (project['icon'], project['goal'], project['instructions']) == ('Rocket', 'Bring p95 under 200 ms', 'Use specific examples.')
-    assert project['notifications'] == {'thread_done': True, 'needs_attention': True, 'sound': False}
+    assert project['notifications'] == {'enabled': True, 'needs_attention': True, 'main_chat': True, 'thread_done': False, 'sound': False}
     changed = dispatch('project.update', project_id=project['id'],
                        patch={'notifications': {'sound': True}, 'environment': {'mode': 'local', 'folder': str(tmp_path)},
                               'thread_model': 'openrouter/x', 'thread_effort': 'high', 'paused': True})
     assert changed.status == 'applied', changed
     saved = owner.projects()[0]
-    assert saved['notifications'] == {'thread_done': True, 'needs_attention': True, 'sound': True}
+    assert saved['notifications'] == {'enabled': True, 'needs_attention': True, 'main_chat': True, 'thread_done': False, 'sound': True}
     assert saved['environment']['folder'] == str(tmp_path) and saved['paused'] is True
     assert dispatch('project.update', project_id=project['id'], patch={'revision': 9}).status == 'failed'
 
@@ -127,3 +127,27 @@ def test_project_workspace_files_memory_usage_and_prompt(tmp_path):
     space.remove(project['id'], added['item']['id'])
     assert owner.projects()[0]['sources'] == []
     assert space.file_path(project['id'], added['item']['id']) is None
+
+
+def test_main_chat_starts_threads_and_gets_coordinator_prompt(tmp_path):
+    from agent.conversations.project_workspace import ProjectWorkspace
+
+    owner, runtime, _, _ = setup(tmp_path)
+    project = runtime.dispatch(AppActionRequest(action_id='project.create', arguments={'name': 'Launch'}), AppActionContext(source='ui')).result['project']
+    main = 'pjc_' + project['id']
+    owner.save(main, {'title': 'Main chat', 'messages': [], 'thread_id': main, 'projectId': project['id']})
+    started = runtime.dispatch(AppActionRequest(action_id='project.thread.start', arguments={'title': 'Draft the email', 'task': 'Write the launch email.'}),
+                               AppActionContext(source='nlp', invocation_conversation_id=main))
+    assert started.status == 'applied', started.message
+    thread = started.result['thread']
+    assert thread['project_id'] == project['id'] and thread['task'] == 'Write the launch email.' and thread['parent_conversation_id'] == main
+    row = next(row for row in owner.list_view() if row['id'] == thread['id'])
+    assert row['projectId'] == project['id'] and row['title'] == 'Draft the email'
+    space = ProjectWorkspace(tmp_path / 'projects', lifecycle=lambda: owner)
+    threads = [row for row in owner.list_view() if row.get('projectId') == project['id'] and not row['id'].startswith('pjc_')]
+    prompt = space.prompt_section(owner.projects()[0], coordinator=True, threads=threads)
+    assert "start_thread" in prompt and 'Draft the email' in prompt
+    runtime.dispatch(AppActionRequest(action_id='project.update', arguments={'project_id': project['id'], 'patch': {'paused': True}}), AppActionContext(source='ui'))
+    paused = runtime.dispatch(AppActionRequest(action_id='project.thread.start', arguments={'title': 'x', 'task': 'y'}),
+                              AppActionContext(source='nlp', invocation_conversation_id=main))
+    assert paused.status != 'applied'

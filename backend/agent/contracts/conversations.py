@@ -31,9 +31,14 @@ PROJECT_ICONS = ('Folder', 'Feather', 'Book', 'Code', 'Rocket', 'Lightbulb', 'Ch
 
 
 class ProjectNotifications(BaseModel):
-    """When Vellum tells you about a project's threads (mirrors Claude's project Notifications tab)."""
-    thread_done: bool = True
+    """When Vellum tells you about a project (mirrors Claude's project Notifications tab).
+    enabled: notify me about this project at all; needs_attention: a thread needs your input
+    or failed; main_chat: Vellum replied in the project's main chat; thread_done: Vellum
+    replied in a thread."""
+    enabled: bool = True
     needs_attention: bool = True
+    main_chat: bool = True
+    thread_done: bool = False
     sound: bool = False
 
 

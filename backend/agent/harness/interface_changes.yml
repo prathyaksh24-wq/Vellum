@@ -10,6 +10,12 @@
 
 - date: 2026-12-12
   area: projects
+  summary: A project now opens on its main chat, which starts threads when asked and shows each as a card; a side panel lists threads by state and opens one beside the chat with its own steer box, and a Context tab holds clickable Instructions, Memory and Scheduled cards, file drop and project storage. Chats show "Today at" date lines. The project menu has a Notifications submenu, and project settings gained the full model picker, notification checkboxes, a repository picker, a This computer switch, a usage breakdown and Pause/Restart.
+  where: Sidebar > Projects > a project's menu > Open project; gear at the top of the project for settings
+  removed: The New tab button on the project page
+
+- date: 2026-12-12
+  area: projects
   summary: >-
     Projects now work like Claude's. New project asks for a name and icon, what you want to work on,
     and context to start from (add a repository, upload files or a folder, or link a folder on this
