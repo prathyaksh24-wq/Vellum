@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1210,
-      "sha256": "256d6d66389301b891e614239643a0c6a7fbf8224aa0c5578ae2480f400ea1e8"
+      "count": 1372,
+      "sha256": "e9d898ad5455aa4c5656cf17f1ee375a84ca46fb0ae5b1d72e781a6c9b285d6c"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -403,7 +403,7 @@
     },
     "design/Velllum/uploads/components/github-details.jsx": {
       "count": 102,
-      "sha256": "7d4edcc0e997d63ab29a7aff729792218bd503157ff4e333ac1dbbb372317c37"
+      "sha256": "cfc8a2a8113b6cf825e793670253f43a15d9706791ee70a06b78bff0b135a7ec"
     },
     "design/Velllum/uploads/components/welcome.jsx": {
       "count": 21,
@@ -2404,7 +2404,7 @@
       "actionId": "project.create",
       "probe": {
         "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
-        "text": "dispatchConversationAction('project.create',{name,memory})"
+        "text": "dispatchConversationAction('project.create',{name,memory,"
       }
     },
     {
@@ -3663,6 +3663,10 @@
     {
       "scope": "Hand-off Shared list disclosure and Learned by Vellum skill tiles and detail dialog opening",
       "reason": "Opening the list of what a hand-off sent and opening a learned skill's details only show records Vellum already has (GET /api/handoffs/{id}, GET /api/skills/learned). Every change goes through skills.learned.update or skills.learned.feedback."
+    },
+    {
+      "scope": "Claude-style project home, new project dialog and project settings",
+      "reason": "Project settings (name, icon, goal, instructions, thread model/effort, auto-continue, notifications, environment, memory sharing, auto memory, pause, archive) save through the existing project.update App Action; create uses project.create and delete uses project.remove with its confirmation. Context files, MEMORY.md text and usage read/write the project workspace routes under /api/projects (file bytes and text an App Action cannot carry). Menus, icon picker, tab selection, drag highlight and pending context before creation are presentation only. The chat header crumb shows the chat's project name when it has no folder and opens that project (navigation only)."
     }
   ],
   "deferred": [

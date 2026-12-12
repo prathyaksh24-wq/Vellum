@@ -8,6 +8,27 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-12
+  area: projects
+  summary: A project now opens on its main chat, which starts threads when asked and shows each as a card; a side panel lists threads by state and opens one beside the chat with its own steer box, and a Context tab holds clickable Instructions, Memory and Scheduled cards, file drop and project storage. Chats show "Today at" date lines. The project menu has a Notifications submenu, and project settings gained the full model picker, notification checkboxes, a repository picker, a This computer switch, a usage breakdown and Pause/Restart.
+  where: Sidebar > Projects > a project's menu > Open project; gear at the top of the project for settings
+  removed: The New tab button on the project page
+
+- date: 2026-12-12
+  area: projects
+  summary: >-
+    Projects now work like Claude's. New project asks for a name and icon, what you want to work on,
+    and context to start from (add a repository, upload files or a folder, or link a folder on this
+    computer). A project opens to its own home: a message box where each message starts a thread,
+    Pinned and Recent threads, and a side panel with Instructions, Context, Memory, Scheduled and
+    Settings. Every thread in a project reads its goal, instructions, context files and MEMORY.md,
+    for Vellum's own models and for Claude Code or Codex accounts alike. Project settings has General
+    (name, icon, goal, instructions, thread model and effort, auto-continue, archive, delete),
+    Notifications (thread finished, needs me, sound), Memory (auto memory, sharing, MEMORY.md editor),
+    Environment (work in a default folder, worktrees, repositories), Usage (tokens per thread) and
+    Advanced (pause). A chat in a project shows the project's name in its header.
+  where: More (rail) > Projects; a project's ... menu in the sidebar > Project settings
+
 - date: 2026-12-11
   area: memory
   summary: "Lessons now have to prove themselves: before keeping one, Vellum replays the request it got wrong (as a plan; nothing runs) with and without the lesson, and keeps it only if it fixes what you objected to. A lesson that later leads to a reply you correct is retired. The Dream journal says what was tested, tried but not kept, or retired, with Undo or Bring it back. Vellum also now always knows the name you saved, so it can address you by it, and the memory it reads no longer repeats rules it was already given."
