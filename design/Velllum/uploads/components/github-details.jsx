@@ -233,10 +233,11 @@
     return <button type="button" className={className} data-command="chat.new" title="New chat" aria-haspopup={asks?'dialog':undefined} onClick={()=>asks?onPick():onNew(null)}>{children}</button>;
   }
   // The header's "Project / Chat": the chat's project folder, or No project.
-  function ThreadCrumb({chatId,draft,onOpen}){
-    const card=useChatCard(chatId),name=chatId?(card?.folder?card.name:card?'':null):draft?.name;
+  // A chat in a Vellum project with no folder shows the project's name (projectName); clicking it opens the project.
+  function ThreadCrumb({chatId,draft,onOpen,projectName='',onOpenProject}){
+    const card=useChatCard(chatId),folderName=chatId?(card?.folder?card.name:card?'':null):draft?.name,name=folderName||(chatId&&card?projectName:folderName);
     if(name===null||(chatId&&!card))return null;
-    return <><button type="button" className="gh-crumb" title={name?'Project: '+name:'This chat has no project'} onClick={onOpen} disabled={!chatId}><Icon name={name?'folder':'none'} size={14}/><span>{name||'No project'}</span></button><span className="gh-crumb-slash" aria-hidden="true">/</span></>;
+    return <><button type="button" className="gh-crumb" title={name?'Project: '+name:'This chat has no project'} onClick={!folderName&&projectName&&onOpenProject?onOpenProject:onOpen} disabled={!chatId}><Icon name={name?'folder':'none'} size={14}/><span>{name||'No project'}</span></button><span className="gh-crumb-slash" aria-hidden="true">/</span></>;
   }
   // ---- Resume after usage limits (T3 Code): a reply a usage limit stopped runs again once the limit resets ----
   const limitHit=message=>message?.role==='assistant'&&message.responseStatus==='error'&&/usage limit|plan_exhausted/i.test(String(message.error||'')+' '+String(message.text||''));

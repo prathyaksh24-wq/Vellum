@@ -379,6 +379,12 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
     preferences = personalization_instructions()
     if preferences:
         sections.append(preferences)
+    # A thread in a project reads the project's goal, instructions, context and memory.
+    # It changes only when the project does, so it sits with the stable sections.
+    from agent.conversations.project_workspace import project_prompt_for_thread
+    project_section = project_prompt_for_thread(str(thread_id or ''))
+    if project_section:
+        sections.append(project_section)
     from agent.bots.persona import bot_instructions
     persona = bot_instructions()
     if persona:

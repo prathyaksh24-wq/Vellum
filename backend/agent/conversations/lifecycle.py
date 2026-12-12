@@ -18,7 +18,7 @@ from uuid import uuid4
 
 from agent.conversations.compaction import compact_messages
 from agent.conversations.library import organization_id, organize_conversation
-from agent.contracts.conversations import ConversationProject
+from agent.contracts.conversations import PROJECT_SETTABLE_KEYS, ConversationProject
 
 
 _PATH_LOCKS: dict[str, RLock] = {}
@@ -245,9 +245,11 @@ class ConversationLifecycle:
                     raise ConversationLifecycleError('INVALID_PROJECT_NAME', 'Project name must be text.')
                 if 'name' in patch:
                     record['name'] = ' '.join(patch['name'].split())
-                for key in ('pinned', 'memory'):
-                    if key in patch:
-                        record[key] = patch[key]
+                for key in PROJECT_SETTABLE_KEYS:
+                    if key in patch and key != 'name':
+                        # Notifications and environment change one field at a time.
+                        record[key] = ({**dict(record.get(key) or {}), **patch[key]}
+                                       if key in ('notifications', 'environment') and isinstance(patch[key], dict) else patch[key])
                 record.update(updated_at=now, revision=(project['revision'] + 1 if project else 0))
                 record = ConversationProject.model_validate(record).model_dump()
                 projects = [record if row['id'] == record['id'] else row for row in projects] if project else [record, *projects]

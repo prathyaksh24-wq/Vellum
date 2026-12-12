@@ -121,6 +121,11 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     except (accounts.AccountError, OSError) as exc:
         yield TurnEvent(kind="error", text=str(exc))
         return
+    # Claude Code and Codex threads in a project read its goal, instructions, context and memory too.
+    from agent.conversations.project_workspace import project_prompt_for_thread
+    project_section = await asyncio.to_thread(project_prompt_for_thread, thread_id)
+    if project_section:
+        persona = (persona + "\n\n" + project_section).strip()
     driver, shown = accounts.driver_for(rec), accounts.public(instance_id, rec)
     offered = next(([e.id for e in m.efforts] for m in shown.models if m.slug == slug), [])
     saved = get_session(instance_id, thread_id)

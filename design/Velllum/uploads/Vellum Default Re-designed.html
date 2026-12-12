@@ -87,6 +87,7 @@
 <link rel="stylesheet" href="components/browser-settings.css?v=20261030-vellum-polish"/>
 <script type="text/babel" data-presets="react" src="components/browser-settings.jsx"></script>
 <script src="api/conversations.js"></script>
+<script src="api/projects.js"></script>
 <script src="api/bot-computers.js"></script>
 <script src="api/bots-place.js"></script>
 <script src="api/plugins.js?v=20261208-yt14"></script>
@@ -1137,6 +1138,126 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .pcard .sb-ic{color:var(--ember);display:flex;margin-bottom:10px}
 .pcard h3{font-size:14px;color:var(--txt2);font-weight:500;margin-bottom:4px}
 .pcard p{font-size:12px;color:var(--dim)}
+/* Projects (Claude-style): new project dialog, project home + side panel, project settings */
+.pcard .pj-card-goal{color:var(--txt);margin-bottom:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pj-dim{color:var(--dim);font-size:12px;font-weight:400}
+.pj-dim.warn{color:#d9a35b}
+.pj-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.pj-modal-head h2{font-size:19px;font-weight:600;color:var(--txt2)}
+.pj-modal-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.modal.pj-new{width:620px;padding:26px 28px}
+.pj-label{display:block;font-size:14px;font-weight:600;color:var(--txt2);margin:4px 0 9px}
+.pj-name-field{position:relative;display:flex;align-items:center;gap:6px;background:var(--input);border:1px solid var(--line2);border-radius:12px;padding:4px 10px 4px 6px;margin-bottom:22px}
+.pj-name-field:focus-within{border-color:var(--ember)}
+.pj-name-field input{flex:1;background:none;border:0;outline:0;color:var(--txt2);font:inherit;font-size:15px;padding:10px 4px}
+.pj-name-field.small{margin:0;min-width:260px;border-radius:10px}
+.pj-name-field.small input{padding:7px 4px;font-size:14px}
+.pj-icon-btn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:9px;border:0;background:none;color:var(--dim);cursor:pointer}
+.pj-icon-btn:hover{background:var(--hover);color:var(--txt2)}
+.pj-icon-wrap{position:relative;display:inline-flex}
+.pj-icon-grid{position:absolute;left:0;top:calc(100% + 6px);z-index:5;display:grid;grid-template-columns:repeat(6,34px);gap:4px;padding:8px;background:var(--menu-solid,#1b1819);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+.pj-icon-grid button{width:34px;height:34px;border:0;border-radius:8px;background:none;color:var(--dim);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pj-icon-grid button:hover,.pj-icon-grid button.on{background:var(--active);color:var(--txt2)}
+.pj-textarea{width:100%;resize:vertical;background:var(--input);border:1px solid var(--line2);border-radius:12px;padding:12px 14px;color:var(--txt2);font:inherit;font-size:14px;line-height:1.5;outline:0}
+.pj-textarea:focus{border-color:var(--ember)}
+.pj-textarea.tall{min-height:110px}
+.pj-textarea.mono{font-family:'Spline Sans Mono',ui-monospace,monospace;font-size:12.5px}
+.pj-new .pj-textarea{margin-bottom:22px}
+.pj-context-box{position:relative;border:1px solid var(--line);border-radius:14px;padding:14px 16px 16px}
+.pj-context-box.drag{border-color:var(--ember);background:var(--hover)}
+.pj-context-box header{display:flex;align-items:center;gap:6px;margin-bottom:12px;color:var(--txt2);font-size:14px}
+.pj-context-box .pj-plus{margin-left:auto}
+.pj-drop{border:1px dashed var(--line2);border-radius:10px;padding:46px 12px;text-align:center;color:var(--dim);font-size:14px}
+.pj-menu{position:absolute;z-index:8;min-width:230px;padding:6px;background:var(--menu-solid,#1b1819);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.pj-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:0;border-radius:8px;background:none;color:var(--txt);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
+.pj-menu button:hover,.pj-menu button:focus-visible{background:var(--hover);color:var(--txt2);outline:0}
+.pj-menu-inline{top:calc(100% + 4px);left:0}
+.pj-ask{display:flex;gap:6px;margin:10px 0}
+.pj-ask input{flex:1;min-width:0;background:var(--input);border:1px solid var(--line2);border-radius:9px;padding:8px 10px;color:var(--txt2);font:inherit;font-size:13px;outline:0}
+.pj-ask input:focus{border-color:var(--ember)}
+.pj-ctx-list{list-style:none;display:flex;flex-direction:column;gap:2px}
+.pj-ctx-list li{display:flex;align-items:center;gap:8px;padding:6px 6px;border-radius:8px;font-size:13px;color:var(--txt)}
+.pj-ctx-list li:hover{background:var(--hover)}
+.pj-ctx-list li>a,.pj-ctx-list li>span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt);text-decoration:none}
+.pj-ctx-list li>a:hover{text-decoration:underline}
+.pj-ctx-ic{display:flex;color:var(--dim)}
+.pj-x{border:0;background:none;color:var(--dim);cursor:pointer;display:flex;padding:3px;border-radius:6px}
+.pj-x:hover{color:var(--txt2);background:var(--active)}
+.pj-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:9px;border:1px solid var(--line2);background:var(--hover);color:var(--txt2);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+.pj-btn:hover:not(:disabled){background:var(--active)}
+.pj-btn:disabled{opacity:.45;cursor:default}
+.pj-btn.primary{background:var(--txt2);color:var(--bg);border-color:transparent;font-weight:500}
+.pj-btn.primary:hover:not(:disabled){background:#fff}
+.pj-btn.ghost{background:none}
+.pj-btn.danger{color:#e98b8b;border-color:rgba(233,139,139,.35);background:rgba(233,139,139,.08)}
+.pj-link{border:0;background:none;color:var(--txt2);font:inherit;font-size:13.5px;cursor:pointer;padding:2px 4px;border-radius:6px}
+.pj-link:hover{background:var(--hover)}
+.pj-home{overflow:auto}
+.pj-home-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;max-width:1240px;margin:0 auto;padding:34px 40px 60px}
+.pj-title-row{position:relative;display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.pj-title-row h1{font-family:var(--serif,Georgia,serif);font-size:30px;font-weight:500;color:var(--txt2);letter-spacing:-.01em}
+.pj-title-ic{display:flex;color:var(--ember)}
+.pj-title-row .pj-menu-inline{left:auto;right:auto;top:44px}
+.pj-banner{display:flex;align-items:center;gap:8px;padding:10px 14px;margin-bottom:12px;border:1px solid var(--line2);border-radius:11px;background:var(--hover);color:var(--txt);font-size:13.5px}
+.pj-composer.off{opacity:.55;pointer-events:none}
+.pj-under-composer{position:relative;display:flex;align-items:center;gap:12px;margin:10px 4px 26px}
+.pj-chip{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:var(--txt);font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;cursor:pointer}
+.pj-chip:hover{background:var(--hover);color:var(--txt2)}
+.pj-goal{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:12.5px;text-align:right}
+.pj-section{margin-bottom:26px}
+.pj-section h3{font-size:13.5px;font-weight:500;color:var(--dim);margin:0 0 6px}
+.pj-thread{display:flex;align-items:center;gap:10px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer;color:var(--txt2);font-size:14.5px}
+.pj-thread:hover{background:var(--hover)}
+.pj-thread-title{flex:1;min-width:0;display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pj-thread .pcr-dots{opacity:0}
+.pj-thread:hover .pcr-dots,.pj-thread:focus-within .pcr-dots{opacity:1}
+.pj-badge{font-size:11px;color:var(--ember);border:1px solid var(--line2);border-radius:999px;padding:1px 8px}
+.pj-panel{align-self:start;position:sticky;top:20px;display:flex;flex-direction:column;padding-top:62px}
+.pj-panel-row{position:relative;display:flex;align-items:flex-start;gap:12px;padding:15px 2px;border-bottom:1px solid var(--line)}
+.pj-panel-row.column{flex-direction:column;align-items:stretch;gap:6px}
+.pj-panel-top{display:flex;align-items:center;gap:12px}
+.pj-panel-ic{display:flex;color:var(--dim);padding-top:2px}
+.pj-panel-label{flex:1;min-width:0;color:var(--txt2);font-size:14.5px}
+.pj-panel-sub{color:var(--dim);font-size:12.5px;margin-top:4px;line-height:1.45;white-space:pre-wrap;word-break:break-word}
+.pj-private{color:var(--dim);font-size:12.5px;padding:16px 2px}
+.modal.pj-settings{width:min(1000px,94vw);max-width:94vw;height:min(760px,90vh);padding:0;display:flex;flex-direction:column;overflow:hidden}
+.pj-settings .pj-modal-head{padding:16px 20px;margin:0;border-bottom:1px solid var(--line)}
+.pj-settings .pj-modal-head h2{font-size:16px}
+.pj-settings-body{flex:1;min-height:0;display:grid;grid-template-columns:230px minmax(0,1fr)}
+.pj-settings-nav{display:flex;flex-direction:column;gap:2px;padding:14px 12px;border-right:1px solid var(--line)}
+.pj-settings-nav button{display:flex;align-items:center;gap:11px;padding:9px 12px;border:0;border-radius:9px;background:none;color:var(--txt);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.pj-settings-nav button:hover{background:var(--hover)}
+.pj-settings-nav button.on{background:var(--active);color:var(--txt2)}
+.pj-settings-pane{overflow:auto;padding:18px 26px 30px}
+.pj-settings-pane h3{font-size:15px;color:var(--txt2);font-weight:600;margin-bottom:18px}
+.pj-settings-pane h4{font-size:14px;color:var(--txt2);font-weight:600;margin:24px 0 6px}
+.pj-settings-pane hr{border:0;border-top:1px solid var(--line);margin:18px 0 6px}
+.pj-set-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0}
+.pj-set-row b,.pj-set-block b{color:var(--txt2);font-weight:500;font-size:14px}
+.pj-set-row p,.pj-set-block p{color:var(--dim);font-size:13px;margin-top:3px;line-height:1.45}
+.pj-set-block{display:flex;flex-direction:column;gap:6px;padding:12px 0}
+.pj-set-block .pj-textarea{margin-top:6px}
+.pj-count{align-self:flex-end;color:var(--dim);font-size:12px}
+.pj-select{min-width:240px}
+.pj-saved{color:var(--dim);font-size:12.5px;margin-top:10px}
+.pj-mem-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pj-row-end{display:flex;justify-content:flex-end;margin-top:8px}
+.pj-ask.inline{margin:6px 0 0}
+.pj-choice{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.pj-choice label{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.pj-choice label.on{border-color:var(--ember);background:var(--hover)}
+.pj-choice label span{display:flex;flex-direction:column}
+.pj-choice small{color:var(--dim);font-size:12.5px}
+.pj-code{font-family:'Spline Sans Mono',monospace;font-size:12px;color:var(--dim)}
+.pj-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
+.pj-stats div{border:1px solid var(--line);border-radius:11px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.pj-stats span{color:var(--dim);font-size:12px}
+.pj-stats b{color:var(--txt2);font-size:18px;font-weight:500}
+.pj-usage{width:100%;border-collapse:collapse;font-size:13px}
+.pj-usage th{text-align:left;color:var(--dim);font-weight:400;padding:6px 8px;border-bottom:1px solid var(--line)}
+.pj-usage td{padding:8px;border-bottom:1px solid var(--line);color:var(--txt)}
+.pj-usage td:first-child{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt2)}
+@media (max-width:980px){.pj-home-grid{grid-template-columns:1fr;padding:24px}.pj-panel{position:static;padding-top:0}.pj-settings-body{grid-template-columns:1fr}.pj-settings-nav{flex-direction:row;overflow:auto;border-right:0;border-bottom:1px solid var(--line)}}
 /* profile popover */
 .pop{position:fixed;z-index:50;background:var(--modal);border:1px solid var(--line2);border-radius:13px;padding:6px;width:250px;box-shadow:0 18px 60px rgba(0,0,0,.45);font-size:13px}
 .pop-email{font-size:11.5px;color:var(--dim);padding:8px 11px 4px}
@@ -3628,7 +3749,7 @@ const ChatRow = ({chat, project, active, renaming, nested, showMeta = false, onO
   );
 };
 
-const ProjectRow = ({proj, chats=[], menuOpen, renaming, open, onToggle, onMenu, onOpen, onRename, onNewChat, onDragPointer, onPin, onEdit}) => {
+const ProjectRow = ({proj, chats=[], menuOpen, renaming, open, onToggle, onMenu, onOpen, onRename, onNewChat, onDragPointer, onPin, onEdit, onSettings}) => {
   const [draft,setDraft]=useState(proj.name);
   const anchor=useRef(null),hover=window.VellumUI.useSidebarHover('project:'+proj.id,anchor,renaming||menuOpen);
   const close=hover.leave,dismiss=hover.dismiss;
@@ -3640,7 +3761,7 @@ const ProjectRow = ({proj, chats=[], menuOpen, renaming, open, onToggle, onMenu,
     <button type="button" className="project-open" aria-expanded={open} onClick={()=>{dismiss();onToggle();}}><FolderIcon open={open}/><span className="chat-title" onDoubleClick={event=>{event.stopPropagation();dismiss();onEdit();}}>{proj.name}</span>{proj.pinned&&<IcPin size={11}/>}</button>
     <button type="button" className="chat-dots" aria-label={'Options for project '+proj.name} onClick={event=>{dismiss();onMenu(event);}}><IcDots size={14}/></button>
     <button type="button" className="chat-dots" aria-label={'New chat in '+proj.name} title="New chat in project" onClick={()=>{dismiss();onNewChat();}}><IcPencilSq size={14}/></button>
-    {hover.open&&<window.VellumUI.ProjectHoverCard project={proj} chats={chats.filter(chat=>chat.projectId===proj.id&&!chat.archived)} anchor={anchor} hoverId={hover.id} hoverCardRef={hover.popup} onDismiss={dismiss} onEnter={hover.keep} onClose={close} onPin={onPin} onEdit={()=>{dismiss();onEdit();}} onOpen={()=>{dismiss();onOpen();}} onNewChat={()=>{dismiss();onNewChat();}}/>}
+    {hover.open&&<window.VellumUI.ProjectHoverCard project={proj} chats={chats.filter(chat=>chat.projectId===proj.id&&!chat.archived)} anchor={anchor} hoverId={hover.id} hoverCardRef={hover.popup} onDismiss={dismiss} onEnter={hover.keep} onClose={close} onPin={onPin} onEdit={()=>{dismiss();(onSettings||onEdit)();}} onOpen={()=>{dismiss();onOpen();}} onNewChat={()=>{dismiss();onNewChat();}}/>}
   </div>;
 };
 
@@ -4096,7 +4217,7 @@ const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, ch
         {!pinnedChats.length&&draggingChat&&<div className="sb-drop-hint-anchor"><div className="sb-drop-hint" data-drop-zone="pinned"><IcPin size={13}/>Drop here to pin</div></div>}
         {pinnedChats.length>0&&<SidebarSection id="pinned" dropZone="pinned" label="Pinned" count={pinnedChats.length} open={secOpen.pinned!==false} onToggle={()=>onToggleSec('pinned')}>{pinnedChats.map(chat=>row(chat,'pinned'))}</SidebarSection>}
         <SidebarSection id="projects" dropZone="projects" label="Projects" count={projectRows.length} open={secOpen.projects!==false} onToggle={()=>onToggleSec('projects')} actions={<><Menu label="Project organization" groups={[{label:'Sort projects',value:manualProjects?'manual':projectSort,onChange:sortProjects,options:[['recent','Recently updated'],['name','Name'],['manual','Manual order']]}]}/>{scoped!=='all'&&<button type="button" className="sb-scope-chip" title="Show all projects" onClick={()=>setScope('all')}><span>{scoped==='none'?'No project':projects.find(project=>project.id===scoped)?.name}</span>×</button>}<button type="button" className="tbtn" aria-label="Projects menu" title="Projects" aria-haspopup="dialog" aria-expanded={!!scopeMenu} onClick={event=>setScopeMenu(scopeMenu?null:event.currentTarget)}><IcPlus size={15}/></button></>}>
-          {projectRows.map(project=><div key={project.id} className="sb-project-group" data-drag-project={project.id}><ProjectRow proj={project} menuOpen={projectMenuId===project.id} chats={chats} onPin={()=>onProjectAction(project.id,'pin')} onEdit={()=>onProjectAction(project.id,'rename')} onNewChat={()=>onProjectNewChat(project.id)} onDragPointer={event=>drag.start(event,{kind:'project',id:project.id,fromZone:'projects'})} renaming={projRenamingId===project.id} open={!!expandedProj[project.id]} onToggle={()=>onToggleProj(project.id)} onOpen={()=>onOpenProject(project.id)} onMenu={event=>onProjectMenu(project.id,event)} onRename={title=>onProjectRename(project.id,title)}/>{expandedProj[project.id]&&<div className="space-chat-list" data-drop-zone={'project:'+project.id}>{projectChats(project.id).map(chat=>row(chat,'project:'+project.id))}</div>}</div>)}
+          {projectRows.map(project=><div key={project.id} className="sb-project-group" data-drag-project={project.id}><ProjectRow proj={project} menuOpen={projectMenuId===project.id} chats={chats} onPin={()=>onProjectAction(project.id,'pin')} onEdit={()=>onProjectAction(project.id,'rename')} onSettings={()=>onProjectAction(project.id,'settings')} onNewChat={()=>onProjectNewChat(project.id)} onDragPointer={event=>drag.start(event,{kind:'project',id:project.id,fromZone:'projects'})} renaming={projRenamingId===project.id} open={!!expandedProj[project.id]} onToggle={()=>onToggleProj(project.id)} onOpen={()=>onOpenProject(project.id)} onMenu={event=>onProjectMenu(project.id,event)} onRename={title=>onProjectRename(project.id,title)}/>{expandedProj[project.id]&&<div className="space-chat-list" data-drop-zone={'project:'+project.id}>{projectChats(project.id).map(chat=>row(chat,'project:'+project.id))}</div>}</div>)}
           {!projects.length&&<p className="sb-empty">Create a project to group related chats.</p>}
         </SidebarSection>
         {scopeMenu&&<ProjectScopeMenu anchor={scopeMenu} projects={projects} scope={scoped} scopePins={scopePins} onScope={setScope} onPin={pinScope} onAdd={()=>(onAddProject||onNewProject)()} onSettings={id=>id==='none'?onProjectSettings?.():onOpenProject(id)} onClose={()=>setScopeMenu(null)}/>}
@@ -4200,7 +4321,9 @@ const Rail = ({view, profile, chats, projects, menuOpen, activeAgentId, onExpand
 /* Project menu */
 const ProjectMenu = ({pos, project, onAction, onClose}) => (
   <Popover portal className="ctx-menu" style={{left: Math.min(pos.x, window.innerWidth - 210), top: Math.min(pos.y, window.innerHeight - 160)}} onClose={onClose}>
-    <button type="button" className="ctx-item" onClick={()=>onAction('newchat')}><span className="sb-ic"><IcPencilSq size={14}/></span>New chat</button>
+    <button type="button" className="ctx-item" onClick={()=>onAction('open')}><span className="sb-ic"><IcFolderOpen size={14}/></span>Open project</button>
+    <button type="button" className="ctx-item" onClick={()=>onAction('newchat')}><span className="sb-ic"><IcPencilSq size={14}/></span>New thread</button>
+    <button type="button" className="ctx-item" onClick={()=>onAction('settings')}><span className="sb-ic"><IcSettings size={14}/></span>Project settings</button>
     <button type="button" className="ctx-item" onClick={()=>onAction('pin')}><span className="sb-ic"><IcPin size={14}/></span>{project?.pinned?'Unpin project':'Pin project'}</button>
     <button type="button" className="ctx-item" onClick={() => onAction('rename')}><span className="sb-ic"><IcPenLine size={14}/></span>Rename project</button>
     <button type="button" className="ctx-item danger" onClick={() => onAction('delete')}><span className="sb-ic"><IcTrash size={14}/></span>Remove project</button><div className="ctx-hint">Chats stay in Recents.</div>
@@ -6366,109 +6489,321 @@ const LibItemMenu = ({pos, onAction, onClose}) => (
 
 const LibraryView = ({items, section, onSection, onUpdate, onUpload, onOpenChat, projects}) => <window.VellumUI.LibraryWorkspace projects={projects} items={items} section={section} onSection={onSection} onUpdate={onUpdate} onUpload={onUpload} onOpenChat={onOpenChat} Icon={KindIcon}/>;
 
-/* Projects */
-const ProjectsView = ({projects, chats, onNewProject, onOpenProject}) => (
-  <div className="page">
-    <div className="page-inner">
-      <div className="page-head">
-        <div className="page-title">Projects</div>
-        <button className="new-btn" onClick={onNewProject}><IcFolderPlus size={14}/>New project</button>
-      </div>
-      <div className="pgrid">
-        {projects.map(p => {
-          const n = chats.filter(c => c.projectId === p.id && !c.archived).length;
-          return (
-            <div key={p.id} className="pcard" onClick={() => onOpenProject(p.id)}>
-              <span className="sb-ic"><IcFolder size={18}/></span>
-              <h3>{p.name}</h3>
-              <p>{n} {n === 1 ? 'chat' : 'chats'} ? {p.updated}</p>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  </div>
-);
+/* Projects — modelled on Claude's Projects: a project is a home chat plus threads that
+   share one goal, instructions, context and memory, with its own settings (models,
+   notifications, environment, usage). Settings save through project.update; files,
+   MEMORY.md and usage come from /api/projects (api/projects.js). */
+const PROJECT_ICON_PATHS = {
+  Folder: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
+  Feather: 'M20 4c-6 0-11 4-12 11l-3 5 M8 15c4 0 8-2 10-6 M6 18h7',
+  Book: 'M12 6.5C9.5 4.8 6.5 4.3 3 5v13c3.5-.7 6.5-.2 9 1.5 2.5-1.7 5.5-2.2 9-1.5V5c-3.5-.7-6.5-.2-9 1.5Z M12 6.5V19.5',
+  Code: 'M9 8l-4 4 4 4 M15 8l4 4-4 4',
+  Rocket: 'M14 4c3 0 6 3 6 6-2 4-6 7-9 8l-5-5c1-3 4-7 8-9Z M9 15l-3 3 M14.5 9.5h.01 M7 13l-3-1 3-3h3 M11 17l1 3 3-3v-3',
+  Lightbulb: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3Z',
+  Chart: 'M4 20V10 M10 20V4 M16 20v-7 M21 20H3',
+  Globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M3 12h18 M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9Z',
+  Music: 'M9 18V5l11-2v13 M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z M20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  Camera: 'M4 8h3l2-3h6l2 3h3v11H4Z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
+  Heart: 'M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9Z',
+  Star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z',
+};
+const PROJECT_ICON_NAMES = Object.keys(PROJECT_ICON_PATHS);
+const ProjectIcon = ({name='Folder', size=18}) => <I d={PROJECT_ICON_PATHS[name] || PROJECT_ICON_PATHS.Folder} size={size}/>;
+const PROJECT_GOAL_IDEAS = ['Bring p95 latency under 200 ms across the whole API', 'Redesign onboarding so more new users finish setup', 'Triage and fix the top production errors every week', 'Plan a two-week trip to Japan in spring'];
+const PROJECT_INSTRUCTIONS_LIMIT = 16000;
+const projectDate = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : d.toLocaleDateString([], {month:'short', day:'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})}); };
+const projectBytes = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
+const projectTokens = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n || 0);
+const ProjectSwitch = ({on, onChange, label, disabled}) => <div className={'sw' + (on ? ' on' : '')} role="switch" aria-checked={!!on} aria-label={label} aria-disabled={!!disabled} tabIndex={0}
+  onClick={() => !disabled && onChange(!on)} onKeyDown={e => { if (!disabled && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); onChange(!on); } }}/>;
 
-/* Project page */
-const ProjectPage = ({project, chats, onNewChat, model, setModel, models = MODELS, onSend, onOpenChat, onAddSource, onChatMenu, composerExtras, onViewImage}) => {
+// Pending context for a project that does not exist yet (New project dialog), or live context.
+const ProjectContextMenu = ({onPick, onClose, anchor}) => {
+  const ref = useRef(null);
+  useEffect(() => { const away = e => { if (!ref.current?.contains(e.target)) onClose(); }; const esc = e => e.key === 'Escape' && onClose(); document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc); return () => { document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); }; }, [onClose]);
+  const rows = [['repository', 'Add repository', <IcBranch size={15}/>], ['files', 'Upload files', <IcFile size={15}/>], ['folder-upload', 'Upload folder', <IcFolder size={15}/>], ['folder', 'Link local folder', <IcFolderOpen size={15}/>]];
+  return <div ref={ref} className="pj-menu" role="menu" style={anchor}>{rows.map(([id, label, icon]) => <button key={id} type="button" role="menuitem" onClick={() => { onClose(); onPick(id); }}>{icon}{label}</button>)}</div>;
+};
+
+// What to add: files go up as files; a repository or local folder needs one line of text.
+const useProjectContextPicker = onAdd => {
+  const files = useRef(null), folder = useRef(null);
+  const [ask, setAsk] = useState(null), [value, setValue] = useState('');
+  const pick = kind => { if (kind === 'files') files.current?.click(); else if (kind === 'folder-upload') folder.current?.click(); else { setAsk(kind); setValue(''); } };
+  const inputs = <React.Fragment>
+    <input ref={files} type="file" multiple hidden onChange={e => { const list = [...e.target.files]; e.target.value = ''; if (list.length) onAdd({kind:'files', files:list}); }}/>
+    <input ref={folder} type="file" multiple hidden webkitdirectory="" directory="" onChange={e => { const list = [...e.target.files]; e.target.value = ''; if (list.length) onAdd({kind:'files', files:list}); }}/>
+    {ask && <form className="pj-ask" onSubmit={e => { e.preventDefault(); if (value.trim()) { onAdd({kind: ask === 'repository' ? 'repository' : 'folder', value: value.trim()}); setAsk(null); } }}>
+      <input autoFocus aria-label={ask === 'repository' ? 'Repository' : 'Folder path'} placeholder={ask === 'repository' ? 'owner/repo or https://github.com/owner/repo' : 'C:\\Users\\you\\Projects\\my-app'} value={value} onChange={e => setValue(e.target.value)} onKeyDown={e => e.key === 'Escape' && (e.stopPropagation(), setAsk(null))}/>
+      <button type="submit" className="pj-btn" disabled={!value.trim()}>Add</button><button type="button" className="pj-btn ghost" onClick={() => setAsk(null)}>Cancel</button>
+    </form>}
+  </React.Fragment>;
+  return {pick, inputs};
+};
+
+const ContextList = ({items, onRemove, projectId}) => items.length ? <ul className="pj-ctx-list">{items.map(item => <li key={item.id}>
+  <span className="pj-ctx-ic">{item.kind === 'repository' ? <IcBranch size={14}/> : item.kind === 'folder' ? <IcFolderOpen size={14}/> : <IcFile size={14}/>}</span>
+  {projectId && item.kind === 'file' ? <a href={window.VellumApi.projects.fileUrl(projectId, item.id)} target="_blank" rel="noreferrer">{item.name}</a> : <span title={item.path || item.name}>{item.name}</span>}
+  <span className="pj-dim">{item.kind === 'file' ? projectBytes(item.size) : item.kind === 'repository' ? 'Repository' : 'Folder'}</span>
+  {onRemove && <button type="button" className="pj-x" aria-label={'Remove ' + item.name} onClick={() => onRemove(item)}><IcX size={13}/></button>}
+</li>)}</ul> : null;
+
+/* New project: name and icon, what you want to work on, and context to start from. */
+const CreateProjectModal = ({onCreate, onClose}) => {
+  const [name, setName] = useState(''), [icon, setIcon] = useState('Folder'), [goal, setGoal] = useState('');
+  const [items, setItems] = useState([]), [menu, setMenu] = useState(false), [icons, setIcons] = useState(false), [drag, setDrag] = useState(false);
+  const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const idea = useMemo(() => PROJECT_GOAL_IDEAS[Math.floor(Math.random() * PROJECT_GOAL_IDEAS.length)], []);
+  const submitting = useRef(false);
+  const add = entry => setItems(list => entry.kind === 'files'
+    ? [...list, ...entry.files.map((file, i) => ({id: 'new-' + Date.now() + '-' + i, kind:'file', name: file.webkitRelativePath || file.name, size: file.size, file}))]
+    : [...list, {id: 'new-' + Date.now(), kind: entry.kind, name: entry.value.split(/[\\/]/).filter(Boolean).pop() || entry.value, path: entry.value}]);
+  const picker = useProjectContextPicker(add);
+  const create = async () => {
+    if (submitting.current || !name.trim()) return;
+    submitting.current = true; setBusy(true); setError('');
+    try {
+      const receipt = await onCreate({name: name.trim(), icon, goal: goal.trim(), memory: 'default', pendingContext: items});
+      if (receipt?.status && receipt.status !== 'applied') setError(receipt.message || 'Project could not be created. Try again.');
+    } catch (failure) { setError(failure.message || 'Project could not be created. Try again.'); }
+    finally { submitting.current = false; setBusy(false); }
+  };
+  const close = () => { if (!submitting.current) onClose(); };
+  return <React.Fragment>
+    <div className="backdrop dim" onClick={close}/>
+    <div className="modal pj-new" role="dialog" aria-modal="true" aria-label="New project" aria-busy={busy}>
+      <header className="pj-modal-head"><h2>New project</h2><button className="tbtn" title="Close" disabled={busy} onClick={close}><IcX size={16}/></button></header>
+      <label className="pj-label" htmlFor="pj-new-name">Name</label>
+      <div className="pj-name-field">
+        <button type="button" className="pj-icon-btn" aria-label="Choose an icon" aria-expanded={icons} onClick={() => setIcons(v => !v)}><ProjectIcon name={icon}/></button>
+        <input id="pj-new-name" maxLength={80} disabled={busy} placeholder="API performance" autoFocus value={name} onChange={e => setName(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) create(); } }}/>
+        {icons && <div className="pj-icon-grid" role="listbox" aria-label="Project icon">{PROJECT_ICON_NAMES.map(n => <button key={n} type="button" role="option" aria-selected={n === icon} aria-label={n} className={n === icon ? 'on' : ''} onClick={() => { setIcon(n); setIcons(false); }}><ProjectIcon name={n}/></button>)}</div>}
+      </div>
+      <label className="pj-label" htmlFor="pj-new-goal">What do you want to work on? <span className="pj-dim">(optional)</span></label>
+      <textarea id="pj-new-goal" className="pj-textarea" maxLength={2000} rows={3} disabled={busy} placeholder={idea} value={goal} onChange={e => setGoal(e.target.value)}/>
+      <section className={'pj-context-box' + (drag ? ' drag' : '')} onDragOver={e => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)}
+        onDrop={e => { e.preventDefault(); setDrag(false); const list = [...(e.dataTransfer?.files || [])]; if (list.length) add({kind:'files', files:list}); }}>
+        <header><b>Context</b> <span className="pj-dim">(optional)</span><button type="button" className="tbtn pj-plus" aria-label="Add context" aria-expanded={menu} onClick={() => setMenu(v => !v)}><IcPlus size={16}/></button></header>
+        {menu && <ProjectContextMenu onPick={picker.pick} onClose={() => setMenu(false)} anchor={{right: 12, top: 44}}/>}
+        {picker.inputs}
+        {items.length ? <ContextList items={items} onRemove={item => setItems(list => list.filter(row => row.id !== item.id))}/>
+          : <div className="pj-drop">Drop in files or folders, or add manually</div>}
+      </section>
+      {error && <p className="project-create-error" role="alert">{error}</p>}
+      <footer className="pj-modal-foot"><button type="button" className="pj-btn ghost" disabled={busy} onClick={close}>Cancel</button><button type="button" className="pj-btn primary" disabled={busy || !name.trim()} onClick={create}>{busy ? 'Creating…' : 'Create project'}</button></footer>
+    </div>
+  </React.Fragment>;
+};
+
+/* Projects list (Your library → Projects). */
+const ProjectsView = ({projects, chats, onNewProject, onOpenProject}) => {
+  const [archived, setArchived] = useState(false);
+  const shown = projects.filter(p => !!p.archived === archived);
+  return <div className="page"><div className="page-inner">
+    <div className="page-head"><div className="page-title">Projects</div>
+      <button className="mode-chip" onClick={() => setArchived(v => !v)}>{archived ? 'Active' : 'Archived'}</button>
+      <button className="new-btn" onClick={onNewProject}><IcFolderPlus size={14}/>New project</button></div>
+    {!shown.length && <div className="proj-empty"><div className="pe-t">{archived ? 'No archived projects' : 'No projects yet'}</div><div className="pe-s">{archived ? 'Projects you archive show up here.' : 'A project keeps threads, files, instructions and memory together.'}</div></div>}
+    <div className="pgrid">{shown.map(p => {
+      const n = chats.filter(c => c.projectId === p.id && !c.archived).length;
+      return <div key={p.id} className="pcard" role="button" tabIndex={0} onClick={() => onOpenProject(p.id)} onKeyDown={e => e.key === 'Enter' && onOpenProject(p.id)}>
+        <span className="sb-ic"><ProjectIcon name={p.icon}/></span><h3>{p.name}</h3>
+        {p.goal && <p className="pj-card-goal">{p.goal}</p>}
+        <p>{n} {n === 1 ? 'thread' : 'threads'} · {projectDate(p.updated_at)}{p.paused ? ' · Paused' : ''}</p>
+      </div>;
+    })}</div>
+  </div></div>;
+};
+
+/* Project home: the project's composer (each message starts a thread), its threads, and a side panel. */
+const ProjectPage = ({project, chats, automations = [], onNewChat, model, setModel, models = MODELS, onSend, onOpenChat, onChatMenu, onSettings, onUpdate, onAddContext, onRemoveContext, onScheduled, onPin, composerExtras, onViewImage}) => {
   const [text, setText] = useState('');
-  const [tab, setTab] = useState('Chats');
-  const mine = chats.filter(c => c.projectId === project.id && !c.archived);
-  return (
-    <div className="page">
-      <div className="page-inner" style={{maxWidth: 760}}>
-        <div className="proj-head">
-          <span className="sb-ic"><IcFolder size={20}/></span>
-          <span className="proj-name">{project.name}</span>
-          {project.memory === 'project-only' && <span className="proj-mem">project-only memory</span>}
+  const [menu, setMenu] = useState(false), [folderMenu, setFolderMenu] = useState(false);
+  const mine = chats.filter(c => c.projectId === project.id && !c.archived).sort((a, b) => (Date.parse(b.updated_at || b.created_at || '') || 0) - (Date.parse(a.updated_at || a.created_at || '') || 0));
+  const pinned = mine.filter(c => c.pinned), recent = mine.filter(c => !c.pinned);
+  const scheduled = automations.filter(a => (a.project_id || a.projectId) === project.id);
+  const env = project.environment || {};
+  const picker = useProjectContextPicker(entry => onAddContext(project.id, entry));
+  // The project's thread model is what new threads here start on.
+  useEffect(() => { if (project.thread_model && project.thread_model !== model && models.some(m => (m.id || m) === project.thread_model)) setModel(project.thread_model); }, [project.id, project.thread_model]);
+  const Row = c => { const last = c.messages?.[c.messages.length - 1]; return <div key={c.id} className="pj-thread" role="button" tabIndex={0} onClick={() => onOpenChat(c.id)} onKeyDown={e => e.key === 'Enter' && onOpenChat(c.id)}>
+    <span className="pj-thread-title">{c.title || 'Untitled thread'}{c.pinned && <IcPin size={12}/>}</span>
+    {last?.streaming && <span className="pj-badge">Working</span>}
+    <span className="pj-dim">{projectDate(c.updated_at || c.created_at) || c.created || 'Today'}</span>
+    <button className="chat-dots pcr-dots" title="Options" onClick={e => { e.stopPropagation(); onChatMenu(c.id, e); }}><IcDots size={15}/></button>
+  </div>; };
+  const panelRow = (icon, label, action, onClick, extra) => <div className="pj-panel-row"><span className="pj-panel-ic">{icon}</span><span className="pj-panel-label">{label}{extra}</span><button type="button" className="pj-link" onClick={onClick}>{action}</button></div>;
+  const memoryOff = project.auto_memory === false;
+  return <div className="page pj-home"><div className="pj-home-grid">
+    <main className="pj-main">
+      <div className="pj-title-row"><span className="pj-title-ic"><ProjectIcon name={project.icon} size={22}/></span><h1>{project.name}</h1>
+        <button className="tbtn" aria-label="Project options" aria-expanded={menu} onClick={() => setMenu(v => !v)}><IcDots size={16}/></button>
+        {menu && <ProjectContextMenuList onClose={() => setMenu(false)} rows={[
+          ['Settings', () => onSettings('General')], [project.pinned ? 'Unpin' : 'Pin', onPin],
+          [project.paused ? 'Resume project' : 'Pause project', () => onUpdate({paused: !project.paused})],
+          [project.archived ? 'Restore project' : 'Archive project', () => onUpdate({archived: !project.archived})]]}/>}
+      </div>
+      {project.paused && <div className="pj-banner" role="status">Vellum is paused in this project until you resume. <button type="button" className="pj-link" onClick={() => onUpdate({paused: false})}>Resume</button></div>}
+      {project.archived && <div className="pj-banner" role="status">This project is archived. <button type="button" className="pj-link" onClick={() => onUpdate({archived: false})}>Restore</button></div>}
+      <div className={'proj-comp pj-composer' + (project.paused || project.archived ? ' off' : '')} aria-disabled={project.paused || project.archived}>
+        <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={(...args) => { if (!project.paused && !project.archived) onSend(...args); }} busy={false} ph="Ask a question or start a task…" onViewImage={onViewImage} {...composerExtras}/>
+      </div>
+      <div className="pj-under-composer">
+        <button type="button" className="pj-chip" aria-expanded={folderMenu === true} onClick={() => setFolderMenu(v => v !== true)}><IcFolderOpen size={14}/>{env.mode === 'local' && env.folder ? env.folder.split(/[\\/]/).filter(Boolean).pop() : 'Add folder'}<IcChevD size={12}/></button>
+        {folderMenu === true && <ProjectContextMenuList onClose={() => setFolderMenu(false)} rows={[
+          ['Choose default folder…', () => onSettings('Environment')],
+          ...(env.mode === 'local' ? [['Work without a folder', () => onUpdate({environment: {mode: 'none'}})]] : []),
+          ['New thread', () => onNewChat(project.id)]]}/>}
+        {project.goal && <span className="pj-goal" title={project.goal}>Goal: {project.goal}</span>}
+      </div>
+      {pinned.length > 0 && <section className="pj-section"><h3>Pinned</h3>{pinned.map(Row)}</section>}
+      <section className="pj-section"><h3>Recents</h3>
+        {recent.length ? recent.map(Row) : <div className="proj-empty"><div className="pe-t">No threads yet</div><div className="pe-s">Each message you send here starts a thread in {project.name}. Every thread reads the project's instructions, context and memory.</div></div>}
+      </section>
+    </main>
+    <aside className="pj-panel" aria-label="Project details">
+      {panelRow(<I d="M4 6h16 M4 12h10 M4 18h7" size={16}/>, 'Instructions', project.instructions ? 'Edit' : 'Add', () => onSettings('General'), project.instructions ? <p className="pj-panel-sub">{project.instructions.slice(0, 140)}{project.instructions.length > 140 ? '…' : ''}</p> : null)}
+      <div className="pj-panel-row column">
+        <div className="pj-panel-top"><span className="pj-panel-ic"><IcCopy size={16}/></span><span className="pj-panel-label">Context</span><button type="button" className="pj-link" aria-expanded={folderMenu === 'ctx'} onClick={() => setFolderMenu(v => v === 'ctx' ? false : 'ctx')}>Add</button></div>
+        {folderMenu === 'ctx' && <ProjectContextMenu onPick={picker.pick} onClose={() => setFolderMenu(false)} anchor={{right: 0, top: 36}}/>}
+        {picker.inputs}
+        <ContextList items={project.sources || []} projectId={project.id} onRemove={item => onRemoveContext(project.id, item)}/>
+      </div>
+      {panelRow(<IcBrain size={16}/>, 'Memory', 'View', () => onSettings('Memory'), memoryOff ? <p className="pj-panel-sub">Auto memory is off</p> : null)}
+      {panelRow(<I d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v5l3 2" size={16}/>, 'Scheduled', scheduled.length ? scheduled.length + ' task' + (scheduled.length === 1 ? '' : 's') : 'Add', onScheduled)}
+      {panelRow(<IcSettings size={16}/>, 'Settings', 'Open', () => onSettings('General'))}
+      <p className="pj-private">{project.memory === 'project-only' ? 'Private · memory stays in this project' : 'Private'}</p>
+    </aside>
+  </div></div>;
+};
+
+const ProjectContextMenuList = ({rows, onClose}) => {
+  const ref = useRef(null);
+  useEffect(() => { const away = e => { if (!ref.current?.contains(e.target)) onClose(); }; document.addEventListener('pointerdown', away, true); return () => document.removeEventListener('pointerdown', away, true); }, [onClose]);
+  return <div ref={ref} className="pj-menu pj-menu-inline" role="menu">{rows.map(([label, run]) => <button key={label} type="button" role="menuitem" onClick={() => { onClose(); run(); }}>{label}</button>)}</div>;
+};
+
+/* Project settings: General, Notifications, Memory, Environment, Usage, Advanced. */
+const PROJECT_SETTINGS_TABS = [['General', <IcSettings size={16}/>], ['Notifications', <IcBell size={16}/>], ['Memory', <IcBrain size={16}/>], ['Environment', <I d="M7 18a5 5 0 1 1 1-9.9A6 6 0 0 1 19.5 10 4 4 0 0 1 18 18Z" size={16}/>], ['Usage', <IcTrendUp size={16}/>], ['Advanced', <IcTool size={16}/>]];
+const ProjectSettingsModal = ({project, tab: initialTab = 'General', models = MODELS, onUpdate, onDelete, onAskMemory, onAddContext, onRemoveContext, onClose}) => {
+  const [tab, setTab] = useState(initialTab);
+  const [draft, setDraft] = useState({name: project.name, goal: project.goal || '', instructions: project.instructions || ''});
+  const [saved, setSaved] = useState(''), [error, setError] = useState('');
+  useEffect(() => setDraft({name: project.name, goal: project.goal || '', instructions: project.instructions || ''}), [project.id]);
+  const save = async patch => {
+    setError('');
+    try { const receipt = await onUpdate(patch); if (receipt?.status && receipt.status !== 'applied') throw new Error(receipt.message || 'Couldn’t change this setting. Try again.'); setSaved('Settings saved.'); setTimeout(() => setSaved(''), 1800); }
+    catch (failure) { setError(failure.message || 'Couldn’t change this setting. Try again.'); }
+  };
+  const blurSave = key => () => { const value = key === 'name' ? draft.name.trim() : draft[key]; if (key === 'name' && !value) return setDraft(d => ({...d, name: project.name})); if (value !== (project[key] || '')) save({[key]: value}); };
+  useEffect(() => { const esc = e => e.key === 'Escape' && onClose(); document.addEventListener('keydown', esc); return () => document.removeEventListener('keydown', esc); }, [onClose]);
+  const notifications = project.notifications || {}, env = project.environment || {};
+  const modelOptions = [{value: '', label: 'Same as the chat picker'}, ...models.map(m => ({value: m.id || m, label: m.label || m.name || m.id || m}))];
+  return <React.Fragment>
+    <div className="backdrop dim" onClick={onClose}/>
+    <div className="modal pj-settings" role="dialog" aria-modal="true" aria-label="Project settings">
+      <header className="pj-modal-head"><h2>Project settings</h2><button className="tbtn" title="Close" onClick={onClose}><IcX size={16}/></button></header>
+      <div className="pj-settings-body">
+        <nav className="pj-settings-nav" aria-label="Project settings sections">{PROJECT_SETTINGS_TABS.map(([id, icon]) => <button key={id} type="button" className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{icon}{id}</button>)}</nav>
+        <div className="pj-settings-pane">
+          <h3>{tab}</h3>
+          {tab === 'General' && <React.Fragment>
+            <div className="pj-set-row"><div><b>Name and icon</b></div><div className="pj-name-field small">
+              <ProjectIconPicker value={project.icon} onChange={icon => save({icon})}/>
+              <input aria-label="Project name" maxLength={80} value={draft.name} onChange={e => setDraft(d => ({...d, name: e.target.value}))} onBlur={blurSave('name')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}/></div></div>
+            <div className="pj-set-block"><b>Goal</b><p>What this project is working toward. Every thread sees it.</p>
+              <textarea className="pj-textarea" rows={2} maxLength={2000} value={draft.goal} placeholder={PROJECT_GOAL_IDEAS[1]} onChange={e => setDraft(d => ({...d, goal: e.target.value}))} onBlur={blurSave('goal')}/></div>
+            <div className="pj-set-block"><b>Project instructions</b><p>Instructions and rules you write that every new thread reads and follows.</p>
+              <textarea className="pj-textarea tall" rows={5} maxLength={PROJECT_INSTRUCTIONS_LIMIT} value={draft.instructions} placeholder="Think step by step and show reasoning for complex problems. Use specific examples." onChange={e => setDraft(d => ({...d, instructions: e.target.value}))} onBlur={blurSave('instructions')}/>
+              <span className="pj-count">{draft.instructions.length.toLocaleString()} / {PROJECT_INSTRUCTIONS_LIMIT.toLocaleString()}</span></div>
+            <h4>Models</h4>
+            <div className="pj-set-row"><div><b>Threads</b><p>Default model for new threads.</p></div><window.VellumUI.VSelect className="pj-select" ariaLabel="Model for new threads" value={project.thread_model || ''} options={modelOptions} onValueChange={value => save({thread_model: value})}/></div>
+            <div className="pj-set-row"><div><b>Thread effort</b><p>Default effort for new threads.</p></div><window.VellumUI.VSelect className="pj-select" ariaLabel="Effort for new threads" value={project.thread_effort || ''} options={[{value:'', label:'Default'}, {value:'low', label:'Low'}, {value:'medium', label:'Medium'}, {value:'high', label:'High'}]} onValueChange={value => save({thread_effort: value})}/></div>
+            <div className="pj-set-row"><div><b>Continue threads automatically when usage limits reset</b></div><ProjectSwitch label="Continue threads automatically" on={project.auto_continue !== false} onChange={value => save({auto_continue: value})}/></div>
+            <hr/>
+            <div className="pj-set-row"><div><b>Archive project</b><p>Hide it from the sidebar. Its threads stay.</p></div><button type="button" className="pj-btn" onClick={() => save({archived: !project.archived})}><IcArchive size={14}/>{project.archived ? 'Restore' : 'Archive'}</button></div>
+            <h4>Danger zone</h4>
+            <div className="pj-set-row"><div><b>Delete project</b><p>Remove this project from Vellum. Its threads are kept as ordinary chats.</p></div><button type="button" className="pj-btn danger" onClick={onDelete}><IcTrash size={14}/>Delete</button></div>
+          </React.Fragment>}
+          {tab === 'Notifications' && <React.Fragment>
+            <div className="pj-set-row"><div><b>When a thread finishes</b><p>Tell me when a thread in this project finishes while I’m away.</p></div><ProjectSwitch label="Notify when a thread finishes" on={notifications.thread_done !== false} onChange={value => save({notifications: {thread_done: value}})}/></div>
+            <div className="pj-set-row"><div><b>When a thread needs me</b><p>Tell me when a thread fails or is waiting on me.</p></div><ProjectSwitch label="Notify when a thread needs me" on={notifications.needs_attention !== false} onChange={value => save({notifications: {needs_attention: value}})}/></div>
+            <div className="pj-set-row"><div><b>Play a sound</b></div><ProjectSwitch label="Play a sound" on={!!notifications.sound} onChange={value => save({notifications: {sound: value}})}/></div>
+          </React.Fragment>}
+          {tab === 'Memory' && <ProjectMemoryPane project={project} onSave={save} onAsk={onAskMemory}/>}
+          {tab === 'Environment' && <ProjectEnvironmentPane project={project} env={env} onSave={save} onAddContext={onAddContext} onRemoveContext={onRemoveContext}/>}
+          {tab === 'Usage' && <ProjectUsagePane project={project}/>}
+          {tab === 'Advanced' && <React.Fragment>
+            <div className="pj-set-row"><div><b>{project.paused ? 'Resume project' : 'Pause project'}</b><p>{project.paused ? 'Vellum is paused here until you resume.' : 'Take a break or save usage. Vellum stops working here until you resume.'}</p></div><button type="button" className="pj-btn" onClick={() => save({paused: !project.paused})}>{project.paused ? 'Resume' : 'Pause'}</button></div>
+            <div className="pj-set-row"><div><b>Project ID</b><p>Used by App Actions and the project API.</p></div><code className="pj-code">{project.id}</code></div>
+          </React.Fragment>}
+          {(saved || error) && <p className={error ? 'project-create-error' : 'pj-saved'} role={error ? 'alert' : 'status'}>{error || saved}</p>}
         </div>
-        <div className="proj-comp"><button type="button" className="btn project-new-chat" onClick={()=>onNewChat(project.id)}><IcPencilSq size={17}/>New chat</button></div>
-        <div className="tab-row">
-          {['Chats', 'Sources'].map(t => (
-            <button key={t} className={'tab' + (tab === t ? ' on' : '')} onClick={() => setTab(t)}>{t}</button>
-          ))}
-          <div className="tab-spacer"/>
-          <button className="mode-chip" title="Sorting is not in this preview">Newest<IcChevD size={12}/></button>
-          <button className="mode-chip" title="Filtering is not in this preview">All<IcChevD size={12}/></button>
-        </div>
-        {tab === 'Chats' ? (
-          mine.length === 0 ? (
-            <div className="proj-empty">
-              <div className="pe-t">No chats yet</div>
-              <div className="pe-s">Chats in {project.name} will live here.</div>
-            </div>
-          ) : (
-            <div>
-              {mine.map(c => {
-                const last = c.messages[c.messages.length - 1];
-                const snip = last ? last.text.replace(/\s+/g, ' ').slice(0, 56) : '';
-                return (
-                  <div key={c.id} className="proj-chat-row" onClick={() => onOpenChat(c.id)}>
-                    <div className="pcr-main">
-                      <div className="pcr-title">{c.title}</div>
-                      {snip && <div className="pcr-snip">{snip}</div>}
-                    </div>
-                    <span className="pcr-date">{c.created || 'Today'}</span>
-                    <button className="chat-dots pcr-dots" title="Options"
-                      onClick={e => { e.stopPropagation(); onChatMenu(c.id, e); }}><IcDots size={15}/></button>
-                  </div>
-                );
-              })}
-            </div>
-          )
-        ) : (
-          <React.Fragment>
-            {project.sources.length === 0 ? (
-              <div className="src-card">
-                <div className="src-icons">
-                  <div className="kind-ic code"><IcUpload size={16}/></div>
-                  <div className="kind-ic image"><IcImage size={16}/></div>
-                  <div className="kind-ic note"><IcFile size={16}/></div>
-                </div>
-                <div className="src-title">Give Vellum more context</div>
-                <div className="src-sub">Attach sources to your next project message. Vellum keeps the selected files in the composer until you send.</div>
-                <button className="new-btn" style={{marginTop: 10}} onClick={onAddSource}>Add to chat</button>
-              </div>
-            ) : (
-              <div>
-                {project.sources.map(s => (
-                  <div key={s.id} className="src-row">
-                    <KindIcon kind={s.kind}/>
-                    <span>{s.name}</span>
-                    <span className="lt-dim">{s.modified} ? {s.size}</span>
-                  </div>
-                ))}
-                <div style={{marginTop: 14}}>
-                  <button className="new-btn" onClick={onAddSource}>Add to chat</button>
-                </div>
-              </div>
-            )}
-          </React.Fragment>
-        )}
       </div>
     </div>
-  );
+  </React.Fragment>;
+};
+
+const ProjectIconPicker = ({value, onChange}) => {
+  const [open, setOpen] = useState(false);
+  return <span className="pj-icon-wrap"><button type="button" className="pj-icon-btn" aria-label="Choose an icon" aria-expanded={open} onClick={() => setOpen(v => !v)}><ProjectIcon name={value}/></button>
+    {open && <div className="pj-icon-grid" role="listbox" aria-label="Project icon">{PROJECT_ICON_NAMES.map(n => <button key={n} type="button" role="option" aria-selected={n === value} aria-label={n} className={n === value ? 'on' : ''} onClick={() => { setOpen(false); if (n !== value) onChange(n); }}><ProjectIcon name={n}/></button>)}</div>}</span>;
+};
+
+const ProjectMemoryPane = ({project, onSave, onAsk}) => {
+  const api = window.VellumApi.projects;
+  const [memory, setMemory] = useState(null), [text, setText] = useState(''), [ask, setAsk] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  useEffect(() => { let live = true; api.memory(project.id).then(m => { if (live) { setMemory(m); setText(m.text); } }, e => live && setError(e.message || 'Couldn’t load project memory.')); return () => { live = false; }; }, [project.id]);
+  const locked = project.paused || project.archived;
+  const write = async () => { setBusy(true); setError(''); try { const m = await api.saveMemory(project.id, text); setMemory(m); setText(m.text); } catch (e) { setError(e.message || 'Couldn’t save project memory.'); } finally { setBusy(false); } };
+  const kb = n => Math.round((n || 0) / 102.4) / 10;
+  return <React.Fragment>
+    <div className="pj-set-row"><div><b>Auto memory</b><p>Notes Vellum writes itself as it works in this project.</p></div><ProjectSwitch label="Auto memory" on={project.auto_memory !== false} onChange={value => onSave({auto_memory: value})}/></div>
+    <div className="pj-set-row"><div><b>Memory sharing</b><p>{project.memory === 'project-only' ? 'Threads here only use this project’s memory.' : 'Threads here can also use what Vellum knows about you.'}</p></div><window.VellumUI.VSelect className="pj-select" ariaLabel="Memory sharing" value={project.memory || 'default'} options={[{value:'default', label:'Default'}, {value:'project-only', label:'Project only'}]} onValueChange={value => onSave({memory: value})}/></div>
+    <div className="pj-set-block"><div className="pj-mem-head"><b>MEMORY.md</b>{memory && <span className={'pj-dim' + (memory.state !== 'ok' ? ' warn' : '')}>{kb(memory.size)} KB of {kb(memory.limit)} KB{memory.state === 'almost' ? ' · Almost full' : memory.state === 'over' ? ' · Over limit' : ''}</span>}</div>
+      <p>Every thread reads this file. {memory?.state === 'over' ? 'Past the limit, threads may skip the rest of it: move notes a thread rarely needs, like logs and finished work, out.' : ''}</p>
+      {!memory && !error ? <p className="pj-dim">Loading…</p> : <textarea className="pj-textarea tall mono" rows={9} disabled={locked} value={text} placeholder="No memory yet. Vellum adds notes while working in this project." onChange={e => setText(e.target.value)}/>}
+      <div className="pj-row-end"><button type="button" className="pj-btn" disabled={locked || busy || !memory || text === memory.text} onClick={write}>{busy ? 'Saving…' : 'Save memory'}</button></div>
+      {locked && <p className="pj-dim">You can’t change memory while this project is {project.paused ? 'paused' : 'archived'}.</p>}
+    </div>
+    <form className="pj-set-block" onSubmit={e => { e.preventDefault(); if (ask.trim() && !locked) { onAsk('Update this project\'s memory (MEMORY.md): ' + ask.trim()); setAsk(''); } }}>
+      <b>Tell Vellum what to change or remove</b>
+      <div className="pj-ask inline"><input aria-label="Tell Vellum what to change in memory" placeholder="Note that releases go out on Tuesdays" value={ask} disabled={locked} onChange={e => setAsk(e.target.value)}/><button type="submit" className="pj-btn" disabled={!ask.trim() || locked}>Send to a thread</button></div>
+    </form>
+    {error && <p className="project-create-error" role="alert">{error}</p>}
+  </React.Fragment>;
+};
+
+const ProjectEnvironmentPane = ({project, env, onSave, onAddContext, onRemoveContext}) => {
+  const [folder, setFolder] = useState(env.folder || '');
+  useEffect(() => setFolder(env.folder || ''), [env.folder]);
+  const repos = (project.sources || []).filter(item => item.kind === 'repository');
+  const picker = useProjectContextPicker(entry => onAddContext(project.id, entry));
+  return <React.Fragment>
+    <div className="pj-set-block"><b>Your computer</b><p>Where this project’s threads work.</p>
+      <div className="pj-choice">{[['none', 'Off', 'Threads don’t use a folder on this computer'], ['local', 'On', 'Threads work directly in your folder']].map(([id, label, sub]) => <label key={id} className={(env.mode || 'none') === id ? 'on' : ''}><input type="radio" name="pj-env" checked={(env.mode || 'none') === id} onChange={() => onSave({environment: {mode: id}})}/><span><b>{label}</b><small>{sub}</small></span></label>)}</div></div>
+    <div className="pj-set-block"><b>Default folder</b><p>New threads in this project start here.</p>
+      <form className="pj-ask inline" onSubmit={e => { e.preventDefault(); onSave({environment: {mode: 'local', folder: folder.trim()}}); }}><input aria-label="Default folder" placeholder="C:\Users\you\Projects\my-app" value={folder} onChange={e => setFolder(e.target.value)}/><button type="submit" className="pj-btn" disabled={!folder.trim() || folder.trim() === env.folder}>Save</button></form></div>
+    <div className="pj-set-row"><div><b>Use worktrees</b><p>New threads in a git folder start in their own git worktree when needed.</p></div><ProjectSwitch label="Use worktrees" disabled={env.mode !== 'local'} on={!!env.worktrees} onChange={value => onSave({environment: {worktrees: value}})}/></div>
+    <div className="pj-set-block"><div className="pj-mem-head"><b>Repositories in every thread</b><button type="button" className="pj-link" onClick={() => picker.pick('repository')}>Add</button></div>
+      <p>Vellum finds and adds other repositories as needed.</p>{picker.inputs}
+      {repos.length ? <ContextList items={repos} projectId={project.id} onRemove={item => onRemoveContext(project.id, item)}/> : <p className="pj-dim">No repositories yet.</p>}</div>
+  </React.Fragment>;
+};
+
+const ProjectUsagePane = ({project}) => {
+  const [usage, setUsage] = useState(null), [error, setError] = useState('');
+  useEffect(() => { let live = true; window.VellumApi.projects.usage(project.id).then(u => live && setUsage(u), e => live && setError(e.message || 'Couldn’t load usage data.')); return () => { live = false; }; }, [project.id]);
+  if (error) return <p className="project-create-error" role="alert">{error}</p>;
+  if (!usage) return <p className="pj-dim">Loading usage…</p>;
+  const t = usage.totals;
+  return <React.Fragment>
+    <div className="pj-stats">{[['Threads', t.threads], ['Threads done', t.threads_done], ['Input', projectTokens(t.input)], ['Output', projectTokens(t.output)], ['Tokens', projectTokens(t.tokens)], ['Cost', '$' + (t.cost_usd || 0).toFixed(2)]].map(([label, value]) => <div key={label}><span>{label}</span><b>{value}</b></div>)}</div>
+    {usage.threads.length ? <table className="pj-usage"><thead><tr><th>Thread</th><th>Turns</th><th>Input</th><th>Output</th><th>Tokens</th></tr></thead>
+      <tbody>{usage.threads.map(row => <tr key={row.id}><td>{row.title}{row.archived ? ' (done)' : ''}</td><td>{row.turns}</td><td>{projectTokens(row.input)}</td><td>{projectTokens(row.output)}</td><td>{projectTokens(row.tokens)}</td></tr>)}</tbody></table>
+      : <p className="pj-dim">No usage data yet. A per-thread breakdown appears once threads in this project have run.</p>}
+  </React.Fragment>;
 };
 
 /* â”€â”€â”€ skills â”€â”€â”€ */
@@ -7067,61 +7402,6 @@ const SpacePickerModal = ({chat, spaces, onSave, onAutomatic, onClose}) => {
 };
 
 /* Create project modal */
-const CreateProjectModal = ({onCreate, onClose}) => {
-  const [name, setName] = useState('');
-  const [mem, setMem] = useState('default');
-  const [gear,setGear]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
-  const submitting=useRef(false);
-  const create=async()=>{
-    if(submitting.current||!name.trim())return;
-    submitting.current=true;setBusy(true);setError('');
-    try{const receipt=await onCreate({name:name.trim(),memory:mem});if(receipt?.status&&receipt.status!=='applied')setError(receipt.message||'Project could not be created. Try again.');}
-    catch(failure){setError(failure.message||'Project could not be created. Try again.');}
-    finally{submitting.current=false;setBusy(false);}
-  };
-  const close=()=>{if(!submitting.current)onClose();};
-  return (
-    <React.Fragment>
-      <div className="backdrop dim" onClick={close}/>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Create project" aria-busy={busy} style={{width: 480}}>
-        <div style={{display: 'flex', alignItems: 'center', gap: 4, marginBottom: 18}}>
-          <div className="m-title" style={{marginBottom: 0, flex: 1}}>Create project</div>
-          <button className="tbtn" title="Project memory" onClick={() => setGear(g => !g)}><IcSettings size={15}/></button>
-          <button className="tbtn" title="Close" disabled={busy} onClick={close}><I d="M6 6l12 12M18 6L6 18" size={15}/></button>
-        </div>
-        {gear && (
-          <div className="gear-pop">
-            <div className="gp-head">Memory</div>
-            <div className="gp-note">Note that this setting can't be changed later.</div>
-            <div className="gp-item" onClick={() => { setMem('default'); setGear(false); }}>
-              <div style={{flex: 1}}><b>Default</b><p>Project can access memories from outside chats, and vice versa.</p></div>
-              {mem === 'default' && <span className="ctx-check"><IcCheck size={14}/></span>}
-            </div>
-            <div className="gp-item" onClick={() => { setMem('project-only'); setGear(false); }}>
-              <div style={{flex: 1}}><b>Project-only</b><p>Project can only access its own memories. Its memories are hidden from outside chats.</p></div>
-              {mem === 'project-only' && <span className="ctx-check"><IcCheck size={14}/></span>}
-            </div>
-          </div>
-        )}
-        <div className="m-field">
-          <label>Project name</label>
-          <input aria-label="Project name" maxLength={80} disabled={busy} placeholder="Copenhagen Trip" autoFocus value={name}
-            onChange={e => setName(e.target.value)}
-            onKeyDown={e => { if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();e.stopPropagation();if(!e.repeat)create();} }}/>
-        </div>
-        <div className="hintcard">
-          <span className="sb-ic"><IcSparkle size={14}/></span>
-          Projects keep chats, files, and custom instructions in one place. Use them for ongoing work, or just to keep things tidy.
-        </div>
-        {error&&<p className="project-create-error" role="alert">{error}</p>}
-        <div className="m-actions">
-          <BorderGradientButton disabled={busy||!name.trim()} onClick={create}>{busy?'Creating…':'Create project'}</BorderGradientButton>
-        </div>
-      </div>
-    </React.Fragment>
-  );
-};
-
 /* Profile */
 const ProfilePopover = ({profile, pos, onEditProfile, onSettings, onPersonalization, onAddAccount, onClose, onHoverStart, onHoverEnd, hoverOwned=false}) => {
   const accounts = React.useContext(window.VellumUI.Accounts.Context);
@@ -9346,6 +9626,14 @@ const App = ({setupHandoff = null} = {}) => {
   const updateLibraryItems=(ids,patch)=>setLibrary(current=>{const updates=libraryProjection.filter(item=>ids.includes(item.id)).map(item=>({...item,...patch}));return [...current.filter(item=>!ids.includes(item.attachment?.digest?'chat-file:'+item.attachment.digest:item.id)),...updates];});
   const uploadLibraryFiles=async files=>{const prepared=await window.VellumUI.Attachments.prepareFiles(files,[],API.appActions);setLibrary(current=>[...prepared.map(attachment=>({id:uid(),name:attachment.name,kind:attachment.kind||kindOf(attachment.name),size:attachment.size,modified:new Date().toISOString(),attachment:{...attachment,fresh:false}})),...current]);};
   const [projects, setProjects] = useState([]);
+  const projectsRef = useRef(projects);
+  projectsRef.current = projects;
+  // A thread in a project follows that project's Notifications settings.
+  const projectNoticeFor = chatId => {
+    const chat = chatsRef.current.find(row => row.id === chatId);
+    const project = chat?.projectId && projectsRef.current.find(row => row.id === chat.projectId);
+    return project ? {done: project.notifications?.thread_done !== false, attention: project.notifications?.needs_attention !== false, sound: !!project.notifications?.sound, name: project.name} : {done: true, attention: true, sound: false, name: ''};
+  };
   const [draftProjectId,setDraftProjectId]=useState(null);
   // T3 Code's projects: a new chat can start in a project folder and then works there.
   const [draftFolder,setDraftFolder]=useState(null),[draftCheckout,setDraftCheckout]=useState('current');
@@ -10592,15 +10880,32 @@ const [slashSkills, setSlashSkills] = useState([]);
       if(projectId)setExpandedProj(value=>({...value,[projectId]:true}));
     }
   };
-  const createProject = async ({name,memory}) => {
+  // Project context: files upload to the project; folders and repositories are linked.
+  const addProjectContext = async (projectId, entry) => {
+    try {
+      if (entry.kind === 'files') await API.projects.uploadFiles(projectId, entry.files);
+      else await API.projects.link(projectId, entry.kind, entry.value || entry.path, entry.name || '');
+      scheduleConversationLibraryRefresh();
+    } catch (failure) { pushToast(failure.message || 'Couldn’t add that to the project. Try again.'); }
+  };
+  const removeProjectContext = async (projectId, item) => {
+    try { await API.projects.removeContext(projectId, item.id); scheduleConversationLibraryRefresh(); }
+    catch (failure) { pushToast(failure.message || 'Couldn’t remove that. Try again.'); }
+  };
+  const updateProject = (projectId, patch) => dispatchConversationAction('project.update', {project_id:projectId, patch}, {notify:false}).then(receipt => { scheduleConversationLibraryRefresh(); return receipt; });
+  const [projectSettings, setProjectSettings] = useState(null);
+  const createProject = async ({name,memory,icon,goal,pendingContext=[]}) => {
     if(projectCreationRef.current)return projectCreationRef.current;
     const pending=(async()=>{
-      const receipt=await dispatchConversationAction('project.create',{name,memory});
+      const receipt=await dispatchConversationAction('project.create',{name,memory,...(icon?{icon}:{}),...(goal?{goal}:{})});
       if(receipt?.status!=='applied')return receipt;
       const id=receipt.result?.project?.id;if(!id)return receipt;
       setExpandedProj(value=>({...value,[id]:true}));setSecOpen(value=>({...value,projects:true}));setCreateOpen(false);
+      const files=pendingContext.filter(item=>item.kind==='file').map(item=>item.file);
+      if(files.length)await addProjectContext(id,{kind:'files',files});
+      for(const item of pendingContext.filter(row=>row.kind!=='file'))await addProjectContext(id,{kind:item.kind,value:item.path});
       if(pendingMoveRef.current){await moveToProject(pendingMoveRef.current,id);pendingMoveRef.current=null;}
-      else newProjectChat(id);
+      else openProject(id);
       return receipt;
     })();
     projectCreationRef.current=pending;
@@ -10611,6 +10916,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     const project=projects.find(item=>item.id===id);
     if(!project)return;
     if(action==='newchat')return newProjectChat(id);
+    if(action==='settings')return setProjectSettings({id,tab:'General'});
+    if(action==='open')return openProject(id);
     if(action==='pin')return dispatchConversationAction('project.update',{project_id:id,target_revision:project.revision,patch:{pinned:!project.pinned}});
     if(action==='rename'){setProjRenamingId(id);dispatchSidebarVisibility(true,{notify:false});setSecOpen(value=>({...value,projects:true}));return;}
     if(action==='delete')return dispatchConversationAction('project.remove',{project_id:id,target_revision:project.revision});
@@ -11056,10 +11363,11 @@ const [slashSkills, setSlashSkills] = useState([]);
           },
           done: final => {
             finishTurn(assistantId);
-            if (window.VellumNotify?.away()) {
+            const projectNotice = projectNoticeFor(chatId);
+            if (projectNotice.done && window.VellumNotify?.away()) {
               const asked = String(opts.submittedText || message || '').replace(/s+/g,' ').trim();
               const answer = String(final.text || '').replace(/[#*_`>]+/g,'').replace(/s+/g,' ').trim();
-              window.VellumNotify.push({kind:'done', source:'Vellum', title: asked ? 'Finished: ' + (asked.length > 70 ? asked.slice(0,69) + '…' : asked) : 'Vellum finished',
+              window.VellumNotify.push({kind:'done', source: projectNotice.name || 'Vellum', silent: !projectNotice.sound, title: asked ? 'Finished: ' + (asked.length > 70 ? asked.slice(0,69) + '…' : asked) : 'Vellum finished',
                 body: answer.slice(0,160), target:'chat:' + chatId, actionLabel:'Open chat'});
             }
             if (autoTitleChats.current.has(chatId) && final.text) autoTitleChat(chatId, opts.submittedText || message, final.text);
@@ -11093,7 +11401,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       const aborted = err && (err.name === 'AbortError' || String(err.message || '').toLowerCase().includes('abort'));
       turnAborted = !!aborted;
       updateTurn(chatId, assistantId, m => ({...m, text: m.text || '', error: aborted ? '' : API.chat.failureMessage(err), responseStatus:aborted ? 'cancelled' : 'error', phase:'done', streaming: false}), true);
-      if (!aborted && window.VellumNotify?.away()) window.VellumNotify.push({kind:'failed', source:'Vellum', title:'A reply could not finish', body: API.chat.failureMessage(err), target:'chat:' + chatId, actionLabel:'Open chat'});
+      if (!aborted && projectNoticeFor(chatId).attention && window.VellumNotify?.away()) window.VellumNotify.push({kind:'failed', source: projectNoticeFor(chatId).name || 'Vellum', title:'A reply could not finish', body: API.chat.failureMessage(err), target:'chat:' + chatId, actionLabel:'Open chat'});
     } finally {
       activeRunsRef.current.delete(chatId);
       setTimeout(() => { void releaseFollowUps(chatId, {aborted: turnAborted}); }, 0);
@@ -12745,7 +13053,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         <div inert={settingsOpen?'':undefined} aria-hidden={settingsOpen?true:undefined} data-rail-preview={railPreview||''} className={'body app-shell' + (view==='music'?' music-active':'') + (browserPanelVisible && view !== 'music' ? ' browser-active' : '')} style={{'--workspace-sidebar-width':sidebarWidth+'px'}}>
           <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={()=>openSearch()} onNotifications={openNotifications} unread={notificationState.unread} youtubeUnread={notificationState.youtube && view!=='youtube'} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
-          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} onTemplates={()=>setNewBotOpen(true)} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={()=>openSearch()} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>{ if (window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps'); }} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects} activeChatId={activeChatId} view={view}
+          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} onTemplates={()=>setNewBotOpen(true)} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={()=>openSearch()} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>{ if (window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps'); }} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects.filter(project=>!project.archived)} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
                 secOpen={secOpen} expandedProj={expandedProj} onToggleSec={toggleSec} onToggleProj={toggleProj}
                 onTogglePin={() => {sidebarHoverSuppressed.current=sidebarPinned;setSidebarPeeking(false);dispatchSidebarVisibility(!sidebarPinned, {learn:true});}} pinned={sidebarPinned} onNewChat={newChat} onSearch={() => openSearch()}
@@ -12770,7 +13078,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             titlePrefix={view==='chat' && activeScheduledTask ? <nav className="au-chat-crumb" aria-label="Scheduled task">
               <button type="button" onClick={()=>{setScheduledFocus({id:null,nonce:Date.now()});nav('scheduled');}}>Scheduled tasks</button><span aria-hidden="true">/</span>
               {'scheduled-task-' + activeScheduledTask.id !== activeChatId && <><button type="button" onClick={()=>{setScheduledFocus({id:activeScheduledTask.id,nonce:Date.now()});nav('scheduled');}}>{activeScheduledTask.name}</button><span aria-hidden="true">/</span></>}
-            </nav> : view==='chat' && shellMode!=='bots' && window.VellumUI.ThreadCrumb ? <window.VellumUI.ThreadCrumb chatId={activeChatCardId} draft={!activeChat ? (draftFolder || (draftProjectId ? {name:projects.find(item=>item.id===draftProjectId)?.name} : null)) : null} onOpen={()=>{if(activeChat){setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}}/> : null}
+            </nav> : view==='chat' && shellMode!=='bots' && window.VellumUI.ThreadCrumb ? <window.VellumUI.ThreadCrumb chatId={activeChatCardId} projectName={activeChat?.projectId ? (projects.find(item=>item.id===activeChat.projectId)?.name || '') : ''} onOpenProject={() => activeChat?.projectId && openProject(activeChat.projectId)} draft={!activeChat ? (draftFolder || (draftProjectId ? {name:projects.find(item=>item.id===draftProjectId)?.name} : null)) : null} onOpen={()=>{if(activeChat){setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}}/> : null}
             onRename={workspaceConversation && !(view==='chat' && activeScheduledTask) ? title=>renameChat(workspaceConversation.id,title) : undefined}
             conversation={workspaceConversation} sidebarVisible={contextualSidebarVisible} project={view==='chat'?activeChatProject:null} onNewChat={newChat} onOpenProject={openProject} detailsOpen={workspaceDetailsVisible}
             onDetails={()=>{setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}}
@@ -12840,10 +13148,14 @@ const [slashSkills, setSlashSkills] = useState([]);
             {view === 'library' && librarySection === 'books' && window.VellumUI.BooksView && <section className="library-books" aria-label="Books"><window.VellumUI.BooksView libraryOnly title="Books" agentProps={{onKnowledgeAction:dispatchKnowledgeAction, onAppActionReceipt:applyAppActionReceipt, onTheme:nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}} onAddToChat={addBookToChat} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/></section>}
             {view === 'library' && librarySection !== 'books' && <LibraryView projects={projects} items={libraryProjection} section={librarySection} onSection={setLibrarySection} onUpdate={updateLibraryItems} onUpload={uploadLibraryFiles} onOpenChat={openChat}/>}
             {view === 'projects' && <ProjectsView projects={projects} chats={chats} onNewProject={newProject} onOpenProject={openProject}/>}
-            {view === 'project' && activeProject && <ProjectPage project={activeProject} chats={chats}
+            {view === 'project' && activeProject && <ProjectPage project={activeProject} chats={chats} automations={automations}
               model={selModel} setModel={selectModel} models={composerModels}
               onNewChat={newProjectChat} onSend={sendInProject(activeProject.id)} onOpenChat={openChat}
-              onAddSource={()=>{newProjectChat(activeProject.id);requestAnimationFrame(()=>requestAnimationFrame(addSource));}}
+              onSettings={tab => setProjectSettings({id: activeProject.id, tab})}
+              onUpdate={patch => updateProject(activeProject.id, patch)}
+              onPin={() => projectMenuAction(activeProject.id, 'pin')}
+              onAddContext={addProjectContext} onRemoveContext={removeProjectContext}
+              onScheduled={() => nav('scheduled')}
               onChatMenu={(id, e) => setMenu({type: 'chat', id, x: e.clientX, y: e.clientY})}
               onViewImage={setViewer}
               composerExtras={{pluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
@@ -12924,6 +13236,13 @@ const [slashSkills, setSlashSkills] = useState([]);
           onNewProject={() => { pendingMoveRef.current = activeChat.id; setMenu(null); setCreateOpen(true); }}
           onClose={() => setMenu(null)}/>}
         {createOpen && <CreateProjectModal onCreate={createProject} onClose={() => setCreateOpen(false)}/>}
+        {projectSettings && projects.some(p => p.id === projectSettings.id) && <ProjectSettingsModal key={projectSettings.id}
+          project={projects.find(p => p.id === projectSettings.id)} tab={projectSettings.tab} models={composerModels}
+          onUpdate={patch => updateProject(projectSettings.id, patch)}
+          onDelete={async () => { const id = projectSettings.id; setProjectSettings(null); await projectMenuAction(id, 'delete'); if (activeProjectId === id) nav('projects'); }}
+          onAskMemory={request => { setProjectSettings(null); sendInProject(projectSettings.id)(request, []); }}
+          onAddContext={addProjectContext} onRemoveContext={removeProjectContext}
+          onClose={() => setProjectSettings(null)}/>}
         {agentSettingsOpen && activeAgentId && <AgentSettingsModal
           agent={activeAgent}
           cfg={agentCfg[activeAgentId] || {model:DEFAULT_MODEL, autonomy:'ask', tone:'', enabled:true, memory:true}}

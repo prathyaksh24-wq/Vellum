@@ -1578,6 +1578,14 @@ def _conversation_lifecycle() -> ConversationLifecycle:
     )
 
 
+def _project_workspace():
+    """A project's files, MEMORY.md and usage, beside its record in conversations.json."""
+    from agent.conversations.project_workspace import ProjectWorkspace
+
+    return ProjectWorkspace(REPO_ROOT / "data" / "projects", lifecycle=_conversation_lifecycle,
+                            audit_log=REPO_ROOT / "data" / "memory" / "audit_log.jsonl")
+
+
 _app_action_runtime.set_conversation_lifecycle_provider(_conversation_lifecycle)
 _app_action_runtime.set_conversation_sharing_provider(lambda: _conversation_share_service)
 
@@ -9244,6 +9252,8 @@ async def terminal_ws(websocket: WebSocket) -> None:
 
 
 router.include_router(app_actions_router)
+from agent.conversations.project_api import build_project_router  # noqa: E402
+router.include_router(build_project_router(_project_workspace))
 # Knowledge Core (books, sources, context packs) lives under /api/knowledge/core.
 _knowledge_router = APIRouter(prefix="/knowledge", tags=["knowledge"])
 _knowledge_router.include_router(_knowledge_core_router)

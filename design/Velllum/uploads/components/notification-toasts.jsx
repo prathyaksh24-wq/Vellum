@@ -16,7 +16,7 @@
   function nativeNotify(note) {
     const desktop = window.VellumDesktop?.notifications;
     if (desktop) {
-      desktop.show({title: note.title, body: note.body || '', target: note.target || '', silent: false}).catch(() => {});
+      desktop.show({title: note.title, body: note.body || '', target: note.target || '', silent: note.silent === true}).catch(() => {});
       return true;
     }
     if (typeof Notification === 'undefined') return false;

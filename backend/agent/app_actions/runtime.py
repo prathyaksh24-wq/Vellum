@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from contextlib import nullcontext
 from datetime import datetime, timedelta, timezone
+import os
 import re
 import secrets
 from threading import Lock
@@ -166,6 +167,24 @@ CONVERSATION_PROJECT_ACTION_ID = "conversation.project.set"
 PROJECT_CREATE_ACTION_ID = "project.create"
 PROJECT_UPDATE_ACTION_ID = "project.update"
 PROJECT_REMOVE_ACTION_ID = "project.remove"
+# Project settings shared by project.create and project.update (see ConversationProject).
+_PROJECT_FIELDS = {
+    'icon': {'type': 'string', 'maxLength': 40},
+    'goal': {'type': 'string', 'maxLength': 2000},
+    'instructions': {'type': 'string', 'maxLength': 16000},
+    'memory': {'enum': ['default', 'project-only']},
+    'auto_memory': {'type': 'boolean'},
+    'sources': {'type': 'array', 'maxItems': 200, 'items': {'type': 'object'}},
+    'thread_model': {'type': 'string', 'maxLength': 200},
+    'thread_effort': {'enum': ['', 'low', 'medium', 'high']},
+    'auto_continue': {'type': 'boolean'},
+    'notifications': {'type': 'object', 'additionalProperties': False, 'properties': {
+        'thread_done': {'type': 'boolean'}, 'needs_attention': {'type': 'boolean'}, 'sound': {'type': 'boolean'}}},
+    'environment': {'type': 'object', 'additionalProperties': False, 'properties': {
+        'mode': {'enum': ['none', 'local']}, 'folder': {'type': 'string', 'maxLength': 1024}, 'worktrees': {'type': 'boolean'}}},
+    'paused': {'type': 'boolean'},
+    'archived': {'type': 'boolean'},
+}
 CONVERSATION_ARCHIVE_ACTION_ID = "conversation.archive"
 CONVERSATION_RESTORE_ACTION_ID = "conversation.restore"
 CONVERSATION_DELETE_ACTION_ID = "conversation.delete"
@@ -4184,14 +4203,29 @@ class AppActionRuntime:
         if operation == 'remove' and payload.get('confirm') is not True:
             raise ValueError('Confirm removing this project first.')
         patch = arguments.get('patch', {}) if operation == 'update' else arguments
-        if not isinstance(patch, dict) or (operation == 'update' and (not patch or set(patch) - {'name', 'pinned'})):
-            raise ValueError('Choose a project name or pin preference.')
+        from agent.contracts.conversations import PROJECT_SETTABLE_KEYS
+        if not isinstance(patch, dict) or (operation == 'update' and (not patch or set(patch) - set(PROJECT_SETTABLE_KEYS))):
+            raise ValueError('Choose project settings to change.')
+        if operation == 'create':
+            patch = arguments = {key: value for key, value in patch.items() if key in PROJECT_SETTABLE_KEYS}
         if operation == 'create' or 'name' in patch:
             if not isinstance(patch.get('name'), str) or not 1 <= len(' '.join(patch['name'].split())) <= 80:
                 raise ValueError('Project names must contain 1 to 80 characters.')
         if 'pinned' in patch and not isinstance(patch['pinned'], bool):
             raise ValueError('Project pinned must be true or false.')
+        if isinstance(patch.get('environment'), dict) and patch['environment'].get('mode') == 'local' and 'folder' in patch['environment']:
+            folder = str(patch['environment']['folder'] or '').strip()
+            if folder and not os.path.isdir(folder):
+                raise ValueError('That folder does not exist on this computer.')
         result = self._conversation_service().change_project(operation, arguments)
+        if operation != 'remove' and 'environment' in patch:
+            # The project's default folder is where its threads work (chat_folder reads this map).
+            env = result['project'].get('environment') or {}
+            try:
+                from agent.plugins.git_worktrees import worktrees
+                worktrees().set_project(result['project']['id'], env.get('folder', '') if env.get('mode') == 'local' else '')
+            except Exception:  # noqa: BLE001 - the setting is saved; the folder link retries on the next change
+                pass
         return {**result, 'changed': True, 'target_kind': 'conversation_project',
                 'target_id': result['project']['id'], 'target_revision': result['project']['revision'],
                 'message': 'Project removed. Its chats were kept.' if operation == 'remove' else 'Project saved.'}
@@ -4947,8 +4981,8 @@ class AppActionRuntime:
             (CONVERSATION_MESSAGE_EDIT_ACTION_ID, "Edit a request", "Correct a saved user message while retaining its sent timestamp and replies.", False, False, "none", {"conversation_id": {"type": "string"}, "message_id": {"type": "string", "minLength": 1}, "text": {"type": "string", "minLength": 1, "maxLength": 100000}, "target_revision": {"type": "integer"}}),
             (CONVERSATION_SPACE_ACTION_ID, "Change chat Space", "Move a conversation to a Space.", True, False, "none", {"conversation_id": {"type": "string"}, "assignment": {"enum": ["automatic", "manual"]}, "space_id": {"type": "string"}, "space_label": {"type": "string"}, "topic_id": {"type": "string"}, "topic_label": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
             (CONVERSATION_PROJECT_ACTION_ID, 'Move chat to project', 'Assign a conversation to a folder without changing its messages or memory Space.', True, False, 'none', {'conversation_id': {'type': 'string'}, 'project_id': {'type': ['string', 'null'], 'maxLength': 80}, 'target_revision': {'type': 'integer'}, **reference}),
-            (PROJECT_CREATE_ACTION_ID, 'Create project', 'Create a conversation folder.', False, False, 'none', {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'memory': {'enum': ['default', 'project-only']}}),
-            (PROJECT_UPDATE_ACTION_ID, 'Update project', 'Rename or pin a conversation folder.', False, False, 'none', {'project_id': {'type': 'string', 'maxLength': 80}, 'target_revision': {'type': 'integer'}, 'patch': {'type': 'object', 'minProperties': 1, 'additionalProperties': False, 'properties': {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'pinned': {'type': 'boolean'}}}}),
+            (PROJECT_CREATE_ACTION_ID, 'Create project', 'Create a project: a home chat plus threads that share its instructions, context and memory.', False, False, 'none', {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, **_PROJECT_FIELDS}),
+            (PROJECT_UPDATE_ACTION_ID, 'Update project', 'Change a project: name, icon, goal, instructions, context, models, notifications, environment, memory, pin, pause or archive.', False, False, 'none', {'project_id': {'type': 'string', 'maxLength': 80}, 'target_revision': {'type': 'integer'}, 'patch': {'type': 'object', 'minProperties': 1, 'additionalProperties': False, 'properties': {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'pinned': {'type': 'boolean'}, **_PROJECT_FIELDS}}}),
             (PROJECT_REMOVE_ACTION_ID, 'Remove project', 'Remove a conversation folder and retain its chats.', False, False, 'operation_bound', {'project_id': {'type': 'string', 'maxLength': 80}, 'target_revision': {'type': 'integer'}}),
             (CONVERSATION_ARCHIVE_ACTION_ID, "Archive a chat", "Move a conversation to the archive.", True, True, "none", {"conversation_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
             (CONVERSATION_RESTORE_ACTION_ID, "Restore a chat", "Restore an archived conversation.", True, True, "none", {"conversation_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),

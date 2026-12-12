@@ -85,3 +85,45 @@ def test_remove_requires_confirmation_keeps_messages_and_rejects_stale(tmp_path)
     assert owner.get('chat')['projectId'] is None
     assert owner.get('chat')['messages'][0]['text'] == 'Keep me'
     assert json.loads(owner.path.read_text())['projects'] == []
+
+
+def test_project_settings_round_trip_and_merge(tmp_path):
+    owner, _, _, dispatch = setup(tmp_path)
+    created = dispatch('project.create', name='API', icon='Rocket', goal='Bring p95 under 200 ms',
+                       instructions='Use specific examples.')
+    assert created.status == 'applied', created
+    project = created.result['project']
+    assert (project['icon'], project['goal'], project['instructions']) == ('Rocket', 'Bring p95 under 200 ms', 'Use specific examples.')
+    assert project['notifications'] == {'thread_done': True, 'needs_attention': True, 'sound': False}
+    changed = dispatch('project.update', project_id=project['id'],
+                       patch={'notifications': {'sound': True}, 'environment': {'mode': 'local', 'folder': str(tmp_path)},
+                              'thread_model': 'openrouter/x', 'thread_effort': 'high', 'paused': True})
+    assert changed.status == 'applied', changed
+    saved = owner.projects()[0]
+    assert saved['notifications'] == {'thread_done': True, 'needs_attention': True, 'sound': True}
+    assert saved['environment']['folder'] == str(tmp_path) and saved['paused'] is True
+    assert dispatch('project.update', project_id=project['id'], patch={'revision': 9}).status == 'failed'
+
+
+def test_project_workspace_files_memory_usage_and_prompt(tmp_path):
+    from agent.conversations.project_workspace import ProjectWorkspace, project_for_thread
+
+    owner, _, _, dispatch = setup(tmp_path)
+    project = dispatch('project.create', name='Research', instructions='Answer in bullets.').result['project']
+    dispatch('conversation.project.set', conversation_id='chat', project_id=project['id'])
+    log = tmp_path / 'audit.jsonl'
+    log.write_text(json.dumps({'thread_id': 'chat', 'prompt_tokens': 10, 'completion_tokens': 5, 'total_tokens': 15}) + '\n')
+    space = ProjectWorkspace(tmp_path / 'projects', lifecycle=lambda: owner, audit_log=log)
+    added = space.add_file(project['id'], '../notes.md', b'Releases go out on Tuesdays.')
+    assert added['item']['name'] == 'notes.md'
+    assert space.file_path(project['id'], added['item']['id']).parent == tmp_path / 'projects' / project['id'] / 'files'
+    space.append_memory(project['id'], 'Priya owns the usage charts')
+    current = project_for_thread(owner, 'chat')
+    prompt = space.prompt_section(current)
+    for expected in ('Answer in bullets.', 'Releases go out on Tuesdays.', 'Priya owns the usage charts'):
+        assert expected in prompt
+    usage = space.usage(project['id'])
+    assert usage['totals']['tokens'] == 15 and usage['threads'][0]['id'] == 'chat'
+    space.remove(project['id'], added['item']['id'])
+    assert owner.projects()[0]['sources'] == []
+    assert space.file_path(project['id'], added['item']['id']) is None
