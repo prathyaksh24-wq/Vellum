@@ -2400,7 +2400,11 @@ body{font-size:14px;font-family:var(--font-ui)}
 @keyframes ccPop{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 .cc-menu{position:fixed;z-index:4000;background:var(--menu-solid);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.42),0 2px 6px rgba(0,0,0,.24);padding:5px;transform-origin:top left;animation:ccPop .15s var(--cc-ease) both;max-height:min(520px,calc(100vh - 16px));overflow:auto}
 .cc-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;border:0;background:none;border-radius:7px;color:var(--txt);font:inherit;font-size:.8125rem;text-align:left;padding:4px 8px;cursor:pointer}
-.cc-menu-item:hover:not(:disabled),.cc-menu-item.open{background:var(--hover);color:var(--txt2)}
+.cc-menu-item:hover:not(:disabled),.cc-menu-item.open{color:var(--txt2)}
+.cc-menu .morphic-group>.hlb,.cc-fly .morphic-group>.hlb{border-radius:7px;background:var(--hover)}
+.cc-menu-scroll{max-height:280px;overflow-y:auto;margin:0 -2px;padding:0 2px}
+.cc-menu-note{margin:0;padding:8px 10px;font-size:.8125rem;color:var(--txt3)}
+.cc-menu-trail{margin-left:auto;display:inline-flex;color:var(--txt3)}
 .cc-menu-item:disabled{opacity:.42;cursor:default}
 .cc-menu-item.danger{color:var(--danger)}
 .cc-menu-ic{display:grid;place-items:center;width:18px;color:var(--dim)}
@@ -2430,7 +2434,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-fly-head.strong{font-size:.8125rem;font-weight:600;color:var(--txt);padding:6px 8px 2px}
 .cc-fly-list{max-height:360px;overflow:auto}
 .cc-fly-row{display:flex;align-items:center;gap:8px;width:100%;height:32px;border:0;background:none;border-radius:7px;color:var(--txt);font:inherit;font-size:.8125rem;padding:0 8px;text-align:left;cursor:pointer}
-.cc-fly-row:hover{background:var(--hover);color:var(--txt2)}
+.cc-fly-row:hover{color:var(--txt2)}
 .cc-fly-ic{display:grid;color:var(--dim)}
 .cc-fly-title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* Bottom tray: icons in a row; the line above drags them into a list one at a time. */
@@ -4517,6 +4521,7 @@ const CcIc = {
   pencil: p => <CcSvg {...p}><path d="M13.5 3.5l3 3L8 15H5v-3zM11.5 5.5l3 3"/></CcSvg>,
   chev: p => <CcSvg {...p}><path d="M6.5 8l3.5 3.5L13.5 8"/></CcSvg>,
   chevR: p => <CcSvg {...p}><path d="M8 6.5l3.5 3.5L8 13.5"/></CcSvg>,
+  external: p => <CcSvg {...p}><path d="M7 13l6-6M8.5 7H13v4.5"/></CcSvg>,
   check: p => <CcSvg {...p}><path d="M4.5 10.5l3.5 3.5 7.5-8"/></CcSvg>,
   pin: p => <CcSvg {...p}><path d="M12.25 3.25l4.5 4.5-2.5.75-3 3 .25 3.5-1.5 1.5-3-3-3.5 3.5M7 10.5L9.5 8l.75-2.25z"/></CcSvg>,
   pr: p => <CcSvg {...p}><circle cx="5.5" cy="5" r="1.75"/><circle cx="5.5" cy="15" r="1.75"/><circle cx="14.5" cy="15" r="1.75"/><path d="M5.5 6.75v6.5M14.5 13.25V8.5a2 2 0 0 0-2-2H9.5M11 5l-1.5 1.5L11 8"/></CcSvg>,
@@ -4556,6 +4561,7 @@ const ccSetCollapsed = (section, collapsed) => {
 };
 // Where a chat works: its own folder field, else the folder its GitHub card knows.
 const ccChatFolder = chat => { if (chat.folder) return chat.folder; const card = window.VellumUI.chatCard?.(chat.id); return card?.folder ? card.home || card.path || '' : ''; };
+const ccAppFolders = {paths:[]};
 const ccFolderName = path => String(path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
 const ccShortPath = path => { const parts = String(path || '').split(/[\\/]/).filter(Boolean); return parts.length > 3 ? parts[0] + '\\…\\' + parts.slice(-2).join('\\') : path; };
 const ccWaiting = chat => !!(chat.unread || window.VellumUI.chatStatus?.(chat));
@@ -4616,8 +4622,9 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
   }, [anchor, onClose]);
   return ReactDOM.createPortal(<div ref={ref} className={'cc-menu ' + className + (pos ? ' placed' : '')} role="menu" style={{width, left:pos?.left ?? -9999, top:pos?.top ?? -9999, transformOrigin:pos?.origin, maxHeight:pos?.maxHeight, overflowY:pos?.maxHeight ? 'auto' : undefined}}
     onMouseLeave={e => { const to = e.relatedTarget; if (to?.closest?.('.cc-menu')) return; if (onLeave) onLeave(); else setSub(null); }}>
+    <window.VellumUI.SharedRowBackground className="cc-menu-list" activeSelector=".cc-menu-item.open" refreshKey={sub?.index ?? -1} revealActive={false}>
     {items.map((item, i) => item.sep ? <div key={i} className="cc-menu-sep" role="separator"/> : item.head ? <div key={i} className="cc-menu-head">{item.head}</div> : item.render ? <React.Fragment key={i}>{item.render()}</React.Fragment> :
-      <button key={i} type="button" role="menuitem" className={'cc-menu-item' + (item.danger ? ' danger' : '') + (sub?.index === i ? ' open' : '')} disabled={item.disabled}
+      <button key={i} type="button" role="menuitem" data-shared-row={item.disabled ? undefined : ''} data-tip={item.tip} className={'cc-menu-item' + (item.danger ? ' danger' : '') + (sub?.index === i ? ' open' : '') + (item.check ? ' checked' : '')} disabled={item.disabled}
         aria-haspopup={item.sub ? 'menu' : undefined}
         onMouseEnter={e => { if (item.sub) setSub({index:i, rect:e.currentTarget.getBoundingClientRect()}); else if (sub) setSub(null); }}
         onClick={e => { if (item.sub) { setSub({index:i, rect:e.currentTarget.getBoundingClientRect()}); return; } item.onClick?.(e); if (!item.keepOpen) onClose(); }}>
@@ -4625,10 +4632,12 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
         <span className="cc-menu-text"><span>{item.label}</span>{item.hint && <small>{item.hint}</small>}</span>
         {item.value && <span className="cc-menu-value">{item.value}</span>}
         {item.shortcut && <kbd>{item.shortcut}</kbd>}
+        {item.shortcutIcon && <span className="cc-menu-trail">{item.shortcutIcon}</span>}
         {item.toggle !== undefined && <span className={'cc-toggle' + (item.toggle ? ' on' : '')}><i/></span>}
         {item.check && <span className="cc-menu-check"><CcIc.check size={15}/></span>}
         {item.sub && <span className="cc-menu-chev"><CcIc.chevR size={14}/></span>}
       </button>)}
+    </window.VellumUI.SharedRowBackground>
     {sub && items[sub.index]?.sub && <CcMenu anchor={sub.rect} side="right" items={items[sub.index].sub} width={items[sub.index].subWidth || 240} onClose={onClose} onLeave={() => setSub(null)}/>}
   </div>, document.body);
 };
@@ -4688,7 +4697,7 @@ const CcFly = ({fly, title, count, noun = 'session', strong, children}) => {
   const top = Math.max(8, Math.min(fly.rect.top - 6, window.innerHeight - 380));
   return ReactDOM.createPortal(<div ref={ref} className={'cc-fly' + (fly.from ? ' swap' : '') + (fly.leaving ? ' leaving' : '')} style={{left:fly.rect.right + 8, top}} {...fly.flyBind}>
     {(title || count !== undefined) && <div className={'cc-fly-head' + (strong ? ' strong' : '')}><span>{title}</span>{count !== undefined && <span>{count} {noun}{count === 1 ? '' : 's'}</span>}</div>}
-    <div className="cc-fly-list">{children}</div>
+    <div className="cc-fly-list"><window.VellumUI.SharedRowBackground className="cc-fly-rows" activeSelector=".cc-fly-row.current" revealActive={false}>{children}</window.VellumUI.SharedRowBackground></div>
   </div>, document.body);
 };
 const ccDragStore = (() => {
@@ -4748,7 +4757,7 @@ const CcDragGhost = () => {
     {d.item.icon && <span className="cc-row-ic">{d.item.icon}</span>}<span className="cc-row-label">{d.item.label}</span>
   </div>, document.body);
 };
-const CcFlyRow = ({chat, onOpen, plain}) => <button type="button" className="cc-fly-row" onClick={() => onOpen(chat.id)}>
+const CcFlyRow = ({chat, onOpen, plain}) => <button type="button" data-shared-row="" className="cc-fly-row" onClick={() => onOpen(chat.id)}>
   {!plain && <span className="cc-fly-ic"><CcIc.code size={15}/></span>}<span className="cc-fly-title">{chat.title || 'New session'}</span>{ccWaiting(chat) && <span className="cc-dot" aria-label="Waiting for you"/>}
 </button>;
 
@@ -4778,7 +4787,7 @@ const CcGroup = ({label, open, onToggle, actions, children, drop, accept, peek, 
     </div>
     <div className="cc-collapse" data-open={open}><div>{children}</div></div>
     <CcFly fly={fly} title={label} strong>
-      {items.map(item => item.heading ? <div key={item.key} className="cc-fly-sub">{item.label}</div> : <button key={item.key} type="button" className="cc-fly-row" onClick={() => { fly.close(); item.onClick(); }}>
+      {items.map(item => item.heading ? <div key={item.key} className="cc-fly-sub">{item.label}</div> : <button key={item.key} type="button" data-shared-row="" className="cc-fly-row" onClick={() => { fly.close(); item.onClick(); }}>
         {item.icon && <span className="cc-fly-ic">{item.icon}</span>}<span className="cc-fly-title">{item.label}</span>{item.dot && <span className="cc-dot" aria-label="Waiting for you"/>}
       </button>)}
     </CcFly>
@@ -4840,6 +4849,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     if (!folderMap.has(key)) folderMap.set(key, {path, name:ccFolderName(path), chats:[]});
     folderMap.get(key).chats.push(chat);
   }
+  ccAppFolders.paths = [...folderMap.values()].map(f => f.path);
   let folders = [...folderMap.values()].map(f => ({...f, chats:f.chats.sort(byRecent)}));
   if (folderShow === 'attention') folders = folders.filter(f => f.chats.some(ccWaiting));
   if (folderSort === 'custom' && folderOrder.length) { const at = f => { const i = folderOrder.indexOf(f.path.toLowerCase()); return i < 0 ? 1e6 : i; }; folders.sort((a, b) => at(a) - at(b)); }
@@ -5061,31 +5071,70 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
   const [menu, setMenu] = useState(null);
   const [query, setQuery] = useState('');
   const [ssh, setSsh] = useState(null);
+  const [folderQ, setFolderQ] = useState(''), [repoQ, setRepoQ] = useState('');
+  const [ghRepos, setGhRepos] = useState(null), [ghError, setGhError] = useState(''), [cloning, setCloning] = useState('');
   const repos = (git.data?.projects || []).filter(p => !p.error && p.path);
-  const folderPath = gitFolder?.path || place.folder || '';
-  const folderLabel = folderPath ? ccFolderName(folderPath) : 'No folder';
+  const folderPath = place.newFolder ? '' : gitFolder?.path || place.folder || '';
+  const folderLabel = place.newFolder ? 'New folder' : cloning ? 'Copying ' + cloning.split('/').pop() + '…' : folderPath ? ccFolderName(folderPath) : 'No folder';
+  // Your GitHub repositories (Claude's Repositories list): loaded when the menu opens, searched as you type.
+  const loadRepos = (text = '') => { setGhError(''); return window.VellumApi?.github?.repositories ? window.VellumApi.github.repositories(text.trim()).then(v => setGhRepos(v.repositories || []), e => { setGhRepos([]); setGhError(e.message || 'Couldn’t load your repositories.'); }) : Promise.resolve(setGhRepos([])); };
+  useEffect(() => { if (menu?.key !== 'folder') return; const t = setTimeout(() => loadRepos(repoQ), repoQ ? 280 : 0); return () => clearTimeout(t); }, [menu?.key, repoQ]);
   const machines = sidebar.machines;
   const env = place.environment || 'local';
   const repoOf = path => repos.find(r => r.path.toLowerCase() === String(path).toLowerCase());
-  const choose = path => { const repo = repoOf(path); if (repo) { onGitFolder({path:repo.path, name:repo.name}); onPlace({...place, folder:''}); } else { onGitFolder(null); onPlace({...place, folder:path}); } setMenu(null); };
+  const choose = path => { const repo = repoOf(path); if (repo) { onGitFolder({path:repo.path, name:repo.name}); onPlace({...place, folder:'', newFolder:false}); } else { onGitFolder(null); onPlace({...place, folder:path, newFolder:false}); } setMenu(null); };
+  // A GitHub repository: use it here, copying it to this computer the first time.
+  const chooseRepo = async fullName => {
+    setMenu(null); setCloning(fullName);
+    try {
+      const receipt = await window.VellumApi.appActions.dispatch({request_id:'repo_' + crypto.randomUUID(), action_id:'github.repository.add', arguments:{repo:fullName}}, {source:'ui'});
+      if (receipt.status !== 'applied') throw new Error(receipt.message || 'That repository could not be copied.');
+      const path = receipt.result?.path;
+      git.load?.();
+      onGitFolder({path, name:fullName.split('/').pop()}); onPlace({...place, folder:'', newFolder:false});
+    } catch (error) { onToast(error.message || 'That repository could not be copied.'); }
+    finally { setCloning(''); }
+  };
   const pick = async create => {
     setMenu(null);
+    if (create) { onGitFolder(null); onPlace({...place, folder:'', newFolder:true}); return; }
     try {
-      const picked = await window.VellumDesktop?.invoke?.('pick_folder', {title:create ? 'Choose where to make the new folder' : 'Open a folder'});
+      const picked = await window.VellumDesktop?.invoke?.('pick_folder', {title:'Open a folder'});
       if (!window.VellumDesktop?.invoke) { onToast('Choosing a folder needs the Vellum desktop app.'); return; }
       if (!picked?.path) return;
-      let path = picked.path;
-      if (create) { const name = window.prompt('Name the new folder'); if (!name || !name.trim()) return; path = path.replace(/[\\/]+$/, '') + '\\' + name.trim(); }
-      const result = await ccChange('sidebar.folder.add', {path, create:!!create});
+      const result = await ccChange('sidebar.folder.add', {path:picked.path});
       choose(result.folder.path);
     } catch (error) { onToast(error.message || 'That folder could not be added.'); }
   };
   const q = query.trim().toLowerCase();
   const recent = [];
   const seen = new Set();
-  for (const f of [...sidebar.folders.map(f => f.path), ...repos.map(r => r.path)]) { const k = f.toLowerCase(); if (!seen.has(k)) { seen.add(k); recent.push(f); } }
+  const allFolders = [];
+  for (const f of [...sidebar.folders.map(f => f.path), ...ccAppFolders.paths]) { const k = f.toLowerCase(); if (!allFolders.some(x => x.toLowerCase() === k)) allFolders.push(f); }
+  for (const f of [...allFolders, ...repos.map(r => r.path)]) { const k = f.toLowerCase(); if (!seen.has(k)) { seen.add(k); recent.push(f); } }
   const matches = recent.filter(p => !q || p.toLowerCase().includes(q));
-  const folderItem = path => ({label:ccFolderName(path), hint:ccShortPath(path), icon:repoOf(path) ? <CcIc.repo size={16}/> : <CcIc.folder size={16}/>, check:folderPath.toLowerCase() === path.toLowerCase(), onClick:() => choose(path)});
+  // As in Claude: a folder's path shows under its name only when two share a name; hovering a row shows the full path.
+  const twins = list => path => list.filter(x => ccFolderName(x).toLowerCase() === ccFolderName(path).toLowerCase()).length > 1;
+  const folderItem = (path, showPath = false) => ({label:ccFolderName(path), hint:showPath ? ccShortPath(path) : undefined, tip:path, icon:repoOf(path) ? <CcIc.repo size={16}/> : <CcIc.folder size={16}/>, check:folderPath.toLowerCase() === path.toLowerCase(), onClick:() => choose(path)});
+  const fq = folderQ.trim().toLowerCase();
+  const folderSub = [
+    {render:() => <div className="cc-menu-search"><input placeholder="Search folders" value={folderQ} onChange={e => setFolderQ(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
+    ...allFolders.filter(p => !fq || p.toLowerCase().includes(fq)).map(p => folderItem(p, true)),
+    !allFolders.length && {label:'No folders yet', disabled:true},
+    {sep:true},
+    {label:'Open a folder', shortcutIcon:<CcIc.plus size={15}/>, onClick:() => pick(false)},
+  ];
+  const repoRows = ghRepos === null ? null : ghRepos;
+  const repoSub = [
+    {render:() => <div className="cc-menu-search"><input placeholder="Search repositories" value={repoQ} onChange={e => setRepoQ(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
+    {render:() => <window.VellumUI.SharedRowBackground className="cc-menu-scroll" activeSelector=".cc-menu-item.checked" revealActive={false}>
+      {ghError ? <p className="cc-menu-note">{ghError}</p> : repoRows === null ? <p className="cc-menu-note">Loading…</p> : !repoRows.length ? <p className="cc-menu-note">{repoQ ? 'No repositories match' : 'No repositories found'}</p>
+        : repoRows.map(name => <button key={name} type="button" role="menuitem" data-shared-row="" data-tip={name} className="cc-menu-item" onClick={() => chooseRepo(name)}><span className="cc-menu-text"><span>{name.split('/').pop()}</span></span></button>)}
+    </window.VellumUI.SharedRowBackground>},
+    {sep:true},
+    {label:'Refresh list', keepOpen:true, onClick:() => { setGhRepos(null); loadRepos(repoQ); }},
+    {label:'Manage GitHub access', shortcutIcon:<CcIc.external size={14}/>, onClick:() => window.open('https://github.com/settings/connections/applications', '_blank')},
+  ];
   const machineItems = [
     ...machines.map(m => ({label:m.name, hint:(m.user ? m.user + '@' : '') + m.host + (m.port !== 22 ? ':' + m.port : ''), icon:<CcIc.machine size={16}/>, check:env === 'machine:' + m.id, onClick:() => onPlace({...place, environment:'machine:' + m.id})})),
     {label:'Add SSH connection', icon:<CcIc.plus size={16}/>, onClick:() => setSsh({name:'', host:'', user:'', port:'22'})},
@@ -5093,19 +5142,20 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     {label:'Turn on Remote Control here', icon:<CcIc.laptop size={16}/>, disabled:true, hint:'Coming later'},
     {label:'Add a computer', icon:<CcIc.plus size={16}/>, disabled:true, hint:'Coming later'},
   ];
+  const shown = matches.slice(0, 4);
   const folderMenu = [
     {render:() => <div className="cc-menu-search"><input autoFocus placeholder="Search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
-    {label:'New folder', icon:<CcIc.plus size={16}/>, onClick:() => pick(true)},
+    {label:'New folder', icon:<CcIc.plus size={16}/>, check:!!place.newFolder, onClick:() => pick(true)},
     {label:'Open a folder', icon:<CcIc.folderOpen size={16}/>, onClick:() => pick(false)},
-    ...matches.slice(0, 4).map(folderItem),
+    ...shown.map(p => folderItem(p, twins(shown)(p))),
     {sep:true},
-    {label:'Folders', icon:<CcIc.folder size={16}/>, sub:sidebar.folders.length ? sidebar.folders.map(f => folderItem(f.path)) : [{label:'No saved folders yet', disabled:true}]},
-    {label:'Repositories', icon:<CcIc.repo size={16}/>, sub:repos.length ? repos.map(r => folderItem(r.path)) : [{label:'No repositories yet', disabled:true}]},
+    {label:'Folders', icon:<CcIc.folder size={16}/>, subWidth:340, sub:folderSub},
+    {label:'Repositories', icon:<CcIc.repo size={16}/>, subWidth:340, sub:repoSub},
     {label:'Environments', icon:<CcIc.cube size={16}/>, subWidth:300, sub:[
       {label:'This computer', icon:<CcIc.laptop size={16}/>, check:env === 'local', onClick:() => onPlace({...place, environment:'local'})},
       {head:'Other machines'}, ...machineItems]},
     folderPath && {sep:true},
-    folderPath && {label:'No folder', hint:'Work without a folder', onClick:() => { onGitFolder(null); onPlace({...place, folder:''}); }},
+    (folderPath || place.newFolder) && {label:'No folder', hint:'Work without a folder', onClick:() => { onGitFolder(null); onPlace({...place, folder:'', newFolder:false}); }},
   ];
   const repo = gitFolder ? repoOf(gitFolder.path) : null;
   const envMenu = [
@@ -5122,7 +5172,7 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     catch (error) { setSsh(s => ({...s, error:error.message})); }
   };
   return <div className="cc-sessionbar">
-    <button type="button" className={'cc-bar-btn' + (menu?.key === 'folder' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'folder'} onClick={e => { setQuery(''); setMenu(menu?.key === 'folder' ? null : {key:'folder', anchor:e.currentTarget}); }}>
+    <button type="button" className={'cc-bar-btn' + (menu?.key === 'folder' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'folder'} onClick={e => { setQuery(''); setFolderQ(''); setRepoQ(''); setMenu(menu?.key === 'folder' ? null : {key:'folder', anchor:e.currentTarget}); }}>
       {gitFolder ? <CcIc.repo size={16}/> : <CcIc.folder size={16}/>}<span>{folderLabel}</span><CcIc.caret size={14}/></button>
     <button type="button" className={'cc-bar-btn' + (menu?.key === 'env' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'env'} onClick={e => setMenu(menu?.key === 'env' ? null : {key:'env', anchor:e.currentTarget})}>
       {env === 'local' ? <CcIc.laptop size={16}/> : <CcIc.machine size={16}/>}<span>{ccEnvLabel(env, machines)}</span><CcIc.caret size={14}/></button>
@@ -13173,7 +13223,11 @@ const [slashSkills, setSlashSkills] = useState([]);
   // A new session in a plain folder: point its commands there before the first message runs.
   const sendInPlace = async (text, attach) => {
     if (draftFolder) return sendInFolder(text, attach);
-    const place = draftPlace;
+    let place = draftPlace;
+    if (place.newFolder) {
+      try { const made = await ccChange('sidebar.folder.add', {create:true}); place = {...place, folder:made.folder.path, newFolder:false}; setDraftPlace(place); }
+      catch (error) { pushToast(error.message || 'The new folder could not be made.'); return null; }
+    }
     if (!place.folder) return sendMessage(text, attach, {place});
     const id = 'chat_' + uid() + uid();
     const receipt = await dispatchConversationAction('conversation.workspace.set', {conversation_id:id, folder:place.folder, environment:place.environment || 'local'}, {conversationId:null, notify:false});
@@ -14421,7 +14475,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             titlePrefix={view==='chat' && activeScheduledTask ? <nav className="au-chat-crumb" aria-label="Scheduled task">
               <button type="button" onClick={()=>{setScheduledFocus({id:null,nonce:Date.now()});nav('scheduled');}}>Scheduled tasks</button><span aria-hidden="true">/</span>
               {'scheduled-task-' + activeScheduledTask.id !== activeChatId && <><button type="button" onClick={()=>{setScheduledFocus({id:activeScheduledTask.id,nonce:Date.now()});nav('scheduled');}}>{activeScheduledTask.name}</button><span aria-hidden="true">/</span></>}
-            </nav> : view==='chat' && shellMode!=='bots' && window.VellumUI.ThreadCrumb ? <window.VellumUI.ThreadCrumb chatId={activeChatCardId} projectName={activeChat?.projectId ? (projects.find(item=>item.id===activeChat.projectId)?.name || '') : ''} onOpenProject={() => activeChat?.projectId && openProject(activeChat.projectId)} draft={!activeChat ? (draftFolder || (draftProjectId ? {name:projects.find(item=>item.id===draftProjectId)?.name} : null)) : null} onOpen={()=>{if(activeChat){setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}}/> : null}
+            </nav> : view==='chat' && shellMode!=='bots' && window.VellumUI.ThreadCrumb ? <window.VellumUI.ThreadCrumb chatId={activeChatCardId} plainFolder={activeChat ? ccFolderName(activeChat.folder || '') || '' : ''} projectName={activeChat?.projectId ? (projects.find(item=>item.id===activeChat.projectId)?.name || '') : ''} onOpenProject={() => activeChat?.projectId && openProject(activeChat.projectId)} draft={!activeChat ? (draftFolder || (draftProjectId ? {name:projects.find(item=>item.id===draftProjectId)?.name} : null)) : null} onOpen={()=>{if(activeChat){setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}}/> : null}
             onRename={workspaceConversation && !(view==='chat' && activeScheduledTask) ? title=>renameChat(workspaceConversation.id,title) : undefined}
             conversation={workspaceConversation} sidebarVisible={contextualSidebarVisible} project={view==='chat'?activeChatProject:null} onNewChat={newChat} onOpenProject={openProject} detailsOpen={workspaceDetailsVisible}
             onDetails={()=>{setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}}

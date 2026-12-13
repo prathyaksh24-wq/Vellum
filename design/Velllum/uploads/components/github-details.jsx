@@ -234,8 +234,9 @@
   }
   // The header's "Project / Chat": the chat's project folder, or No project.
   // A chat in a Vellum project with no folder shows the project's name (projectName); clicking it opens the project.
-  function ThreadCrumb({chatId,draft,onOpen,projectName='',onOpenProject}){
-    const card=useChatCard(chatId),folderName=chatId?(card?.folder?card.name:card?'':null):draft?.name,name=folderName||(chatId&&card?projectName:folderName);
+  function ThreadCrumb({chatId,draft,onOpen,projectName='',plainFolder='',onOpenProject}){
+    // A chat in a plain (non-git) folder shows that folder's name, as the sidebar's Folders section does.
+    const card=useChatCard(chatId),folderName=chatId?(card?.folder?card.name:card?'':null):draft?.name,name=folderName||(chatId&&card?(projectName||plainFolder):folderName);
     if(name===null||(chatId&&!card))return null;
     return <><button type="button" className="gh-crumb" title={name?'Project: '+name:'This chat has no project'} onClick={!folderName&&projectName&&onOpenProject?onOpenProject:onOpen} disabled={!chatId}><Icon name={name?'folder':'none'} size={14}/><span>{name||'No project'}</span></button><span className="gh-crumb-slash" aria-hidden="true">/</span></>;
   }

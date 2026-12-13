@@ -56,6 +56,16 @@ def _clean_name(value: Any, what: str) -> str:
     return name
 
 
+def _new_folder_path() -> Path:
+    documents = Path.home() / "Documents"
+    root = (documents if documents.is_dir() else Path.home()) / "Vellum Projects"
+    for number in range(1, 1000):
+        candidate = root / ("New folder" if number == 1 else f"New folder {number}")
+        if not candidate.exists():
+            return candidate
+    raise ValueError("Vellum could not find a free name for the new folder.")
+
+
 def _folder_path(value: Any) -> str:
     path = str(value or "").strip()
     if not path:
@@ -94,7 +104,11 @@ def apply(state: dict[str, Any], operation: str, arguments: dict[str, Any]) -> t
             state["sections"].insert(index, section)
         return state, {"section": section, "message": f"Section {section['name']} updated."}
     if operation == "folder.add":
-        path = _folder_path(arguments.get("path"))
+        if arguments.get("create") and not str(arguments.get("path") or "").strip():
+            # "New folder" from the new-session picker: a fresh folder in Vellum's own place, numbered when taken.
+            path = str(_new_folder_path())
+        else:
+            path = _folder_path(arguments.get("path"))
         if arguments.get("create"):
             Path(path).mkdir(parents=True, exist_ok=True)
         elif not Path(path).is_dir():
