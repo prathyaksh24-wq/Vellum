@@ -225,6 +225,33 @@ class ConversationLifecycle:
                     continue
             return result
 
+    def sidebar(self) -> dict[str, Any]:
+        """Sections, saved folders and other machines the user keeps in the sidebar."""
+        from agent.conversations import sidebar as sidebar_store
+        with self._lock:
+            return sidebar_store.normalize(deepcopy(self._read_payload().get('sidebar')))
+
+    def change_sidebar(self, operation: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        from agent.conversations import sidebar as sidebar_store
+        with self._lock:
+            current = self._read_payload()
+            state, result = sidebar_store.apply(deepcopy(current.get('sidebar')), operation, arguments)
+            if operation == 'section.remove':
+                gone = result['section']['id']
+                rows = [dict(row, sectionId=None) if row.get('sectionId') == gone else row for row in self.list_view()]
+                if any(row.get('sectionId') == gone for row in self.list_view()):
+                    self._write(rows)
+                    current = self._read_payload()
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            payload = dict(current) if current else {'conversations': []}
+            payload['sidebar'] = state
+            try:
+                self._replace_file(self.path, json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+            finally:
+                with _READ_SNAPSHOTS_LOCK:
+                    _READ_SNAPSHOTS.pop(str(self.path.resolve(strict=False)).casefold(), None)
+            return {**result, 'sidebar': state}
+
     def change_project(self, operation: str, values: dict[str, Any]) -> dict[str, Any]:
         with self._lock:
             projects, conversations = self.projects(), self.list()
@@ -327,6 +354,9 @@ class ConversationLifecycle:
             # Membership changes belong to patch/App Actions. An in-flight message
             # autosave must not move a chat back after a sidebar assignment.
             payload = {**payload, 'projectId': current.get('projectId')} if current else payload
+            if current:
+                # The same holds for where it sits in the sidebar and where it works.
+                payload = {**payload, **{key: current[key] for key in ('sectionId', 'folder', 'environment', 'unread') if key in current}}
             payload = _keep_routine_reports(payload, current)
             record = self._normalize(clean_id, payload, current=current)
             changed = current is None or self._comparable(current) != self._comparable(record)

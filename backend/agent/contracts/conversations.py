@@ -82,6 +82,8 @@ class ConversationProject(BaseModel):
 class ConversationLibraryResponse(BaseModel):
     generated_at: str
     projects: list[ConversationProject] = Field(default_factory=list)
+    # Sidebar sections, saved folders and other machines the user keeps.
+    sidebar: dict[str, Any] = Field(default_factory=dict)
     spaces: list[dict[str, Any]] = Field(default_factory=list)
     smart_views: list[dict[str, Any]] = Field(default_factory=list)
     conversations: list[dict[str, Any]] = Field(default_factory=list)

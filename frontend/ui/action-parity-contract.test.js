@@ -13,7 +13,7 @@ describe("served visual-control parity gate", { timeout: 30000 }, () => { // eac
   test("a newly added state-changing visual control fails until reviewed", () => {
     const sources = servedSources();
     const path = "design/Velllum/uploads/Vellum Default Re-designed.html";
-    const anchor = 'onClick={onNewChat}><span className="sb-ic"><IcPencilSq/></span>New chat</button>';
+    const anchor = '<span className="cc-row-label">New session</span></button>';
     expect(sources[path]).toContain(anchor);
     sources[path] = sources[path].replace(
       anchor,
@@ -31,8 +31,8 @@ describe("served visual-control parity gate", { timeout: 30000 }, () => { // eac
   test("a non-state text change does not require action registration", () => {
     const sources = servedSources();
     const path = "design/Velllum/uploads/Vellum Default Re-designed.html";
-    expect(sources[path]).toContain('New chat</button>');
-    sources[path] = sources[path].replace("New chat</button>", "Start a chat</button>");
+    expect(sources[path]).toContain('New session</span></button>');
+    sources[path] = sources[path].replace("New session</span></button>", "Start a session</span></button>");
     expect(fingerprint(path, sources[path])).toEqual(inventory.handlerFingerprints[path]);
   });
 

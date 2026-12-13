@@ -8,6 +8,20 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-13
+  area: sidebar
+  summary: The sidebar now follows Claude Code. "New chat" is now "New session". Below it are Pinned, Sections (you create, rename and delete them; drag sessions into them; a closed section shows its sessions when you hover it), Folders (sessions grouped by the folder they work in, with group, sort and show options; blue dots mark sessions waiting for you) and Recents (hover for a quick list; click to open Your library). The bottom tray holds Projects, Your library, Explore and Search plus pull requests and issues. Drag or click its line to switch those between a row and a list. Drag the sidebar's edge all the way left to close it; when it is closed, click or drag the left edge to open it.
+  where: Main sidebar; Recents or the tray's Your library opens the library page
+  removed: The sidebar's Projects list, the Recents filter menu and the chat activity bell in the sidebar header
+- date: 2026-12-13
+  area: composer
+  summary: Under the new-session box you choose the folder (search, New folder, Open a folder, saved folders, repositories) and where the session runs (Local; Cloud is not available yet; Other machines lets you save SSH machines; Branch and Worktree). The model picker sits on the right of that bar. The mic now has a small arrow for Dictate or Voice mode, and the send arrow is always shown.
+  where: Home / New session page
+  removed: The gradient voice button that replaced send on an empty box
+- date: 2026-12-13
+  area: library
+  summary: Your library has Recents and Projects tabs. You can search, filter by folder or by active and archived, and sort. Each session has a menu (Open PR when it has a pull request, Pin, Mark as unread, Mark as completed, Rename, Open in a new window, Explorer or Windows Terminal, Fork, move to a section or project, Archive, Delete). Check boxes select several sessions to archive or delete together. Projects can be pinned from the list.
+  where: Sidebar > Recents, or the tray's Projects / Your library
 - date: 2026-12-12
   area: projects
   summary: A project now opens on its main chat, which starts threads when asked and shows each as a card; a side panel lists threads by state and opens one beside the chat with its own steer box, and a Context tab holds clickable Instructions, Memory and Scheduled cards, file drop and project storage. Chats show "Today at" date lines. The project menu has a Notifications submenu, and project settings gained the full model picker, notification checkboxes, a repository picker, a This computer switch, a usage breakdown and Pause/Restart.

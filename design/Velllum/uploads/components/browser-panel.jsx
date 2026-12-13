@@ -159,9 +159,9 @@
         controls()?.commit(next);
       }}><span/></div>;
   }
-  function SidebarResizeHandle({value=260,onChange,onCollapse}) {
+  function SidebarResizeHandle({value=260,onChange,onCollapse,onDragClose}) {
     const ref=useRef(null),drag=useRef(null),dragTarget=useRef(null),frame=useRef(0),epoch=useRef(0);
-    const settings=useRef({value,onChange,onCollapse});settings.current={value,onChange,onCollapse};
+    const settings=useRef({value,onChange,onCollapse,onDragClose});settings.current={value,onChange,onCollapse,onDragClose};
     const [position,setPosition]=useState(value);
     const target=()=>ref.current?.closest(settings.current.onCollapse ? '.main-sidebar-slot' : '.body');
     const applyStyle=(element,width)=>{
@@ -171,8 +171,11 @@
       }else element?.style.setProperty('--workspace-sidebar-width',(width??settings.current.value)+'px');
     };
     useLayoutEffect(()=>{if(drag.current)apply(pointerWidth(drag.current.x));else setPosition(value);},[value]);
-    const apply=width=>{
-      const next=Math.round(Math.max(200,Math.min(400,width)));
+    // While dragging, the main sidebar follows the pointer down to nothing (Claude Code): let go under 120px and it closes.
+    const apply=(width,live=false)=>{
+      const closing=live&&settings.current.onDragClose&&!settings.current.onCollapse&&width<200;
+      const next=Math.round(closing?Math.max(0,width):Math.max(200,Math.min(400,width)));
+      target()?.classList.toggle('sidebar-drag-closing',!!closing&&width<120);
       applyStyle(target(),next);setPosition(next);
       return next;
     };
@@ -195,6 +198,13 @@
       if(!drag.current)return;
       const current=drag.current;cancelAnimationFrame(frame.current);frame.current=0;
       const rawWidth=pointerWidth(current.x);
+      target()?.classList.remove('sidebar-drag-closing');
+      if(save && settings.current.onDragClose && !settings.current.onCollapse && rawWidth<120){
+        drag.current=null;dragTarget.current?.classList.remove('sidebar-resizing');dragTarget.current=null;
+        applyStyle(target(),settings.current.value);setPosition(settings.current.value);settings.current.onDragClose();
+        if(ref.current?.hasPointerCapture?.(current.id))ref.current.releasePointerCapture(current.id);
+        return;
+      }
       const collapse=save && settings.current.onCollapse && rawWidth<=64;
       const width=save && !collapse ? apply(rawWidth) : null;
       drag.current=null;
@@ -218,7 +228,7 @@
     },[]);
     return <div ref={ref} className="sidebar-resizer" role="separator" aria-label={onCollapse?'Resize or collapse Scheduled sidebar':'Resize sidebar'} aria-orientation="vertical" aria-valuemin={onCollapse?0:200} aria-valuemax="400" aria-valuenow={position} aria-valuetext={position?position+' pixels':'Collapsed'} tabIndex="0"
       onPointerDown={event=>{if(event.button!==0)return;event.preventDefault();drag.current={x:event.clientX,startX:event.clientX,width:position,id:event.pointerId};event.currentTarget.setPointerCapture?.(event.pointerId);dragTarget.current=target();dragTarget.current?.classList.add('sidebar-resizing');}}
-      onPointerMove={event=>{if(drag.current){drag.current.x=event.clientX;if(!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;if(drag.current)apply(pointerWidth(drag.current.x));});}}}
+      onPointerMove={event=>{if(drag.current){drag.current.x=event.clientX;if(!frame.current)frame.current=requestAnimationFrame(()=>{frame.current=0;if(drag.current)apply(pointerWidth(drag.current.x),true);});}}}
       onPointerUp={event=>{if(drag.current){drag.current.x=event.clientX;finish();}}}
       onPointerCancel={()=>finish(false)} onLostPointerCapture={()=>finish()} onDoubleClick={()=>commit(260)}
       onKeyDown={event=>{
@@ -228,6 +238,21 @@
         else commit(event.key==='Home'?260:event.key==='End'?400:position+(event.key==='ArrowLeft'?-16:16));
       }}><span/></div>;
   }
+  // The closed sidebar's edge: click to open, or drag to open it at the width you let go at.
+  // The strip goes away once the sidebar opens, so the drag is followed on the window.
+  function SidebarEdgeOpener({onOpen,onWidth}) {
+    const start=event=>{
+      if(event.button!==0)return;event.preventDefault();
+      const d={x:event.clientX,left:event.currentTarget.getBoundingClientRect().left,opened:false};
+      const width=x=>Math.max(200,Math.min(400,x-d.left));
+      const move=e=>{if(!d.opened&&Math.abs(e.clientX-d.x)>4){d.opened=true;onOpen();}if(d.opened)onWidth(width(e.clientX),false);};
+      const up=e=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('blur',up);if(!d.opened)onOpen();else onWidth(width(e.clientX??d.x),true);};
+      window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('blur',up);
+    };
+    return <div className="sidebar-edge-opener" role="button" tabIndex="0" aria-label="Open sidebar" title="Click or drag to open the sidebar"
+      onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onOpen();}}} onPointerDown={start}/>;
+  }
+  window.VellumUI = Object.assign(window.VellumUI || {}, {SidebarEdgeOpener});
   const assets = 'assets/browser-home/';
   const browserIcons={"close": "X", "plus": "Plus", "pause": "Pause", "restore": "SidebarRight", "expand": "Expand", "more": "DotsHorizontal", "back": "ArrowLeft", "forward": "ArrowRight", "reload": "ArrowRotateCw", "home": "Home", "download": "Download", "search": "Search", "chevron": "ChevronDown", "check": "Check", "settings": "SettingsCog", "globe": "Globe", "clock": "Clock"};
   Object.assign(browserIcons,{camera:"Camera",incognito:"Incognito",menu:"MoreVertical"}); // Vellum's own glyphs

@@ -168,6 +168,13 @@ PROJECT_CREATE_ACTION_ID = "project.create"
 PROJECT_UPDATE_ACTION_ID = "project.update"
 PROJECT_REMOVE_ACTION_ID = "project.remove"
 PROJECT_THREAD_START_ACTION_ID = "project.thread.start"
+CONVERSATION_SECTION_ACTION_ID = "conversation.section.set"
+CONVERSATION_WORKSPACE_ACTION_ID = "conversation.workspace.set"
+CONVERSATION_UNREAD_ACTION_ID = "conversation.unread.set"
+SIDEBAR_ACTION_IDS = (
+    "sidebar.section.create", "sidebar.section.update", "sidebar.section.remove",
+    "sidebar.folder.add", "sidebar.folder.remove", "sidebar.machine.add", "sidebar.machine.remove",
+)
 # Project settings shared by project.create and project.update (see ConversationProject).
 _PROJECT_FIELDS = {
     'icon': {'type': 'string', 'maxLength': 40},
@@ -1846,7 +1853,7 @@ class AppActionRuntime:
                 message=f"{request.action_id} version {request.action_version} is unavailable.",
             )
 
-        if request.action_id.startswith("conversation.") or request.action_id in {PROJECT_CREATE_ACTION_ID, PROJECT_UPDATE_ACTION_ID, PROJECT_REMOVE_ACTION_ID, PROJECT_THREAD_START_ACTION_ID}:
+        if request.action_id.startswith("conversation.") or request.action_id in {PROJECT_CREATE_ACTION_ID, PROJECT_UPDATE_ACTION_ID, PROJECT_REMOVE_ACTION_ID, PROJECT_THREAD_START_ACTION_ID, *SIDEBAR_ACTION_IDS}:
             return self._dispatch_conversation(request, context, definition)
         if request.action_id == ATTACHMENT_IMPORT_ACTION_ID:
             return self._dispatch_attachment(request, context, definition)
@@ -3786,6 +3793,11 @@ class AppActionRuntime:
         for action_id in (PROJECT_CREATE_ACTION_ID, PROJECT_UPDATE_ACTION_ID, PROJECT_REMOVE_ACTION_ID):
             self._register(action_id, "Manage conversation project", lambda payload, identity=action_id: self._change_project(identity, payload), access=CapabilityAccess.DESTRUCTIVE if action_id == PROJECT_REMOVE_ACTION_ID else CapabilityAccess.WRITE)
         self._register(PROJECT_THREAD_START_ACTION_ID, "Start project thread", self._start_project_thread)
+        self._register(CONVERSATION_SECTION_ACTION_ID, "Move conversation to section", self._set_conversation_section)
+        self._register(CONVERSATION_WORKSPACE_ACTION_ID, "Set conversation folder", self._set_conversation_workspace)
+        self._register(CONVERSATION_UNREAD_ACTION_ID, "Mark conversation unread", self._set_conversation_unread)
+        for action_id in SIDEBAR_ACTION_IDS:
+            self._register(action_id, "Organize sidebar", lambda payload, identity=action_id: self._change_sidebar(identity, payload))
         self._register(CONVERSATION_ARCHIVE_ACTION_ID, "Archive conversation", self._archive_conversation)
         self._register(CONVERSATION_RESTORE_ACTION_ID, "Restore conversation", self._restore_conversation)
         self._register(CONVERSATION_FORK_ACTION_ID, "Fork conversation", self._fork_conversation)
@@ -4279,6 +4291,101 @@ class AppActionRuntime:
                 'target_id': conversation_id, 'target_revision': revision, 'message': 'Chat moved.' if project_id else 'Chat removed from project.',
                 '_undo_action_id': CONVERSATION_PROJECT_ACTION_ID,
                 '_undo_arguments': {'conversation_id': conversation_id, 'project_id': mutation['previous_conversation'].get('projectId'), 'target_revision': revision}}
+
+    def _set_conversation_section(self, payload: dict[str, Any]) -> dict[str, Any]:
+        arguments = dict(payload.get('arguments') or {})
+        context = AppActionContext.model_validate(payload.get('context'))
+        conversation_id = self._conversation_target(arguments, context)
+        if 'section_id' not in arguments:
+            raise ValueError('Choose a section or null to take the chat out of its section.')
+        section_id = arguments['section_id']
+        service = self._conversation_service()
+        if section_id is not None and not any(row['id'] == section_id for row in service.sidebar()['sections']):
+            raise ValueError('Section not found.')
+        mutation = service.patch(conversation_id, {'sectionId': section_id}, expected_revision=self._expected_target_revision(arguments))
+        conversation = mutation['conversation']
+        revision = int(conversation.get('revision', 0))
+        return {'changed': mutation['changed'], 'conversation': conversation, 'target_kind': 'conversation',
+                'target_id': conversation_id, 'target_revision': revision,
+                'message': 'Chat moved to the section.' if section_id else 'Chat taken out of its section.',
+                '_undo_action_id': CONVERSATION_SECTION_ACTION_ID,
+                '_undo_arguments': {'conversation_id': conversation_id, 'section_id': mutation['previous_conversation'].get('sectionId'), 'target_revision': revision}}
+
+    def _set_conversation_workspace(self, payload: dict[str, Any]) -> dict[str, Any]:
+        arguments = dict(payload.get('arguments') or {})
+        context = AppActionContext.model_validate(payload.get('context'))
+        service = self._conversation_service()
+        try:
+            conversation_id = self._conversation_target(arguments, context)
+        except ConversationLifecycleError as error:
+            # A new session picks its folder before its first message saves it.
+            requested = str(arguments.get('conversation_id') or '').strip()
+            if error.code != 'CONVERSATION_NOT_FOUND' or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,160}', requested) or not str(arguments.get('folder') or '').strip():
+                raise
+            conversation_id = requested
+        patch: dict[str, Any] = {}
+        if 'folder' in arguments:
+            folder = str(arguments.get('folder') or '').strip()
+            if folder and not os.path.isdir(folder):
+                raise ValueError('That folder does not exist on this computer.')
+            patch['folder'] = folder or None
+        if 'environment' in arguments:
+            environment = str(arguments.get('environment') or 'local')
+            machines = {row['id'] for row in service.sidebar()['machines']}
+            if environment != 'local' and not (environment.startswith('machine:') and environment[8:] in machines):
+                raise ValueError('Choose This computer or one of your machines.')
+            patch['environment'] = environment
+        if not patch:
+            raise ValueError('Choose a folder or where the chat runs.')
+        try:
+            mutation = service.patch(conversation_id, patch, expected_revision=self._expected_target_revision(arguments))
+        except ConversationLifecycleError as error:
+            # A new chat picks its folder before its first message saves it: point its commands there now,
+            # and the chat record carries the same folder when it is saved.
+            if error.code != 'CONVERSATION_NOT_FOUND' or not patch.get('folder'):
+                raise
+            mutation = None
+        if 'folder' in patch:
+            try:
+                from agent.plugins.git_worktrees import worktrees
+                trees = worktrees()
+                if patch['folder']:
+                    trees.set_link(conversation_id, path=patch['folder'])
+                elif set(trees.link(conversation_id)) <= {'path'}:
+                    trees.unlink(conversation_id)
+            except Exception:  # noqa: BLE001 - the chat keeps its folder field; commands fall back to the default folder
+                pass
+        if mutation is None:
+            return {'changed': True, 'target_kind': 'conversation', 'target_id': conversation_id, 'target_revision': 0,
+                    'message': 'The new chat will work in ' + os.path.basename(patch['folder'].rstrip('\\/')) + '.'}
+        conversation = mutation['conversation']
+        previous = mutation['previous_conversation']
+        revision = int(conversation.get('revision', 0))
+        return {'changed': mutation['changed'], 'conversation': conversation, 'target_kind': 'conversation',
+                'target_id': conversation_id, 'target_revision': revision, 'message': 'Chat folder updated.',
+                '_undo_action_id': CONVERSATION_WORKSPACE_ACTION_ID,
+                '_undo_arguments': {'conversation_id': conversation_id, 'folder': previous.get('folder') or '',
+                                    'environment': previous.get('environment') or 'local', 'target_revision': revision}}
+
+    def _set_conversation_unread(self, payload: dict[str, Any]) -> dict[str, Any]:
+        arguments = dict(payload.get('arguments') or {})
+        context = AppActionContext.model_validate(payload.get('context'))
+        conversation_id = self._conversation_target(arguments, context)
+        unread = bool(arguments.get('unread', True))
+        mutation = self._conversation_service().patch(conversation_id, {'unread': unread}, expected_revision=self._expected_target_revision(arguments))
+        conversation = mutation['conversation']
+        revision = int(conversation.get('revision', 0))
+        return {'changed': mutation['changed'], 'conversation': conversation, 'target_kind': 'conversation',
+                'target_id': conversation_id, 'target_revision': revision,
+                'message': 'Marked as unread.' if unread else 'Marked as read.'}
+
+    def _change_sidebar(self, action_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        arguments = dict(payload.get('arguments') or {})
+        operation = action_id.removeprefix('sidebar.')
+        result = self._conversation_service().change_sidebar(operation, arguments)
+        target = result.get('section') or result.get('machine') or result.get('folder') or {}
+        return {**result, 'changed': True, 'target_kind': 'sidebar', 'target_id': str(target.get('id') or target.get('path') or 'sidebar'),
+                'target_revision': 0}
 
     def _set_conversation_space(self, payload: dict[str, Any]) -> dict[str, Any]:
         arguments = dict(payload.get("arguments") or {})
@@ -5017,6 +5124,16 @@ class AppActionRuntime:
             (PROJECT_CREATE_ACTION_ID, 'Create project', 'Create a project: a home chat plus threads that share its instructions, context and memory.', False, False, 'none', {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, **_PROJECT_FIELDS}),
             (PROJECT_UPDATE_ACTION_ID, 'Update project', 'Change a project: name, icon, goal, instructions, context, models, notifications, environment, memory, pin, pause or archive.', False, False, 'none', {'project_id': {'type': 'string', 'maxLength': 80}, 'target_revision': {'type': 'integer'}, 'patch': {'type': 'object', 'minProperties': 1, 'additionalProperties': False, 'properties': {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'pinned': {'type': 'boolean'}, **_PROJECT_FIELDS}}}),
             (PROJECT_THREAD_START_ACTION_ID, 'Start a project thread', 'From a project\'s main chat, start a thread that works on one task on its own. Vellum sends the task to the new thread at once.', False, False, 'none', {'project_id': {'type': 'string', 'maxLength': 80}, 'title': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'task': {'type': 'string', 'minLength': 1, 'maxLength': 20000}}),
+            (CONVERSATION_SECTION_ACTION_ID, 'Move chat to a section', 'Put a chat in one of the sidebar sections the user made, or take it out (section_id null).', True, False, 'none', {'conversation_id': {'type': 'string'}, 'section_id': {'type': ['string', 'null'], 'maxLength': 40}, 'target_revision': {'type': 'integer'}, **reference}),
+            (CONVERSATION_WORKSPACE_ACTION_ID, 'Set chat folder', 'Choose the folder a chat works in (its commands and coding agents run there) and where it runs: local or machine:<id>.', True, False, 'none', {'conversation_id': {'type': 'string'}, 'folder': {'type': 'string', 'maxLength': 1024}, 'environment': {'type': 'string', 'maxLength': 60}, 'target_revision': {'type': 'integer'}, **reference}),
+            (CONVERSATION_UNREAD_ACTION_ID, 'Mark chat unread', 'Mark a chat unread (blue dot in the sidebar) or read.', True, True, 'none', {'conversation_id': {'type': 'string'}, 'unread': {'type': 'boolean'}, 'target_revision': {'type': 'integer'}, **reference}),
+            ('sidebar.section.create', 'Create sidebar section', 'Make a sidebar section to group chats.', False, False, 'none', {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}}),
+            ('sidebar.section.update', 'Change sidebar section', 'Rename a sidebar section, open or close it, or move it (index).', False, False, 'none', {'section_id': {'type': 'string', 'maxLength': 40}, 'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'collapsed': {'type': 'boolean'}, 'index': {'type': 'integer', 'minimum': 0}}),
+            ('sidebar.section.remove', 'Remove sidebar section', 'Remove a sidebar section; its chats stay and leave the section.', False, False, 'none', {'section_id': {'type': 'string', 'maxLength': 40}}),
+            ('sidebar.folder.add', 'Add folder', 'Add a folder on this computer to the sidebar and the new-session folder list; create: true makes a new folder.', False, False, 'none', {'path': {'type': 'string', 'minLength': 1, 'maxLength': 1024}, 'create': {'type': 'boolean'}}),
+            ('sidebar.folder.remove', 'Remove folder from list', 'Take a folder off the sidebar list; nothing on disk changes.', False, False, 'none', {'path': {'type': 'string', 'minLength': 1, 'maxLength': 1024}}),
+            ('sidebar.machine.add', 'Add SSH connection', 'Save another machine reachable over SSH (host, user, port) to choose where sessions run.', False, False, 'none', {'name': {'type': 'string', 'maxLength': 80}, 'host': {'type': 'string', 'minLength': 1, 'maxLength': 253}, 'user': {'type': 'string', 'maxLength': 64}, 'port': {'type': 'integer', 'minimum': 1, 'maximum': 65535}}),
+            ('sidebar.machine.remove', 'Remove SSH connection', 'Remove a saved machine.', False, False, 'none', {'machine_id': {'type': 'string', 'maxLength': 40}}),
             (PROJECT_REMOVE_ACTION_ID, 'Remove project', 'Remove a conversation folder and retain its chats.', False, False, 'operation_bound', {'project_id': {'type': 'string', 'maxLength': 80}, 'target_revision': {'type': 'integer'}}),
             (CONVERSATION_ARCHIVE_ACTION_ID, "Archive a chat", "Move a conversation to the archive.", True, True, "none", {"conversation_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),
             (CONVERSATION_RESTORE_ACTION_ID, "Restore a chat", "Restore an archived conversation.", True, True, "none", {"conversation_id": {"type": "string"}, "target_revision": {"type": "integer"}, **reference}),

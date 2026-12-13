@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1372,
-      "sha256": "e9d898ad5455aa4c5656cf17f1ee375a84ca46fb0ae5b1d72e781a6c9b285d6c"
+      "count": 1474,
+      "sha256": "7d265e55529ad6b989768d94ba716ce6d2f9b1ac30b6a5c0cd5c827fa7e6be26"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -34,8 +34,8 @@
       "sha256": "1155070079d47c6ae3123035c8e47c347476cca7497366b98d79c36c14301790"
     },
     "design/Velllum/uploads/components/browser-panel.jsx": {
-      "count": 70,
-      "sha256": "be4d160e313f2a15c05baf0d4b11cca3f6beb073a3f2a528ad94bd584a58994d"
+      "count": 72,
+      "sha256": "669fd21b7697eaf1a50f28c20e2db74096d0a123495980fd77b9b9cbcb1d88cd"
     },
     "design/Velllum/uploads/components/browser-settings.jsx": {
       "count": 78,
@@ -2445,11 +2445,11 @@
     },
     {
       "surface": "Conversation folders",
-      "name": "hover-card pin uses existing folder update",
+      "name": "library project pin uses existing project update",
       "actionId": "project.update",
       "probe": {
         "path": "design/Velllum/uploads/Vellum Default Re-designed.html",
-        "text": "onPin={()=>onProjectAction(project.id,'pin')}"
+        "text": "onClick={e => { e.stopPropagation(); onProjectAction(p.id, 'pin'); }}"
       }
     },
     {
@@ -3667,6 +3667,10 @@
     {
       "scope": "Claude-style project home, new project dialog and project settings",
       "reason": "Project settings (name, icon, goal, instructions, thread model/effort, auto-continue, notifications, environment, memory sharing, auto memory, pause, archive) save through the existing project.update App Action; create uses project.create and delete uses project.remove with its confirmation. Context files, MEMORY.md text and usage read/write the project workspace routes under /api/projects (file bytes and text an App Action cannot carry). Menus, icon picker, tab selection, drag highlight and pending context before creation are presentation only. The chat header crumb shows the chat's project name when it has no folder and opens that project (navigation only)."
+    },
+    {
+      "scope": "Claude Code-style sidebar, new-session bar and Your library",
+      "reason": "Sections, saved folders and other machines change through the sidebar.section.*, sidebar.folder.* and sidebar.machine.* App Actions; a session's section, folder/environment and unread mark go through conversation.section.set, conversation.workspace.set and conversation.unread.set; pin, rename, archive, restore, fork, delete, project moves, bulk archive/delete and project pin/archive/delete reuse their existing conversation and project App Actions. Opening and closing groups and folders, hover flyouts, the bottom tray's row/list layout, folder grouping/sort/show filters, library tabs, filters, search, selection and menus are presentation kept on this device. Pick folder, open in Explorer/Windows Terminal and the sidebar edge drag are desktop shell or layout actions (width saves through the existing sidebar surface presentation)."
     }
   ],
   "deferred": [

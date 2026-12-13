@@ -215,6 +215,23 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
         await openProviderAuth(owner,args.url,flow);
         return {opened:true};
       }
+      case 'pick_folder': {
+        // A native folder chooser for new sessions; returns the chosen path or null.
+        const owner=[...windows.values()].find(win=>win.webContents===event.sender);
+        const picked=await dialog.showOpenDialog(owner,{title:typeof args.title==='string'&&args.title.trim()?args.title.trim().slice(0,120):'Choose a folder',properties:['openDirectory','createDirectory']});
+        return {path:picked.canceled?null:(picked.filePaths[0]||null)};
+      }
+      case 'open_folder': {
+        // A session's folder, opened in File Explorer or Windows Terminal. Only an existing absolute folder.
+        const target=args.path;
+        if(!path.isAbsolute(target)||!fs.existsSync(target)||!fs.statSync(target).isDirectory())throw new Error('That folder is not on this computer.');
+        if(args.app==='terminal'&&process.platform==='win32'){
+          const child=require('node:child_process').spawn('wt.exe',['-d',target],{detached:true,stdio:'ignore'});
+          child.on('error',()=>{});child.unref();return {opened:true};
+        }
+        const error=await shell.openPath(target);if(error)throw new Error(error);
+        return {opened:true};
+      }
       case 'local_files': {
         if(!trustedWorkspace(event.senderFrame.url,workspace))throw new Error('Local files are available only in the workspace.');
         return localFiles(args);
