@@ -2377,6 +2377,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-group-label{display:flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:var(--dim);font:500 .8125rem var(--font-ui);cursor:pointer}
 .cc-group-label:hover{color:var(--txt)}
 .cc-group-chev{display:grid;opacity:0;transition:opacity .12s,transform .2s var(--cc-ease)}
+.cc-group-head:hover{background:var(--hover)}
 .cc-group-head:hover .cc-group-chev{opacity:1}
 .cc-group[data-open="false"] .cc-group-chev{transform:rotate(-90deg);opacity:1}
 .cc-group-actions{margin-left:auto;display:flex;gap:1px;opacity:0;transition:opacity .12s}
@@ -2485,6 +2486,11 @@ html.cc-dragging,html.cc-dragging *{cursor:grabbing!important;user-select:none}
 .cc-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:4px}
 .cc-btn{height:32px;padding:0 14px;border-radius:8px;border:1px solid var(--line2);background:none;color:var(--txt);font:inherit;font-size:.8125rem;cursor:pointer}
 .cc-btn.primary{background:var(--txt2);color:var(--bg);border-color:transparent}
+.cc-btn.danger{color:#f87171;border-color:rgba(248,113,113,.55);background:rgba(248,113,113,.08)}
+.cc-confirm{width:min(500px,calc(100vw - 32px));gap:8px}
+.cc-confirm h2{margin:0;font-size:1.0625rem;font-weight:600;color:var(--txt)}
+.cc-confirm p{margin:0;color:var(--txt2);font-size:.9375rem;line-height:1.45}
+.cc-confirm .cc-dialog-actions{margin-top:14px}
 .cc-btn:disabled{opacity:.45;cursor:default}
 /* Your library */
 .cc-library{flex:1;min-height:0;overflow:auto;display:flex;justify-content:center;padding:40px 32px}
@@ -4559,7 +4565,25 @@ const ccPref = (key, fallback) => { try { const v = localStorage.getItem('vellum
 const ccSavePref = (key, value) => { try { localStorage.setItem('vellum-cc-' + key, JSON.stringify(value)); } catch {} };
 
 // A menu that grows in beside or below what opened it. items: [{label, icon, hint, check, danger, disabled, onClick, sub:[...], sep, head, shortcut}]
-const CcMenu = ({anchor, side='below', align='start', items, onClose, width=232, className=''}) => {
+// A confirm dialog like Claude Code's ("Remove section?", "Delete chat?"). Resolves true when confirmed.
+const ccPoint = e => ({left:e.clientX, right:e.clientX, top:e.clientY, bottom:e.clientY, width:0, height:0});
+const ccConfirm = ({title, body, confirm, danger}) => new Promise(resolve => {
+  const host = document.createElement('div'); document.body.appendChild(host);
+  const root = ReactDOM.createRoot(host);
+  const done = ok => { root.unmount(); host.remove(); resolve(ok); };
+  const Dialog = () => {
+    useEffect(() => { const key = e => { if (e.key === 'Escape') done(false); if (e.key === 'Enter') done(true); }; document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key); }, []);
+    return <div className="cc-dialog-scrim" onMouseDown={e => { if (e.target === e.currentTarget) done(false); }}>
+      <div className="cc-dialog cc-confirm" role="alertdialog" aria-label={title}>
+        <h2>{title}</h2>{body && <p>{body}</p>}
+        <div className="cc-dialog-actions"><button type="button" className="cc-btn" onClick={() => done(false)}>Cancel</button>
+          <button type="button" autoFocus className={'cc-btn ' + (danger ? 'danger' : 'primary')} onClick={() => done(true)}>{confirm}</button></div>
+      </div></div>;
+  };
+  root.render(<Dialog/>);
+});
+const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, width=232, className='', onLeave}) => {
+  const items = (allItems || []).filter(Boolean);
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
   const [sub, setSub] = useState(null);
@@ -4568,12 +4592,14 @@ const CcMenu = ({anchor, side='below', align='start', items, onClose, width=232,
     if (!r) return;
     const h = ref.current?.offsetHeight || 240;
     let left = side === 'right' ? r.right + 4 : align === 'end' ? r.right - width : r.left;
+    const flip = side === 'right' && left + width > window.innerWidth - 8;
+    if (flip) left = r.left - width - 4;
     let top = side === 'right' ? r.top - 5 : r.bottom + 4;
     let up = false;
     if (top + h > window.innerHeight - 8) { up = true; top = side === 'right' ? window.innerHeight - h - 8 : r.top - h - 4; }
     left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
     // The menu grows out of the control that opened it.
-    const originX = side === 'right' ? 'left' : align === 'end' ? 'right' : 'left';
+    const originX = side === 'right' ? (flip ? 'right' : 'left') : align === 'end' ? 'right' : 'left';
     setPos({left, top:Math.max(8, top), origin:originX + ' ' + (up ? 'bottom' : 'top')});
   }, [anchor]);
   useEffect(() => {
@@ -4582,8 +4608,9 @@ const CcMenu = ({anchor, side='below', align='start', items, onClose, width=232,
     document.addEventListener('mousedown', away); document.addEventListener('keydown', key);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); };
   }, [anchor, onClose]);
-  return ReactDOM.createPortal(<div ref={ref} className={'cc-menu ' + className + (pos ? ' placed' : '')} role="menu" style={{width, left:pos?.left ?? -9999, top:pos?.top ?? -9999, transformOrigin:pos?.origin}}>
-    {items.filter(Boolean).map((item, i) => item.sep ? <div key={i} className="cc-menu-sep" role="separator"/> : item.head ? <div key={i} className="cc-menu-head">{item.head}</div> : item.render ? <React.Fragment key={i}>{item.render()}</React.Fragment> :
+  return ReactDOM.createPortal(<div ref={ref} className={'cc-menu ' + className + (pos ? ' placed' : '')} role="menu" style={{width, left:pos?.left ?? -9999, top:pos?.top ?? -9999, transformOrigin:pos?.origin}}
+    onMouseLeave={e => { const to = e.relatedTarget; if (to?.closest?.('.cc-menu')) return; if (onLeave) onLeave(); else setSub(null); }}>
+    {items.map((item, i) => item.sep ? <div key={i} className="cc-menu-sep" role="separator"/> : item.head ? <div key={i} className="cc-menu-head">{item.head}</div> : item.render ? <React.Fragment key={i}>{item.render()}</React.Fragment> :
       <button key={i} type="button" role="menuitem" className={'cc-menu-item' + (item.danger ? ' danger' : '') + (sub?.index === i ? ' open' : '')} disabled={item.disabled}
         aria-haspopup={item.sub ? 'menu' : undefined}
         onMouseEnter={e => { if (item.sub) setSub({index:i, rect:e.currentTarget.getBoundingClientRect()}); else if (sub) setSub(null); }}
@@ -4596,7 +4623,7 @@ const CcMenu = ({anchor, side='below', align='start', items, onClose, width=232,
         {item.check && <span className="cc-menu-check"><CcIc.check size={15}/></span>}
         {item.sub && <span className="cc-menu-chev"><CcIc.chevR size={14}/></span>}
       </button>)}
-    {sub && items[sub.index]?.sub && <CcMenu anchor={sub.rect} side="right" items={items[sub.index].sub} width={items[sub.index].subWidth || 240} onClose={onClose}/>}
+    {sub && items[sub.index]?.sub && <CcMenu anchor={sub.rect} side="right" items={items[sub.index].sub} width={items[sub.index].subWidth || 240} onClose={onClose} onLeave={() => setSub(null)}/>}
   </div>, document.body);
 };
 
@@ -4734,11 +4761,11 @@ const CcIconBtn = ({label, onClick, children, pressed}) => <button type="button"
 
 // A sidebar group: "Pinned", "Sections", "Folders". The label opens and closes it; its buttons show while the pointer is on the header.
 // A sidebar group. While it is closed, hovering its header shows what is inside, as in Claude Code.
-const CcGroup = ({label, open, onToggle, actions, children, drop, accept, peek}) => {
+const CcGroup = ({label, open, onToggle, actions, children, drop, accept, peek, onMenu}) => {
   const items = peek?.items || [];
   const fly = useCcHoverFly(!open && items.length > 0);
   return <section className="cc-group" data-open={open} data-cc-drop={drop} data-cc-accept={accept}>
-    <div className="cc-group-head" {...fly.bind} onClick={e => { if (!e.target.closest('.cc-group-actions,.cc-group-label')) { fly.close(); onToggle(); } }}>
+    <div className="cc-group-head" {...fly.bind} onContextMenu={onMenu ? e => { e.preventDefault(); fly.close(); onMenu(ccPoint(e)); } : undefined} onClick={e => { if (!e.target.closest('.cc-group-actions,.cc-group-label')) { fly.close(); onToggle(); } }}>
       <button type="button" className="cc-group-label" aria-expanded={open} onClick={() => { fly.close(); onToggle(); }}>{label}<span className="cc-group-chev"><CcIc.chev size={13}/></span></button>
       {actions && <span className="cc-group-actions">{actions}</span>}
     </div>
@@ -4843,19 +4870,53 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       setFolderOrder(list); ccSavePref('folder-order', list); setFolderSort('custom'); ccSavePref('folder-sort', 'custom');
     }
   };
+  const sessionMenu = chat => [
+    {label:chat.pinned ? 'Unpin' : 'Pin', shortcut:'P', onClick:() => onChatAction?.(chat.id, 'pin')},
+    {label:chat.unread ? 'Mark as read' : 'Mark as unread', shortcut:'U', onClick:() => onAction('conversation.unread.set', {conversation_id:chat.id, unread:!chat.unread})},
+    !chat.archived && {label:'Mark as completed', hint:'Moves it to Archived', onClick:() => onAction('conversation.archive', {conversation_id:chat.id})},
+    {label:'Rename', shortcut:'R', onClick:() => onChatAction?.(chat.id, 'rename')},
+    {sep:true},
+    {label:'Open in', subWidth:220, sub:[
+      {label:'New window', shortcut:'2', onClick:() => onAction('conversation.window.open', {conversation_id:chat.id})},
+      ccChatFolder(chat) && {sep:true},
+      ccChatFolder(chat) && {label:'Explorer', shortcut:'3', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:ccChatFolder(chat), app:'explorer'})},
+      ccChatFolder(chat) && {label:'Windows Terminal', shortcut:'4', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:ccChatFolder(chat), app:'terminal'})},
+    ]},
+    {label:'Fork', shortcut:'F', onClick:() => onAction('conversation.fork', {conversation_id:chat.id})},
+    {label:'Move to section', sub:[
+      ...sidebar.sections.map(sec => ({label:sec.name, check:chat.sectionId === sec.id, onClick:() => onAction('conversation.section.set', {conversation_id:chat.id, section_id:chat.sectionId === sec.id ? null : sec.id})})),
+      !sidebar.sections.length && {label:'No sections yet', disabled:true},
+      chat.sectionId && {sep:true},
+      chat.sectionId && {label:'Remove from sections', onClick:() => onAction('conversation.section.set', {conversation_id:chat.id, section_id:null})},
+    ]},
+    {sep:true},
+    {label:'Archive', shortcut:'A', onClick:() => onAction('conversation.archive', {conversation_id:chat.id})},
+    {label:'Delete', danger:true, shortcut:'Backspace', onClick:async () => { if (await ccConfirm({title:'Delete chat?', body:'This chat will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onChatAction?.(chat.id, 'delete'); }},
+  ];
   const chatRow = (chat, indent = 0, noMenu = false) => {
     return <CcRow key={chat.id} indent={indent} active={view === 'chat' && chat.id === activeChatId} dot={ccWaiting(chat)} className="cc-session"
       label={renamingId === chat.id ? <input className="cc-rename" autoFocus defaultValue={chat.title} onClick={e => e.stopPropagation()} onBlur={e => onRename(chat.id, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') onRename(chat.id, e.target.value); if (e.key === 'Escape') onRename(chat.id, chat.title); }}/> : chat.title || 'New session'}
       onClick={() => onOpenChat(chat.id)} onDoubleClick={() => onChatAction?.(chat.id, 'rename')}
       dragProps={renamingId === chat.id ? undefined : ccDragProps({kind:'chat', id:chat.id, label:chat.title || 'New session'}, onDrop)}
-      actions={noMenu ? null : <CcIconBtn label={'Options for ' + (chat.title || 'session')} onClick={e => onChatMenu(chat.id, e)}><CcIc.dots size={16}/></CcIconBtn>}/>;
+      menuOpen={menu?.key === 'chat:' + chat.id}
+      hoverBind={{onContextMenu:e => { e.preventDefault(); setMenu({key:'chat:' + chat.id, anchor:ccPoint(e), items:sessionMenu(chat)}); }}}
+      actions={noMenu ? null : <CcIconBtn label={'Options for ' + (chat.title || 'session')} pressed={menu?.key === 'chat:' + chat.id} onClick={e => setMenu({key:'chat:' + chat.id, anchor:e.currentTarget, align:'end', items:sessionMenu(chat)})}><CcIc.dots size={16}/></CcIconBtn>}/>;
   };
+  const moveSection = (section, by) => { const i = sidebar.sections.findIndex(x => x.id === section.id); ccChange('sidebar.section.update', {section_id:section.id, index:Math.max(0, Math.min(sidebar.sections.length - 1, i + by))}).catch(e => onToast(e.message)); };
   const sectionMenu = section => [
-    {label:'New session', icon:<CcIc.pencil size={15}/>, onClick:() => onNewIn({sectionId:section.id})},
-    {label:'Rename', icon:<CcIc.pencil size={15}/>, onClick:() => setRenameSection(section.id)},
-    {label:section.collapsed ? 'Expand' : 'Collapse', onClick:() => ccSetCollapsed(section, !section.collapsed).catch(e => onToast(e.message))},
+    {label:'New session', onClick:() => onNewIn({sectionId:section.id})},
+    {label:'New section', onClick:createSection},
     {sep:true},
-    {label:'Delete section', danger:true, hint:'Its sessions stay', icon:<CcIc.trash size={15}/>, onClick:() => ccChange('sidebar.section.remove', {section_id:section.id}).then(() => window.dispatchEvent(new Event('vellum:conversations-changed'))).catch(e => onToast(e.message))},
+    {label:'Rename section', onClick:() => setRenameSection(section.id)},
+    {label:'Move up', disabled:sidebar.sections[0]?.id === section.id, onClick:() => moveSection(section, -1)},
+    {label:'Move down', disabled:sidebar.sections[sidebar.sections.length - 1]?.id === section.id, onClick:() => moveSection(section, 1)},
+    {sep:true},
+    {label:'Collapse all', disabled:sidebar.sections.every(x => x.collapsed), onClick:() => setAll(true)},
+    {label:'Expand all', disabled:sidebar.sections.every(x => !x.collapsed), onClick:() => setAll(false)},
+    {sep:true},
+    {label:'Archive all', disabled:!sectionChats(section.id).length, onClick:() => onAction('conversation.bulk.archive', {conversation_ids:sectionChats(section.id).map(c => c.id)})},
+    {label:'Remove section', onClick:async () => { const n = sectionChats(section.id).length; if (!await ccConfirm({title:'Remove section?', body:'\u201c' + section.name + '\u201d will be removed. ' + (n ? (n === 1 ? 'Its session stays in your list.' : 'Its ' + n + ' sessions stay in your list.') : 'Nothing is in it.'), confirm:'Remove section'})) return; ccChange('sidebar.section.remove', {section_id:section.id}).then(() => window.dispatchEvent(new Event('vellum:conversations-changed'))).catch(e => onToast(e.message)); }},
+    {label:'Delete all sessions', danger:true, disabled:!sectionChats(section.id).length, onClick:async () => { const ids = sectionChats(section.id).map(c => c.id); if (await ccConfirm({title:'Delete ' + ids.length + ' session' + (ids.length === 1 ? '' : 's') + '?', body:'Every session in \u201c' + section.name + '\u201d will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
   ];
   // As in Claude: "+" makes "New section" (numbered when taken) and opens its name for typing.
   const createSection = () => {
@@ -4894,15 +4955,15 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   const showPinned = pinnedChats.length > 0 || pinnedProjects.length > 0 || dragKind === 'chat';
   return <div className={'cc-nav' + (dragKind ? ' dragging-' + dragKind : '')}>
     <CcDragGhost/>
-    {showPinned && <CcGroup label="Pinned" open={groups.pinned !== false || dragKind === 'chat'} onToggle={() => toggleGroup('pinned')} drop="pinned" accept="chat"
+    {showPinned && <CcGroup label="Pinned" onMenu={anchor => setMenu({key:'pinned', anchor})} open={groups.pinned !== false || dragKind === 'chat'} onToggle={() => toggleGroup('pinned')} drop="pinned" accept="chat"
       peek={{noun:'item', items:[...pinnedProjects.map(p => ({key:'p' + p.id, icon:<CcIc.feather size={15}/>, label:p.name, onClick:() => onOpenProject(p.id)})),
         ...pinnedChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))]}}
       actions={<CcIconBtn label="Pinned options" pressed={menu?.key === 'pinned'} onClick={e => setMenu({key:'pinned', anchor:e.currentTarget})}><CcIc.dots size={16}/></CcIconBtn>}>
-      {pinnedProjects.map(p => <CcRow key={'p' + p.id} icon={<CcIc.feather size={18}/>} label={p.name} onClick={() => onOpenProject(p.id)}
+      {pinnedProjects.map(p => <CcRow key={'p' + p.id} icon={<CcIc.feather size={18}/>} label={p.name} onClick={() => onOpenProject(p.id)} hoverBind={{onContextMenu:e => { e.preventDefault(); onProjectMenu(p.id, e); }}}
         actions={<CcIconBtn label={'Options for project ' + p.name} onClick={e => onProjectMenu(p.id, e)}><CcIc.dots size={16}/></CcIconBtn>}/>)}
       {pinnedChats.map(chat => chatRow(chat))}
     </CcGroup>}
-    <CcGroup label="Sections" open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
+    <CcGroup label="Sections" onMenu={anchor => setMenu({key:'sections', anchor})} open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
       peek={{items:sidebar.sections.filter(sec => sectionChats(sec.id).length).flatMap(sec => [{key:'h' + sec.id, heading:true, label:sec.name},
         ...sectionChats(sec.id).map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="New section" onClick={createSection}><CcIc.plus size={16}/></CcIconBtn>}>
@@ -4914,7 +4975,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
           renaming={renameSection === section.id} onRename={name => { setRenameSection(null); if (name && name.trim() && name.trim() !== section.name) ccChange('sidebar.section.update', {section_id:section.id, name}).catch(e => onToast(e.message)); }}/>
       </div>)}
     </CcGroup>
-    <CcGroup label="Folders" open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
+    <CcGroup label="Folders" onMenu={anchor => setMenu({key:'folders', anchor})} open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
       peek={{items:folders.filter(f => f.chats.length).flatMap(f => [{key:'h' + f.path, heading:true, label:f.name},
         ...f.chats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="Folder organization" pressed={menu?.key === 'folders'} onClick={e => setMenu({key:'folders', anchor:e.currentTarget})}><CcIc.lines size={16}/></CcIconBtn>}>
@@ -4938,17 +4999,18 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       {!recents.length && <p className="cc-empty">No sessions yet.</p>}
     </CcFly>
     {menu?.key === 'pinned' && <CcMenu anchor={menu.anchor} onClose={() => setMenu(null)} items={[
-      {label:'New session', icon:<CcIc.pencil size={15}/>, onClick:onNewChat},
+      {label:'New session', onClick:onNewChat},
       {label:groups.pinned === false ? 'Expand' : 'Collapse', onClick:() => toggleGroup('pinned')},
       {sep:true},
       {label:'Unpin all sessions', disabled:!pinnedChats.length, onClick:() => pinnedChats.forEach(chat => onChatAction?.(chat.id, 'pin'))},
     ]}/>}
     {menu?.key === 'sections' && <CcMenu anchor={menu.anchor} onClose={() => setMenu(null)} items={[
-      {label:'New section', icon:<CcIc.plus size={15}/>, onClick:createSection},
+      {label:'New section', onClick:createSection},
       {sep:true},
       {label:'Expand all', disabled:!sidebar.sections.length, onClick:() => setAll(false)},
       {label:'Collapse all', disabled:!sidebar.sections.length, onClick:() => setAll(true)},
     ]}/>}
+    {menu?.items && <CcMenu anchor={menu.anchor} align={menu.align || 'start'} width={240} onClose={() => setMenu(null)} items={menu.items}/>}
     {menu?.key === 'folders' && <CcMenu anchor={menu.anchor} width={220} onClose={() => setMenu(null)} items={folderMenuItems}/>}
   </div>;
 };
@@ -5121,7 +5183,7 @@ const CcLibrary = ({tab, onTab, chats, projects, onOpenChat, onOpenProject, onAc
       ]},
       {sep:true},
       chat.archived ? {label:'Restore', onClick:() => onAction('conversation.restore', {conversation_id:chat.id})} : {label:'Archive', shortcut:'A', onClick:() => onAction('conversation.archive', {conversation_id:chat.id})},
-      {label:'Delete', danger:true, shortcut:'Backspace', onClick:() => onChatAction(chat.id, 'delete')},
+      {label:'Delete', danger:true, shortcut:'Backspace', onClick:async () => { if (await ccConfirm({title:'Delete chat?', body:'This chat will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onChatAction(chat.id, 'delete'); }},
     ];
   };
   const projectMenu = p => [
@@ -5136,7 +5198,7 @@ const CcLibrary = ({tab, onTab, chats, projects, onOpenChat, onOpenProject, onAc
   ];
   const bulk = async action => {
     const ids = selected.slice();
-    if (action === 'delete' && !window.confirm('Delete ' + ids.length + ' session' + (ids.length === 1 ? '' : 's') + '? This cannot be undone.')) return;
+    if (action === 'delete' && !await ccConfirm({title:ids.length === 1 ? 'Delete chat?' : 'Delete ' + ids.length + ' chats?', body:(ids.length === 1 ? 'This chat' : 'These chats') + ' will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) return;
     const receipt = await onBulk(action === 'delete' ? 'conversation.bulk.delete' : 'conversation.bulk.archive', ids);
     if (receipt?.status === 'applied') setSelected([]);
   };
@@ -5194,7 +5256,7 @@ const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, ch
   const status = window.VellumUI.chatStatus;
   const attention = chats.filter(chat => !chat.archived && !isSideChat(chat) && !isAutomationChatId(chat.id) && (chat.unread || status?.(chat)));
   return <window.VellumUI.SidebarHoverProvider enabled={hoverEnabled}><aside className="sidebar shell-conversations cc-sidebar" data-ui-reference="sidebar" aria-label="Sessions">
-    <div className="sb-head"><window.VellumUI.ModeSwitcher mode={shellMode} onMode={onShellMode}/><div className="shell-heading-actions"><button type="button" className="tbtn" data-command="commands.open" aria-label="Search sessions" data-tip="Search sessions" onClick={onSearch}><IcSearch size={17}/>{attention.length>0&&<span className="shell-attention-dot"/>}</button></div></div>
+    <div className="sb-head"><window.VellumUI.ModeSwitcher mode={shellMode} onMode={onShellMode}/></div>
     <div className="sb-primary cc-primary"><button type="button" className={'cc-row cc-new' + (view==='chat'&&!activeChatId ? ' active' : '')} data-command="chat.new" data-tip="New session" onClick={onNewChat}><span className="cc-row-ic"><CcIc.pencil size={17}/></span><span className="cc-row-label">New session</span></button></div>
     <div className="sb-scroll cc-scroll">
       <CcSidebarBody chats={chats} projects={projects} activeChatId={activeChatId} view={view} onOpenChat={onOpenChat} onChatMenu={onChatMenu} onChatAction={onChatAction} onRename={onRename} renamingId={renamingId}
