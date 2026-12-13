@@ -2459,7 +2459,7 @@ html.cc-dragging,html.cc-dragging *{cursor:grabbing!important;user-select:none}
 .cc-hint{margin:0;padding:6px 10px 6px 36px;color:var(--dim);font-size:.8125rem}
 .cc-sidebar>*{min-width:200px}
 .cc-model-wrap{position:relative;display:inline-flex}
-.cc-model-wrap .model-drop,.cc-model-wrap .model-drop.down,.cc-model-wrap .model-drop.agent-model-picker{right:0;left:auto;top:calc(100% + 6px);bottom:auto;max-width:min(470px,calc(100vw - 32px));transform-origin:top right}
+.cc-model-wrap .model-drop,.cc-model-wrap .model-drop.down,.cc-model-wrap .model-drop.agent-model-picker{right:0;left:auto;top:auto;bottom:calc(100% + 8px);width:470px;max-width:min(470px,calc(100vw - 32px));transform-origin:bottom right}
 /* Mic with options, and a send arrow that is always there. */
 .cc-mic{display:inline-flex;align-items:center;border-radius:9px;transition:background .12s}
 .cc-mic:hover,.cc-mic.open{background:var(--hover)}
@@ -4595,12 +4595,18 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
     const flip = side === 'right' && left + width > window.innerWidth - 8;
     if (flip) left = r.left - width - 4;
     let top = side === 'right' ? r.top - 5 : r.bottom + 4;
-    let up = false;
-    if (top + h > window.innerHeight - 8) { up = true; top = side === 'right' ? window.innerHeight - h - 8 : r.top - h - 4; }
+    let up = false, maxHeight;
+    if (side === 'right') { if (top + h > window.innerHeight - 8) { up = true; top = window.innerHeight - h - 8; } }
+    else if (top + h > window.innerHeight - 8) {
+      // A menu opens downward; it scrolls rather than jumping above its button unless there is almost no room below.
+      const below = window.innerHeight - top - 8, above = r.top - 12;
+      if (below >= 220 || below >= above) maxHeight = below;
+      else { up = true; maxHeight = Math.min(h, above); top = r.top - 4 - maxHeight; }
+    }
     left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
     // The menu grows out of the control that opened it.
     const originX = side === 'right' ? (flip ? 'right' : 'left') : align === 'end' ? 'right' : 'left';
-    setPos({left, top:Math.max(8, top), origin:originX + ' ' + (up ? 'bottom' : 'top')});
+    setPos({left, top:Math.max(8, top), maxHeight, origin:originX + ' ' + (up ? 'bottom' : 'top')});
   }, [anchor]);
   useEffect(() => {
     const away = e => { if (ref.current && !ref.current.contains(e.target) && !e.target.closest?.('.cc-menu') && !(anchor?.contains && anchor.contains(e.target))) onClose(); };
@@ -4608,7 +4614,7 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
     document.addEventListener('mousedown', away); document.addEventListener('keydown', key);
     return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', key); };
   }, [anchor, onClose]);
-  return ReactDOM.createPortal(<div ref={ref} className={'cc-menu ' + className + (pos ? ' placed' : '')} role="menu" style={{width, left:pos?.left ?? -9999, top:pos?.top ?? -9999, transformOrigin:pos?.origin}}
+  return ReactDOM.createPortal(<div ref={ref} className={'cc-menu ' + className + (pos ? ' placed' : '')} role="menu" style={{width, left:pos?.left ?? -9999, top:pos?.top ?? -9999, transformOrigin:pos?.origin, maxHeight:pos?.maxHeight, overflowY:pos?.maxHeight ? 'auto' : undefined}}
     onMouseLeave={e => { const to = e.relatedTarget; if (to?.closest?.('.cc-menu')) return; if (onLeave) onLeave(); else setSub(null); }}>
     {items.map((item, i) => item.sep ? <div key={i} className="cc-menu-sep" role="separator"/> : item.head ? <div key={i} className="cc-menu-head">{item.head}</div> : item.render ? <React.Fragment key={i}>{item.render()}</React.Fragment> :
       <button key={i} type="button" role="menuitem" className={'cc-menu-item' + (item.danger ? ' danger' : '') + (sub?.index === i ? ' open' : '')} disabled={item.disabled}
@@ -4761,13 +4767,14 @@ const CcIconBtn = ({label, onClick, children, pressed}) => <button type="button"
 
 // A sidebar group: "Pinned", "Sections", "Folders". The label opens and closes it; its buttons show while the pointer is on the header.
 // A sidebar group. While it is closed, hovering its header shows what is inside, as in Claude Code.
-const CcGroup = ({label, open, onToggle, actions, children, drop, accept, peek, onMenu}) => {
+const CcGroup = ({label, open, onToggle, actions, children, drop, accept, peek, onMenu, menuOpen}) => {
   const items = peek?.items || [];
-  const fly = useCcHoverFly(!open && items.length > 0);
+  const fly = useCcHoverFly(!open && items.length > 0 && !menuOpen);
+  useEffect(() => { if (menuOpen) fly.close(true); }, [menuOpen]);
   return <section className="cc-group" data-open={open} data-cc-drop={drop} data-cc-accept={accept}>
     <div className="cc-group-head" {...fly.bind} onContextMenu={onMenu ? e => { e.preventDefault(); fly.close(); onMenu(ccPoint(e)); } : undefined} onClick={e => { if (!e.target.closest('.cc-group-actions,.cc-group-label')) { fly.close(); onToggle(); } }}>
       <button type="button" className="cc-group-label" aria-expanded={open} onClick={() => { fly.close(); onToggle(); }}>{label}<span className="cc-group-chev"><CcIc.chev size={13}/></span></button>
-      {actions && <span className="cc-group-actions">{actions}</span>}
+      {actions && <span className="cc-group-actions" onPointerDownCapture={() => fly.close(true)}>{actions}</span>}
     </div>
     <div className="cc-collapse" data-open={open}><div>{children}</div></div>
     <CcFly fly={fly} title={label} strong>
@@ -4900,7 +4907,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       dragProps={renamingId === chat.id ? undefined : ccDragProps({kind:'chat', id:chat.id, label:chat.title || 'New session'}, onDrop)}
       menuOpen={menu?.key === 'chat:' + chat.id}
       hoverBind={{onContextMenu:e => { e.preventDefault(); setMenu({key:'chat:' + chat.id, anchor:ccPoint(e), items:sessionMenu(chat)}); }}}
-      actions={noMenu ? null : <CcIconBtn label={'Options for ' + (chat.title || 'session')} pressed={menu?.key === 'chat:' + chat.id} onClick={e => setMenu({key:'chat:' + chat.id, anchor:e.currentTarget, align:'end', items:sessionMenu(chat)})}><CcIc.dots size={16}/></CcIconBtn>}/>;
+      actions={noMenu ? null : <CcIconBtn label={'Options for ' + (chat.title || 'session')} pressed={menu?.key === 'chat:' + chat.id} onClick={e => setMenu({key:'chat:' + chat.id, anchor:e.currentTarget, items:sessionMenu(chat)})}><CcIc.dots size={16}/></CcIconBtn>}/>;
   };
   const moveSection = (section, by) => { const i = sidebar.sections.findIndex(x => x.id === section.id); ccChange('sidebar.section.update', {section_id:section.id, index:Math.max(0, Math.min(sidebar.sections.length - 1, i + by))}).catch(e => onToast(e.message)); };
   const sectionMenu = section => [
@@ -4955,7 +4962,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   const showPinned = pinnedChats.length > 0 || pinnedProjects.length > 0 || dragKind === 'chat';
   return <div className={'cc-nav' + (dragKind ? ' dragging-' + dragKind : '')}>
     <CcDragGhost/>
-    {showPinned && <CcGroup label="Pinned" onMenu={anchor => setMenu({key:'pinned', anchor})} open={groups.pinned !== false || dragKind === 'chat'} onToggle={() => toggleGroup('pinned')} drop="pinned" accept="chat"
+    {showPinned && <CcGroup label="Pinned" menuOpen={menu?.key === 'pinned'} onMenu={anchor => setMenu({key:'pinned', anchor})} open={groups.pinned !== false || dragKind === 'chat'} onToggle={() => toggleGroup('pinned')} drop="pinned" accept="chat"
       peek={{noun:'item', items:[...pinnedProjects.map(p => ({key:'p' + p.id, icon:<CcIc.feather size={15}/>, label:p.name, onClick:() => onOpenProject(p.id)})),
         ...pinnedChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))]}}
       actions={<CcIconBtn label="Pinned options" pressed={menu?.key === 'pinned'} onClick={e => setMenu({key:'pinned', anchor:e.currentTarget})}><CcIc.dots size={16}/></CcIconBtn>}>
@@ -4963,7 +4970,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
         actions={<CcIconBtn label={'Options for project ' + p.name} onClick={e => onProjectMenu(p.id, e)}><CcIc.dots size={16}/></CcIconBtn>}/>)}
       {pinnedChats.map(chat => chatRow(chat))}
     </CcGroup>}
-    <CcGroup label="Sections" onMenu={anchor => setMenu({key:'sections', anchor})} open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
+    <CcGroup label="Sections" menuOpen={menu?.key === 'sections'} onMenu={anchor => setMenu({key:'sections', anchor})} open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
       peek={{items:sidebar.sections.filter(sec => sectionChats(sec.id).length).flatMap(sec => [{key:'h' + sec.id, heading:true, label:sec.name},
         ...sectionChats(sec.id).map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="New section" onClick={createSection}><CcIc.plus size={16}/></CcIconBtn>}>
@@ -4975,7 +4982,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
           renaming={renameSection === section.id} onRename={name => { setRenameSection(null); if (name && name.trim() && name.trim() !== section.name) ccChange('sidebar.section.update', {section_id:section.id, name}).catch(e => onToast(e.message)); }}/>
       </div>)}
     </CcGroup>
-    <CcGroup label="Folders" onMenu={anchor => setMenu({key:'folders', anchor})} open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
+    <CcGroup label="Folders" menuOpen={menu?.key === 'folders'} onMenu={anchor => setMenu({key:'folders', anchor})} open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
       peek={{items:folders.filter(f => f.chats.length).flatMap(f => [{key:'h' + f.path, heading:true, label:f.name},
         ...f.chats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="Folder organization" pressed={menu?.key === 'folders'} onClick={e => setMenu({key:'folders', anchor:e.currentTarget})}><CcIc.lines size={16}/></CcIconBtn>}>
@@ -5190,7 +5197,7 @@ const CcLibrary = ({tab, onTab, chats, projects, onOpenChat, onOpenProject, onAc
     {label:'Open', onClick:() => onOpenProject(p.id)},
     {sep:true},
     {label:p.pinned ? 'Unpin' : 'Pin', shortcut:'P', onClick:() => onProjectAction(p.id, 'pin')},
-    {label:'Notifications', sub:PROJECT_NOTIFY_LEVELS.map(level => ({label:level.label, hint:level.hint, check:projectNotifyLevel(p) === level.id, onClick:() => onAction('project.update', {project_id:p.id, patch:{notifications:{...(p.notifications || {}), ...level.patch}}})})).concat([{sep:true}, {label:'More options…', onClick:() => onProjectAction(p.id, 'notifications')}]), subWidth:280},
+    {label:'Notifications', value:(PROJECT_NOTIFY_LEVELS.find(([id]) => id === projectNotifyLevel(p)) || [0, 'Custom'])[1], sub:PROJECT_NOTIFY_LEVELS.map(([id, label, hint, patch]) => ({label, hint, check:projectNotifyLevel(p) === id, onClick:() => onAction('project.update', {project_id:p.id, patch:{notifications:{...(p.notifications || {}), ...patch}}})})).concat([{sep:true}, {label:'More options…', onClick:() => onProjectAction(p.id, 'notifications')}]), subWidth:280},
     {label:'Settings', shortcut:'S', onClick:() => onProjectAction(p.id, 'settings')},
     {sep:true},
     {label:p.archived ? 'Restore' : 'Archive', shortcut:'A', onClick:() => onProjectAction(p.id, 'archive')},
