@@ -2419,7 +2419,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-toggle.on{background:var(--cc-blue)}.cc-toggle.on i{transform:translateX(12px)}
 /* Hover flyout for a closed section, folder or Recents. */
 @keyframes ccFly{from{opacity:0;transform:translateX(-4px) scale(.98)}to{opacity:1;transform:none}}
-.cc-fly{position:fixed;z-index:3900;width:300px;background:var(--menu-solid);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.42);padding:6px;transform-origin:left top;animation:ccFly .16s var(--cc-ease) both;transition:opacity .12s var(--cc-ease),transform .12s var(--cc-ease)}
+.cc-fly{position:fixed;z-index:3900;width:20rem;min-width:14rem;max-width:22rem;background:var(--menu-solid);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.42);padding:6px;transform-origin:left top;animation:ccFly .16s var(--cc-ease) both;transition:opacity .12s var(--cc-ease),transform .12s var(--cc-ease)}
 .cc-fly.swap{animation:none}
 .cc-fly.leaving{opacity:0;transform:translateX(-4px) scale(.98)}
 .cc-fly-head{display:flex;justify-content:space-between;gap:8px;padding:4px 8px 6px;font-size:.75rem;color:var(--dim)}
@@ -4599,12 +4599,13 @@ const CcMenu = ({anchor, side='below', align='start', items, onClose, width=232,
   </div>, document.body);
 };
 
-// Hovering a closed group shows what is in it after a short pause. Once one is showing,
-// moving to the next group swaps it at once, without the pause or the entrance, as in Claude.
+// Hovering a closed group shows its sessions after 300ms (Claude's hover card). While one card is open,
+// hovering the next group hands over with Claude's "glide": the old card goes at once and the new one
+// starts where the old one was, sliding to its row and resizing to its height (120ms, ease-out).
 const ccFlyShared = {current:null, closedAt:0};
 const useCcHoverFly = (enabled = true) => {
   const [state, setState] = useState(null);
-  const timer = useRef(0), over = useRef(false), me = useRef({});
+  const timer = useRef(0), over = useRef(false), me = useRef({el:null});
   const close = (instant = false) => {
     clearTimeout(timer.current);
     if (ccFlyShared.current === me.current) { ccFlyShared.current = null; ccFlyShared.closedAt = Date.now(); }
@@ -4617,31 +4618,45 @@ const useCcHoverFly = (enabled = true) => {
     if (!enabled) return;
     clearTimeout(timer.current);
     const target = e.currentTarget;
-    const other = ccFlyShared.current && ccFlyShared.current !== me.current;
-    const quick = other || Date.now() - ccFlyShared.closedAt < 300 || (state && !state.leaving);
-    timer.current = setTimeout(() => {
-      if (ccFlyShared.current && ccFlyShared.current !== me.current) ccFlyShared.current.close(true);
+    const other = ccFlyShared.current && ccFlyShared.current !== me.current ? ccFlyShared.current : null;
+    if (state && !state.leaving && !other) return;
+    const open = () => {
+      const prev = ccFlyShared.current && ccFlyShared.current !== me.current ? ccFlyShared.current : null;
+      const from = prev?.el?.isConnected ? prev.el.getBoundingClientRect() : null;
+      if (prev) prev.close(true);
       ccFlyShared.current = me.current;
-      setState({rect:target.getBoundingClientRect(), swap:!!quick && !state, leaving:false});
-    }, quick ? 0 : 180);
+      setState({rect:target.getBoundingClientRect(), from, leaving:false});
+    };
+    // Handing over from an open card is immediate; a fresh card waits 300ms.
+    if (other) open(); else timer.current = setTimeout(open, Date.now() - ccFlyShared.closedAt < 200 ? 60 : 300);
   };
-  const hide = () => { clearTimeout(timer.current); timer.current = setTimeout(() => { if (!over.current) close(); }, 140); };
+  const hide = () => { clearTimeout(timer.current); timer.current = setTimeout(() => { if (!over.current) close(); }, 200); };
   useEffect(() => () => { clearTimeout(timer.current); if (ccFlyShared.current === me.current) ccFlyShared.current = null; }, []);
   useEffect(() => { if (!enabled) close(true); }, [enabled]);
-  return {rect:state?.rect || null, swap:!!state?.swap, leaving:!!state?.leaving, bind:{onMouseEnter:show, onMouseLeave:hide},
+  return {rect:state?.rect || null, from:state?.from || null, leaving:!!state?.leaving, me, bind:{onMouseEnter:show, onMouseLeave:hide},
     flyBind:{onMouseEnter:() => { over.current = true; clearTimeout(timer.current); setState(s => s ? {...s, leaving:false} : s); }, onMouseLeave:() => { over.current = false; hide(); }}, close:() => close(true)};
 };
+// Claude's glide: only when the cards line up (same left and width) and the jump is under 200px.
+const ccGlide = (el, from) => {
+  if (!el || !from || typeof el.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const box = el.getBoundingClientRect(), dy = from.top - box.top, dh = box.height - from.height;
+  if (Math.abs(from.left - box.left) > 2 || Math.abs(from.width - box.width) > 2 || Math.abs(dy) > 200 || (Math.abs(dy) < .5 && Math.abs(dh) < .5)) return;
+  const timing = {duration:120, easing:'cubic-bezier(.32,.72,0,1)'};
+  try {
+    el.animate({transform:[`translateY(${dy}px)`, 'translateY(0px)']}, timing);
+    if (Math.abs(dh) >= .5) el.animate({height:[`${from.height}px`, `${box.height}px`], marginBottom:[`${dh}px`, '0px'], overflow:['hidden', 'hidden']}, timing);
+  } catch {}
+};
 const CcFly = ({fly, title, count, children}) => {
+  const ref = useRef(null);
+  useLayoutEffect(() => { fly.me.current.el = ref.current; if (fly.rect && fly.from) ccGlide(ref.current, fly.from); }, [fly.rect]);
   if (!fly.rect || document.documentElement.classList.contains('cc-dragging')) return null;
   const top = Math.max(8, Math.min(fly.rect.top - 6, window.innerHeight - 380));
-  return ReactDOM.createPortal(<div className={'cc-fly' + (fly.swap ? ' swap' : '') + (fly.leaving ? ' leaving' : '')} style={{left:fly.rect.right + 8, top}} {...fly.flyBind}>
+  return ReactDOM.createPortal(<div ref={ref} className={'cc-fly' + (fly.from ? ' swap' : '') + (fly.leaving ? ' leaving' : '')} style={{left:fly.rect.right + 8, top}} {...fly.flyBind}>
     {(title || count !== undefined) && <div className="cc-fly-head"><span>{title}</span>{count !== undefined && <span>{count} session{count === 1 ? '' : 's'}</span>}</div>}
     <div className="cc-fly-list">{children}</div>
   </div>, document.body);
 };
-
-// Dragging rows in the sidebar: sessions into Pinned, a section or back out; sections and folders into a new order.
-// The pointer is followed on the window; the row under it that takes this kind of item lights up.
 const ccDragStore = (() => {
   let state = null; const watchers = new Set();
   return {get:() => state, set:next => { state = next; watchers.forEach(tell => tell()); }, watch:tell => { watchers.add(tell); return () => watchers.delete(tell); }};
