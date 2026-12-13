@@ -590,6 +590,7 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .chip:hover{background:var(--hover);border-color:var(--dim2);transform:none}
 .chip .sb-ic{color:var(--dim);display:flex}
 /* composer */
+.composer-stack{display:flex;flex-direction:column;width:100%;max-width:680px}.composer-stack:has(.composer-size-compact){max-width:560px}.composer-stack:has(.composer-size-large){max-width:840px}
 .composer-wrap{width:100%;max-width:680px;flex-shrink:0;position:relative;z-index:5}
 .composer-wrap.composer-size-compact{max-width:560px}.composer-wrap.composer-size-large{max-width:840px}
 .composer-wrap.composer-size-large .cpill textarea{min-height:48px}.composer-wrap.composer-size-compact .cpill{padding-top:5px;padding-bottom:5px}
@@ -5892,64 +5893,24 @@ const CommandApprovalPicker = () => {
   </div>;
 };
 
-const PlusMenu = ({library, projects, drop, onAttachFile, onAttachRecent, onOpenLibrary, onOpenProject, onWeb, onSlash, onClose}) => {
-  const [sub, setSub] = useState(null);
+const PlusMenu = ({anchor, library, projects, onAttachFile, onAttachRecent, onOpenLibrary, onOpenProject, onWeb, onSlash, onClose}) => {
   const approval = useApprovalMode();
   const modeNow = PERMISSION_MODES.find(m => m.id === approval.mode) || PERMISSION_MODES[1];
-  return (
-    <Popover className={'plus-menu' + (drop === 'down' ? ' down' : '')} onClose={onClose}>
-        <div className="plus-item" onMouseEnter={() => setSub(null)} onClick={onAttachFile}>
-          <span className="sb-ic"><IcUpload size={16}/></span>Add photos &amp; files
-        </div>
-        <div className="plus-item" onMouseEnter={() => setSub('recent')}>
-          <span className="sb-ic"><IcNote size={16}/></span>Recent files<span className="p-arr"><IcChevR size={13}/></span>
-          {sub === 'recent' && (
-            <div className="plus-sub" onClick={e => e.stopPropagation()}>
-              <div className="plus-item" onClick={onOpenLibrary}><span className="sb-ic"><IcLibrary size={16}/></span>Add from library</div>
-              <div className="sub-head">Recents</div>
-              {library.slice(0, 3).map(it => (
-                <div key={it.id} className="recent-row" onClick={() => onAttachRecent(it)}>
-                  <KindIcon kind={it.kind}/>
-                  <div style={{minWidth: 0}}>
-                    <div className="r-name">{it.name}</div>
-                    <div className="r-date">{it.modified}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="plus-div"/>
-        <div className="plus-item dim" title="Not in this preview" onMouseEnter={() => setSub(null)}><span className="sb-ic"><IcImage size={16}/></span>Create image</div>
-        <div className="plus-item dim" title="Not in this preview" onMouseEnter={() => setSub(null)}><span className="sb-ic"><IcSparkle size={16}/></span>Deep research</div>
-        <div className="plus-item" onMouseEnter={() => setSub(null)} onClick={onWeb}><span className="sb-ic"><IcGlobe size={16}/></span>Web search</div>
-        <div className="plus-div"/>
-        <div className="plus-item" onMouseEnter={() => setSub('projects')}>
-          <span className="sb-ic"><IcFolder size={16}/></span>Projects<span className="p-arr"><IcChevR size={13}/></span>
-          {sub === 'projects' && (
-            <div className="plus-sub" onClick={e => e.stopPropagation()}>
-              {projects.map(p => (
-                <div key={p.id} className="plus-item" onClick={() => onOpenProject(p.id)}>
-                  <span className="sb-ic"><IcFolder size={15}/></span>{p.name}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="plus-div"/>
-        {onSlash && <div className="plus-item" onMouseEnter={() => setSub(null)} onClick={onSlash}><span className="sb-ic"><IcLedger size={16}/></span>Slash commands</div>}
-        <div className="plus-item" onMouseEnter={() => setSub('mode')}>
-          <span className="sb-ic"><IcShield size={16}/></span>Permission mode<span className="plus-value">{modeNow.label}</span><span className="p-arr"><IcChevR size={13}/></span>
-          {sub === 'mode' && (
-            <div className="plus-sub plus-mode-sub" onClick={e => e.stopPropagation()}>
-              {PERMISSION_MODES.map(m => <div key={m.id} className={'plus-item plus-mode' + (m.danger ? ' danger' : '')} onClick={() => { approval.choose(m.id); onClose(); }}>
-                <span className="plus-mode-text"><b>{m.label}</b><small>{m.hint}</small></span>{approval.mode === m.id && <span className="plus-check"><IcCheck size={15}/></span>}</div>)}
-              {approval.error && <p className="plus-mode-error">{approval.error}</p>}
-            </div>
-          )}
-        </div>
-    </Popover>
-  );
+  const items = [
+    {label:'Add photos & files', icon:<IcUpload size={16}/>, onClick:onAttachFile},
+    {label:'Recent files', icon:<IcNote size={16}/>, subWidth:260, sub:[
+      {label:'Add from library', icon:<IcLibrary size={16}/>, onClick:onOpenLibrary},
+      ...(library.length ? [{sep:true}, {head:'Recents'}] : []),
+      ...library.slice(0, 5).map(it => ({label:it.name, hint:it.modified, icon:<KindIcon kind={it.kind}/>, onClick:() => onAttachRecent(it)})),
+    ]},
+    {label:'Web search', icon:<IcGlobe size={16}/>, onClick:onWeb},
+    projects.length > 0 && {label:'Projects', icon:<IcFolder size={16}/>, subWidth:240, sub:projects.map(p => ({label:p.name, icon:<IcFolder size={16}/>, onClick:() => onOpenProject(p.id)}))},
+    {sep:true},
+    onSlash && {label:'Slash commands', icon:<IcLedger size={16}/>, onClick:onSlash},
+    {label:'Permission mode', icon:<IcShield size={16}/>, value:modeNow.label, subWidth:320, sub:PERMISSION_MODES.map(m => ({
+      label:m.label, hint:m.hint, danger:m.danger, check:approval.mode === m.id, onClick:() => approval.choose(m.id)}))},
+  ];
+  return <CcMenu anchor={anchor} width={250} items={items} onClose={onClose}/>;
 };
 
 const TRENDING = ['Kennedy Center live stream', 'SpaceX IPO', 'Christian Pulisic', 'NBA Finals', 'AI chip export rules', 'Aurora forecast tonight'];
@@ -6410,7 +6371,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
               }
               e.target.value = '';
             }}/>
-          <button className="cbtn" data-command="files.add" aria-label="Attach files" data-tip="Attach files" onClick={() => setPlusOpen(true)}><IcPlus/></button>
+          <button className="cbtn" data-command="files.add" aria-label="Attach files" data-tip="Attach files" aria-haspopup="menu" aria-expanded={!!plusOpen} onClick={e => setPlusOpen(plusOpen ? false : e.currentTarget)}><IcPlus/></button>
           {searchMode && (
             <button className="search-pill" title="Turn off web search" onClick={() => setSearchMode(false)}>
               <span className="sp-globe"><IcGlobe size={14}/></span>
@@ -6418,7 +6379,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
               <span className="sp-label">Search</span>
             </button>
           )}
-          {plusOpen && <PlusMenu library={library || []} projects={projects || []} drop={drop} onWeb={() => { setPlusOpen(false); enableSearch(); }}
+          {plusOpen && <PlusMenu anchor={plusOpen} library={library || []} projects={projects || []} onWeb={() => { setPlusOpen(false); enableSearch(); }}
             onSlash={() => { setPlusOpen(false); setText(String(text || '').startsWith('/') ? text : '/' + (text || '')); }}
             onAttachFile={() => { setPlusOpen(false); fileRef.current.click(); }}
             onAttachRecent={it => { setPlusOpen(false); setAttach(at => AttachmentRuntime.mergeAttachments(at, [it.attachment ? {...it.attachment, fresh:false} : {name: it.name, size: it.size, kind: it.kind, url: null, fresh: false}])); }}
@@ -6933,7 +6894,7 @@ const ConversationPreviewRail = ({messages}) => {
   useEffect(() => {
     const thread = rootRef.current && rootRef.current.closest('.thread-col');
     const box = thread && thread.querySelector('.msgs');
-    if (!box || userTurns.length < 2) return;
+    if (!box || !userTurns.length) return;
     let raf = 0;
     const update = () => {
       raf = 0;
@@ -6957,7 +6918,7 @@ const ConversationPreviewRail = ({messages}) => {
     };
   }, [itemIds]);
 
-  if (userTurns.length < 2) return null;
+  if (!userTurns.length) return null;
   const jump = id => {
     const thread = rootRef.current && rootRef.current.closest('.thread-col');
     const box = thread && thread.querySelector('.msgs');
@@ -7717,8 +7678,10 @@ const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false
       </div>
       {githubBar}
       <div className="composer-dock">
-        <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} ph={ph} onViewImage={onViewImage} {...composerExtras}/>
-        {chatBar && chatBar(text)}
+        <div className="composer-stack">
+          <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} ph={ph} onViewImage={onViewImage} {...composerExtras}/>
+          {chatBar && chatBar(text)}
+        </div>
       </div>
       </div>
       {activity && <ActivityPanel msg={msgs.find(message => message.id === activity.id) || activity} onClose={onCloseActivity}/>}
