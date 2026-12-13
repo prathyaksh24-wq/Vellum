@@ -14301,7 +14301,11 @@ const [slashSkills, setSlashSkills] = useState([]);
     return false;
   };
   // On the YouTube page, tab shortcuts act on its own tabs unless the web page beside it is in use.
-  const youtubeTabs=state=>view==='youtube'&&!settingsOpen&&!state?.browser&&!document.activeElement?.closest?.('.workspace-side')&&window.VellumUI.youtubeTabs||null;
+  // A click on a blank part of the side pane (a new tab, a diff) moves no keyboard focus, so where the
+  // pointer was last pressed counts too: Ctrl+W there closes the side tab, not a YouTube tab.
+  if(!window.__vellumSidePointerWatch){window.__vellumSidePointerWatch=true;window.addEventListener('pointerdown',event=>{window.__vellumPointerInSide=!!event.target?.closest?.('.workspace-side');},true);}
+  const inWorkspaceSide=()=>{const active=document.activeElement;return !!active?.closest?.('.workspace-side')||((!active||active===document.body)&&!!window.__vellumPointerInSide);};
+  const youtubeTabs=state=>view==='youtube'&&!settingsOpen&&!state?.browser&&!inWorkspaceSide()&&window.VellumUI.youtubeTabs||null;
   commandStateRef.current={context:commandContext,browserVisible:workspaceBrowserVisible,handlers:{
     'app.home':()=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});navigationEpochRef.current+=1;applyNewChatNavigation();},
     'chat.new':()=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});return newThreadIn(currentFolder());},

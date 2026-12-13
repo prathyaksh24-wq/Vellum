@@ -343,7 +343,12 @@
 .yt-mini .yt-watch-main,.yt-mini .yt-watch-side{display:none}
 .yt-mini .yt-watch-stage{margin:0;background:#000}
 .yt-mini .yt-stage{border-radius:0;aspect-ratio:16/9;height:auto;min-height:0;max-height:none}
-.yt-mini .yt-ctl-theater,.yt-mini .yt-volume input,.yt-mini .yt-chapter-label,.yt-mini .yt-autoplay,.yt-mini .yt-gear,.yt-mini [aria-label^="Subtitles"]{display:none}
+.yt-mini .yt-ctl-theater,.yt-mini .yt-volume input,.yt-mini .yt-chapter-label,.yt-mini .yt-autoplay{display:none}
+/* The miniplayer's settings menu opens inside the small video, scrolling if it must. */
+.yt-mini .yt-menu-anchor{position:static}
+.yt-mini .yt-menu:not(.yt-ctxmenu){right:6px;bottom:46px;top:auto;min-width:0;width:min(250px,calc(100% - 12px));max-height:calc(100cqh - 54px);font-size:13px}
+.yt-mini .yt-player .yt-menu-row,.yt-mini .yt-player .yt-menu-item,.yt-mini .yt-player .yt-menu-head{min-height:32px;padding:0 10px}
+.yt-mini .yt-menu.yt-ctxmenu{min-width:0;width:min(260px,calc(100% - 8px));max-height:calc(100cqh - 8px);overflow-y:auto}
 .yt-mini .yt-player .yt-ctl{width:40px;height:40px}
 .yt-mini .yt-time{font-size:12px}
 .yt-mini-bar{display:flex;align-items:center;gap:4px;padding:8px 4px 8px 12px}
@@ -484,7 +489,8 @@
 .yt-float .yt-mini-text{cursor:inherit;font-size:13px;line-height:18px}
 .yt-float .yt-mini-bar,.yt-float .yt-stage{cursor:inherit}
 .yt-float .yt-player .yt-ctl{width:34px;height:34px}
-.yt-float .yt-ctl-mini,.yt-float .yt-time{display:none}
+.yt-float .yt-ctl-mini,.yt-float .yt-time:not(.yt-time-live){display:none}
+.yt-float .yt-time-live{padding:0 4px}
 .yt-float-grip{position:absolute;left:0;top:0;z-index:5;width:18px;height:18px;cursor:nwse-resize}
 .yt-float-grip::before{content:"";position:absolute;left:5px;top:5px;width:8px;height:8px;border-left:2px solid #fff;border-top:2px solid #fff;border-top-left-radius:3px;opacity:0;transition:opacity .15s}
 .yt-float:hover .yt-float-grip::before{opacity:.8}
@@ -527,3 +533,34 @@
 .yt-narrow .yt-actions{margin-left:0;flex-wrap:wrap}
 .yt-narrow .yt-owner{flex-wrap:wrap}
 .yt-narrow .yt-logo span{display:none}
+
+/* Live: a button that jumps to the live edge; its dot is red while watching live. */
+.yt-player .yt-live-btn{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 6px;border-radius:4px;color:#fff;font:500 13px/1 Roboto,Arial,sans-serif;letter-spacing:.02em;opacity:.92}
+.yt-player .yt-live-btn:hover{opacity:1;background:rgba(255,255,255,.1)}
+.yt-player .yt-live-btn::before{content:"";width:8px;height:8px;border-radius:50%;background:#909090}
+.yt-player .yt-live-btn.on::before{background:#f03}
+/* The right-click menu, where the click was. */
+.yt-menu.yt-ctxmenu{right:auto;bottom:auto;min-width:260px;z-index:8}
+.yt-ctx-check{flex:none;width:28px;height:14px;border-radius:7px;background:rgba(255,255,255,.3);position:relative}
+.yt-ctx-check::after{content:"";position:absolute;left:-1px;top:-3px;width:20px;height:20px;border-radius:50%;background:#bbb;transition:transform .15s}
+.yt-ctx-check.on{background:rgba(255,0,51,.5)}
+.yt-ctx-check.on::after{background:#fff;transform:translateX(10px)}
+.yt-player-note{position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:7;padding:8px 14px;border-radius:6px;background:rgba(28,28,28,.92);color:#fff;font-size:13px;pointer-events:none}
+.yt-nerds{position:absolute;left:10px;top:10px;z-index:6;max-width:calc(100% - 20px);padding:8px 28px 8px 10px;background:rgba(28,28,28,.8);color:#ddd;font:11px/1.6 Consolas,monospace;border-radius:4px}
+.yt-nerds div{display:flex;gap:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.yt-nerds b{min-width:140px;text-align:right;font-weight:600;color:#fff}
+.yt-player .yt-nerds-close{position:absolute;right:6px;top:4px;color:#ddd;font:11px Consolas,monospace}
+/* Like */
+.yt-page button.yt-votes-like{color:inherit;font:inherit;cursor:pointer}
+.yt-page button.yt-votes-like:hover{background:var(--yt-line)}
+.yt-liked .yt-votes-like{color:var(--yt-text)}
+/* The video of another YouTube tab plays on out of sight. */
+.yt-watch-host{display:contents}
+.yt-elsewhere{position:fixed;left:-10000px;top:0;width:640px;height:360px;overflow:hidden;visibility:hidden;pointer-events:none}
+.yt-elsewhere .yt-watch.yt-mini{position:static;width:640px}
+/* A narrow miniplayer keeps play, live, captions, settings and full screen in reach. */
+.yt-mini .yt-player{container-type:size}
+@container (max-width:300px){.yt-player .yt-ctl-next,.yt-player .yt-volume{display:none}}
+/* The miniplayer sits in YouTube's own corner, never over a web page opened beside it. */
+.yt-page{position:relative}
+.yt-watch.yt-mini:not(.yt-float){position:absolute}

@@ -71,6 +71,7 @@
     back: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14.5 6l-6 6 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>,
     next: <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9.5 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>,
     like: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7.5 10.5v9h-3v-9zM7.5 10.5L11.5 3c1.6 0 2.6 1.2 2.2 2.8l-.8 3.2h5.4c1.4 0 2.3 1.3 1.9 2.6l-2 6.4c-.3.9-1.1 1.5-2 1.5H7.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>,
+    likeFilled: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M7.5 10.5v9h-3v-9zM7.5 10.5L11.5 3c1.6 0 2.6 1.2 2.2 2.8l-.8 3.2h5.4c1.4 0 2.3 1.3 1.9 2.6l-2 6.4c-.3.9-1.1 1.5-2 1.5H7.5z" fill="currentColor" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>,
     share: <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M14 5l7 6.5-7 6.5v-4c-5 0-8.5 1.5-11 5 1-5 4-9.5 11-10.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>,
     skip: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 6l9 6-9 6z" fill="currentColor"/><path d="M17 6h2.2v12H17z" fill="currentColor"/></svg>,
     mini: <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.8"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor"/></svg>,
@@ -142,6 +143,24 @@
     }, [id, enabled]);
     return enabled ? value : null;
   }
+  /* Liked videos, kept by Vellum (newest first). They are not sent to the YouTube account. */
+  let likedList = store.get('liked', []);
+  const likedListeners = new Set();
+  function toggleLike(video) {
+    likedList = likedList.some(v => v.id === video.id) ? likedList.filter(v => v.id !== video.id) : [{...video, liked_at: Date.now()}, ...likedList].slice(0, 1000);
+    store.set('liked', likedList);
+    likedListeners.forEach(listener => listener(likedList));
+  }
+  function useLikedList() {
+    const [list, setList] = useState(likedList);
+    useEffect(() => { likedListeners.add(setList); setList(likedList); return () => likedListeners.delete(setList); }, []);
+    return list;
+  }
+  function useLiked() {
+    const list = useLikedList();
+    return useMemo(() => new Set(list.map(v => v.id)), [list]);
+  }
+
   /* The channel (icon, name, id) of a video listed without one, as in the watch history. Asked together, like DeArrow's. */
   const iconCache = new Map(), iconPending = new Set(), iconListeners = new Map();
   let iconTimer = 0;
@@ -194,7 +213,9 @@
   }
 
   /* The seek bar: chapter segments, buffered and played fill, hover preview, drag to scrub. */
-  function SeekBar({duration, time, buffered, chapters, storyboard, marks, onSeek, onScrub}) {
+  function SeekBar({duration, time, buffered, chapters, storyboard, marks, onSeek, onScrub, live = false}) {
+    // A live stream's bar spans what can be rewound; times read as how far behind live.
+    const label = t => live ? (duration - t < 1 ? 'Live' : '-' + clock(duration - t)) : clock(t);
     const bar = useRef(null);
     const [hover, setHover] = useState(null);
     const [drag, setDrag] = useState(null);
@@ -213,7 +234,7 @@
     const previewWidth = storyboard ? storyboard.width : 0;
     return (
       <div className={'yt-seek' + (drag ? ' dragging' : '')} ref={bar} role="slider" tabIndex={-1} aria-label="Seek"
-        aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(shown)} aria-valuetext={clock(shown) + ' of ' + clock(duration)}
+        aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(shown)} aria-valuetext={live ? label(shown) : clock(shown) + ' of ' + clock(duration)}
         onPointerMove={event => { const p = at(event); setHover(p); if (drag) { setDrag(p); onScrub(p.t); } }}
         onPointerLeave={() => setHover(null)}
         onPointerDown={event => { if (event.button !== 0) return; event.currentTarget.setPointerCapture(event.pointerId); const p = at(event); setDrag(p); onScrub(p.t); }}
@@ -243,7 +264,7 @@
             <Storyboard board={storyboard} time={preview.t}/>
             {previewChapter && previewChapter.title && <div className="yt-seek-chapter">{previewChapter.title}</div>}
             {marks && (m => m && <div className="yt-seek-chapter yt-seek-sb"><i style={{background: m.color}}/>{m.label}</div>)(marks.find(m => m.action !== 'poi' && preview.t >= m.start && preview.t < m.end))}
-            <div className="yt-seek-time">{clock(preview.t)}</div>
+            <div className="yt-seek-time">{label(preview.t)}</div>
           </div>
         )}
       </div>
@@ -276,7 +297,7 @@
 
   /* The player: hls.js in a <video>, with YouTube's controls, menus and keyboard shortcuts. */
   const Player = forwardRef(function Player({playback, chapters, startAt, hold, theater, onTheater, onFail, onHealthy, onReport, onEnded, onNext, nextTitle,
-    autoplay, onAutoplay, mini, onMini, segments = []}, ref) {
+    autoplay, onAutoplay, mini, onMini, segments = [], videoId = ''}, ref) {
     const active = useContext(PageActive);
     const shell = useRef(null);
     const videoRef = useRef(null);
@@ -301,6 +322,13 @@
     const [idle, setIdle] = useState(false);
     const [fullscreen, setFullscreen] = useState(false);
     const [flash, setFlash] = useState(null);
+    // Live: the part of the stream that can be rewound ({start, end} in video time).
+    const [win, setWin] = useState(null);
+    // Right-click menu, loop, "Stats for nerds" and a short note after copying.
+    const [ctx, setCtx] = useState(null);
+    const [loop, setLoop] = useState(false);
+    const [stats, setStats] = useState(false);
+    const [note, setNote] = useState(null);
 
     // A stream that cannot be played is handed back once, with where it was, for another to be tried.
     const failRef = useRef(null);
@@ -445,7 +473,30 @@
 
     const showFlash = kind => { setFlash({kind, at: Date.now()}); };
     const toggle = () => { const v = videoRef.current; if (!v) return; if (v.paused || v.ended) { v.play().catch(() => {}); showFlash('play'); } else { v.pause(); showFlash('pause'); } };
-    const seek = t => { const v = videoRef.current; if (!v) return; const end = isFinite(v.duration) ? v.duration : duration; v.currentTime = Math.max(0, Math.min(end ? end - 0.1 : t, t)); setTime(v.currentTime); };
+    const seek = t => {
+      const v = videoRef.current; if (!v) return;
+      const s = v.seekable, end = isFinite(v.duration) ? v.duration : s.length ? s.end(s.length - 1) : duration;
+      const low = !isFinite(v.duration) && s.length ? s.start(0) : 0;
+      v.currentTime = Math.max(low, Math.min(isFinite(end) && end ? end - 0.1 : t, t)); setTime(v.currentTime);
+    };
+    // Where live is: hls.js's sync point (a few segments back from the newest), else the end of what can be played.
+    const liveEdge = () => {
+      const v = videoRef.current, hls = hlsRef.current;
+      if (hls && hls.liveSyncPosition) return hls.liveSyncPosition;
+      return v && v.seekable.length ? Math.max(0, v.seekable.end(v.seekable.length - 1) - 3) : null;
+    };
+    const goLive = () => { const v = videoRef.current, t = liveEdge(); if (!v || t == null) return; v.currentTime = t; setTime(t); v.play().catch(() => {}); };
+    const readWindow = v => {
+      const s = v.seekable;
+      if (!s.length) return;
+      const next = {start: s.start(0), end: s.end(s.length - 1)};
+      setWin(was => was && Math.abs(was.start - next.start) < 1 && Math.abs(was.end - next.end) < 1 ? was : next);
+    };
+    const copy = (text, message) => {
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => setNote({text: message, at: Date.now()}))
+        .catch(() => setNote({text: 'Could not copy', at: Date.now()}));
+    };
+    const toggleLoop = () => { const v = videoRef.current, on = !loop; if (v) v.loop = on; setLoop(on); };
     const setRate = r => { const v = videoRef.current; if (v) v.playbackRate = r; setRateState(r); };
     const setLevel = index => { const hls = hlsRef.current; if (hls) hls.currentLevel = index; setLevelState(index); };
     const setAudio = id => { if (hlsRef.current) hlsRef.current.audioTrack = id; setAudioState(id); };
@@ -494,12 +545,13 @@
         else if (key === 't' || key === 'T') onTheater(!theater);
         else if ((key === 'c' || key === 'C') && playback.captions.length) setCaption(caption >= 0 ? -1 : 0);
         else if (key === 'Home') seek(0);
-        else if (key === 'End') seek(duration);
+        else if (key === 'End') { if (live) goLive(); else seek(duration); }
         else if (key === '>' || (key === '.' && event.shiftKey)) setRate(SPEEDS[Math.min(SPEEDS.length - 1, SPEEDS.indexOf(rate) + 1)] || 1);
         else if (key === '<' || (key === ',' && event.shiftKey)) setRate(SPEEDS[Math.max(0, SPEEDS.indexOf(rate) - 1)] || 1);
         else if (key === '.' && v.paused) seek(v.currentTime + 1 / 30);
         else if (key === ',' && v.paused) seek(v.currentTime - 1 / 30);
-        else if (/^[0-9]$/.test(key) && duration) seek(duration * Number(key) / 10);
+        else if (/^[0-9]$/.test(key) && live && win) seek(win.start + (win.end - win.start) * Number(key) / 10);
+        else if (/^[0-9]$/.test(key) && duration && isFinite(duration)) seek(duration * Number(key) / 10);
         else handled = false;
         if (handled) { event.preventDefault(); wake(); }
       };
@@ -522,27 +574,84 @@
       window.addEventListener('keyup', onKey);
       return () => { window.removeEventListener('click', close); window.removeEventListener('keyup', onKey); };
     }, [panel]);
+    useEffect(() => {
+      if (!ctx) return undefined;
+      const close = () => setCtx(null);
+      const onKey = event => { if (event.key === 'Escape') { event.preventDefault(); setCtx(null); } };
+      window.addEventListener('click', close); window.addEventListener('blur', close); window.addEventListener('keyup', onKey);
+      document.addEventListener('scroll', close, true);
+      return () => { window.removeEventListener('click', close); window.removeEventListener('blur', close); window.removeEventListener('keyup', onKey); document.removeEventListener('scroll', close, true); };
+    }, [ctx]);
+    useEffect(() => {
+      if (!note) return undefined;
+      const timer = setTimeout(() => setNote(null), 2000);
+      return () => clearTimeout(timer);
+    }, [note]);
+    // Stats for nerds, read once a second while shown.
+    const [, setTick] = useState(0);
+    useEffect(() => {
+      if (!stats) return undefined;
+      const timer = setInterval(() => setTick(n => n + 1), 1000);
+      return () => clearInterval(timer);
+    }, [stats]);
 
     const live = playback.is_live || !isFinite(duration);
     const current = scrub !== null ? scrub : time;
+    const edge = live ? liveEdge() : null;
+    // At the live edge (YouTube's red dot) unless clearly behind it.
+    const atLive = !live || edge == null || edge - time < 6;
     const chapter = chapterAt(chapters, current);
     const hidden = idle && playing && !panel && scrub === null;
     const events = {
       onPlay: () => { setPlaying(true); report({paused: false}); }, onPause: () => { setPlaying(false); report({paused:true}); },
       onWaiting: () => setWaiting(true), onPlaying: () => setWaiting(false), onCanPlay: () => setWaiting(false),
-      onTimeUpdate: event => { const t = event.currentTarget.currentTime; setTime(t); sponsorCheck(t); },
+      onTimeUpdate: event => { const t = event.currentTarget.currentTime; setTime(t); sponsorCheck(t); if (live) readWindow(event.currentTarget); },
       onDurationChange: event => { const d = event.currentTarget.duration; if (isFinite(d) && d > 0) setDuration(d); else if (d === Infinity) setDuration(Infinity); },
       onProgress: event => { const b = event.currentTarget.buffered, t = event.currentTarget.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) { setBuffered(b.end(i)); return; } },
       onRateChange: event => setRateState(event.currentTarget.playbackRate),
       onEnded: () => { setPlaying(false); report({paused:true}); if (onEnded) onEnded(); },
     };
+    const openMenu = event => {
+      if (event.target.closest('.yt-menu')) return;
+      event.preventDefault(); event.stopPropagation();
+      setPanel(null);
+      const rect = shell.current.getBoundingClientRect(), rows = live ? 3 : 5;
+      const x = event.clientX - rect.left, y = event.clientY - rect.top, h = rows * 40 + 16;
+      setCtx({left: Math.max(4, Math.min(x, rect.width - 264)), top: Math.max(4, Math.min(y, rect.height - h - 4))});
+    };
+    const url = 'https://youtu.be/' + videoId;
+    const nerd = () => {
+      const v = videoRef.current, hls = hlsRef.current;
+      if (!v) return [];
+      const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+      const lv = hls && hls.levels && hls.levels[hls.currentLevel];
+      const rows = [['Video ID', videoId], ['Viewport / Frames', Math.round(v.clientWidth) + 'x' + Math.round(v.clientHeight) + (q ? ' / ' + q.droppedVideoFrames + ' dropped of ' + q.totalVideoFrames : '')],
+        ['Current / Optimal Res', v.videoWidth + 'x' + v.videoHeight + (lv ? ' / ' + lv.width + 'x' + lv.height : '')],
+        ['Volume', Math.round((muted ? 0 : volume) * 100) + '%'], ['Speed', rate + 'x'],
+        ['Connection Speed', hls && hls.bandwidthEstimate ? Math.round(hls.bandwidthEstimate / 1000).toLocaleString() + ' Kbps' : '—'],
+        ['Buffer Health', Math.max(0, buffered - v.currentTime).toFixed(2) + ' s']];
+      if (live && edge != null) rows.push(['Live Latency', Math.max(0, (win ? win.end : edge) - v.currentTime).toFixed(2) + ' s']);
+      return rows;
+    };
     return (
-      <div ref={shell} className={'yt-player' + (hidden ? ' yt-idle' : '') + (fullscreen ? ' yt-fullscreen' : '')} onMouseMove={wake} onMouseLeave={() => playing && setIdle(true)}>
+      <div ref={shell} className={'yt-player' + (hidden ? ' yt-idle' : '') + (fullscreen ? ' yt-fullscreen' : '')} onMouseMove={wake} onMouseLeave={() => playing && setIdle(true)} onContextMenu={openMenu}>
         <video ref={videoRef} className="yt-video" playsInline autoPlay={!hold} crossOrigin="anonymous" poster={playback.thumbnail} aria-label={playback.title}
           onClick={() => { if (panel) setPanel(null); else toggle(); }} onDoubleClick={toggleFullscreen} {...events}>
           {playback.captions.map(track => <track key={track.src} kind="subtitles" src={track.src} srcLang={track.lang} label={track.label}/>)}
         </video>
         {waiting && <div className="yt-spinner" aria-label="Loading"/>}
+        {note && <div key={note.at} className="yt-player-note" role="status">{note.text}</div>}
+        {stats && <div className="yt-nerds" onClick={event => event.stopPropagation()}>
+          <button type="button" className="yt-nerds-close" aria-label="Close stats" onClick={() => setStats(false)}>[x]</button>
+          {nerd().map(([k, v]) => <div key={k}><b>{k}</b><span>{v}</span></div>)}
+        </div>}
+        {ctx && <div className="yt-menu yt-ctxmenu" role="menu" style={ctx} onClick={event => event.stopPropagation()} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
+          {!live && <button type="button" role="menuitemcheckbox" aria-checked={loop} className="yt-menu-row" onClick={() => { toggleLoop(); setCtx(null); }}><span>Loop</span><span className={'yt-ctx-check' + (loop ? ' on' : '')} aria-hidden="true"/></button>}
+          <button type="button" role="menuitem" className="yt-menu-row" onClick={() => { copy(url, 'Link copied'); setCtx(null); }}><span>Copy video URL</span></button>
+          {!live && <button type="button" role="menuitem" className="yt-menu-row" onClick={() => { const v = videoRef.current; copy(url + '?t=' + Math.floor(v ? v.currentTime : time), 'Link copied'); setCtx(null); }}><span>Copy video URL at current time</span></button>}
+          <button type="button" role="menuitem" className="yt-menu-row" onClick={() => { copy('<iframe width="560" height="315" src="https://www.youtube.com/embed/' + videoId + '" title="' + String(playback.title || '').replace(/"/g, '&quot;') + '" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>', 'Embed code copied'); setCtx(null); }}><span>Copy embed code</span></button>
+          <button type="button" role="menuitemcheckbox" aria-checked={stats} className="yt-menu-row" onClick={() => { setStats(!stats); setCtx(null); }}><span>Stats for nerds</span></button>
+        </div>}
         {skipNote && <div className="yt-sb-note" role="status"><span>Skipped {skipNote.segment.label.toLowerCase()}</span>
           <button type="button" onClick={event => { event.stopPropagation(); seek(skipNote.from); setSkipNote(null); }}>Undo</button></div>}
         {!skipNote && offer && !mini && <button type="button" className="yt-sb-skip" onClick={event => { event.stopPropagation(); seek(offer.poi ? offer.start : offer.end); setOffer(null); }}>
@@ -550,6 +659,8 @@
         {flash && <div key={flash.at} className={'yt-flash yt-flash-' + flash.kind} aria-hidden="true">{flash.kind === 'pause' ? Icon.pause : flash.kind === 'play' ? Icon.play : flash.kind === 'fwd' ? '+5' : '−5'}</div>}
         <div className="yt-controls" onClick={event => event.stopPropagation()}>
           {!live && duration > 0 && <SeekBar duration={duration} time={time} buffered={buffered} chapters={chapters} storyboard={playback.storyboard} marks={segments} onSeek={seek} onScrub={setScrub}/>}
+          {live && win && win.end - win.start > 1 && <SeekBar live duration={win.end - win.start} time={atLive ? win.end - win.start : Math.max(0, Math.min(time, win.end) - win.start)} buffered={Math.max(0, buffered - win.start)}
+            chapters={[]} storyboard={null} marks={[]} onSeek={t => seek(win.start + t)} onScrub={t => setScrub(t == null ? null : win.start + t)}/>}
           <div className="yt-control-row">
             <button type="button" className="yt-ctl" aria-label={playing ? 'Pause (k)' : 'Play (k)'} title={playing ? 'Pause (k)' : 'Play (k)'} onClick={toggle}>{playing ? Icon.pause : Icon.play}</button>
             {onNext && <button type="button" className="yt-ctl yt-ctl-next" aria-label="Next (SHIFT+n)" title={nextTitle ? 'Next: ' + nextTitle + ' (SHIFT+n)' : 'Next (SHIFT+n)'} onClick={onNext}>{Icon.skip}</button>}
@@ -557,7 +668,9 @@
               <button type="button" className="yt-ctl" aria-label={muted ? 'Unmute (m)' : 'Mute (m)'} title={muted ? 'Unmute (m)' : 'Mute (m)'} onClick={toggleMute}>{muted || volume === 0 ? Icon.muted : Icon.volume}</button>
               <input type="range" min="0" max="1" step="0.01" value={muted ? 0 : volume} aria-label="Volume" onChange={event => setVol(Number(event.target.value))}/>
             </div>
-            <div className="yt-time">{live ? <span className="yt-live-dot">LIVE</span> : <span>{clock(current)} / {clock(duration)}</span>}</div>
+            <div className={'yt-time' + (live ? ' yt-time-live' : '')}>{live
+              ? <button type="button" className={'yt-live-btn' + (atLive ? ' on' : '')} aria-label={atLive ? 'Watching live' : 'Skip ahead to live broadcast'} title={atLive ? 'Live' : 'Skip ahead to live broadcast (End)'} onClick={goLive}>LIVE</button>
+              : <span>{clock(current)} / {clock(duration)}</span>}</div>
             {chapter && chapter.title && <div className="yt-chapter-label" title={chapter.title}>• {chapter.title}</div>}
             <div className="yt-control-spacer"/>
             {onAutoplay && <button type="button" role="switch" aria-checked={!!autoplay} className={'yt-ctl yt-autoplay' + (autoplay ? ' on' : '')} aria-label={autoplay ? 'Autoplay is on' : 'Autoplay is off'} title={autoplay ? 'Autoplay is on' : 'Autoplay is off'} onClick={() => onAutoplay(!autoplay)}><span className="yt-autoplay-track"><span className="yt-autoplay-knob">{autoplay ? Icon.play : Icon.pause}</span></span></button>}
@@ -1064,7 +1177,7 @@
       return () => { clearInterval(timer); window.removeEventListener('resize', again); };
     }, [on, held, prefs]);
     const hold = (event, resize) => {
-      if (!on || event.button !== 0 || (!resize && event.target.closest('.yt-controls,.yt-icon-btn,.yt-float-grip,.yt-upnext button,.yt-stage-retry'))) return;
+      if (!on || event.button !== 0 || (!resize && event.target.closest('.yt-controls,.yt-icon-btn,.yt-float-grip,.yt-upnext button,.yt-stage-retry,.yt-menu,.yt-nerds'))) return;
       if (resize) event.preventDefault();
       const from = {x: event.clientX, y: event.clientY}, start = box, room = area();
       let now = null;
@@ -1122,6 +1235,7 @@
     const tries = useRef(0);
     const [copied, setCopied] = useState(false);
     const [ended, setEnded] = useState(false);
+    const liked = useLiked();
     const sentinel = useRef(null);
     const frame = useRef(null);
     const floating = useFloat(float, frame);
@@ -1154,7 +1268,9 @@
       Promise.all([api().resolve(video.id, controller.signal, load.attempt), page]).then(([info, details]) => {
         if (gone) return;
         setSlow(false);
-        setPlayback({...info, nonce: video.nonce, start: load.start != null ? load.start : details ? details.resume_at || 0 : 0});
+        // A live stream always joins at the live edge, as on youtube.com, wherever it was left.
+        const live = info.is_live || (details && details.is_live);
+        setPlayback({...info, nonce: video.nonce, start: live ? 0 : load.start != null ? load.start : details ? details.resume_at || 0 : 0});
       }).catch(err => {
         if (gone) return;
         const reason = String(err && err.message || '').replace(/\b(visionOS|iOS): /g, '').split('; ')[0];
@@ -1231,7 +1347,7 @@
       <div className="yt-stage">
         {playback ? <Player ref={playerRef} key={playback.hls + (video.nonce || '')} playback={playback} startAt={playback.start} hold={video.hold} chapters={info.chapters || []}
           theater={theater} onTheater={onTheater} onFail={failed} onHealthy={() => { tries.current = 0; }} onEnded={finished} onNext={upNext ? onNext : null} nextTitle={upNext ? upNext.title : ''}
-          autoplay={autoplay} onAutoplay={onAutoplay} mini={mini} onMini={onMini} segments={segments}
+          autoplay={autoplay} onAutoplay={onAutoplay} mini={mini} onMini={onMini} segments={segments} videoId={video.id}
           onReport={state => onReport({...state, video_id:video.id, title, channel_name:channelName, up_next: upNext ? upNext.title || '' : ''})}/>
           : error ? <div className="yt-stage-msg" role="alert"><p>{error}</p><button type="button" className="yt-stage-retry" onClick={retry}>{Icon.reload}<span>Try again</span></button></div>
           : <div className="yt-stage-msg"><div className="yt-spinner" aria-label="Loading"/>
@@ -1269,11 +1385,13 @@
             </div>
             {subscribed && <span className="yt-subscribed">Subscribed</span>}
             <div className="yt-actions">
-              {(info.likes_text || votes) && <span className="yt-pill yt-votes">
-                <span className="yt-votes-like" title={votes ? votes.likes.toLocaleString() + ' likes' : 'Likes'}>{Icon.like}<span>{info.likes_text || compact(votes.likes)}</span></span>
+              {(() => { const on = liked.has(video.id); return <span className={'yt-pill yt-votes' + (on ? ' yt-liked' : '')}>
+                <button type="button" className="yt-votes-like" aria-pressed={on} aria-label={on ? 'Unlike this video' : 'I like this'} title={on ? 'Unlike' : 'I like this'}
+                  onClick={() => toggleLike({id: video.id, title: originalTitle, channel_name: channelName, channel_id: channelId, channel_avatar: avatar, is_live: !!info.is_live})}>
+                  {on ? Icon.likeFilled : Icon.like}<span>{info.likes_text || (votes ? compact(votes.likes + (on ? 1 : 0)) : on ? '1' : 'Like')}</span></button>
                 {votes && <span className="yt-votes-dislike" title={votes.dislikes.toLocaleString() + ' dislikes (Return YouTube Dislike estimate)'}>{Icon.dislike}<span>{compact(votes.dislikes)}</span></span>}
                 {votes && <i className="yt-votes-ratio" aria-hidden="true"><b style={{width: (votes.likes + votes.dislikes ? votes.likes / (votes.likes + votes.dislikes) * 100 : 100) + '%'}}/></i>}
-              </span>}
+              </span>; })()}
               <button type="button" className="yt-pill" onClick={share}>{Icon.share}<span>{copied ? 'Link copied' : 'Share'}</span></button>
               {!info.is_live && <DownloadButton video={{id: video.id, title: originalTitle}} onShowDownloads={onShowDownloads}/>}
             </div>
@@ -1640,6 +1758,18 @@
     );
   }
 
+  /* Liked videos: the ones liked in Vellum, newest first. */
+  function LikedPage({cards}) {
+    const items = useLikedList();
+    return (
+      <div className="yt-history">
+        <h1 className="yt-history-title">Liked videos</h1>
+        {!items.length && <div className="yt-empty">Videos you like show up here. Use the thumbs up under a video.</div>}
+        <div className="yt-result-list">{items.map(item => <VideoCard key={item.id} video={item} row {...cards}/>)}</div>
+      </div>
+    );
+  }
+
   function SubscriptionsPage({cards, refresh, setRefresh, subCount, setSubCount}) {
     const [items, setItems] = useState([]);
     const [total, setTotal] = useState(0);
@@ -1959,7 +2089,7 @@
     if (!list.length) list.push(blankTab());
     return {tabs: list, active: list.find(t => t.id === saved?.active) || list[0]};
   };
-  const PAGE_NAMES = {home: 'Home', subscriptions: 'Subscriptions', history: 'History', shorts: 'Shorts', downloads: 'Downloads', settings: 'Settings', channel: 'Channel', playlist: 'Playlist'};
+  const PAGE_NAMES = {home: 'Home', subscriptions: 'Subscriptions', history: 'History', liked: 'Liked videos', shorts: 'Shorts', downloads: 'Downloads', settings: 'Settings', channel: 'Channel', playlist: 'Playlist'};
 
   function TabStrip({tabs, activeId, playingId, label, onSelect, onClose, onNew, onWeb}) {
     const strip = useRef(null);
@@ -1978,7 +2108,7 @@
             </div>); })}
         </div>
         <button type="button" className="yt-wtab-new" aria-label="New YouTube tab" title="New tab (Ctrl+T)" onClick={onNew}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
-        {onWeb && <button type="button" className="yt-wtab-web" title="Open a web page beside the video" onClick={onWeb}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" fill="none" stroke="currentColor" strokeWidth="1.6"/></svg><span>Web</span></button>}
+        {onWeb && <button type="button" className="yt-wtab-web" title="Open a web page beside YouTube" aria-label="Open a web page beside YouTube" onClick={onWeb}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg><span>Web</span></button>}
       </div>
     );
   }
@@ -2390,6 +2520,9 @@
     const progress = refresh && refresh.running && refresh.total ? refresh.done / refresh.total : null;
     const full = watching && !mini;
     const away = !active && !!watching && !watching.hold;
+    // Another YouTube tab is open: the video plays on unseen in its own tab, as in a browser, and the
+    // miniplayer only shows over that tab's own pages or over Vellum's other pages.
+    const elsewhere = active && !!watching && !!owner && owner !== tabId;
     const guideRow = (page, label, icon) => (
       <button type="button" className={'yt-guide-row' + (route.page === page && !full ? ' active' : '')} onClick={() => navigate({page})}>{icon}<span>{label}</span></button>
     );
@@ -2419,6 +2552,7 @@
               {guideRow('subscriptions', 'Subscriptions', <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 6h16v12H4zM10 9.5l4.5 2.5-4.5 2.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>)}
               <div className="yt-guide-head">You</div>
               {guideRow('history', 'History', Icon.history)}
+              {guideRow('liked', 'Liked videos', Icon.like)}
               {guideRow('downloads', 'Downloads', Icon.downloads)}
               {guideRow('settings', 'Settings', Icon.settings)}
               <div className="yt-guide-head">Subscriptions{subCount ? ' · ' + subCount : ''}</div>
@@ -2430,16 +2564,17 @@
             </nav>
           )}
           <main className={'yt-main' + (route.page === 'shorts' && !full ? ' yt-main-shorts' : '')} ref={scroller}>
-            {watching && <Watch video={watching} subscribed={subscribedIds.has(watching.channel_id)} theater={theater} onTheater={setTheater}
+            {watching && <PageActive.Provider value={active && !elsewhere}><div className={elsewhere ? 'yt-elsewhere' : 'yt-watch-host'} aria-hidden={elsewhere || undefined}><Watch video={watching} subscribed={subscribedIds.has(watching.channel_id)} theater={theater} onTheater={setTheater}
               onOpen={open} onChannel={showChannel} onQueueAdd={addToQueue} playerRef={playerRef} onReport={report}
               queue={queue} queueNext={queueNext} onQueuePlay={playQueue} onQueueRemove={removeFromQueue} onQueueClear={() => setQueue(null)}
               autoplay={autoplay} onAutoplay={setAutoplay} mini={mini || away} float={away} paused={nowPlaying.paused} onToggle={togglePlay} onMini={on => { if (active) setMini(on); else { setMini(false); if (onShow) onShow(); } }} onClose={closeVideo} onNext={() => next()}
-              played={played} onUpNext={video => { upNextRef.current = video; }} onShowDownloads={() => navigate({page: 'downloads'})}/>}
+              played={played} onUpNext={video => { upNextRef.current = video; }} onShowDownloads={() => navigate({page: 'downloads'})}/></div></PageActive.Provider>}
             {tabs.filter(t => visited.current.has(t.id)).map(t => {
               const here = t.id === tabId, at = here ? route : t.route;
               return <PageActive.Provider key={t.id} value={active && here}><div hidden={!!full || !here} key={pageKeys[t.id] || 0}>
                 {at.page === 'home' && <HomePage cards={cards} go={navigate} watchingId={watching ? watching.id : ''} reload={reload} reloaded={reloaded}/>}
                 {at.page === 'history' && <HistoryPage cards={cards} watchingId={watching ? watching.id : ''}/>}
+                {at.page === 'liked' && <LikedPage cards={cards}/>}
                 {at.page === 'subscriptions' && <SubscriptionsPage cards={cards} refresh={refresh} setRefresh={setRefresh} subCount={subCount} setSubCount={setSubCount}/>}
                 {at.page === 'search' && <SearchPage key={at.query} route={at} go={go} cards={cards}/>}
                 {at.page === 'channel' && <ChannelPage key={at.channel} route={at} go={go} cards={cards} subscribed={subscribedIds.has(at.channel)}/>}
