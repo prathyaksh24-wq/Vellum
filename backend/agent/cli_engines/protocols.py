@@ -53,6 +53,7 @@ class Turn:
     mcp: dict[str, str] | None = None  # {"url", "token"}: Vellum's own tools
     allowed: set[tuple[str, str]] = field(default_factory=set)  # commands the user already said yes to
     hold: str = ""  # keep the app open after this reply under this key (one per account and chat)
+    folders: tuple[str, ...] = ()  # folders the user added to the chat besides its own
 
     def allows(self, kind: str) -> bool:
         return self.access == "full" or kind == "read" or (self.access == "auto" and kind == "edit")
@@ -371,7 +372,7 @@ async def wake(key: str, ask: Ask) -> AsyncIterator[Event]:
 
 def _claude_signature(turn: Turn) -> tuple:
     return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.model, turn.effort, turn.persona, turn.access,
-            (turn.mcp or {}).get("token", ""))
+            (turn.mcp or {}).get("token", ""), turn.folders)
 
 
 def _claude_spawn(turn: Turn) -> tuple[LineProcess, contextlib.ExitStack]:
@@ -385,6 +386,8 @@ def _claude_spawn(turn: Turn) -> tuple[LineProcess, contextlib.ExitStack]:
         extra += ["--append-system-prompt", turn.persona]
     if turn.session:
         extra += ["--resume", turn.session]
+    for folder in turn.folders:
+        extra += ["--add-dir", folder]
     cleanup = contextlib.ExitStack()
     try:
         if turn.mcp:
@@ -609,7 +612,7 @@ _CODEX_ACCESS = {"ask": ("untrusted", "read-only"), "auto": ("on-request", "work
 
 def _codex_signature(turn: Turn) -> tuple:
     # The model and effort go with each reply (turn/start); the rest is fixed when Codex's thread begins.
-    return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.persona, turn.access, (turn.mcp or {}).get("token", ""))
+    return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.persona, turn.access, (turn.mcp or {}).get("token", ""), turn.folders)
 
 
 async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
@@ -634,6 +637,8 @@ async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
             if turn.mcp:
                 setup["config"] = {"mcp_servers": {"vellum": {"url": turn.mcp["url"], "default_tools_approval_mode": "approve",
                                                              "http_headers": {"Authorization": f"Bearer {turn.mcp['token']}"}}}}
+            if turn.folders:
+                setup.setdefault("config", {})["sandbox_workspace_write"] = {"writable_roots": list(turn.folders)}
             resumed, started = False, {}
             if turn.session:
                 try:
@@ -930,7 +935,7 @@ def _acp_tools_servers(turn: Turn, able: dict[str, Any], cleanup: contextlib.Exi
 
 def _acp_signature(turn: Turn) -> tuple:
     # The model and effort are set on the session before each reply; the rest is fixed when the session opens.
-    return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.persona, turn.access, (turn.mcp or {}).get("token", ""))
+    return (tuple(turn.app.command), tuple(turn.app.launch_args), turn.app.cwd, turn.persona, turn.access, (turn.mcp or {}).get("token", ""), turn.folders)
 
 
 async def acp_turn(turn: Turn) -> AsyncIterator[Event]:

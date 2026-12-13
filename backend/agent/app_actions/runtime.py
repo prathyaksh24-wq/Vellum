@@ -4335,6 +4335,30 @@ class AppActionRuntime:
             if environment != 'local' and not (environment.startswith('machine:') and environment[8:] in machines):
                 raise ValueError('Choose This computer or one of your machines.')
             patch['environment'] = environment
+        extra_change = None
+        if 'add_folder' in arguments or 'remove_folder' in arguments:
+            from agent.plugins.git_worktrees import worktrees
+            trees = worktrees()
+            current = [str(path) for path in (trees.link(conversation_id).get('extra') or []) if isinstance(path, str)]
+            same = lambda a, b: os.path.normcase(os.path.normpath(a)) == os.path.normcase(os.path.normpath(b))
+            if str(arguments.get('add_folder') or '').strip():
+                added = os.path.normpath(str(arguments['add_folder']).strip())
+                if not os.path.isabs(added) or not os.path.isdir(added):
+                    raise ValueError('That folder does not exist on this computer.')
+                main = patch.get('folder') or trees.chat_folder(conversation_id)
+                if main and same(main, added):
+                    raise ValueError('That is already the folder this chat works in.')
+                if not any(same(path, added) for path in current):
+                    if len(current) >= 10:
+                        raise ValueError('A chat can have up to 10 added folders.')
+                    current.append(added)
+                extra_change = ('added', added)
+            if str(arguments.get('remove_folder') or '').strip():
+                removed = str(arguments['remove_folder']).strip()
+                current = [path for path in current if not same(path, removed)]
+                extra_change = ('removed', removed)
+            trees.set_link(conversation_id, extra=current)
+            patch['folders'] = current
         if not patch:
             raise ValueError('Choose a folder or where the chat runs.')
         try:
@@ -4361,6 +4385,13 @@ class AppActionRuntime:
         conversation = mutation['conversation']
         previous = mutation['previous_conversation']
         revision = int(conversation.get('revision', 0))
+        if extra_change:
+            verb, path = extra_change
+            return {'changed': mutation['changed'], 'conversation': conversation, 'target_kind': 'conversation',
+                    'target_id': conversation_id, 'target_revision': revision,
+                    'message': ('Added ' if verb == 'added' else 'Removed ') + os.path.basename(path.rstrip('\\/')) + (' to this chat.' if verb == 'added' else ' from this chat.'),
+                    '_undo_action_id': CONVERSATION_WORKSPACE_ACTION_ID,
+                    '_undo_arguments': {'conversation_id': conversation_id, ('remove_folder' if verb == 'added' else 'add_folder'): path, 'target_revision': revision}}
         return {'changed': mutation['changed'], 'conversation': conversation, 'target_kind': 'conversation',
                 'target_id': conversation_id, 'target_revision': revision, 'message': 'Chat folder updated.',
                 '_undo_action_id': CONVERSATION_WORKSPACE_ACTION_ID,
@@ -5125,7 +5156,7 @@ class AppActionRuntime:
             (PROJECT_UPDATE_ACTION_ID, 'Update project', 'Change a project: name, icon, goal, instructions, context, models, notifications, environment, memory, pin, pause or archive.', False, False, 'none', {'project_id': {'type': 'string', 'maxLength': 80}, 'target_revision': {'type': 'integer'}, 'patch': {'type': 'object', 'minProperties': 1, 'additionalProperties': False, 'properties': {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'pinned': {'type': 'boolean'}, **_PROJECT_FIELDS}}}),
             (PROJECT_THREAD_START_ACTION_ID, 'Start a project thread', 'From a project\'s main chat, start a thread that works on one task on its own. Vellum sends the task to the new thread at once.', False, False, 'none', {'project_id': {'type': 'string', 'maxLength': 80}, 'title': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'task': {'type': 'string', 'minLength': 1, 'maxLength': 20000}}),
             (CONVERSATION_SECTION_ACTION_ID, 'Move chat to a section', 'Put a chat in one of the sidebar sections the user made, or take it out (section_id null).', True, False, 'none', {'conversation_id': {'type': 'string'}, 'section_id': {'type': ['string', 'null'], 'maxLength': 40}, 'target_revision': {'type': 'integer'}, **reference}),
-            (CONVERSATION_WORKSPACE_ACTION_ID, 'Set chat folder', 'Choose the folder a chat works in (its commands and coding agents run there) and where it runs: local or machine:<id>.', True, False, 'none', {'conversation_id': {'type': 'string'}, 'folder': {'type': 'string', 'maxLength': 1024}, 'environment': {'type': 'string', 'maxLength': 60}, 'target_revision': {'type': 'integer'}, **reference}),
+            (CONVERSATION_WORKSPACE_ACTION_ID, 'Set chat folder', 'Choose the folder a chat works in (its commands and coding agents run there) and where it runs: local or machine:<id>. add_folder / remove_folder give its coding agents more folders.', True, False, 'none', {'conversation_id': {'type': 'string'}, 'folder': {'type': 'string', 'maxLength': 1024}, 'add_folder': {'type': 'string', 'maxLength': 1024}, 'remove_folder': {'type': 'string', 'maxLength': 1024}, 'environment': {'type': 'string', 'maxLength': 60}, 'target_revision': {'type': 'integer'}, **reference}),
             (CONVERSATION_UNREAD_ACTION_ID, 'Mark chat unread', 'Mark a chat unread (blue dot in the sidebar) or read.', True, True, 'none', {'conversation_id': {'type': 'string'}, 'unread': {'type': 'boolean'}, 'target_revision': {'type': 'integer'}, **reference}),
             ('sidebar.section.create', 'Create sidebar section', 'Make a sidebar section to group chats.', False, False, 'none', {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}}),
             ('sidebar.section.update', 'Change sidebar section', 'Rename a sidebar section, open or close it, or move it (index).', False, False, 'none', {'section_id': {'type': 'string', 'maxLength': 40}, 'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'collapsed': {'type': 'boolean'}, 'index': {'type': 'integer', 'minimum': 0}}),

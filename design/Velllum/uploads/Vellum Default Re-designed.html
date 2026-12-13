@@ -2404,6 +2404,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-menu .morphic-group>.hlb,.cc-fly .morphic-group>.hlb{border-radius:7px;background:var(--hover)}
 .cc-menu-scroll.tall{max-height:min(560px,calc(100vh - 140px))}
 .cc-chatbar{margin-top:8px}
+.cc-bar-count{color:var(--txt3);margin-left:2px}
 .plus-value{margin-left:auto;margin-right:4px;color:var(--txt3);font-size:.8125rem}
 .plus-mode-sub{width:340px}
 .plus-mode{align-items:flex-start}
@@ -5134,6 +5135,9 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
   const card = window.VellumUI.useChatCard ? window.VellumUI.useChatCard(chat.id) : null;
   const [menu, setMenu] = useState(null), [branches, setBranches] = useState(null), [branchQ, setBranchQ] = useState('');
   const folder = ccChatFolder(chat), env = chat.environment || 'local';
+  const [addedNow, setAddedNow] = useState(null);
+  useEffect(() => setAddedNow(null), [chat.id, (chat.folders || []).join('|')]);
+  const added = addedNow || chat.folders || [];
   const gitPath = card?.folder ? card.folder : '';
   const branch = gitPath ? card.branch : '';
   const worktree = !!card?.worktree;
@@ -5151,14 +5155,38 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
       onToast('This chat now works in ' + ccFolderName(picked.path) + '.');
     } catch (error) { onToast(error.message); }
   };
+  const pickAdded = async () => {
+    setMenu(null);
+    if (!desktop) { onToast('Choosing a folder needs the Vellum desktop app.'); return; }
+    try {
+      const picked = await desktop('pick_folder', {title:'Add a folder to this chat'});
+      if (!picked?.path) return;
+      const result = await act('conversation.workspace.set', {conversation_id:chat.id, add_folder:picked.path});
+      setAddedNow(result.conversation?.folders || [...added, picked.path]);
+      onToast(result.message || 'Folder added.');
+    } catch (error) { onToast(error.message); }
+  };
+  const removeAdded = async path => {
+    setMenu(null);
+    try { const result = await act('conversation.workspace.set', {conversation_id:chat.id, remove_folder:path}); setAddedNow(result.conversation?.folders || added.filter(p => p !== path)); onToast(result.message || 'Folder removed.'); }
+    catch (error) { onToast(error.message); }
+  };
   const folderItems = [
     folder && {label:'Show in Explorer', disabled:!desktop, onClick:() => desktop('open_folder', {path:folder, app:'explorer'}).catch(e => onToast(e.message))},
     folder && {sep:true},
     folder && {label:'Copy path', onClick:() => navigator.clipboard.writeText(folder).then(() => onToast('Path copied to clipboard.'))},
     {label:'Change folder…', onClick:changeFolder},
-    {label:'Add folder…', disabled:true, hint:'A chat works in one folder for now'},
+    {label:'Add folder…', onClick:pickAdded},
     folder && {sep:true},
     folder && {label:'Open in terminal', disabled:!desktop, onClick:() => desktop('open_folder', {path:folder, app:'terminal'}).catch(e => onToast(e.message))},
+    added.length > 0 && {sep:true},
+    added.length > 0 && {head:'Added folders'},
+    ...added.map(path => ({label:ccFolderName(path), tip:path, icon:<CcIc.folder size={16}/>, sub:[
+      {label:'Show in Explorer', disabled:!desktop, onClick:() => desktop('open_folder', {path, app:'explorer'}).catch(e => onToast(e.message))},
+      {label:'Copy path', onClick:() => navigator.clipboard.writeText(path).then(() => onToast('Path copied to clipboard.'))},
+      {sep:true},
+      {label:'Remove folder', onClick:() => removeAdded(path)},
+    ]})),
   ];
   const envItems = [
     {label:'Continue in cloud', icon:<CcIc.cloud size={16}/>, disabled:true, hint:'Coming later'},
@@ -5198,8 +5226,8 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
   ];
   const engine = ccUsageEngine(chat.model || model);
   return <div className="cc-sessionbar cc-chatbar">
-    <button type="button" className={'cc-bar-btn' + (menu?.key === 'folder' ? ' open' : '')} aria-haspopup="menu" data-tip={folder || 'No folder'} onClick={e => open('folder', e)}>
-      <CcIc.folder size={16}/><span>{folder ? ccFolderName(folder) : 'No folder'}</span></button>
+    <button type="button" className={'cc-bar-btn' + (menu?.key === 'folder' ? ' open' : '')} aria-haspopup="menu" data-tip={[folder || 'No folder', ...added].join('\n')} onClick={e => open('folder', e)}>
+      <CcIc.folder size={16}/><span>{folder ? ccFolderName(folder) : 'No folder'}</span>{added.length > 0 && <span className="cc-bar-count">+{added.length}</span>}</button>
     <button type="button" className={'cc-bar-btn' + (menu?.key === 'env' ? ' open' : '')} aria-haspopup="menu" onClick={e => open('env', e)}>
       {env === 'local' ? <CcIc.laptop size={16}/> : <CcIc.machine size={16}/>}<span>{ccEnvLabel(env, sidebar.machines)}</span></button>
     {branch && <button type="button" className={'cc-bar-btn' + (menu?.key === 'branch' ? ' open' : '')} aria-haspopup="menu" data-tip={branch} onClick={e => open('branch', e)}>

@@ -640,3 +640,14 @@ def chat_folder(conversation_id: str) -> str:
         return worktrees().chat_folder(conversation_id)
     except Exception:  # noqa: BLE001 - a chat without a worktree works as it always did
         return ""
+
+
+def chat_extra_folders(conversation_id: str) -> list[str]:
+    """Folders the user added to a chat besides its own (Claude Code's "Add folder"): still on this computer."""
+    if not conversation_id:
+        return []
+    try:
+        extra = worktrees().link(conversation_id).get("extra") or []
+    except Exception:  # noqa: BLE001 - no registry: the chat has only its own folder
+        return []
+    return [str(path) for path in extra if isinstance(path, str) and Path(path).is_dir()]

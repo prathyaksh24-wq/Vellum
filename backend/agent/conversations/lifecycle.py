@@ -356,7 +356,7 @@ class ConversationLifecycle:
             payload = {**payload, 'projectId': current.get('projectId')} if current else payload
             if current:
                 # The same holds for where it sits in the sidebar and where it works.
-                payload = {**payload, **{key: current[key] for key in ('sectionId', 'folder', 'environment', 'unread') if key in current}}
+                payload = {**payload, **{key: current[key] for key in ('sectionId', 'folder', 'folders', 'environment', 'unread') if key in current}}
             payload = _keep_routine_reports(payload, current)
             record = self._normalize(clean_id, payload, current=current)
             changed = current is None or self._comparable(current) != self._comparable(record)

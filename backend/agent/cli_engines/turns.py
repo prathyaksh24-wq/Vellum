@@ -118,6 +118,8 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
         instance_id, rec, slug = accounts.account_for_model(model)
         folder = str(thread_folder(thread_id))
         app = accounts.app_for(instance_id, rec, folder)
+        from agent.plugins.git_worktrees import chat_extra_folders
+        added = tuple(chat_extra_folders(thread_id))
     except (accounts.AccountError, OSError) as exc:
         yield TurnEvent(kind="error", text=str(exc))
         return
@@ -126,6 +128,9 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     project_section = await asyncio.to_thread(project_prompt_for_thread, thread_id)
     if project_section:
         persona = (persona + "\n\n" + project_section).strip()
+    if added:
+        persona = (persona + "\n\nBesides " + folder + ", the user added these folders to this chat; you can read and work in them too:\n"
+                   + "\n".join("- " + path for path in added)).strip()
     driver, shown = accounts.driver_for(rec), accounts.public(instance_id, rec)
     offered = next(([e.id for e in m.efforts] for m in shown.models if m.slug == slug), [])
     saved = get_session(instance_id, thread_id)
@@ -141,7 +146,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
         for attempt in range(2):
             turn = Turn(app=app, model="" if slug == "default" else slug, prompt=prompt, ask=lambda t, d: _ask(stop, t, d), effort=effort_for(effort, offered),
                         persona=persona, session=session, access=access, images=images or [], mcp=mcp if rec.get("vellum_tools", True) else None,
-                        hold=_hold_key(instance_id, thread_id) if driver.protocol in HOLDS else "")
+                        hold=_hold_key(instance_id, thread_id) if driver.protocol in HOLDS else "", folders=added)
             said, problem = False, ""
             try:
                 async for kind, value in protocols.TURNS[driver.protocol](turn):

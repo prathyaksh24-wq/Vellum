@@ -122,3 +122,44 @@ def test_new_folder_without_a_path_is_made_and_numbered(tmp_path, monkeypatch):
     root = tmp_path / 'Documents' / 'Vellum Projects'
     assert (root / 'New folder').is_dir() and (root / 'New folder 2').is_dir()
     assert [f['name'] for f in owner.sidebar()['folders'][:2]] == ['New folder 2', 'New folder']
+
+
+def test_a_chat_can_have_added_folders(tmp_path, monkeypatch):
+    owner, _, _, dispatch = setup(tmp_path)
+    from agent.plugins import git_worktrees
+    trees = git_worktrees.Worktrees(tmp_path / 'trees')
+    monkeypatch.setattr(git_worktrees, 'worktrees', lambda: trees)
+    main, docs, notes = tmp_path / 'main', tmp_path / 'docs', tmp_path / 'notes'
+    for folder in (main, docs, notes):
+        folder.mkdir()
+    assert dispatch('conversation.workspace.set', conversation_id='chat', folder=str(main)).status == 'applied'
+    added = dispatch('conversation.workspace.set', conversation_id='chat', add_folder=str(docs))
+    assert added.status == 'applied', added
+    assert dispatch('conversation.workspace.set', conversation_id='chat', add_folder=str(notes)).status == 'applied'
+    assert dispatch('conversation.workspace.set', conversation_id='chat', add_folder=str(docs)).status == 'applied'  # no duplicate
+    assert owner.get('chat')['folders'] == [str(docs), str(notes)]
+    assert git_worktrees.chat_extra_folders('chat') == [str(docs), str(notes)]
+    assert trees.chat_folder('chat') == str(main)  # the chat's own folder is unchanged
+    assert dispatch('conversation.workspace.set', conversation_id='chat', add_folder=str(main)).status == 'failed'
+    assert dispatch('conversation.workspace.set', conversation_id='chat', add_folder=str(tmp_path / 'missing')).status == 'failed'
+    assert dispatch('conversation.workspace.set', conversation_id='chat', remove_folder=str(docs)).status == 'applied'
+    assert owner.get('chat')['folders'] == [str(notes)]
+
+
+def test_coding_apps_get_the_added_folders(monkeypatch):
+    from agent.cli_engines import protocols
+    seen = {}
+
+    class Stub:
+        def __init__(self, argv, **_):
+            seen['argv'] = argv
+    monkeypatch.setattr(protocols, 'LineProcess', Stub)
+    app = protocols.App(command=['claude'], env={}, cwd='C:/work')
+    turn = protocols.Turn(app=app, model='', prompt=lambda _: '', ask=lambda *_: True, folders=('C:/docs', 'C:/notes'))
+    _, cleanup = protocols._claude_spawn(turn)
+    cleanup.close()
+    argv = seen['argv']
+    assert argv[argv.index('--add-dir') + 1] == 'C:/docs' and argv.count('--add-dir') == 2
+    plain = protocols.Turn(app=app, model='', prompt=lambda _: '', ask=lambda *_: True)
+    assert protocols._codex_signature(turn) != protocols._codex_signature(plain)
+    assert protocols._claude_signature(turn) != protocols._claude_signature(plain)
