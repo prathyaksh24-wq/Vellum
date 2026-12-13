@@ -2373,7 +2373,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-new:hover .cc-kbd{opacity:.8}
 .cc-dot{width:7px;height:7px;border-radius:50%;background:var(--cc-blue);flex:0 0 auto;box-shadow:0 0 0 2px color-mix(in srgb,var(--cc-blue) 18%,transparent)}
 .cc-group{padding-top:16px}
-.cc-group-head{display:flex;align-items:center;height:28px;padding:0 2px 0 10px}
+.cc-group-head{display:flex;align-items:center;height:28px;padding:0 2px 0 10px;cursor:pointer;border-radius:var(--cc-radius)}
 .cc-group-label{display:flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:var(--dim);font:500 .8125rem var(--font-ui);cursor:pointer}
 .cc-group-label:hover{color:var(--txt)}
 .cc-group-chev{display:grid;opacity:0;transition:opacity .12s,transform .2s var(--cc-ease)}
@@ -4704,9 +4704,9 @@ const CcFlyRow = ({chat, onOpen, plain}) => <button type="button" className="cc-
 </button>;
 
 // One row in the sidebar: a session, a section or a folder.
-const CcRow = ({icon, label, sub, active, dot, badge, indent=0, onClick, onDoubleClick, actions, menuOpen, hoverBind, title, className='', children, dragProps}) =>
+const CcRow = ({icon, label, sub, active, dot, badge, indent=0, onClick, onDoubleClick, actions, menuOpen, hoverBind, tip, className='', children, dragProps}) =>
   <div className={'cc-row' + (active ? ' active' : '') + (menuOpen ? ' menu-open' : '') + (className ? ' ' + className : '')} style={indent ? {'--cc-indent':indent + 'px'} : undefined} {...(hoverBind || {})} {...(dragProps || {})}>
-    <button type="button" className="cc-row-main" onClick={onClick} onDoubleClick={onDoubleClick} title={title || (typeof label === 'string' ? label : undefined)}>
+    <button type="button" className="cc-row-main" onClick={onClick} onDoubleClick={onDoubleClick} data-tip={tip}>
       {icon && <span className="cc-row-ic">{icon}</span>}
       <span className="cc-row-label">{label}{sub && <span className="cc-row-sub"> · {sub}</span>}</span>
     </button>
@@ -4714,11 +4714,11 @@ const CcRow = ({icon, label, sub, active, dot, badge, indent=0, onClick, onDoubl
     <span className="cc-row-end">{badge}{dot && <span className="cc-dot" aria-label="Waiting for you"/>}</span>
     {actions && <span className="cc-row-actions">{actions}</span>}
   </div>;
-const CcIconBtn = ({label, onClick, children, pressed}) => <button type="button" className="cc-ibtn" aria-label={label} title={label} aria-expanded={pressed} onClick={e => { e.stopPropagation(); onClick(e); }}>{children}</button>;
+const CcIconBtn = ({label, onClick, children, pressed}) => <button type="button" className="cc-ibtn" aria-label={label} data-tip={label} aria-expanded={pressed} onClick={e => { e.stopPropagation(); onClick(e); }}>{children}</button>;
 
 // A sidebar group: "Pinned", "Sections", "Folders". The label opens and closes it; its buttons show while the pointer is on the header.
 const CcGroup = ({label, open, onToggle, actions, children, drop, accept}) => <section className="cc-group" data-open={open} data-cc-drop={drop} data-cc-accept={accept}>
-  <div className="cc-group-head">
+  <div className="cc-group-head" onClick={e => { if (!e.target.closest('.cc-group-actions,.cc-group-label')) onToggle(); }}>
     <button type="button" className="cc-group-label" aria-expanded={open} onClick={onToggle}>{label}<span className="cc-group-chev"><CcIc.chev size={13}/></span></button>
     {actions && <span className="cc-group-actions">{actions}</span>}
   </div>
@@ -4738,13 +4738,13 @@ const CcContainer = ({kind, id, name, path, chats, open, onToggle, onOpenChat, r
   return <div className="cc-container" data-kind={kind} data-open={open}>
     <CcRow icon={<Icon size={18}/>} hoverBind={fly.bind} menuOpen={!!menu} dragProps={renaming ? undefined : drag}
       label={renaming ? <input ref={input} className="cc-rename" autoFocus value={draft} onChange={e => setDraft(e.target.value)} onClick={e => e.stopPropagation()} onBlur={() => onRename(draft)} onKeyDown={e => { if (e.key === 'Enter') onRename(draft); if (e.key === 'Escape') onRename(name); }}/> : name}
-      sub={path ? ccShortPath(path) : ''} title={path || name} dot={!open && waiting}
+      dot={!open && waiting}
       onClick={() => { if (renaming) return; fly.close(); onToggle(); }}
       actions={<>{menuItems && <CcIconBtn label={'Options for ' + name} pressed={!!menu} onClick={e => setMenu(e.currentTarget)}><CcIc.dots size={16}/></CcIconBtn>}{onNew && <CcIconBtn label={'New session in ' + name} onClick={onNew}><CcIc.plus size={16}/></CcIconBtn>}</>}/>
     <div className="cc-collapse" data-open={open}><div className="cc-nested">
       {chats.map(chat => renderChat(chat))}
     </div></div>
-    <CcFly fly={fly} title={path ? name + ' · ' + path : name} count={chats.length}>{chats.slice(0, 12).map(chat => <CcFlyRow key={chat.id} chat={chat} onOpen={id => { fly.close(); onOpenChat(id); }}/>)}</CcFly>
+    <CcFly fly={fly} title={name} count={chats.length}>{chats.slice(0, 12).map(chat => <CcFlyRow key={chat.id} chat={chat} onOpen={id => { fly.close(); onOpenChat(id); }}/>)}</CcFly>
     {menu && <CcMenu anchor={menu} items={menuItems} onClose={() => setMenu(null)}/>}
   </div>;
 };
@@ -4820,7 +4820,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     const project = chat.projectId ? projects.find(p => p.id === chat.projectId) : null;
     return <CcRow key={chat.id} indent={indent} active={view === 'chat' && chat.id === activeChatId} dot={ccWaiting(chat)} className="cc-session"
       label={renamingId === chat.id ? <input className="cc-rename" autoFocus defaultValue={chat.title} onClick={e => e.stopPropagation()} onBlur={e => onRename(chat.id, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') onRename(chat.id, e.target.value); if (e.key === 'Escape') onRename(chat.id, chat.title); }}/> : chat.title || 'New session'}
-      title={chat.title + (project ? ' · ' + project.name : '')}
+      tip={(chat.title || 'New session') + (project ? ' · ' + project.name : '')}
       onClick={() => onOpenChat(chat.id)} onDoubleClick={() => onChatAction?.(chat.id, 'rename')}
       dragProps={renamingId === chat.id ? undefined : ccDragProps({kind:'chat', id:chat.id, label:chat.title || 'New session'}, onDrop)}
       actions={<CcIconBtn label={'Options for ' + (chat.title || 'session')} onClick={e => onChatMenu(chat.id, e)}><CcIc.dots size={16}/></CcIconBtn>}/>;
@@ -4950,7 +4950,7 @@ const CcTray = ({view, items}) => {
     <div className="cc-tray-stack">{items.map((item, i) => <button key={item.id} type="button" tabIndex={i >= split ? 0 : -1} aria-hidden={i < split} data-on={i >= split}
       className={'cc-row cc-tray-item' + (view === item.id ? ' active' : '')} onClick={item.onClick}><span className="cc-row-ic">{item.icon}</span><span className="cc-row-label">{item.label}</span></button>)}</div>
     <div className="cc-tray-row">{items.map((item, i) => <button key={item.id} type="button" tabIndex={i < split ? 0 : -1} aria-hidden={i >= split} data-on={i < split}
-      className="cc-ibtn cc-tray-ibtn" aria-label={item.label} title={item.label} aria-current={view === item.id ? 'page' : undefined} onClick={item.onClick}>{item.icon}</button>)}</div>
+      className="cc-ibtn cc-tray-ibtn" aria-label={item.label} data-tip={item.label} aria-current={view === item.id ? 'page' : undefined} onClick={item.onClick}>{item.icon}</button>)}</div>
   </div>;
 };
 
@@ -5163,8 +5163,8 @@ const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, ch
   const status = window.VellumUI.chatStatus;
   const attention = chats.filter(chat => !chat.archived && !isSideChat(chat) && !isAutomationChatId(chat.id) && (chat.unread || status?.(chat)));
   return <window.VellumUI.SidebarHoverProvider enabled={hoverEnabled}><aside className="sidebar shell-conversations cc-sidebar" data-ui-reference="sidebar" aria-label="Sessions">
-    <div className="sb-head"><window.VellumUI.ModeSwitcher mode={shellMode} onMode={onShellMode}/><div className="shell-heading-actions"><button type="button" className="tbtn" data-command="commands.open" aria-label="Search sessions" title="Search sessions" onClick={onSearch}><IcSearch size={17}/>{attention.length>0&&<span className="shell-attention-dot"/>}</button></div></div>
-    <div className="sb-primary cc-primary"><button type="button" className={'cc-row cc-new' + (view==='chat'&&!activeChatId ? ' active' : '')} data-command="chat.new" title="New session" onClick={onNewChat}><span className="cc-row-ic"><CcIc.pencil size={17}/></span><span className="cc-row-label">New session</span></button></div>
+    <div className="sb-head"><window.VellumUI.ModeSwitcher mode={shellMode} onMode={onShellMode}/><div className="shell-heading-actions"><button type="button" className="tbtn" data-command="commands.open" aria-label="Search sessions" data-tip="Search sessions" onClick={onSearch}><IcSearch size={17}/>{attention.length>0&&<span className="shell-attention-dot"/>}</button></div></div>
+    <div className="sb-primary cc-primary"><button type="button" className={'cc-row cc-new' + (view==='chat'&&!activeChatId ? ' active' : '')} data-command="chat.new" data-tip="New session" onClick={onNewChat}><span className="cc-row-ic"><CcIc.pencil size={17}/></span><span className="cc-row-label">New session</span></button></div>
     <div className="sb-scroll cc-scroll">
       <CcSidebarBody chats={chats} projects={projects} activeChatId={activeChatId} view={view} onOpenChat={onOpenChat} onChatMenu={onChatMenu} onChatAction={onChatAction} onRename={onRename} renamingId={renamingId}
         onOpenProject={onOpenProject} onProjectMenu={onProjectMenu} onNewChat={onNewChat} onNewIn={onNewIn} onAction={onConversationAction} onLibrary={onLibrary} onToast={onToast}/>
