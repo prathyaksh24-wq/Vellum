@@ -2419,7 +2419,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-toggle.on{background:var(--cc-blue)}.cc-toggle.on i{transform:translateX(12px)}
 /* Hover flyout for a closed section, folder or Recents. */
 @keyframes ccFly{from{opacity:0;transform:translateX(-4px) scale(.98)}to{opacity:1;transform:none}}
-.cc-fly{position:fixed;z-index:3900;width:20rem;min-width:14rem;max-width:22rem;background:var(--menu-solid);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.42);padding:6px;transform-origin:left top;animation:ccFly .16s var(--cc-ease) both;transition:opacity .12s var(--cc-ease),transform .12s var(--cc-ease)}
+.cc-fly{position:fixed;z-index:3900;width:20rem;min-width:14rem;max-width:22rem;background:var(--menu-solid);border:1px solid var(--line2);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.42);padding:6px;transform-origin:left top;animation:ccFly .12s var(--cc-ease) both;transition:opacity .09s var(--cc-ease),transform .09s var(--cc-ease)}
 .cc-fly.swap{animation:none}
 .cc-fly.leaving{opacity:0;transform:translateX(-4px) scale(.98)}
 .cc-fly-head{display:flex;justify-content:space-between;gap:8px;padding:4px 8px 6px;font-size:.75rem;color:var(--dim)}
@@ -4600,7 +4600,7 @@ const CcMenu = ({anchor, side='below', align='start', items, onClose, width=232,
   </div>, document.body);
 };
 
-// Hovering a closed group shows its sessions after 300ms (Claude's hover card). While one card is open,
+// Hovering a closed group shows its sessions after 150ms (Claude's hover card). While one card is open,
 // hovering the next group hands over with Claude's "glide": the old card goes at once and the new one
 // starts where the old one was, sliding to its row and resizing to its height (120ms, ease-out).
 const ccFlyShared = {current:null, closedAt:0};
@@ -4612,7 +4612,7 @@ const useCcHoverFly = (enabled = true) => {
     if (ccFlyShared.current === me.current) { ccFlyShared.current = null; ccFlyShared.closedAt = Date.now(); }
     if (instant) { setState(null); return; }
     setState(s => s ? {...s, leaving:true} : s);
-    timer.current = setTimeout(() => setState(null), 120);
+    timer.current = setTimeout(() => setState(null), 90);
   };
   me.current.close = close;
   const show = e => {
@@ -4629,9 +4629,9 @@ const useCcHoverFly = (enabled = true) => {
       setState({rect:target.getBoundingClientRect(), from, leaving:false});
     };
     // Handing over from an open card is immediate; a fresh card waits 300ms.
-    if (other) open(); else timer.current = setTimeout(open, Date.now() - ccFlyShared.closedAt < 200 ? 60 : 300);
+    if (other) open(); else timer.current = setTimeout(open, Date.now() - ccFlyShared.closedAt < 300 ? 0 : 150);
   };
-  const hide = () => { clearTimeout(timer.current); timer.current = setTimeout(() => { if (!over.current) close(); }, 200); };
+  const hide = () => { clearTimeout(timer.current); timer.current = setTimeout(() => { if (!over.current) close(); }, 120); };
   useEffect(() => () => { clearTimeout(timer.current); if (ccFlyShared.current === me.current) ccFlyShared.current = null; }, []);
   useEffect(() => { if (!enabled) close(true); }, [enabled]);
   return {rect:state?.rect || null, from:state?.from || null, leaving:!!state?.leaving, me, bind:{onMouseEnter:show, onMouseLeave:hide},
@@ -4762,11 +4762,12 @@ const CcContainer = ({kind, id, name, path, chats, open, onToggle, onOpenChat, r
   const waiting = chats.some(ccWaiting);
   const Icon = open ? CcIc.folderOpen : CcIc.folder;
   return <div className="cc-container" data-kind={kind} data-open={open}>
-    <CcRow icon={<Icon size={18}/>} hoverBind={fly.bind} menuOpen={!!menu} dragProps={renaming ? undefined : drag}
+    <CcRow icon={<Icon size={18}/>} menuOpen={!!menu}
+      hoverBind={{...fly.bind, onContextMenu:menuItems ? e => { e.preventDefault(); fly.close(); setMenu({left:e.clientX, right:e.clientX, top:e.clientY, bottom:e.clientY, width:0, height:0}); } : undefined}} dragProps={renaming ? undefined : drag}
       label={renaming ? <input ref={input} className="cc-rename" autoFocus value={draft} onChange={e => setDraft(e.target.value)} onClick={e => e.stopPropagation()} onBlur={() => onRename(draft)} onKeyDown={e => { if (e.key === 'Enter') onRename(draft); if (e.key === 'Escape') onRename(name); }}/> : name}
       dot={!open && waiting}
       onClick={() => { if (renaming) return; fly.close(); onToggle(); }}
-      actions={<>{menuItems && <CcIconBtn label={'Options for ' + name} pressed={!!menu} onClick={e => setMenu(e.currentTarget)}><CcIc.dots size={16}/></CcIconBtn>}{onNew && <CcIconBtn label={'New session in ' + name} onClick={onNew}><CcIc.plus size={16}/></CcIconBtn>}</>}/>
+      actions={<>{menuItems && kind !== 'section' && <CcIconBtn label={'Options for ' + name} pressed={!!menu} onClick={e => setMenu(e.currentTarget)}><CcIc.dots size={16}/></CcIconBtn>}{onNew && <CcIconBtn label={'New session in ' + name} onClick={onNew}><CcIc.plus size={16}/></CcIconBtn>}</>}/>
     <div className="cc-collapse" data-open={open}><div className="cc-nested">
       {chats.map(chat => renderChat(chat))}
     </div></div>
