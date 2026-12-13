@@ -2425,7 +2425,8 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-fly-head{display:flex;justify-content:space-between;gap:8px;padding:4px 8px 6px;font-size:.75rem;color:var(--dim)}
 .cc-fly-head span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cc-fly-head:empty,.cc-fly-head:has(span:first-child:empty):not(:has(span+span)){display:none}
-.cc-fly-sub{font-size:.75rem;color:var(--dim);padding:6px 8px 4px}
+.cc-fly-sub{font-size:.75rem;font-weight:500;color:var(--dim);padding:8px 8px 4px}
+.cc-fly-head.strong{font-size:.8125rem;font-weight:600;color:var(--txt);padding:6px 8px 2px}
 .cc-fly-list{max-height:360px;overflow:auto}
 .cc-fly-row{display:flex;align-items:center;gap:8px;width:100%;height:32px;border:0;background:none;border-radius:7px;color:var(--txt);font:inherit;font-size:.8125rem;padding:0 8px;text-align:left;cursor:pointer}
 .cc-fly-row:hover{background:var(--hover);color:var(--txt2)}
@@ -4647,13 +4648,13 @@ const ccGlide = (el, from) => {
     if (Math.abs(dh) >= .5) el.animate({height:[`${from.height}px`, `${box.height}px`], marginBottom:[`${dh}px`, '0px'], overflow:['hidden', 'hidden']}, timing);
   } catch {}
 };
-const CcFly = ({fly, title, count, noun = 'session', children}) => {
+const CcFly = ({fly, title, count, noun = 'session', strong, children}) => {
   const ref = useRef(null);
   useLayoutEffect(() => { fly.me.current.el = ref.current; if (fly.rect && fly.from) ccGlide(ref.current, fly.from); }, [fly.rect]);
   if (!fly.rect || document.documentElement.classList.contains('cc-dragging')) return null;
   const top = Math.max(8, Math.min(fly.rect.top - 6, window.innerHeight - 380));
   return ReactDOM.createPortal(<div ref={ref} className={'cc-fly' + (fly.from ? ' swap' : '') + (fly.leaving ? ' leaving' : '')} style={{left:fly.rect.right + 8, top}} {...fly.flyBind}>
-    {(title || count !== undefined) && <div className="cc-fly-head"><span>{title}</span>{count !== undefined && <span>{count} {noun}{count === 1 ? '' : 's'}</span>}</div>}
+    {(title || count !== undefined) && <div className={'cc-fly-head' + (strong ? ' strong' : '')}><span>{title}</span>{count !== undefined && <span>{count} {noun}{count === 1 ? '' : 's'}</span>}</div>}
     <div className="cc-fly-list">{children}</div>
   </div>, document.body);
 };
@@ -4742,8 +4743,8 @@ const CcGroup = ({label, open, onToggle, actions, children, drop, accept, peek})
       {actions && <span className="cc-group-actions">{actions}</span>}
     </div>
     <div className="cc-collapse" data-open={open}><div>{children}</div></div>
-    <CcFly fly={fly} title={label} count={items.length} noun={peek?.noun}>
-      {items.map(item => <button key={item.key} type="button" className="cc-fly-row" onClick={() => { fly.close(); item.onClick(); }}>
+    <CcFly fly={fly} title={label} strong>
+      {items.map(item => item.heading ? <div key={item.key} className="cc-fly-sub">{item.label}</div> : <button key={item.key} type="button" className="cc-fly-row" onClick={() => { fly.close(); item.onClick(); }}>
         {item.icon && <span className="cc-fly-ic">{item.icon}</span>}<span className="cc-fly-title">{item.label}</span>{item.dot && <span className="cc-dot" aria-label="Waiting for you"/>}
       </button>)}
     </CcFly>
@@ -4901,8 +4902,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       {pinnedChats.map(chat => chatRow(chat))}
     </CcGroup>}
     <CcGroup label="Sections" open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
-      peek={{noun:'section', items:sidebar.sections.map(sec => ({key:sec.id, icon:<CcIc.folder size={15}/>, label:sec.name, dot:sectionChats(sec.id).some(ccWaiting),
-        onClick:() => { toggleGroup('sections'); if (sec.collapsed) ccSetCollapsed(sec, false).catch(e => onToast(e.message)); }}))}}
+      peek={{items:sidebar.sections.filter(sec => sectionChats(sec.id).length).flatMap(sec => [{key:'h' + sec.id, heading:true, label:sec.name},
+        ...sectionChats(sec.id).map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="New section" onClick={createSection}><CcIc.plus size={16}/></CcIconBtn>}>
       {sidebar.sections.map(section => <div key={section.id} className="cc-drop-slot" data-cc-drop={'section:' + section.id} data-cc-accept="chat section">
         <CcContainer kind="section" id={section.id} name={section.name} chats={sectionChats(section.id)} open={!section.collapsed}
@@ -4913,8 +4914,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       </div>)}
     </CcGroup>
     <CcGroup label="Folders" open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
-      peek={{noun:'folder', items:folders.map(f => ({key:f.path, icon:repoOf(f.path) ? <CcIc.repo size={15}/> : <CcIc.folder size={15}/>, label:f.name, dot:f.chats.some(ccWaiting),
-        onClick:() => { toggleGroup('folders'); setOpenFolders(o => { const next = {...o, [f.path.toLowerCase()]:true}; ccSavePref('open-folders', next); return next; }); }}))}}
+      peek={{items:folders.filter(f => f.chats.length).flatMap(f => [{key:'h' + f.path, heading:true, label:f.name},
+        ...f.chats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="Folder organization" pressed={menu?.key === 'folders'} onClick={e => setMenu({key:'folders', anchor:e.currentTarget})}><CcIc.lines size={16}/></CcIconBtn>}>
       {folderFlat
         ? folders.flatMap(f => f.chats).sort(byRecent).slice(0, folderLimit * 4).map(chat => chatRow(chat))
