@@ -2402,6 +2402,34 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:32px;border:0;background:none;border-radius:7px;color:var(--txt);font:inherit;font-size:.8125rem;text-align:left;padding:4px 8px;cursor:pointer}
 .cc-menu-item:hover:not(:disabled),.cc-menu-item.open{color:var(--txt2)}
 .cc-menu .morphic-group>.hlb,.cc-fly .morphic-group>.hlb{border-radius:7px;background:var(--hover)}
+.cc-menu-scroll.tall{max-height:min(560px,calc(100vh - 140px))}
+.cc-chatbar{margin-top:8px}
+.plus-value{margin-left:auto;margin-right:4px;color:var(--txt3);font-size:.8125rem}
+.plus-mode-sub{width:340px}
+.plus-mode{align-items:flex-start}
+.plus-mode-text{display:grid;gap:2px;flex:1;min-width:0}
+.plus-mode-text b{font-weight:500}
+.plus-mode-text small{color:var(--txt3);font-size:.75rem;white-space:normal}
+.plus-mode.danger b{color:#f87171}
+.plus-check{color:#3b82f6;margin-left:8px}
+.plus-mode-error{margin:4px 10px;color:#f87171;font-size:.75rem}
+.cc-usage-ring{display:inline-grid;place-items:center;width:28px;height:28px;border:0;border-radius:8px;background:none;cursor:pointer}
+.cc-usage-ring:hover,.cc-usage-ring[aria-expanded=true]{background:var(--hover)}
+.cc-usage-ring svg{transform:rotate(-90deg)}
+.cc-usage-ring circle{fill:none;stroke-width:2.4}
+.cc-usage-ring .track{stroke:var(--line2)}
+.cc-usage-ring .fill{stroke:#3b82f6;stroke-linecap:round;transition:stroke-dashoffset .3s var(--cc-ease)}
+.cc-usage-ring.hot .fill{stroke:#ef4444}
+.cc-usage{padding:8px 10px 10px;display:grid;gap:12px}
+.cc-usage-head{display:flex;align-items:center;justify-content:space-between;color:var(--txt3);font-size:.8125rem}
+.cc-usage-head button{border:0;border-radius:7px;background:var(--hover);color:var(--txt2);font:inherit;font-size:.8125rem;padding:3px 8px;cursor:pointer}
+.cc-usage-row{display:grid;gap:6px}
+.cc-usage-line{display:flex;justify-content:space-between;gap:10px;font-size:.8125rem}
+.cc-usage-line b{font-weight:500;color:var(--txt2)}
+.cc-usage-line span{color:var(--txt3)}
+.cc-usage-line em{font-style:normal;margin-left:8px}
+.cc-usage-bar{display:block;height:5px;border-radius:5px;background:var(--line2);overflow:hidden}
+.cc-usage-bar i{display:block;height:100%;background:#3b82f6;border-radius:5px}
 .cc-menu-scroll{max-height:280px;overflow-y:auto;margin:0 -2px;padding:0 2px}
 .cc-menu-note{margin:0;padding:8px 10px;font-size:.8125rem;color:var(--txt3)}
 .cc-menu-trail{margin-left:auto;display:inline-flex;color:var(--txt3)}
@@ -5065,6 +5093,124 @@ const CcTray = ({view, items}) => {
 };
 
 // Under the new-session composer: which folder, where it runs, and the model.
+// The bar under a chat's message box, as in Claude Code: the chat's folder, where it runs, its branch, and
+// (for Claude Code and Codex chats) how much of that app's plan limits is used.
+const ccUsageEngine = model => /^cli[:/](claude|codex)/.exec(String(model || ''))?.[1] || '';
+const ccResets = iso => {
+  if (!iso) return '';
+  const at = new Date(iso), ms = at - Date.now();
+  if (!(ms > 0)) return 'Resets soon';
+  const time = at.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  return ms < 86400000 && at.getDate() === new Date().getDate() ? 'Resets at ' + time : 'Resets ' + at.toLocaleDateString(undefined, {weekday:'short'}) + ' ' + time;
+};
+const CcUsageRing = ({engine, onSeeAll}) => {
+  const [data, setData] = useState(null), [open, setOpen] = useState(null);
+  useEffect(() => {
+    let live = true;
+    const load = () => window.VellumApi?.engines?.usage?.(engine, false).then(v => live && setData(v)).catch(() => {});
+    load(); const t = setInterval(() => { if (!document.hidden) load(); }, 60000);
+    return () => { live = false; clearInterval(t); };
+  }, [engine]);
+  const windows = data?.ok === false ? [] : (data?.windows || []);
+  if (!windows.length) return null;
+  const top = Math.max(...windows.map(w => Number(w.used_percent) || 0));
+  const r = 7, c = 2 * Math.PI * r;
+  return <>
+    <button type="button" className={'cc-usage-ring' + (top >= 90 ? ' hot' : '')} aria-label={'Plan usage: ' + Math.round(top) + '% used'} aria-haspopup="dialog" aria-expanded={!!open}
+      onClick={e => setOpen(open ? null : e.currentTarget)}>
+      <svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r={r} className="track"/><circle cx="9" cy="9" r={r} className="fill" strokeDasharray={c} strokeDashoffset={c * (1 - top / 100)}/></svg>
+    </button>
+    {open && <CcMenu anchor={open} align="end" width={320} className="cc-usage-pop" onClose={() => setOpen(null)} items={[{render:() => <div className="cc-usage">
+      <div className="cc-usage-head"><span>Plan usage limits{data?.plan ? ' · ' + data.plan : ''}</span><button type="button" onClick={() => { setOpen(null); onSeeAll(); }}>See all <span aria-hidden="true">→</span></button></div>
+      {windows.map(w => <div key={w.label} className="cc-usage-row">
+        <div className="cc-usage-line"><b>{w.label}</b><span>{ccResets(w.resets_at)}<em>{Math.round(w.used_percent)}%</em></span></div>
+        <span className="cc-usage-bar" role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.used_percent}><i style={{width:w.used_percent + '%'}}/></span>
+      </div>)}
+    </div>}]}/>}
+  </>;
+};
+const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProviders}) => {
+  const sidebar = useCcSidebar();
+  const card = window.VellumUI.useChatCard ? window.VellumUI.useChatCard(chat.id) : null;
+  const [menu, setMenu] = useState(null), [branches, setBranches] = useState(null), [branchQ, setBranchQ] = useState('');
+  const folder = ccChatFolder(chat), env = chat.environment || 'local';
+  const gitPath = card?.folder ? card.folder : '';
+  const branch = gitPath ? card.branch : '';
+  const worktree = !!card?.worktree;
+  const desktop = window.VellumDesktop?.invoke;
+  const act = async (id, args) => { const receipt = await window.VellumApi.appActions.dispatch({request_id:'bar_' + crypto.randomUUID(), action_id:id, arguments:args}, {source:'ui'}); if (receipt.status !== 'applied') throw new Error(receipt.message || 'That didn’t work.'); return receipt.result; };
+  const open = (key, e) => { setMenu(menu?.key === key ? null : {key, anchor:e.currentTarget}); };
+  const changeFolder = async () => {
+    setMenu(null);
+    if (!desktop) { onToast('Choosing a folder needs the Vellum desktop app.'); return; }
+    try {
+      const picked = await desktop('pick_folder', {title:'Change folder'});
+      if (!picked?.path) return;
+      await act('conversation.workspace.set', {conversation_id:chat.id, folder:picked.path, environment:env});
+      window.VellumUI.loadChatCard?.(chat.id);
+      onToast('This chat now works in ' + ccFolderName(picked.path) + '.');
+    } catch (error) { onToast(error.message); }
+  };
+  const folderItems = [
+    folder && {label:'Show in Explorer', disabled:!desktop, onClick:() => desktop('open_folder', {path:folder, app:'explorer'}).catch(e => onToast(e.message))},
+    folder && {sep:true},
+    folder && {label:'Copy path', onClick:() => navigator.clipboard.writeText(folder).then(() => onToast('Path copied to clipboard.'))},
+    {label:'Change folder…', onClick:changeFolder},
+    {label:'Add folder…', disabled:true, hint:'A chat works in one folder for now'},
+    folder && {sep:true},
+    folder && {label:'Open in terminal', disabled:!desktop, onClick:() => desktop('open_folder', {path:folder, app:'terminal'}).catch(e => onToast(e.message))},
+  ];
+  const envItems = [
+    {label:'Continue in cloud', icon:<CcIc.cloud size={16}/>, disabled:true, hint:'Coming later'},
+    {label:'New session', icon:<CcIc.plus size={16}/>, onClick:() => onNewSession(env)},
+    {label:'New session in', icon:<CcIc.cube size={16}/>, sub:[
+      {label:'This computer', icon:<CcIc.laptop size={16}/>, onClick:() => onNewSession('local')},
+      ...sidebar.machines.map(m => ({label:m.name, icon:<CcIc.machine size={16}/>, onClick:() => onNewSession('machine:' + m.id)}))]},
+  ];
+  // Branches load when the branch menu opens.
+  useEffect(() => {
+    if (menu?.key !== 'branch' || !gitPath) return;
+    let live = true; setBranches(null); setBranchQ('');
+    window.VellumApi.github.branchMenu(gitPath).then(v => live && setBranches(v), e => live && setBranches({branches:[], error:e.message}));
+    return () => { live = false; };
+  }, [menu?.key, gitPath]);
+  const pickBranch = async name => {
+    setMenu(null);
+    if (name === branch) return;
+    if (worktree) { onAsk('Switch this worktree to the branch ' + name + '.'); return; }
+    onToast('Switching ' + ccFolderName(gitPath) + ' to ' + name + '…');
+    try { await act('github.branch.switch', {path:gitPath, branch:name}); window.VellumUI.loadChatCard?.(chat.id); onToast('Switched ' + ccFolderName(gitPath) + ' to ' + name + '.'); }
+    catch (error) { onToast(error.message || 'Couldn’t switch ' + ccFolderName(gitPath) + ' to ' + name + '.'); }
+  };
+  const bq = branchQ.trim().toLowerCase();
+  const branchList = {render:() => <window.VellumUI.SharedRowBackground className="cc-menu-scroll tall" activeSelector=".cc-menu-item.checked" revealActive={true}>
+    {branches?.error ? <p className="cc-menu-note">{branches.error}</p> : !branches ? <p className="cc-menu-note">Loading…</p>
+      : (branches.branches || []).filter(n => !bq || n.toLowerCase().includes(bq)).map(n => <button key={n} type="button" role="menuitem" data-shared-row="" className={'cc-menu-item' + (n === branch ? ' checked' : '')} onClick={() => pickBranch(n)}>
+        <span className="cc-menu-text"><span>{n}</span></span>{n === branch && <span className="cc-menu-check"><CcIc.check size={15}/></span>}</button>)}
+  </window.VellumUI.SharedRowBackground>};
+  const blocked = !worktree && !!String(draft || '').trim();
+  const branchItems = [
+    blocked ? {label:'Switch branch', onClick:() => onToast('Can’t switch branches while the message box has a draft. You can send or clear it first.')}
+      : {label:'Switch branch', value:worktree ? 'Asks Vellum' : undefined, subWidth:400, sub:[
+        {render:() => <div className="cc-menu-search"><input autoFocus placeholder="Search branches…" value={branchQ} onChange={e => setBranchQ(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
+        branchList]},
+    {label:'Copy branch name', onClick:() => navigator.clipboard.writeText(branch).then(() => onToast('Branch name copied.'))},
+  ];
+  const engine = ccUsageEngine(chat.model || model);
+  return <div className="cc-sessionbar cc-chatbar">
+    <button type="button" className={'cc-bar-btn' + (menu?.key === 'folder' ? ' open' : '')} aria-haspopup="menu" data-tip={folder || 'No folder'} onClick={e => open('folder', e)}>
+      <CcIc.folder size={16}/><span>{folder ? ccFolderName(folder) : 'No folder'}</span></button>
+    <button type="button" className={'cc-bar-btn' + (menu?.key === 'env' ? ' open' : '')} aria-haspopup="menu" onClick={e => open('env', e)}>
+      {env === 'local' ? <CcIc.laptop size={16}/> : <CcIc.machine size={16}/>}<span>{ccEnvLabel(env, sidebar.machines)}</span></button>
+    {branch && <button type="button" className={'cc-bar-btn' + (menu?.key === 'branch' ? ' open' : '')} aria-haspopup="menu" data-tip={branch} onClick={e => open('branch', e)}>
+      <CcIc.branch size={16}/><span>{branch}</span></button>}
+    <span className="cc-bar-grow"/>
+    {engine && <CcUsageRing engine={engine} onSeeAll={onProviders}/>}
+    {menu?.key === 'folder' && <CcMenu anchor={menu.anchor} width={220} items={folderItems} onClose={() => setMenu(null)}/>}
+    {menu?.key === 'env' && <CcMenu anchor={menu.anchor} width={230} items={envItems} onClose={() => setMenu(null)}/>}
+    {menu?.key === 'branch' && <CcMenu anchor={menu.anchor} width={230} items={branchItems} onClose={() => setMenu(null)}/>}
+  </div>;
+};
 const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheckout, modelSlot, onToast}) => {
   const sidebar = useCcSidebar();
   const git = window.VellumUI.useGitProjects ? window.VellumUI.useGitProjects() : {data:null};
@@ -5615,6 +5761,31 @@ const COMMAND_APPROVAL_MODES = [
   {id:'auto', label:'Approve for me', hint:'Only ask for commands that could change something', icon:'Terminal'},
   {id:'full', label:'Full access', hint:'Run any command on this computer without asking', icon:'Terminal', danger:true},
 ];
+const PERMISSION_MODES = [
+  {id:'auto', label:'Auto', hint:'Only asks for commands that could change something'},
+  {id:'ask', label:'Manual', hint:'Asks before every terminal command and skill install'},
+  {id:'full', label:'Bypass permissions', hint:'Runs any command on this computer without asking', danger:true},
+];
+const useApprovalMode = () => {
+  const [mode, setMode] = useState('ask'), [error, setError] = useState('');
+  useEffect(() => {
+    let alive = true;
+    API.terminal?.approval?.().then(data => { if (alive && data?.mode) setMode(data.mode); }).catch(() => {});
+    const changed = event => setMode(event.detail.mode);
+    window.addEventListener('vellum:terminal-approval', changed);
+    return () => { alive = false; window.removeEventListener('vellum:terminal-approval', changed); };
+  }, []);
+  const choose = async next => {
+    setError('');
+    try {
+      const receipt = await API.appActions.dispatch({action_id:'terminal.approval.set', arguments:{mode:next}}, {source:'ui'});
+      if (receipt?.status !== 'applied') throw new Error(receipt?.message || 'Permission mode could not be changed.');
+      const now = receipt.result?.mode || next; setMode(now);
+      window.dispatchEvent(new CustomEvent('vellum:terminal-approval', {detail:{mode:now}}));
+    } catch (failure) { setError(failure.message || 'Permission mode could not be changed.'); }
+  };
+  return {mode, choose, error};
+};
 const CommandApprovalPicker = () => {
   const [mode, setMode] = useState('ask');
   const [open, setOpen] = useState(false);
@@ -5693,8 +5864,10 @@ const CommandApprovalPicker = () => {
   </div>;
 };
 
-const PlusMenu = ({library, projects, drop, onAttachFile, onAttachRecent, onOpenLibrary, onOpenProject, onWeb, onClose}) => {
+const PlusMenu = ({library, projects, drop, onAttachFile, onAttachRecent, onOpenLibrary, onOpenProject, onWeb, onSlash, onClose}) => {
   const [sub, setSub] = useState(null);
+  const approval = useApprovalMode();
+  const modeNow = PERMISSION_MODES.find(m => m.id === approval.mode) || PERMISSION_MODES[1];
   return (
     <Popover className={'plus-menu' + (drop === 'down' ? ' down' : '')} onClose={onClose}>
         <div className="plus-item" onMouseEnter={() => setSub(null)} onClick={onAttachFile}>
@@ -5732,6 +5905,18 @@ const PlusMenu = ({library, projects, drop, onAttachFile, onAttachRecent, onOpen
                   <span className="sb-ic"><IcFolder size={15}/></span>{p.name}
                 </div>
               ))}
+            </div>
+          )}
+        </div>
+        <div className="plus-div"/>
+        {onSlash && <div className="plus-item" onMouseEnter={() => setSub(null)} onClick={onSlash}><span className="sb-ic"><IcLedger size={16}/></span>Slash commands</div>}
+        <div className="plus-item" onMouseEnter={() => setSub('mode')}>
+          <span className="sb-ic"><IcShield size={16}/></span>Permission mode<span className="plus-value">{modeNow.label}</span><span className="p-arr"><IcChevR size={13}/></span>
+          {sub === 'mode' && (
+            <div className="plus-sub plus-mode-sub" onClick={e => e.stopPropagation()}>
+              {PERMISSION_MODES.map(m => <div key={m.id} className={'plus-item plus-mode' + (m.danger ? ' danger' : '')} onClick={() => { approval.choose(m.id); onClose(); }}>
+                <span className="plus-mode-text"><b>{m.label}</b><small>{m.hint}</small></span>{approval.mode === m.id && <span className="plus-check"><IcCheck size={15}/></span>}</div>)}
+              {approval.error && <p className="plus-mode-error">{approval.error}</p>}
             </div>
           )}
         </div>
@@ -6198,7 +6383,6 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
               e.target.value = '';
             }}/>
           <button className="cbtn" data-command="files.add" aria-label="Attach files" data-tip="Attach files" onClick={() => setPlusOpen(true)}><IcPlus/></button>
-          <CommandApprovalPicker/>
           {searchMode && (
             <button className="search-pill" title="Turn off web search" onClick={() => setSearchMode(false)}>
               <span className="sp-globe"><IcGlobe size={14}/></span>
@@ -6207,6 +6391,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
             </button>
           )}
           {plusOpen && <PlusMenu library={library || []} projects={projects || []} drop={drop} onWeb={() => { setPlusOpen(false); enableSearch(); }}
+            onSlash={() => { setPlusOpen(false); setText(String(text || '').startsWith('/') ? text : '/' + (text || '')); }}
             onAttachFile={() => { setPlusOpen(false); fileRef.current.click(); }}
             onAttachRecent={it => { setPlusOpen(false); setAttach(at => AttachmentRuntime.mergeAttachments(at, [it.attachment ? {...it.attachment, fresh:false} : {name: it.name, size: it.size, kind: it.kind, url: null, fresh: false}])); }}
             onOpenLibrary={() => { setPlusOpen(false); setLibOpen(true); }}
@@ -7451,7 +7636,7 @@ const dateBreakBefore = (msgs, i) => { const t = Date.parse(messageTime(msgs[i])
 const dateLabel = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1); const day = d.toDateString() === now.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year: 'numeric'} : {})}); return day + ' at ' + d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };
 const DateDivider = ({at}) => { const label = dateLabel(at); return label ? <div className="date-divider" role="separator" aria-label={label}><span>{label}</span></div> : null; };
 
-const ChatView = ({newThread=null, sessionBar=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, onRateMessage, sideChat=false, sideTitle='Side chat', ph, hidePreviewRail=false, githubBar=null}) => {
+const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, onRateMessage, sideChat=false, sideTitle='Side chat', ph, hidePreviewRail=false, githubBar=null}) => {
   const [text, setText] = useState('');
   const endRef = useRef(null);
   const msgs = chat ? chat.messages : [];
@@ -7505,6 +7690,7 @@ const ChatView = ({newThread=null, sessionBar=null, firstRun=false, chat, projec
       {githubBar}
       <div className="composer-dock">
         <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} ph={ph} onViewImage={onViewImage} {...composerExtras}/>
+        {chatBar && chatBar(text)}
       </div>
       </div>
       {activity && <ActivityPanel msg={msgs.find(message => message.id === activity.id) || activity} onClose={onCloseActivity}/>}
@@ -13236,8 +13422,9 @@ const [slashSkills, setSlashSkills] = useState([]);
     return sendMessage(text, attach, {newChatId:id, place});
   };
   // "New session" from a section or folder in the sidebar.
-  const newSessionIn = ({folder, sectionId} = {}) => {
+  const newSessionIn = ({folder, sectionId, environment} = {}) => {
     if (folder !== undefined) { chooseDraftRepo(null); setDraftPlace({...draftPlace, folder}); }
+    if (environment) setDraftPlace({...draftPlace, ...(folder !== undefined ? {folder} : {}), environment});
     setDraftPlaceState(current => ({...current, ...(folder !== undefined ? {folder} : {}), sectionId:sectionId || null}));
     return newChat();
   };
@@ -14528,7 +14715,9 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenThread={thread => thread.botId ? openBotThread(thread.botId, thread.convoId) : null}
               onOpenChat={(id, botId) => botId ? openBotThread(botId, id) : null}
               onClose={() => setBotsInboxOpen(false)}/>}
-            {view === 'chat' && <ChatView firstRun={!activeChat && !chats.some(item => !item.archived)} sessionBar={!activeChat && !draftProjectId ? pill => <CcSessionBar place={draftPlace} onPlace={setDraftPlace} gitFolder={draftFolder} onGitFolder={chooseDraftRepo} checkout={draftCheckout} onCheckout={setDraftCheckout} modelSlot={pill} onToast={pushToast}/> : null} newThread={!activeChat && draftProjectId && projects.some(item => item.id === draftProjectId) ? {folder:{name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat ? sendInPlace : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
+            {view === 'chat' && <ChatView chatBar={activeChat && shellMode !== 'bots' ? draftText => <CcChatBar chat={activeChat} draft={draftText} model={activeChat.model} onToast={pushToast}
+              onNewSession={environment => newSessionIn({environment})} onAsk={ask => sendMessage(ask, [])}
+              onProviders={() => { setSettingsTab('Providers'); dispatchSurfacePresentation('settings', {visible:true}); }}/> : null} firstRun={!activeChat && !chats.some(item => !item.archived)} sessionBar={!activeChat && !draftProjectId ? pill => <CcSessionBar place={draftPlace} onPlace={setDraftPlace} gitFolder={draftFolder} onGitFolder={chooseDraftRepo} checkout={draftCheckout} onCheckout={setDraftCheckout} modelSlot={pill} onToast={pushToast}/> : null} newThread={!activeChat && draftProjectId && projects.some(item => item.id === draftProjectId) ? {folder:{name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat ? sendInPlace : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
               onRateMessage={(messageId,vote,reason) => rateAnswer(activeChatId,messageId,vote,reason)}
