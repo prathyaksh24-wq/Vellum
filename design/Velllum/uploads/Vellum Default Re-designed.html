@@ -4817,10 +4817,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     }
   };
   const chatRow = (chat, indent = 0) => {
-    const project = chat.projectId ? projects.find(p => p.id === chat.projectId) : null;
     return <CcRow key={chat.id} indent={indent} active={view === 'chat' && chat.id === activeChatId} dot={ccWaiting(chat)} className="cc-session"
       label={renamingId === chat.id ? <input className="cc-rename" autoFocus defaultValue={chat.title} onClick={e => e.stopPropagation()} onBlur={e => onRename(chat.id, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') onRename(chat.id, e.target.value); if (e.key === 'Escape') onRename(chat.id, chat.title); }}/> : chat.title || 'New session'}
-      tip={(chat.title || 'New session') + (project ? ' · ' + project.name : '')}
       onClick={() => onOpenChat(chat.id)} onDoubleClick={() => onChatAction?.(chat.id, 'rename')}
       dragProps={renamingId === chat.id ? undefined : ccDragProps({kind:'chat', id:chat.id, label:chat.title || 'New session'}, onDrop)}
       actions={<CcIconBtn label={'Options for ' + (chat.title || 'session')} onClick={e => onChatMenu(chat.id, e)}><CcIc.dots size={16}/></CcIconBtn>}/>;
