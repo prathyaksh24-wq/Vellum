@@ -599,14 +599,20 @@
     const updates=window.VellumDesktop?.updates;
     const [state,setState]=useState(null),[checking,setChecking]=useState(false);
     useEffect(()=>{if(!updates)return;let live=true;updates.get?.().then(next=>{if(live)setState(next);}).catch(()=>{});const stop=updates.subscribe?.(next=>setState(next));return()=>{live=false;stop?.();};},[updates]);
-    const version=state?.current_version||state?.currentVersion||window.VellumDesktop?.version||'Web preview';
+    const version=state?.current||state?.current_version||window.VellumDesktop?.version||'Web preview';
+    const install=()=>updates?.install?.().then(next=>next&&setState(next)).catch(()=>{});
     const status=state?.status;
+    const pending=['ready','installing','failed'].includes(status)||!!state?.available&&state.available!==state.current;
     const check=()=>{if(!updates?.check){later();return;}setChecking(true);updates.check().then(setState).catch(()=>{}).finally(()=>setChecking(false));};
     return <div className="t3s-page">
       <Section title="Vellum">
-        <Row title="Version" note={status==='ready'?'Update available. Install it from the rail.':status==='installing'?'Installing update…':'Current version of the application.'}>
+        {pending&&<Row title={status==='installing'?'Installing update…':status==='failed'?'Update failed':'Update available'}
+          note={status==='installing'?(Number.isFinite(state?.progress)?Math.round(state.progress)+'% · ':'')+'Vellum restarts on its own when it finishes.':status==='failed'?(state?.error||'The update could not be installed.'):'Version '+(state?.available||'')+' is ready. Vellum restarts on its own after installing.'}>
+          <Button kind="primary" disabled={status==='installing'} onClick={install}>{status==='installing'?'Installing…':status==='failed'?'Try again':'Install and restart'}</Button>
+        </Row>}
+        <Row title="Version" note={pending?'The version running now.':'Current version of the application.'}>
           <code className="t3s-version">{version}</code>
-          {status==='ready'?<Button kind="primary" onClick={()=>updates?.install?.()}>Install</Button>:<Button disabled={checking} onClick={check}>{checking?'Checking…':'Check for updates'}</Button>}
+          {!pending&&<Button disabled={checking} onClick={check}>{checking?'Checking…':'Check for updates'}</Button>}
         </Row>
         {choose('updateTrack','Update track','Stable gets tested releases. Beta gets new features first.',[['stable','Stable'],['beta','Beta']],160)}
       </Section>
