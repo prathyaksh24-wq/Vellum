@@ -68,9 +68,9 @@ html,body{overflow:clip}
 @media(max-width:760px){.main[data-main-sidebar=closed] .mw-workspace .mw-sidebar-reopen{margin-left:48px}}
 
 /* A wide hit target, with only a single visible edge on hover or keyboard focus. */
-.sidebar-resizer{position:absolute;inset:0 0 0 auto;width:10px;z-index:75;cursor:col-resize;touch-action:none;outline-offset:-3px}
-.sidebar-resizer>span{position:absolute;inset:0 0 0 auto;width:1px;background:transparent}
-.sidebar-resizer:hover>span,.sidebar-resizer:focus-visible>span,.sidebar-resizing .sidebar-resizer>span{background:var(--ember)}
+.sidebar-resizer{position:absolute;top:0;bottom:0;right:0;width:10px;z-index:75;cursor:col-resize;touch-action:none;outline-offset:-3px}
+.sidebar-resizer>span{position:absolute;top:0;bottom:0;right:0;width:2px;background:transparent;transition:background-color .15s ease .05s}
+.sidebar-resizer:hover>span,.sidebar-resizer:focus-visible>span,.sidebar-resizing .sidebar-resizer>span{background:#3b82f6}
 .sidebar-resizing{cursor:col-resize;user-select:none}
 .sidebar-resizing.main-sidebar-slot,.sidebar-resizing>.main-sidebar-slot,.sidebar-resizing>.main-sidebar-slot>.sidebar{transition:none}
 @media(max-width:760px){.sidebar-resizer{display:none}}

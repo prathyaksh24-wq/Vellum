@@ -175,7 +175,6 @@
     const apply=(width,live=false)=>{
       const closing=live&&settings.current.onDragClose&&!settings.current.onCollapse&&width<200;
       const next=Math.round(closing?Math.max(0,width):Math.max(200,Math.min(400,width)));
-      target()?.classList.toggle('sidebar-drag-closing',!!closing&&width<120);
       applyStyle(target(),next);setPosition(next);
       return next;
     };
@@ -198,11 +197,12 @@
       if(!drag.current)return;
       const current=drag.current;cancelAnimationFrame(frame.current);frame.current=0;
       const rawWidth=pointerWidth(current.x);
-      target()?.classList.remove('sidebar-drag-closing');
       if(save && settings.current.onDragClose && !settings.current.onCollapse && rawWidth<120){
-        drag.current=null;dragTarget.current?.classList.remove('sidebar-resizing');dragTarget.current=null;
-        applyStyle(target(),settings.current.value);setPosition(settings.current.value);settings.current.onDragClose();
+        // Close from where it was let go, then put the saved width back once it is out of sight.
+        const body=target();drag.current=null;dragTarget.current?.classList.remove('sidebar-resizing');dragTarget.current=null;
         if(ref.current?.hasPointerCapture?.(current.id))ref.current.releasePointerCapture(current.id);
+        settings.current.onDragClose();
+        setTimeout(()=>{applyStyle(body,settings.current.value);setPosition(settings.current.value);},360);
         return;
       }
       const collapse=save && settings.current.onCollapse && rawWidth<=64;
@@ -243,10 +243,19 @@
   function SidebarEdgeOpener({onOpen,onWidth}) {
     const start=event=>{
       if(event.button!==0)return;event.preventDefault();
-      const d={x:event.clientX,left:event.currentTarget.getBoundingClientRect().left,opened:false};
-      const width=x=>Math.max(200,Math.min(400,x-d.left));
-      const move=e=>{if(!d.opened&&Math.abs(e.clientX-d.x)>4){d.opened=true;onOpen();}if(d.opened)onWidth(width(e.clientX),false);};
-      const up=e=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('blur',up);if(!d.opened)onOpen();else onWidth(width(e.clientX??d.x),true);};
+      // Dragging pulls the sidebar out under the pointer; let go under 120px and it goes back.
+      const body=document.querySelector('.body');
+      const d={x:event.clientX,left:event.currentTarget.getBoundingClientRect().left,opened:false,saved:parseFloat(getComputedStyle(body||document.body).getPropertyValue('--workspace-sidebar-width'))||260};
+      const raw=x=>Math.max(0,Math.min(400,x-d.left));
+      const move=e=>{if(!d.opened&&Math.abs(e.clientX-d.x)>4){d.opened=true;body?.classList.add('sidebar-resizing');onWidth(raw(e.clientX),false);onOpen();}else if(d.opened)onWidth(raw(e.clientX),false);};
+      const up=e=>{
+        window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('blur',up);
+        body?.classList.remove('sidebar-resizing');
+        if(!d.opened){onWidth(d.saved,false);onOpen();return;}
+        const w=raw(e.clientX??d.x);
+        if(w<120){onOpen();setTimeout(()=>onWidth(d.saved,false),360);}
+        else onWidth(Math.round(Math.max(200,w)),true);
+      };
       window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('blur',up);
     };
     return <div className="sidebar-edge-opener" role="button" tabIndex="0" aria-label="Open sidebar" title="Click or drag to open the sidebar"

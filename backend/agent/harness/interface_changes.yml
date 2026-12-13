@@ -10,6 +10,10 @@
 
 - date: 2026-12-13
   area: sidebar
+  summary: Sidebar fixes. You can drag sessions into Pinned, into a section, or back out to Folders or Recents. You can drag sections and folders to reorder them (folder order is kept as the Custom sort). The tray holds Pull requests, Issues, Projects, Your library and Search; Explore is gone. Its line shows blue only while hovered. Dragging the line moves items between the row and a list one at a time. The sidebar edge shows a blue line, and the sidebar closes or opens from wherever you let go. With the sidebar closed, Projects, Your library, Pull requests and Issues sit on the rail. Sections "+" makes "New section" and opens its name for typing, with no outline. Each section row has a ⋯ menu and a "+". The Sections header has only "+". Rows and icons are larger, and the empty-state placeholder text is gone. Menus and hover lists open faster, and moving between sections swaps the hover list at once. On a new session, the model picker opens below.
+  where: Main sidebar, app rail, New session page
+- date: 2026-12-13
+  area: sidebar
   summary: The sidebar now follows Claude Code. "New chat" is now "New session". Below it are Pinned, Sections (you create, rename and delete them; drag sessions into them; a closed section shows its sessions when you hover it), Folders (sessions grouped by the folder they work in, with group, sort and show options; blue dots mark sessions waiting for you) and Recents (hover for a quick list; click to open Your library). The bottom tray holds Projects, Your library, Explore and Search plus pull requests and issues. Drag or click its line to switch those between a row and a list. Drag the sidebar's edge all the way left to close it; when it is closed, click or drag the left edge to open it.
   where: Main sidebar; Recents or the tray's Your library opens the library page
   removed: The sidebar's Projects list, the Recents filter menu and the chat activity bell in the sidebar header
