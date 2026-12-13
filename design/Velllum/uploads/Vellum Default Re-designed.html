@@ -4623,6 +4623,15 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
   const [sub, setSub] = useState(null);
+  const [grew, setGrew] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let last = el.offsetHeight;
+    const ro = new ResizeObserver(() => { const h = el.offsetHeight; if (Math.abs(h - last) > 1) { last = h; setGrew(n => n + 1); } });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   useLayoutEffect(() => {
     const r = anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor;
     if (!r) return;
@@ -4632,7 +4641,7 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
     if (flip) left = r.left - width - 4;
     let top = side === 'right' ? r.top - 5 : r.bottom + 4;
     let up = false, maxHeight;
-    if (side === 'right') { if (top + h > window.innerHeight - 8) { up = true; top = window.innerHeight - h - 8; } }
+    if (side === 'right') { if (top + h > window.innerHeight - 8) { up = true; top = window.innerHeight - h - 8; } if (h > window.innerHeight - 16) maxHeight = window.innerHeight - 16; }
     else if (top + h > window.innerHeight - 8) {
       // A menu opens downward; it scrolls rather than jumping above its button unless there is almost no room below.
       const below = window.innerHeight - top - 8, above = r.top - 12;
@@ -4643,7 +4652,7 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
     // The menu grows out of the control that opened it.
     const originX = side === 'right' ? (flip ? 'right' : 'left') : align === 'end' ? 'right' : 'left';
     setPos({left, top:Math.max(8, top), maxHeight, origin:originX + ' ' + (up ? 'bottom' : 'top')});
-  }, [anchor]);
+  }, [anchor, grew]);
   useEffect(() => {
     const away = e => { if (ref.current && !ref.current.contains(e.target) && !e.target.closest?.('.cc-menu') && !(anchor?.contains && anchor.contains(e.target))) onClose(); };
     const key = e => { if (e.key === 'Escape') onClose(); };
@@ -5196,13 +5205,14 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
       {label:'This computer', icon:<CcIc.laptop size={16}/>, onClick:() => onNewSession('local')},
       ...sidebar.machines.map(m => ({label:m.name, icon:<CcIc.machine size={16}/>, onClick:() => onNewSession('machine:' + m.id)}))]},
   ];
-  // Branches load when the branch menu opens.
+  // Branches load with the bar so the menu opens with them; opening it refreshes the list quietly.
   useEffect(() => {
-    if (menu?.key !== 'branch' || !gitPath) return;
-    let live = true; setBranches(null); setBranchQ('');
-    window.VellumApi.github.branchMenu(gitPath).then(v => live && setBranches(v), e => live && setBranches({branches:[], error:e.message}));
+    if (!gitPath) { setBranches(null); return; }
+    let live = true;
+    if (menu?.key === 'branch') setBranchQ('');
+    window.VellumApi.github.branchMenu(gitPath).then(v => live && setBranches(v), e => live && setBranches(old => old?.branches?.length ? old : {branches:[], error:e.message}));
     return () => { live = false; };
-  }, [menu?.key, gitPath]);
+  }, [menu?.key === 'branch', gitPath]);
   const pickBranch = async name => {
     setMenu(null);
     if (name === branch) return;
@@ -5217,7 +5227,7 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
       : (branches.branches || []).filter(n => !bq || n.toLowerCase().includes(bq)).map(n => <button key={n} type="button" role="menuitem" data-shared-row="" className={'cc-menu-item' + (n === branch ? ' checked' : '')} onClick={() => pickBranch(n)}>
         <span className="cc-menu-text"><span>{n}</span></span>{n === branch && <span className="cc-menu-check"><CcIc.check size={15}/></span>}</button>)}
   </window.VellumUI.SharedRowBackground>};
-  const blocked = !worktree && !!String(draft || '').trim();
+  const blocked = !!String(draft || '').trim();
   const branchItems = [
     blocked ? {label:'Switch branch', onClick:() => onToast('Can’t switch branches while the message box has a draft. You can send or clear it first.')}
       : {label:'Switch branch', value:worktree ? 'Asks Vellum' : undefined, subWidth:400, sub:[
@@ -5903,7 +5913,6 @@ const PlusMenu = ({anchor, library, projects, onAttachFile, onAttachRecent, onOp
       ...(library.length ? [{sep:true}, {head:'Recents'}] : []),
       ...library.slice(0, 5).map(it => ({label:it.name, hint:it.modified, icon:<KindIcon kind={it.kind}/>, onClick:() => onAttachRecent(it)})),
     ]},
-    {label:'Web search', icon:<IcGlobe size={16}/>, onClick:onWeb},
     projects.length > 0 && {label:'Projects', icon:<IcFolder size={16}/>, subWidth:240, sub:projects.map(p => ({label:p.name, icon:<IcFolder size={16}/>, onClick:() => onOpenProject(p.id)}))},
     {sep:true},
     onSlash && {label:'Slash commands', icon:<IcLedger size={16}/>, onClick:onSlash},
