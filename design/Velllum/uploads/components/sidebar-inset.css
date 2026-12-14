@@ -85,3 +85,12 @@ html,body{overflow:clip}
 .body.app-shell:has(>.main-sidebar-slot[data-state=closed])>.workspace-content>.workspace-header{top:14px}
 .app-shell .main-sidebar-slot[data-state=closed]{width:0;border:0}
 @media(max-width:760px){.body.app-shell>.workspace-content{margin:6px!important;border-radius:12px!important}}
+/* Hovering the rail with the sidebar hidden: the sidebar takes its room again and the panel slides over,
+   instead of the sidebar floating on top of the header. */
+@media(min-width:761px){
+ .body.app-shell>.main-sidebar-slot[data-peeking=true]{width:var(--workspace-sidebar-width,260px)!important;overflow:hidden;transition:width .2s cubic-bezier(.22,1,.36,1)}
+ .body.app-shell>.main-sidebar-slot[data-peeking=true]>.sidebar,.body.app-shell>.main-sidebar-slot[data-peeking=true] .au-sidebar{border-radius:0;box-shadow:none}
+ .body.app-shell:has(>.main-sidebar-slot[data-peeking=true])>.workspace-content{margin:8px 8px 8px 0!important;border-width:1px!important;border-radius:12px!important}
+ .body.app-shell:has(>.main-sidebar-slot[data-peeking=true])>.workspace-content>.workspace-header{top:8px}
+ .body.app-shell:has(>.main-sidebar-slot[data-peeking=true]) .morphic-tooltip{display:none!important}
+}

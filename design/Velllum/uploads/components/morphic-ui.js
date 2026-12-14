@@ -72,13 +72,13 @@
         const width=Math.min(copy.offsetWidth,innerWidth-16),height=copy.offsetHeight;
         const x=Math.max(8,Math.min(innerWidth-width-8,rect.left+rect.width/2-width/2));
         let left=x,y=rect.top-height-10;
-        const side=current.getAttribute('data-tooltip-side') || (current.closest('.app-destination-rail')?'right':'');
+        const side=current.getAttribute('data-tooltip-side') || (current.closest('.app-destination-rail')?'right':current.closest('.workspace-header,.ch-head,.chat-head')?'bottom':'');
         if(side==='bottom')y=rect.bottom+10;
         else if(side==='left' || side==='right'){
           left=side==='left'?rect.left-width-10:rect.right+10;y=rect.top+(rect.height-height)/2;
           if(left<8 || left+width>innerWidth-8){left=x;y=rect.top-height-10;}
         }
-        if(y<8)y=rect.bottom+10;y=Math.max(8,Math.min(innerHeight-height-8,y));
+        const chromeTop=parseFloat(getComputedStyle(document.body).paddingTop)||0;if(y<8+chromeTop)y=rect.bottom+10;y=Math.max(8,Math.min(innerHeight-height-8,y));
         panel.style.width=width+'px';panel.style.height=height+'px';panel.style.transform=`translate(${left}px,${y}px)`;
       };
       const resize=typeof ResizeObserver==='function'?new ResizeObserver(()=>{if(shown)position();}):null;

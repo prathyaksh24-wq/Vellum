@@ -118,7 +118,7 @@
 <script src="components/books-state.js"></script>
 <script src="components/answer-markdown.js?v=20261021-streaming-v5"></script>
 <link rel="stylesheet" href="components/agent-response.css?v=20261210-handoff1"/>
-<script src="components/morphic-ui.js?v=20261030-morphic-3"></script>
+<script src="components/morphic-ui.js?v=20261214-tipbelow"></script>
 <script src="components/streaming-text.js?v=20261209-runs1"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
 <script src="components/response-progress.js?v=20261207-follow1"></script>
@@ -2374,9 +2374,9 @@ body{font-size:14px;font-family:var(--font-ui)}
 @media(max-width:760px){.sidebar .sb-row{min-height:44px}}
 </style>
 <link rel="stylesheet" href="components/agent-composer.css?v=20261030-morphic-3"/>
-<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-inset2"/>
+<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-peekpush"/>
 <link rel="stylesheet" href="components/navigation-shell.css?v=20261208-drag"/>
-<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261214-reorder2"></script>
+<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261214-reorder3"></script>
 <link rel="preload" href="assets/fonts/GeistSerifVF.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="stylesheet" href="components/typography.css"/>
 <style id="cc-sidebar-styles">
@@ -2410,7 +2410,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-group-chev{display:grid;opacity:0;transition:opacity .12s,transform .2s var(--cc-ease)}
 .cc-group-head:hover{background:var(--hover)}
 body.drag-reordering,body.drag-reordering *{cursor:grabbing!important;user-select:none}
-[data-reordering=true]{position:relative;z-index:30;border-radius:10px;background:var(--menu-solid,#242322);box-shadow:0 10px 28px rgba(0,0,0,.35),0 0 0 1px var(--line2,rgba(255,255,255,.08));will-change:transform}
+[data-reordering=true]{position:relative;z-index:30;border-radius:10px;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.1);will-change:transform}
 .cc-reorder[data-reordering=true]{padding:2px 0}
 .app-rail-button[data-reordering=true]{color:var(--txt)}
 body.drag-reordering .cc-fly,body.drag-reordering [role=tooltip]{display:none!important}
