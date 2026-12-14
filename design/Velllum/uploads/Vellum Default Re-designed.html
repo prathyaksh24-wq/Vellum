@@ -2506,6 +2506,7 @@ body.drag-reordering .cc-fly,body.drag-reordering [role=tooltip]{display:none!im
 .cc-fly-row:hover{color:var(--txt2)}
 .cc-fly-ic{display:grid;color:var(--dim)}
 .cc-fly-title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-fly-age{flex:none;margin-left:8px;font-size:.75rem;opacity:.55;font-variant-numeric:tabular-nums}
 /* Bottom tray: icons in a row; the line above drags them into a list one at a time. */
 .cc-tray{position:relative;padding:4px 8px 8px}
 .cc-tray-line{position:absolute;left:8px;right:8px;top:-5px;height:10px;cursor:ns-resize;touch-action:none;outline:none;z-index:2}
@@ -4881,9 +4882,22 @@ const CcDragGhost = () => {
     {d.item.icon && <span className="cc-row-ic">{d.item.icon}</span>}<span className="cc-row-label">{d.item.label}</span>
   </div>, document.body);
 };
-const CcFlyRow = ({chat, onOpen, plain}) => <button type="button" data-shared-row="" className="cc-fly-row" {...ccFlyDrag(chat)} onClick={() => onOpen(chat.id)}>
-  {!plain && <span className="cc-fly-ic"><CcIc.code size={15}/></span>}<span className="cc-fly-title">{chat.title || 'New session'}</span>{ccWaiting(chat) && <span className="cc-dot" aria-label="Waiting for you"/>}
+const CcFlyRow = ({chat, onOpen, plain, age}) => <button type="button" data-shared-row="" className="cc-fly-row" {...ccFlyDrag(chat)} onClick={() => onOpen(chat.id)}>
+  {!plain && <span className="cc-fly-ic"><CcIc.code size={15}/></span>}<span className="cc-fly-title">{chat.title || 'New session'}</span>{ccWaiting(chat) && <span className="cc-dot" aria-label="Waiting for you"/>}{age && <span className="cc-fly-age">{age}</span>}
 </button>;
+const ccShortAge = chat => ccAgo(chat.updated_at || chat.created_at || chat.created).replace(/ ago$/, '');
+const ccChatStamp = chat => Date.parse(chat.updated_at || chat.created_at || chat.created || '') || 0;
+
+// A pinned project: hovering shows a small card with its threads, as Claude's sidebar does.
+const CcPinnedProject = ({project, threads, onOpenProject, onOpenChat, onMenu}) => {
+  const fly = useCcHoverFly(threads.length > 0);
+  return <>
+    <CcRow icon={<ProjectIcon name={project.icon} size={17}/>} label={project.name} onClick={() => { fly.close(true); onOpenProject(project.id); }}
+      hoverBind={{...fly.bind, onContextMenu:e => { e.preventDefault(); fly.close(true); onMenu(project.id, e); }}}
+      actions={<CcIconBtn label={'Options for project ' + project.name} onClick={e => { fly.close(true); onMenu(project.id, e); }}><CcIc.dots size={16}/></CcIconBtn>}/>
+    <CcFly fly={fly} title={project.name} count={threads.length} noun="thread" strong>{threads.slice(0, 12).map(chat => <CcFlyRow key={chat.id} chat={chat} plain age={ccShortAge(chat)} onOpen={id => { fly.close(true); onOpenChat(id); }}/>)}</CcFly>
+  </>;
+};
 
 // One row in the sidebar: a session, a section or a folder.
 const CcRow = ({icon, label, sub, active, dot, badge, indent=0, onClick, onDoubleClick, actions, menuOpen, hoverBind, tip, className='', children, dragProps}) =>
@@ -5172,8 +5186,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       peek={{noun:'item', items:[...pinnedProjects.map(p => ({key:'p' + p.id, icon:<ProjectIcon name={p.icon} size={15}/>, label:p.name, onClick:() => onOpenProject(p.id)})),
         ...pinnedChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))]}}
       actions={<CcIconBtn label="Pinned options" pressed={menu?.key === 'pinned'} onClick={e => setMenu({key:'pinned', anchor:e.currentTarget})}><CcIc.dots size={16}/></CcIconBtn>}>
-      {pinnedProjects.map(p => <CcRow key={'p' + p.id} icon={<ProjectIcon name={p.icon} size={17}/>} label={p.name} onClick={() => onOpenProject(p.id)} hoverBind={{onContextMenu:e => { e.preventDefault(); onProjectMenu(p.id, e); }}}
-        actions={<CcIconBtn label={'Options for project ' + p.name} onClick={e => onProjectMenu(p.id, e)}><CcIc.dots size={16}/></CcIconBtn>}/>)}
+      {pinnedProjects.map(p => <CcPinnedProject key={'p' + p.id} project={p} onOpenProject={onOpenProject} onOpenChat={onOpenChat} onMenu={onProjectMenu}
+        threads={chats.filter(chat => chat.projectId === p.id && !chat.archived).sort((a, b) => ccChatStamp(b) - ccChatStamp(a))}/>)}
       {pinnedChats.map(chat => chatRow(chat))}
     </CcGroup>,
     sections: <CcGroup reorder={order.handle('sections')} label="Sections" menuOpen={menu?.key === 'sections'} onMenu={anchor => setMenu({key:'sections', anchor})} open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
