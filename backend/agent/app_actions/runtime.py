@@ -168,6 +168,7 @@ PROJECT_CREATE_ACTION_ID = "project.create"
 PROJECT_UPDATE_ACTION_ID = "project.update"
 PROJECT_REMOVE_ACTION_ID = "project.remove"
 PROJECT_THREAD_START_ACTION_ID = "project.thread.start"
+PROJECT_MEMORY_ACTION_ID = "project.memory.edit"
 CONVERSATION_SECTION_ACTION_ID = "conversation.section.set"
 CONVERSATION_WORKSPACE_ACTION_ID = "conversation.workspace.set"
 CONVERSATION_UNREAD_ACTION_ID = "conversation.unread.set"
@@ -1853,7 +1854,7 @@ class AppActionRuntime:
                 message=f"{request.action_id} version {request.action_version} is unavailable.",
             )
 
-        if request.action_id.startswith("conversation.") or request.action_id in {PROJECT_CREATE_ACTION_ID, PROJECT_UPDATE_ACTION_ID, PROJECT_REMOVE_ACTION_ID, PROJECT_THREAD_START_ACTION_ID, *SIDEBAR_ACTION_IDS}:
+        if request.action_id.startswith("conversation.") or request.action_id in {PROJECT_CREATE_ACTION_ID, PROJECT_UPDATE_ACTION_ID, PROJECT_REMOVE_ACTION_ID, PROJECT_THREAD_START_ACTION_ID, PROJECT_MEMORY_ACTION_ID, *SIDEBAR_ACTION_IDS}:
             return self._dispatch_conversation(request, context, definition)
         if request.action_id == ATTACHMENT_IMPORT_ACTION_ID:
             return self._dispatch_attachment(request, context, definition)
@@ -3793,6 +3794,7 @@ class AppActionRuntime:
         for action_id in (PROJECT_CREATE_ACTION_ID, PROJECT_UPDATE_ACTION_ID, PROJECT_REMOVE_ACTION_ID):
             self._register(action_id, "Manage conversation project", lambda payload, identity=action_id: self._change_project(identity, payload), access=CapabilityAccess.DESTRUCTIVE if action_id == PROJECT_REMOVE_ACTION_ID else CapabilityAccess.WRITE)
         self._register(PROJECT_THREAD_START_ACTION_ID, "Start project thread", self._start_project_thread)
+        self._register(PROJECT_MEMORY_ACTION_ID, "Edit project memory", self._edit_project_memory)
         self._register(CONVERSATION_SECTION_ACTION_ID, "Move conversation to section", self._set_conversation_section)
         self._register(CONVERSATION_WORKSPACE_ACTION_ID, "Set conversation folder", self._set_conversation_workspace)
         self._register(CONVERSATION_UNREAD_ACTION_ID, "Mark conversation unread", self._set_conversation_unread)
@@ -3917,6 +3919,43 @@ class AppActionRuntime:
             inverse=CONVERSATION_UNPIN_ACTION_ID,
             message="Chat pinned.",
         )
+
+    def _project_for_invocation(self, arguments: dict[str, Any], context: AppActionContext) -> str:
+        """The project an action means: project_id, else the project of the chat it runs in."""
+        service = self._conversation_service()
+        parent = str(context.invocation_conversation_id or "")
+        project_id = str(arguments.get("project_id") or "")
+        if not project_id and parent.startswith("pjc_"):
+            project_id = parent[4:]
+        if not project_id and parent:
+            project_id = next((row.get("projectId") for row in service.list_view() if parent in (row.get("id"), row.get("thread_id"))), "") or ""
+        if not project_id or project_id not in {row["id"] for row in service.projects()}:
+            raise ValueError("Change project memory from a project's chat, or give project_id.")
+        return project_id
+
+    def _edit_project_memory(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Claude's project memory: one MEMORY.md per project, kept beside the project, never the app's own memory."""
+        from datetime import datetime, timezone
+        from agent.conversations.project_workspace import default_workspace
+
+        arguments = dict(payload.get("arguments") or {})
+        context = AppActionContext.model_validate(payload.get("context"))
+        project_id = self._project_for_invocation(arguments, context)
+        workspace = default_workspace()
+        if arguments.get("text") is not None:
+            memory = workspace.save_memory(project_id, str(arguments.get("text") or ""))
+            message = "Updated this project's MEMORY.md."
+        else:
+            note = " ".join(str(arguments.get("note") or "").split())
+            if not note:
+                raise ValueError("Say what to add to the project's memory (note), or give the whole file (text).")
+            current = workspace.memory(project_id)["text"].rstrip("\n")
+            line = f"- {datetime.now(timezone.utc).date().isoformat()}: {note[:2000]}"
+            memory = workspace.save_memory(project_id, (current + "\n" if current else "# Project memory\n\n") + line + "\n")
+            message = "Added a note to this project's MEMORY.md."
+        return {"changed": True, "target_kind": "project", "target_id": project_id, "target_revision": 0,
+                "memory": {"size": memory["size"], "limit": memory["limit"], "state": memory["state"], "updated_at": memory["updated_at"]},
+                "message": message}
 
     def _start_project_thread(self, payload: dict[str, Any]) -> dict[str, Any]:
         """A project's main chat (its coordinator) hands one task to a new thread.
@@ -5155,6 +5194,7 @@ class AppActionRuntime:
             (PROJECT_CREATE_ACTION_ID, 'Create project', 'Create a project: a home chat plus threads that share its instructions, context and memory.', False, False, 'none', {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, **_PROJECT_FIELDS}),
             (PROJECT_UPDATE_ACTION_ID, 'Update project', 'Change a project: name, icon, goal, instructions, context, models, notifications, environment, memory, pin, pause or archive.', False, False, 'none', {'project_id': {'type': 'string', 'maxLength': 80}, 'target_revision': {'type': 'integer'}, 'patch': {'type': 'object', 'minProperties': 1, 'additionalProperties': False, 'properties': {'name': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'pinned': {'type': 'boolean'}, **_PROJECT_FIELDS}}}),
             (PROJECT_THREAD_START_ACTION_ID, 'Start a project thread', 'From a project\'s main chat, start a thread that works on one task on its own. Vellum sends the task to the new thread at once.', False, False, 'none', {'project_id': {'type': 'string', 'maxLength': 80}, 'title': {'type': 'string', 'minLength': 1, 'maxLength': 80}, 'task': {'type': 'string', 'minLength': 1, 'maxLength': 20000}}),
+            (PROJECT_MEMORY_ACTION_ID, 'Edit project memory', "Change this project's MEMORY.md (the notes every thread of the project reads). Never write a MEMORY.md file with file tools for this. note adds one line; text replaces the whole file (read the current file in the project prompt first). project_id defaults to the project of the chat this runs in.", False, False, 'none', {'project_id': {'type': 'string', 'maxLength': 80}, 'note': {'type': 'string', 'minLength': 1, 'maxLength': 2000}, 'text': {'type': 'string', 'maxLength': 32000}}),
             (CONVERSATION_SECTION_ACTION_ID, 'Move chat to a section', 'Put a chat in one of the sidebar sections the user made, or take it out (section_id null).', True, False, 'none', {'conversation_id': {'type': 'string'}, 'section_id': {'type': ['string', 'null'], 'maxLength': 40}, 'target_revision': {'type': 'integer'}, **reference}),
             (CONVERSATION_WORKSPACE_ACTION_ID, 'Set chat folder', 'Choose the folder a chat works in (its commands and coding agents run there) and where it runs: local or machine:<id>. add_folder / remove_folder give its coding agents more folders.', True, False, 'none', {'conversation_id': {'type': 'string'}, 'folder': {'type': 'string', 'maxLength': 1024}, 'add_folder': {'type': 'string', 'maxLength': 1024}, 'remove_folder': {'type': 'string', 'maxLength': 1024}, 'environment': {'type': 'string', 'maxLength': 60}, 'target_revision': {'type': 'integer'}, **reference}),
             (CONVERSATION_UNREAD_ACTION_ID, 'Mark chat unread', 'Mark a chat unread (blue dot in the sidebar) or read.', True, True, 'none', {'conversation_id': {'type': 'string'}, 'unread': {'type': 'boolean'}, 'target_revision': {'type': 'integer'}, **reference}),

@@ -78,7 +78,7 @@ def _clean_up(action: str, rows: list[dict], *, query: str, older_than_days: int
 
 
 @tool
-def vellum_chats(action: Literal["list", "archive", "delete", "create_project", "move_to_project", "start_thread"] = "list", name: str = "",
+def vellum_chats(action: Literal["list", "archive", "delete", "create_project", "move_to_project", "start_thread", "project_memory"] = "list", name: str = "",
                  query: str = "", conversation_id: str = "", limit: int = 20, offset: int = 0, older_than_days: int = 0,
                  conversation_ids: list[str] | None = None, include_archived: bool = False,
                  include_pinned: bool = False, task: str = "") -> str:
@@ -102,6 +102,10 @@ def vellum_chats(action: Literal["list", "archive", "delete", "create_project", 
     works on one task on its own: name is its short title, task is the full request
     the thread receives as its first message, with everything it needs to know. Start
     one thread per independent task; several calls run in parallel.
+    action='project_memory' (in a project's main chat or threads) changes that project's
+    MEMORY.md, the notes every thread reads: task is the note to add. To rewrite or
+    remove notes, give the whole new file as task and name='replace'. This is the only
+    way to change project memory: never write a MEMORY.md file with file tools.
     """
     from agent.tools.app_actions import app_action
 
@@ -110,6 +114,11 @@ def vellum_chats(action: Literal["list", "archive", "delete", "create_project", 
             return json.dumps({"ok": False, "error": "Give the thread's task: the full request it should work on."})
         return app_action.invoke({"operation": "execute", "action_id": "project.thread.start",
                                   "arguments": {"title": " ".join(name.split())[:80] or "New task", "task": task.strip()}})
+    if action == "project_memory":
+        if not task.strip() and name != "replace":
+            return json.dumps({"ok": False, "error": "Give the note to add as task, or name='replace' with the whole file."})
+        arguments = {"text": task} if name == "replace" else {"note": task.strip()}
+        return app_action.invoke({"operation": "execute", "action_id": "project.memory.edit", "arguments": arguments})
     lifecycle = _lifecycle()
     projects = lifecycle.projects()
     names = {project["id"]: project["name"] for project in projects}

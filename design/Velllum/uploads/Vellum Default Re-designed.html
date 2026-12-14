@@ -1241,6 +1241,17 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .pj-count{align-self:flex-end;color:var(--dim);font-size:12px}
 .pj-select{min-width:240px}
 .pj-saved{color:var(--dim);font-size:12.5px;margin-top:10px}
+.pj-mem-pane{display:flex;flex-direction:column;min-height:100%;gap:4px}
+.pj-mem-sub{margin:14px 0 6px;font-size:.875rem}
+.pj-mem-file{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;border-radius:10px;background:var(--hover);color:var(--txt);font:inherit;font-size:.875rem;text-align:left;cursor:pointer}
+.pj-mem-file:hover{background:var(--hover2,var(--hover))}.pj-mem-name{text-decoration:underline;text-underline-offset:3px}
+.pj-mem-back{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;border:0;background:none;color:var(--txt2);font:inherit;font-size:.875rem;padding:4px 0;cursor:pointer}.pj-mem-back:hover{color:var(--txt)}
+.pj-mem-meta{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:8px 0;font-size:.8125rem}.pj-mem-meta b{font-size:.875rem}.pj-mem-edit{margin-left:auto}
+.pj-mem-bar{width:60px;height:3px;border-radius:2px;background:var(--line2);overflow:hidden}.pj-mem-bar i{display:block;height:100%;background:#3b82f6}.pj-mem-bar.warn i{background:#e0a030}
+.pj-mem-doc{flex:1;font-size:.875rem;overflow:auto}
+.pj-mem-ask{position:sticky;bottom:0;display:flex;align-items:center;gap:8px;margin-top:auto;padding:6px 6px 6px 16px;border:1px solid var(--line2);border-radius:999px;background:var(--surface,var(--bg2))}
+.pj-mem-ask input{flex:1;border:0;background:none;color:var(--txt);font:inherit;font-size:.875rem;outline:none;height:32px}
+.pj-mem-send{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:50%;background:var(--hover2,var(--hover));color:var(--txt);cursor:pointer}.pj-mem-send:disabled{opacity:.5;cursor:default}
 .pj-mem-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pj-row-end{display:flex;justify-content:flex-end;margin-top:8px}
 .pj-ask.inline{margin:6px 0 0}
@@ -8392,28 +8403,46 @@ const ProjectIconPicker = ({value, onChange}) => {
     {open && <div className="pj-icon-grid" role="listbox" aria-label="Project icon">{PROJECT_ICON_NAMES.map(n => <button key={n} type="button" role="option" aria-selected={n === value} aria-label={n} className={n === value ? 'on' : ''} onClick={() => { setOpen(false); if (n !== value) onChange(n); }}><ProjectIcon name={n}/></button>)}</div>}</span>;
 };
 
+// Claude's project Memory tab: Auto memory, the project's MEMORY.md (click to read it, with its size against the limit),
+// and a box that asks Vellum to change it. Vellum edits that project's own MEMORY.md, never its global memory.
 const ProjectMemoryPane = ({project, onSave, onAsk}) => {
   const api = window.VellumApi.projects;
   const [memory, setMemory] = useState(null), [text, setText] = useState(''), [ask, setAsk] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  useEffect(() => { let live = true; api.memory(project.id).then(m => { if (live) { setMemory(m); setText(m.text); } }, e => live && setError(e.message || 'Couldn’t load project memory.')); return () => { live = false; }; }, [project.id]);
+  const [viewing, setViewing] = useState(false), [editing, setEditing] = useState(false);
+  const load = () => api.memory(project.id).then(m => { setMemory(m); setText(m.text); }, e => setError(e.message || 'Couldn’t load project memory.'));
+  useEffect(() => { load(); }, [project.id]);
   const locked = project.paused || project.archived;
-  const write = async () => { setBusy(true); setError(''); try { const m = await api.saveMemory(project.id, text); setMemory(m); setText(m.text); } catch (e) { setError(e.message || 'Couldn’t save project memory.'); } finally { setBusy(false); } };
+  const write = async () => { setBusy(true); setError(''); try { const m = await api.saveMemory(project.id, text); setMemory(m); setText(m.text); setEditing(false); } catch (e) { setError(e.message || 'Couldn’t save project memory.'); } finally { setBusy(false); } };
   const kb = n => Math.round((n || 0) / 102.4) / 10;
-  return <React.Fragment>
+  const updated = memory?.updated_at ? 'Updated ' + projectDate(memory.updated_at).toLowerCase().replace(/^(\d)/, 'on $1') : 'Not written yet';
+  const send = e => { e.preventDefault(); const v = ask.trim(); if (!v || locked) return;
+    onAsk("Change this project's MEMORY.md (use vellum_chats action='project_memory'; do not write any file): " + v); setAsk(''); };
+  const askBox = <form className="pj-mem-ask" onSubmit={send}>
+    <input aria-label="Tell Vellum what to change or remove" placeholder={viewing ? 'Tell Vellum what to change or remove' : 'Note that releases go out on Tuesdays'} value={ask} disabled={locked} onChange={e => setAsk(e.target.value)}/>
+    <button type="submit" className="pj-mem-send" aria-label="Send" disabled={locked || !ask.trim()}><IcArrowUp size={15}/></button></form>;
+  const Md = window.VellumUI?.AnswerMarkdown;
+  if (viewing) return <div className="pj-mem-pane">
+    <button type="button" className="pj-mem-back" onClick={() => { setViewing(false); setEditing(false); setText(memory?.text || ''); }}><span style={{display:"inline-flex",transform:"rotate(180deg)"}}><IcChevR size={14}/></span>Memory</button>
+    <div className="pj-mem-meta"><b>MEMORY.md</b><span className="pj-dim">{updated}</span>
+      {memory && <span className={'pj-mem-bar' + (memory.state !== 'ok' ? ' warn' : '')} aria-hidden="true"><i style={{width:Math.min(100, (memory.size / memory.limit) * 100) + '%'}}/></span>}
+      {memory && <span className="pj-dim">{kb(memory.size)} KB of {kb(memory.limit)} KB</span>}
+      {!locked && <button type="button" className="pj-btn ghost pj-mem-edit" onClick={() => editing ? write() : setEditing(true)} disabled={busy || (editing && text === memory?.text)}>{editing ? (busy ? 'Saving…' : 'Save') : 'Edit'}</button>}
+      {editing && <button type="button" className="pj-btn ghost" onClick={() => { setEditing(false); setText(memory?.text || ''); }}>Cancel</button>}</div>
+    {memory?.state === 'over' && <p className="pj-dim warn">Past the limit, threads may skip the rest. Move notes threads rarely need out.</p>}
+    <div className="pj-mem-doc">{editing ? <textarea className="pj-textarea tall mono" rows={14} value={text} onChange={e => setText(e.target.value)} autoFocus/>
+      : memory?.text?.trim() ? (Md ? <Md text={memory.text}/> : <pre>{memory.text}</pre>) : <p className="pj-dim">No memory yet. Vellum adds notes while working in this project.</p>}</div>
+    {error && <p className="project-create-error" role="alert">{error}</p>}
+    {askBox}
+  </div>;
+  return <div className="pj-mem-pane">
     <div className="pj-set-row"><div><b>Auto memory</b><p>Notes Vellum writes itself as it works in this project.</p></div><ProjectSwitch label="Auto memory" on={project.auto_memory !== false} onChange={value => onSave({auto_memory: value})}/></div>
     <div className="pj-set-row"><div><b>Memory sharing</b><p>{project.memory === 'project-only' ? 'Threads here only use this project’s memory.' : 'Threads here can also use what Vellum knows about you.'}</p></div><window.VellumUI.VSelect className="pj-select" ariaLabel="Memory sharing" value={project.memory || 'default'} options={[{value:'default', label:'Default'}, {value:'project-only', label:'Project only'}]} onValueChange={value => onSave({memory: value})}/></div>
-    <div className="pj-set-block"><div className="pj-mem-head"><b>MEMORY.md</b>{memory && <span className={'pj-dim' + (memory.state !== 'ok' ? ' warn' : '')}>{kb(memory.size)} KB of {kb(memory.limit)} KB{memory.state === 'almost' ? ' · Almost full' : memory.state === 'over' ? ' · Over limit' : ''}</span>}</div>
-      <p>Every thread reads this file. {memory?.state === 'over' ? 'Past the limit, threads may skip the rest of it: move notes a thread rarely needs, like logs and finished work, out.' : ''}</p>
-      {!memory && !error ? <p className="pj-dim">Loading…</p> : <textarea className="pj-textarea tall mono" rows={9} disabled={locked} value={text} placeholder="No memory yet. Vellum adds notes while working in this project." onChange={e => setText(e.target.value)}/>}
-      <div className="pj-row-end"><button type="button" className="pj-btn" disabled={locked || busy || !memory || text === memory.text} onClick={write}>{busy ? 'Saving…' : 'Save memory'}</button></div>
-      {locked && <p className="pj-dim">You can’t change memory while this project is {project.paused ? 'paused' : 'archived'}.</p>}
-    </div>
-    <form className="pj-set-block" onSubmit={e => { e.preventDefault(); if (ask.trim() && !locked) { onAsk('Update this project\'s memory (MEMORY.md): ' + ask.trim()); setAsk(''); } }}>
-      <b>Tell Vellum what to change or remove</b>
-      <div className="pj-ask inline"><input aria-label="Tell Vellum what to change in memory" placeholder="Note that releases go out on Tuesdays" value={ask} disabled={locked} onChange={e => setAsk(e.target.value)}/><button type="submit" className="pj-btn" disabled={!ask.trim() || locked}>Send to a thread</button></div>
-    </form>
+    <b className="pj-mem-sub">Read every thread</b>
+    <button type="button" className="pj-mem-file" onClick={() => setViewing(true)}><span className="pj-mem-name">MEMORY.md</span><span className="pj-dim">Project: {project.name}</span><span className="pj-dim">{memory ? updated : 'Loading…'}</span></button>
+    {locked && <p className="pj-dim">You can’t change memory while this project is {project.paused ? 'paused' : 'archived'}.</p>}
     {error && <p className="project-create-error" role="alert">{error}</p>}
-  </React.Fragment>;
+    {askBox}
+  </div>;
 };
 
 // Add a GitHub repository to every thread: searchable list of the account's repositories.
