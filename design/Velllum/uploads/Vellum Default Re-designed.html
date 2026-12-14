@@ -1314,7 +1314,10 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .pj-caret{display:flex;transition:transform .15s}
 .pj-caret.shut{transform:rotate(-90deg)}
 .pj-trow{display:flex;align-items:flex-start;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:10px;background:none;color:var(--txt2);font:inherit;text-align:left;cursor:pointer}
-.pj-trow:hover{background:var(--hover)}
+.pj-trow:hover,.pj-trow.menu-open{background:var(--hover)}
+.pj-trow{position:relative;align-items:center}.pj-trow-more{display:grid;place-items:center;width:24px;height:24px;flex:0 0 24px;border:0;border-radius:6px;background:none;color:var(--dim);opacity:0;cursor:pointer}
+.pj-trow:hover .pj-trow-more,.pj-trow.menu-open .pj-trow-more,.pj-trow:focus-within .pj-trow-more{opacity:1}.pj-trow-more:hover{background:var(--hover2,var(--hover));color:var(--txt2)}
+.pj-trow:hover .pj-trow-time,.pj-trow.menu-open .pj-trow-time{display:none}
 .pj-trow-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .pj-trow-title{display:flex;align-items:center;gap:6px;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-trow-sub{color:var(--dim);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -2448,6 +2451,9 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-menu-sep{height:1px;background:var(--line);margin:4px 6px}
 .cc-menu-head{font-size:.6875rem;color:var(--dim);padding:6px 8px 2px}
 .cc-menu-search{padding:2px 2px 4px}
+.cc-reply-ask{margin:2px 0 10px;color:var(--txt2);font-size:.8125rem;line-height:1.4}.cc-reply-ask span{color:var(--dim)}
+.cc-reply-box{position:relative}.cc-reply-box input{width:100%;height:34px;border:1px solid var(--line2);border-radius:9px;background:var(--hover);color:var(--txt);font:inherit;font-size:.8125rem;padding:0 30px 0 10px;outline:none}
+.cc-reply-box input:focus{border-color:#3b82f6}.cc-reply-enter{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:.8125rem}
 .cc-menu{padding:6px}.cc-menu-item{min-height:36px;padding:6px 10px;gap:10px;font-size:.875rem}.cc-menu-text small{font-size:.75rem;margin-top:1px}.cc-menu-sep{margin:6px 8px}.cc-menu-head{padding:8px 10px 4px}
 .cc-model-wrap .drop-item{padding:9px 14px;font-size:13.5px}
 .cc-menu-search input{height:34px;font-size:.875rem;width:100%;height:30px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--txt2);font:inherit;font-size:.8125rem;padding:0 6px;outline:none}
@@ -4555,7 +4561,7 @@ const CcIc = {
   chevR: p => <CcSvg {...p}><path d="M8 6.5l3.5 3.5L8 13.5"/></CcSvg>,
   external: p => <CcSvg {...p}><path d="M7 13l6-6M8.5 7H13v4.5"/></CcSvg>,
   check: p => <CcSvg {...p}><path d="M4.5 10.5l3.5 3.5 7.5-8"/></CcSvg>,
-  pin: p => <CcSvg {...p}><path d="M12.25 3.25l4.5 4.5-2.5.75-3 3 .25 3.5-1.5 1.5-3-3-3.5 3.5M7 10.5L9.5 8l.75-2.25z"/></CcSvg>,
+  pin: p => <CcSvg {...p}><g transform="scale(.8333)"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></g></CcSvg>,
   pr: p => <CcSvg {...p}><circle cx="5.5" cy="5" r="1.75"/><circle cx="5.5" cy="15" r="1.75"/><circle cx="14.5" cy="15" r="1.75"/><path d="M5.5 6.75v6.5M14.5 13.25V8.5a2 2 0 0 0-2-2H9.5M11 5l-1.5 1.5L11 8"/></CcSvg>,
   archive: p => <CcSvg {...p}><rect x="3" y="4" width="14" height="3.5" rx="1"/><path d="M4.5 7.5v7c0 .83.67 1.5 1.5 1.5h8c.83 0 1.5-.67 1.5-1.5v-7M8.25 10.5h3.5"/></CcSvg>,
   trash: p => <CcSvg {...p}><path d="M4 5.75h12M8 5.75V4.5h4v1.25M5.5 5.75l.75 10h7.5l.75-10"/></CcSvg>,
@@ -4760,6 +4766,25 @@ const ccDropAt = (item, x, y) => {
 };
 // Sessions in a hover card drag like sidebar rows: the sidebar registers where drops go, and the card closes as the drag starts.
 const ccSidebarDrop = {current:null};
+const ccReplyTo = {current:null};
+const CcReplyCard = ({fly, chat}) => {
+  const [text, setText] = useState(''), [sending, setSending] = useState(false);
+  useEffect(() => setText(''), [chat?.id]);
+  if (!chat) return null;
+  const asked = projectSnippet(chat);
+  const send = async () => {
+    const value = text.trim(); if (!value || sending) return;
+    setSending(true);
+    try { await ccReplyTo.current?.(chat.id, value); setText(''); fly.close(); }
+    finally { setSending(false); }
+  };
+  return <CcFly fly={fly} title={chat.title || 'New session'} strong>
+    <p className="cc-reply-ask"><span>Vellum asked</span> · {asked || 'It’s waiting for your reply.'}</p>
+    <div className="cc-reply-box"><input placeholder="Reply to Vellum…" value={text} disabled={sending} onChange={e => setText(e.target.value)}
+      onFocus={() => fly.flyBind.onMouseEnter()} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === 'Escape') fly.close(); }}/>
+      <span className="cc-reply-enter" aria-hidden="true">↵</span></div>
+  </CcFly>;
+};
 const ccFlyDrag = chat => ccDragProps({kind:'chat', id:chat.id, label:chat.title || 'New session'}, (item, over) => ccSidebarDrop.current?.(item, over), () => ccFlyShared.current?.close?.(true));
 const ccDragProps = (item, onDrop, onStart) => ({
   onPointerDown: e => {
@@ -4870,6 +4895,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   const [groups, setGroups] = useState(() => ccPref('groups', {pinned:true, sections:true, folders:true}));
   const toggleGroup = key => setGroups(g => { const next = {...g, [key]:!g[key]}; ccSavePref('groups', next); return next; });
   const [openFolders, setOpenFolders] = useState(() => ccPref('open-folders', {}));
+  const [replyChat, setReplyChat] = useState(null);
+  const replyFly = useCcHoverFly(true);
   const [folderGroup, setFolderGroup] = useState(() => ccPref('folder-group', 'folder'));
   const [folderSort, setFolderSort] = useState(() => ccPref('folder-sort', 'custom'));
   const [folderShow, setFolderShow] = useState(() => ccPref('folder-show', 'all'));
@@ -4956,12 +4983,14 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {label:'Delete', danger:true, shortcut:'Backspace', onClick:async () => { if (await ccConfirm({title:'Delete chat?', body:'This chat will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onChatAction?.(chat.id, 'delete'); }},
   ];
   const chatRow = (chat, indent = 0, noMenu = false) => {
+    const waits = ccWaiting(chat) && renamingId !== chat.id;
+    const replyHover = waits ? {onMouseEnter:e => { setReplyChat(chat); replyFly.bind.onMouseEnter(e); }, onMouseLeave:replyFly.bind.onMouseLeave} : {};
     return <CcRow key={chat.id} indent={indent} active={view === 'chat' && chat.id === activeChatId} dot={ccWaiting(chat)} className="cc-session"
       label={renamingId === chat.id ? <input className="cc-rename" autoFocus defaultValue={chat.title} onClick={e => e.stopPropagation()} onBlur={e => onRename(chat.id, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') onRename(chat.id, e.target.value); if (e.key === 'Escape') onRename(chat.id, chat.title); }}/> : chat.title || 'New session'}
       onClick={() => onOpenChat(chat.id)} onDoubleClick={() => onChatAction?.(chat.id, 'rename')}
       dragProps={renamingId === chat.id ? undefined : ccDragProps({kind:'chat', id:chat.id, label:chat.title || 'New session'}, onDrop)}
       menuOpen={menu?.key === 'chat:' + chat.id}
-      hoverBind={{onContextMenu:e => { e.preventDefault(); setMenu({key:'chat:' + chat.id, anchor:ccPoint(e), items:sessionMenu(chat)}); }}}
+      hoverBind={{...replyHover, onContextMenu:e => { e.preventDefault(); replyFly.close(); setMenu({key:'chat:' + chat.id, anchor:ccPoint(e), items:sessionMenu(chat)}); }}}
       actions={noMenu ? null : <CcIconBtn label={'Options for ' + (chat.title || 'session')} pressed={menu?.key === 'chat:' + chat.id} onClick={e => setMenu({key:'chat:' + chat.id, anchor:e.currentTarget, items:sessionMenu(chat)})}><CcIc.dots size={16}/></CcIconBtn>}/>;
   };
   const moveSection = (section, by) => { const i = sidebar.sections.findIndex(x => x.id === section.id); ccChange('sidebar.section.update', {section_id:section.id, index:Math.max(0, Math.min(sidebar.sections.length - 1, i + by))}).catch(e => onToast(e.message)); };
@@ -5047,6 +5076,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   const showPinned = pinnedChats.length > 0 || pinnedProjects.length > 0 || dragKind === 'chat';
   return <div className={'cc-nav' + (dragKind ? ' dragging-' + dragKind : '')}>
     <CcDragGhost/>
+    <CcReplyCard fly={replyFly} chat={replyChat && (live.find(c => c.id === replyChat.id) || replyChat)}/>
     {showPinned && <CcGroup label="Pinned" menuOpen={menu?.key === 'pinned'} onMenu={anchor => setMenu({key:'pinned', anchor})} open={groups.pinned !== false || dragKind === 'chat'} onToggle={() => toggleGroup('pinned')} drop="pinned" accept="chat"
       peek={{noun:'item', items:[...pinnedProjects.map(p => ({key:'p' + p.id, icon:<CcIc.feather size={15}/>, label:p.name, onClick:() => onOpenProject(p.id)})),
         ...pinnedChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))]}}
@@ -7982,6 +8012,16 @@ const projectCoordinatorId = projectId => PROJECT_COORDINATOR_PREFIX + projectId
 const isProjectCoordinator = chat => String(chat?.id || '').startsWith(PROJECT_COORDINATOR_PREFIX);
 const projectThreadState = chat => chat.archived ? 'done' : (chat.messages || []).some(m => m.streaming) ? 'working' : 'waiting';
 const PROJECT_THREAD_GROUPS = [['waiting', 'Waiting on you'], ['working', 'Working'], ['done', 'Done']];
+// Claude's thread list: grouped by status (Needs you, Working, Idle, Resolved) or by date, sorted by last activity,
+// name or date created; "Open threads" hides resolved ones.
+const pjStatus = c => c.archived ? 'resolved' : (c.messages || []).some(m => m.streaming) ? 'working' : ccWaiting(c) ? 'needs' : 'idle';
+const PJ_STATUS_GROUPS = [['needs', 'Needs you'], ['working', 'Working'], ['idle', 'Idle'], ['resolved', 'Resolved']];
+const pjDateGroup = c => {
+  const t = Date.parse(c.updated_at || c.created_at || '') || 0, day = new Date(); day.setHours(0, 0, 0, 0);
+  const d = (day - t) / 86400000;
+  return t >= +day ? 'today' : d <= 1 ? 'yesterday' : d <= 7 ? 'week' : d <= 30 ? 'month' : 'older';
+};
+const PJ_DATE_GROUPS = [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Previous 7 days'], ['month', 'Previous 30 days'], ['older', 'Older']];
 const projectSnippet = chat => { const last = [...(chat.messages || [])].reverse().find(m => m.role === 'assistant' && m.text); return String(last?.text || chat.preview || chat.snippet || '').replace(/[#*_`>\[\]]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 140); };
 const ProjectThreadIcon = ({state}) => <span className={'pj-ts ' + state} aria-label={state === 'working' ? 'Working' : state === 'done' ? 'Done' : 'Waiting on you'}>{state === 'done' && <IcCheck size={10}/>}</span>;
 const PROJECT_NOTIFY_LEVELS = [
@@ -8012,6 +8052,9 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   const [panel, setPanel] = useState(() => window.innerWidth > 1100), [tab, setTab] = useState('threads'), [wide, setWide] = useState(false);
   const [openId, setOpenId] = useState(null), [query, setQuery] = useState(null), [filter, setFilter] = useState('all');
   const [collapsed, setCollapsed] = useState({}), [pop, setPop] = useState(null), [renaming, setRenaming] = useState(null);
+  const [view, setView] = useState(() => ({sort:'activity', group:'status', show:'open', ...ccPref('project-thread-view', {})}));
+  const setViewPref = patch => setView(v => { const next = {...v, ...patch}; ccSavePref('project-thread-view', next); return next; });
+  const [tmenu, setTmenu] = useState(null);
   const endRef = useRef(null);
   const msgs = coordinator?.messages || [];
   const busy = msgs.some(m => m.streaming);
@@ -8020,9 +8063,15 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   useEffect(() => { if (project.thread_model && project.thread_model !== model && models.some(m => (m.id || m) === project.thread_model)) setModel(project.thread_model); }, [project.id]);
   const locked = project.paused || project.archived;
   const openThread = id => { setPanel(true); setTab('threads'); setOpenId(id); if (id !== 'new') onLoadThread(id); };
-  const sorted = [...threads].sort((a, b) => (b.pinned - a.pinned) || ((Date.parse(b.updated_at || '') || 0) - (Date.parse(a.updated_at || '') || 0)));
+  const byView = view.sort === 'name' ? (a, b) => (a.title || '').localeCompare(b.title || '')
+    : view.sort === 'created' ? (a, b) => (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0)
+    : (a, b) => (Date.parse(b.updated_at || b.created_at || '') || 0) - (Date.parse(a.updated_at || a.created_at || '') || 0);
+  const sorted = [...threads].sort((a, b) => (b.pinned - a.pinned) || byView(a, b));
   const needle = (query || '').trim().toLowerCase();
-  const shown = sorted.filter(c => (filter === 'all' || projectThreadState(c) === filter) && (!needle || (c.title || '').toLowerCase().includes(needle)));
+  const shown = sorted.filter(c => (view.show === 'all' || !c.archived) && (!needle || (c.title || '').toLowerCase().includes(needle)));
+  const listGroups = view.group === 'none' ? [['all', 'Threads', () => true]]
+    : view.group === 'date' ? PJ_DATE_GROUPS.map(([id, label]) => [id, label, c => pjDateGroup(c) === id])
+    : PJ_STATUS_GROUPS.map(([id, label]) => [id, label, c => pjStatus(c) === id]);
   const open = openId && openId !== 'new' ? threads.find(c => c.id === openId) : null;
   const index = open ? sorted.findIndex(c => c.id === open.id) : -1;
   const files = (project.sources || []).filter(item => item.kind === 'file'), links = (project.sources || []).filter(item => item.kind !== 'file');
@@ -8031,14 +8080,43 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   const [drag, setDrag] = useState(false);
   const firstAt = msgs.find(m => messageTime(m)) ? messageTime(msgs.find(m => messageTime(m))) : '';
   const welcomeAt = project.created_at || firstAt || new Date().toISOString();
-  const threadMenu = (event, chat) => setPop({anchor: event.currentTarget, rows: [
-    ['Previous thread', () => openThread(sorted[index - 1].id), {disabled: index <= 0}],
-    ['Next thread', () => openThread(sorted[index + 1].id), {disabled: index < 0 || index >= sorted.length - 1}], '-',
-    ['Open as a full chat', () => onThreadAction(chat.id, 'open')],
-    ['Rename', () => setRenaming(chat.title || '')],
-    [chat.pinned ? 'Unpin from project' : 'Pin to project', () => onThreadAction(chat.id, chat.pinned ? 'unpin' : 'pin')],
-    [chat.archived ? 'Reopen' : 'Resolve', () => onThreadAction(chat.id, chat.archived ? 'reopen' : 'resolve')], '-',
-    ['Delete', () => { setOpenId(null); onThreadAction(chat.id, 'delete'); }, {danger: true}]]});
+  const shareThread = async (chat, copy) => {
+    try {
+      const receipt = await window.VellumApi.appActions.dispatch({request_id:'pj_' + crypto.randomUUID(), action_id:'conversation.share', arguments:{conversation_id:chat.id}}, {source:'ui'});
+      if (receipt.status !== 'applied') throw new Error(receipt.message || 'That thread couldn’t be shared.');
+      const link = receipt.result?.share?.url || receipt.result?.share?.path || '';
+      if (copy && link) await navigator.clipboard.writeText(link);
+      window.dispatchEvent(new CustomEvent('vellum:toast', {detail:{text:copy ? (link ? 'Link copied to clipboard.' : 'No link to copy yet.') : (receipt.result?.message || 'Thread shared.')}}));
+    } catch (error) { window.dispatchEvent(new CustomEvent('vellum:toast', {detail:{text:error.message}})); }
+  };
+  const threadItems = chat => {
+    const at = sorted.findIndex(c => c.id === chat.id);
+    return [
+      {label:'Previous thread', shortcut:'Alt+Up', disabled:at <= 0, onClick:() => openThread(sorted[at - 1].id)},
+      {label:'Next thread', shortcut:'Alt+Down', disabled:at < 0 || at >= sorted.length - 1, onClick:() => openThread(sorted[at + 1].id)},
+      {sep:true},
+      {label:'Open as a full chat', onClick:() => onThreadAction(chat.id, 'open')},
+      {label:'Share', subWidth:200, sub:[{label:'Share link', onClick:() => shareThread(chat, false)}, {label:'Copy link', shortcut:'Ctrl+L', onClick:() => shareThread(chat, true)}]},
+      {sep:true},
+      {label:'Rename', onClick:() => { if (openId !== chat.id) openThread(chat.id); setRenaming(chat.title || ''); }},
+      {label:chat.pinned ? 'Unpin from project' : 'Pin to project', onClick:() => onThreadAction(chat.id, chat.pinned ? 'unpin' : 'pin')},
+      {label:chat.archived ? 'Reopen' : 'Resolve', shortcut:'Ctrl+Alt+Enter', onClick:() => onThreadAction(chat.id, chat.archived ? 'reopen' : 'resolve')},
+      {sep:true},
+      {label:'Delete', danger:true, onClick:() => { if (openId === chat.id) setOpenId(null); onThreadAction(chat.id, 'delete'); }},
+    ];
+  };
+  const threadMenu = (event, chat) => setTmenu({anchor:event.currentTarget, chat});
+  // Claude's thread shortcuts while a thread is open.
+  useEffect(() => {
+    if (!open) return;
+    const key = e => {
+      if (e.altKey && !e.ctrlKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { const j = index + (e.key === 'ArrowUp' ? -1 : 1); if (sorted[j]) { e.preventDefault(); openThread(sorted[j].id); } }
+      else if (e.ctrlKey && e.altKey && e.key === 'Enter') { e.preventDefault(); onThreadAction(open.id, open.archived ? 'reopen' : 'resolve'); }
+      else if (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); shareThread(open, true); }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [open?.id, open?.archived, index, sorted.length]);
 
   const coordinatorTurn = m => {
     const started = (m.actionReceipts || []).filter(r => r.action_id === 'project.thread.start' && r.status === 'applied' && r.result?.thread);
@@ -8110,14 +8188,15 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
         <div className="pj-list-tools">
           {query !== null ? <input className="pj-search" autoFocus placeholder="Search threads" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.key === 'Escape' && setQuery(null)}/> : <span className="pj-head-gap"/>}
           <button type="button" className="tbtn" aria-label="Search threads" aria-pressed={query !== null} onClick={() => setQuery(q => q === null ? '' : null)}><IcSearch size={16}/></button>
-          <button type="button" className={'tbtn' + (filter !== 'all' ? ' active' : '')} aria-label="Filter threads" onClick={e => setPop({anchor: e.currentTarget, rows: [['All threads', () => setFilter('all')], ...PROJECT_THREAD_GROUPS.map(([id, label]) => [label, () => setFilter(id)])]})}><IcFilter size={16}/></button>
+          <button type="button" className={'tbtn' + (view.show === 'all' ? ' active' : '')} aria-label={view.show === 'all' ? 'View options' : 'View options, threads filtered'} data-tip="View options" onClick={e => setTmenu({anchor:e.currentTarget, view:true})}><IcFilter size={16}/></button>
         </div>
         {!shown.length && <div className="pj-empty">{threads.length ? 'No threads match.' : 'No threads yet. Ask in the main chat and Vellum starts threads here, or press + to start one yourself.'}</div>}
-        {PROJECT_THREAD_GROUPS.map(([id, label]) => { const rows = shown.filter(c => projectThreadState(c) === id); if (!rows.length) return null; return <section key={id} className="pj-group">
-          <button type="button" className="pj-group-head" aria-expanded={!collapsed[id]} onClick={() => setCollapsed(v => ({...v, [id]: !v[id]}))}>{label} · {rows.length}<span className={'pj-caret' + (collapsed[id] ? ' shut' : '')}><IcChevD size={12}/></span></button>
-          {!collapsed[id] && rows.map(c => <button key={c.id} type="button" className="pj-trow" onClick={() => openThread(c.id)}>
-            <ProjectThreadIcon state={id}/><span className="pj-trow-text"><span className="pj-trow-title">{c.title || 'Untitled thread'}{c.pinned && <IcPin size={11}/>}</span>{projectSnippet(c) && <span className="pj-trow-sub">{projectSnippet(c)}</span>}</span>
-            <span className="pj-trow-time">{projectDate(c.updated_at || c.created_at)}</span></button>)}
+        {listGroups.map(([id, label, inGroup]) => { const rows = shown.filter(inGroup); if (!rows.length) return null; return <section key={id} className="pj-group">
+          {view.group !== 'none' && <button type="button" className="pj-group-head" aria-expanded={!collapsed[id]} onClick={() => setCollapsed(v => ({...v, [id]: !v[id]}))}>{label} · {rows.length}<span className={'pj-caret' + (collapsed[id] ? ' shut' : '')}><IcChevD size={12}/></span></button>}
+          {!collapsed[id] && rows.map(c => <div key={c.id} role="button" tabIndex={0} className={'pj-trow' + (tmenu?.chat?.id === c.id ? ' menu-open' : '')} onClick={() => openThread(c.id)} onKeyDown={e => { if (e.key === 'Enter') openThread(c.id); }}>
+            <ProjectThreadIcon state={projectThreadState(c)}/><span className="pj-trow-text"><span className="pj-trow-title">{c.title || 'Untitled thread'}{c.pinned && <IcPin size={11}/>}</span>{projectSnippet(c) && <span className="pj-trow-sub">{projectSnippet(c)}</span>}</span>
+            <span className="pj-trow-time">{projectDate(c.updated_at || c.created_at)}</span>
+            <button type="button" className="pj-trow-more" aria-label={'Options for ' + (c.title || 'thread')} onClick={e => { e.stopPropagation(); setTmenu({anchor:e.currentTarget, chat:c}); }}><IcDots size={15}/></button></div>)}
         </section>; })}
       </div>}
       {tab === 'context' && <div className={'pj-context' + (drag ? ' drag' : '')} onDragOver={e => { if (e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); setDrag(true); } }} onDragLeave={() => setDrag(false)}
@@ -8126,17 +8205,27 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
           <button type="button" className="tbtn" aria-label="Add context" onClick={e => setPop({anchor: e.currentTarget, rows: [['Upload files', () => picker.pick('files')], ['Upload folder', () => picker.pick('folder-upload')], ['Add repository', () => picker.pick('repository')], ['Link local folder', () => picker.pick('folder')]]})}><IcPlus size={16}/></button>
         </div>
         {picker.inputs}
-        <div className="pj-ctx-cards">
-          <button type="button" className="pj-card" onClick={onInstructions}><b>Instructions</b><span>{project.instructions ? project.instructions.slice(0, 160) + (project.instructions.length > 160 ? '…' : '') : 'Tell Vellum how to work in this project.'}</span></button>
-          <button type="button" className="pj-card" onClick={() => onSettings('Memory')}><b>Memory</b><span>{project.auto_memory === false ? 'Auto memory is off.' : 'MEMORY.md: notes Vellum keeps while working here.'}</span></button>
-          <button type="button" className="pj-card" onClick={onScheduled}><b>Scheduled</b><span>{(() => { const n = automations.filter(a => (a.project_id || a.projectId) === project.id).length; return n ? n + ' scheduled task' + (n === 1 ? '' : 's') : 'Run a task in this project on a schedule.'; })()}</span></button>
-        </div>
+
         {(files.length || links.length) ? <div className="pj-files"><ContextList items={[...links, ...files]} projectId={project.id} onRemove={item => onRemoveContext(project.id, item)}/></div>
           : <div className="pj-dropzone"><IcUpload size={22}/><b>Drag files in</b><span>Vellum uses what’s here in every thread.</span><button type="button" className="pj-btn" onClick={() => picker.pick('files')}><IcUpload size={14}/>Upload files</button></div>}
         <footer className="pj-storage"><b>Project storage</b><span>{projectBytes(Math.max(0, PROJECT_STORAGE_LIMIT - used))} left</span><span className="pj-head-gap"/><span className="pj-meter"><i style={{width: Math.min(100, used / PROJECT_STORAGE_LIMIT * 100) + '%'}}/></span><span className="pj-info" data-tip="Files up to 10 MB each, 100 MB per project"><IcInfo size={14}/></span></footer>
       </div>}
     </aside>}
     {pop && <ProjectPopMenu anchor={pop.anchor} rows={pop.rows} onClose={() => setPop(null)}/>}
+    {tmenu?.chat && <CcMenu anchor={tmenu.anchor} align="end" width={250} items={threadItems(threads.find(c => c.id === tmenu.chat.id) || tmenu.chat)} onClose={() => setTmenu(null)}/>}
+    {tmenu?.view && <CcMenu anchor={tmenu.anchor} align="end" width={230} onClose={() => setTmenu(null)} items={[
+      {label:'Threads', value:view.show === 'all' ? 'All' : 'Open', sub:[
+        {label:'Open threads', check:view.show === 'open', onClick:() => setViewPref({show:'open'})},
+        {label:'All threads', hint:'Includes resolved', check:view.show === 'all', onClick:() => setViewPref({show:'all'})}]},
+      {label:'Group by', value:{status:'Status', date:'Date', none:'None'}[view.group], sub:[
+        {label:'Status', check:view.group === 'status', onClick:() => setViewPref({group:'status'})},
+        {label:'Date', check:view.group === 'date', onClick:() => setViewPref({group:'date'})},
+        {label:'None', check:view.group === 'none', onClick:() => setViewPref({group:'none'})}]},
+      {label:'Sort by', value:{activity:'Last activity', name:'Name', created:'Date created'}[view.sort], sub:[
+        {label:'Last activity', check:view.sort === 'activity', onClick:() => setViewPref({sort:'activity'})},
+        {label:'Name', check:view.sort === 'name', onClick:() => setViewPref({sort:'name'})},
+        {label:'Date created', check:view.sort === 'created', onClick:() => setViewPref({sort:'created'})}]},
+    ]}/>}
   </div>;
 };
 
@@ -13524,6 +13613,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     },
   };
 
+  useEffect(() => { const t = e => pushToast(e.detail?.text || ''); window.addEventListener('vellum:toast', t); return () => window.removeEventListener('vellum:toast', t); }, []);
+  ccReplyTo.current = (id, text) => sendMessage(text, [], {conversationId:id, background:true});
   const pushToast = value => {
     const next = typeof value === 'string' ? {message:value} : value;
     if (next?.confirmationReceipt) {
