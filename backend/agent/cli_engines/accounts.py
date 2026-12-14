@@ -117,6 +117,36 @@ def _checks_path() -> Path:
     return acp_registry.data_dir() / "account-status.json"
 
 
+# The context window each account model last reported (Claude Code, Codex and ACP agents say it during a turn),
+# so the picker and the context meter show the model's own size from then on.
+_windows_lock = threading.Lock()
+
+
+def _windows_path() -> Path:
+    return acp_registry.data_dir() / "account-context.json"
+
+
+def context_windows() -> dict[str, int]:
+    try:
+        data = json.loads(_windows_path().read_text(encoding="utf-8"))
+        return {str(k): int(v) for k, v in data.items() if int(v) > 0} if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def remember_context_window(model_id: str, window: int) -> None:
+    if not model_id or window <= 0:
+        return
+    with _windows_lock:
+        known = context_windows()
+        if known.get(model_id) == window:
+            return
+        known[model_id] = int(window)
+        path = _windows_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(known, indent=2), encoding="utf-8")
+
+
 def _read(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -433,13 +463,13 @@ def usable(instance: AccountInstance) -> bool:
 def picker_sources() -> list[dict[str, Any]]:
     """Every account that is on and installed, for the model picker, with the models left on. One that can't chat yet
     (signed out, say) has none and is shown with a way to connect it. No email leaves this."""
-    out = []
+    out, windows = [], context_windows()
     for instance in view().instances:
         models = [m for m in instance.models if not m.hidden] if usable(instance) else []
         if models or (instance.enabled and instance.installed and not usable(instance)):
             out.append({"value": f"cli:{instance.id}", "label": instance.name, "icon": instance.icon, "accent": instance.accent, "driver": instance.driver,
                         "can_sign_in": instance.can_sign_in and instance.auth.status != "authenticated",
-                        "models": [{"id": m.id, "label": m.name, "provider": f"cli:{instance.id}", "open_weights": False, "capabilities": ["tools"], "context": 0,
+                        "models": [{"id": m.id, "label": m.name, "provider": f"cli:{instance.id}", "open_weights": False, "capabilities": ["tools"], "context": windows.get(m.id, 0),
                                     "tier": "", "tool_calling_compatibility": "native", "efforts": [e.model_dump() for e in m.efforts], "default_effort": m.default_effort,
                                     "favorite": m.favorite, "legacy": m.legacy, "description": m.description} for m in models],
                         "default": next((m.id for m in models if m.is_default), models[0].id if models else "")})

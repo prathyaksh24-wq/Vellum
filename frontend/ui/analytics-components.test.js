@@ -69,11 +69,33 @@ test('the context window card shows the fill and swaps the headline for a hovere
 
 test('the composer meter reads this chat and opens on /context',async()=>{
   await render(React.createElement(A().ContextMeter,{threadId:'t1',refreshKey:'idle',openSignal:0}));
-  expect(window.VellumApi.observability.threadContext).toHaveBeenCalledWith('t1');
+  expect(window.VellumApi.observability.threadContext).toHaveBeenCalledWith('t1',undefined);
   expect(host.querySelector('.av-meter-btn').textContent).toBe('28%');
   expect(host.querySelector('.av-meter-pop')).toBeNull();
   await render(React.createElement(A().ContextMeter,{threadId:'t1',refreshKey:'idle',openSignal:1}));
   expect(host.querySelector('.av-meter-pop .av-ctx')).toBeTruthy();
+});
+
+test('switching models shows the new model\'s window at once',async()=>{
+  // Vellum knows a local model's real window (what the GPU holds), not its listed maximum.
+  window.VellumApi.observability.threadContext=vi.fn(async(thread,model)=>({thread_id:'t1',latest:shape,history:[],compactions:0,
+    ...(model==='ollama/gemma4:12b'?{model,model_window:64000,model_input_limit:60000}:{})}));
+  await render(React.createElement(A().ContextMeter,{threadId:'t1',refreshKey:'idle',model:'ollama/gemma4:12b',contextWindow:262144}));
+  expect(host.querySelector('.av-meter-btn').textContent).toBe('14%');
+  // A cloud or account model it has no size for: the size the model lists.
+  await render(React.createElement(A().ContextMeter,{threadId:'t1',refreshKey:'idle',model:'cli:claude/sonnet',contextWindow:182000}));
+  expect(window.VellumApi.observability.threadContext).toHaveBeenLastCalledWith('t1','cli:claude/sonnet');
+  expect(host.querySelector('.av-meter-btn').textContent).toBe('5%');
+  // The agent reports its own window mid-turn: that wins.
+  await act(async()=>window.dispatchEvent(new CustomEvent('vellum:context-live',{detail:{thread_id:'t1',model:'cli:claude/sonnet',context:{window:91000,used:45500,limit:91000}}})));
+  expect(host.querySelector('.av-meter-btn').textContent).toBe('50%');
+});
+
+test('a model whose size is not known yet shows no percentage',async()=>{
+  await render(React.createElement(A().ContextMeter,{threadId:'t1',refreshKey:'idle',model:'ollama/gemma4:12b',contextWindow:32000}));
+  expect(host.querySelector('.av-meter-btn').textContent).toBe('28%');
+  await render(React.createElement(A().ContextMeter,{threadId:'t1',refreshKey:'idle',model:'cli/claude/claude-opus-5-5',contextWindow:0}));
+  expect(host.querySelector('.av-meter-btn').textContent).toBe('—');
 });
 
 test('the trace nests tool calls under their sub-agent and collapses them',async()=>{

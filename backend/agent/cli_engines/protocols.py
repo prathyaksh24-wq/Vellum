@@ -28,6 +28,7 @@ EFFORT_LABELS = {"none": "None", "minimal": "Minimal", "low": "Low", "medium": "
                  "xhigh": "Extra High", "max": "Max", "ultra": "Ultra"}
 Event = tuple[str, Any]
 Ask = Callable[[str, dict[str, Any]], Awaitable[bool]]
+Question = Callable[[dict[str, Any]], Awaitable["str | None"]]  # {question, header, options} -> the answer, or None
 
 
 @dataclass
@@ -54,6 +55,7 @@ class Turn:
     allowed: set[tuple[str, str]] = field(default_factory=set)  # commands the user already said yes to
     hold: str = ""  # keep the app open after this reply under this key (one per account and chat)
     folders: tuple[str, ...] = ()  # folders the user added to the chat besides its own
+    question: Question | None = None  # asks the user in their chat, with the options as buttons
 
     def allows(self, kind: str) -> bool:
         return self.access == "full" or kind == "read" or (self.access == "auto" and kind == "edit")
@@ -376,8 +378,7 @@ def _claude_signature(turn: Turn) -> tuple:
 
 
 def _claude_spawn(turn: Turn) -> tuple[LineProcess, contextlib.ExitStack]:
-    extra = ["--include-partial-messages", "--permission-mode", "acceptEdits" if turn.access in ("auto", "full") else "default",
-             "--disallowed-tools", "AskUserQuestion"]
+    extra = ["--include-partial-messages", "--permission-mode", "acceptEdits" if turn.access in ("auto", "full") else "default"]
     if turn.model:
         extra += ["--model", turn.model]
     if turn.effort:
@@ -428,7 +429,7 @@ async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
 async def _claude_events(held: _Held, turn: Turn, *, wake: bool = False) -> AsyncIterator[Event]:
     process = held.process
     paragraphs, block, streamed, plan, editing = _Paragraphs(), 0, False, ClaudePlan(), {}
-    started, commands = not wake, {}
+    started, commands, last_usage, drafting = not wake, {}, {}, {}
     while True:
         try:
             message = await process.receive(IDLE_SECONDS if started else WAKE_START_SECONDS)
@@ -441,6 +442,8 @@ async def _claude_events(held: _Held, turn: Turn, *, wake: bool = False) -> Asyn
         kind = message.get("type")
         if kind in ("stream_event", "assistant", "result"):
             started = True
+        if kind == "assistant" and isinstance((message.get("message") or {}).get("usage"), dict):
+            last_usage = message["message"]["usage"]
         if kind == "control_request":
             request = message.get("request") or {}
             if request.get("subtype") == "can_use_tool":
@@ -467,6 +470,15 @@ async def _claude_events(held: _Held, turn: Turn, *, wake: bool = False) -> Asyn
             delta = inner.get("delta") or {}
             if inner.get("type") == "content_block_start":
                 block += 1
+                started_block = inner.get("content_block") or {}
+                if started_block.get("type") == "tool_use" and not plan.owns(str(started_block.get("name") or "")):
+                    drafting[inner.get("index")] = {"id": str(started_block.get("id")), "name": str(started_block.get("name") or ""), "json": ""}
+            elif delta.get("type") == "input_json_delta" and inner.get("index") in drafting:
+                # A long write takes a while to generate: show which file as soon as its path has streamed.
+                draft = drafting[inner.get("index")]
+                draft["json"] += str(delta.get("partial_json") or "")
+                if early := _early_file(draft):
+                    yield early
             elif delta.get("type") == "text_delta" and delta.get("text"):
                 streamed = True
                 yield ("text", paragraphs.add(block, delta["text"]))
@@ -519,10 +531,48 @@ async def _claude_events(held: _Held, turn: Turn, *, wake: bool = False) -> Asyn
         elif kind == "result":
             if message.get("session_id"):
                 yield ("session", str(message["session_id"]))
+            if usage := _claude_usage(message, last_usage):
+                yield usage
             if message.get("is_error") or message.get("subtype") not in (None, "success"):
                 reasons = message.get("errors") or []
                 yield ("error", str(message.get("result") or (reasons[0] if reasons else "") or "Claude Code stopped with an error."))
             return
+
+
+_FILE_FIELD = re.compile(r'"(?:file_path|notebook_path|path)"\s*:\s*"((?:[^"\\]|\\.)*)"')
+
+
+def _early_file(draft: dict[str, Any]) -> Event | None:
+    """The step for a file tool whose input is still streaming, once its path is known (once per call)."""
+    if draft.get("shown") or not draft.get("name"):
+        return None
+    found = _FILE_FIELD.search(draft["json"])
+    if not found:
+        return None
+    draft["shown"] = True
+    try:
+        path = json.loads('"' + found.group(1) + '"')
+    except ValueError:
+        return None
+    return ("tool", {"id": draft["id"], "name": draft["name"].removeprefix("mcp__vellum__"), "status": "in_progress",
+                     "input": json.dumps({"file_path": path})})
+
+
+def _usage(window: Any, used: Any) -> Event | None:
+    """("usage", {"window", "used"}): how full the agent's own context window is, as the agent reports it."""
+    try:
+        window, used = int(window or 0), int(used or 0)
+    except (TypeError, ValueError):
+        return None
+    return ("usage", {"window": window, "used": max(0, used)}) if window > 0 else None
+
+
+def _claude_usage(message: dict[str, Any], last: dict[str, Any]) -> Event | None:
+    """Claude Code's window from its turn result; what fills it from the last call's input."""
+    models = message.get("modelUsage") if isinstance(message.get("modelUsage"), dict) else {}
+    window = max((int((entry or {}).get("contextWindow") or 0) for entry in models.values() if isinstance(entry, dict)), default=0)
+    used = sum(int(last.get(key) or 0) for key in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+    return _usage(window, used)
 
 
 def claude_edit_target(name: str, given: Any) -> str:
@@ -541,6 +591,8 @@ def _result_text(content: Any) -> str:
 async def _claude_permission(turn: Turn, request: dict[str, Any]) -> dict[str, Any]:
     name = str(request.get("tool_name") or "a tool")
     given = request.get("input") if isinstance(request.get("input"), dict) else {}
+    if name == "AskUserQuestion":
+        return await _claude_questions(turn, given)
     allowed = turn.allows(claude_tool_kind(name))
     if not allowed:
         command = given.get("command")
@@ -553,6 +605,26 @@ async def _claude_permission(turn: Turn, request: dict[str, Any]) -> dict[str, A
     if allowed:
         return {"behavior": "allow", "updatedInput": given}
     return {"behavior": "deny", "message": "The user said no. Don't try it another way; say what you couldn't do."}
+
+
+def _question_options(options: Any) -> list[dict[str, str]]:
+    return [{"label": str(o["label"]), "description": str(o.get("description") or "")}
+            for o in options or [] if isinstance(o, dict) and o.get("label")]
+
+
+async def _claude_questions(turn: Turn, given: dict[str, Any]) -> dict[str, Any]:
+    """Claude Code's own question tool: each question is asked in the user's chat with its options as buttons,
+    and the picks go back as its answers (keyed by question text, as Claude Code expects)."""
+    answers: dict[str, str] = {}
+    for item in given.get("questions") or []:
+        if not isinstance(item, dict) or not item.get("question"):
+            continue
+        picked = await turn.question({"question": str(item["question"]), "header": str(item.get("header") or ""),
+                                      "options": _question_options(item.get("options"))}) if turn.question else None
+        if picked is None:
+            return {"behavior": "deny", "message": "The user skipped the question. Go on with your best judgment and say which way you went."}
+        answers[str(item["question"])] = picked
+    return {"behavior": "allow", "updatedInput": {**given, "answers": answers}}
 
 
 # ---------------------------------------------------------------- Codex
@@ -725,6 +797,10 @@ async def _codex_events(held: _Held, turn: Turn, *, wake: bool = False) -> Async
                 return  # what it was finishing in the background is done, and no new turn began
         elif method == "turn/plan/updated" and plan_steps(params.get("plan")):
             yield ("plan", {"intro": str(params.get("explanation") or ""), "steps": plan_steps(params.get("plan"))})
+        elif method == "thread/tokenUsage/updated":
+            spent = params.get("tokenUsage") or {}
+            if usage := _usage(spent.get("modelContextWindow"), (spent.get("last") or {}).get("totalTokens")):
+                yield usage
         elif method == "error" and not params.get("willRetry"):
             error = str((params.get("error") or {}).get("message") or "")
         elif method == "turn/completed":
@@ -802,6 +878,17 @@ async def _codex_request(peer: RpcPeer, turn: Turn, ident: Any, method: str, par
         # Vellum's own tools ask Vellum's own questions. Anything else needs the user in that app.
         ours = params.get("serverName") == "vellum"
         await peer.reply(ident, {"action": "accept" if ours else "decline", "content": {} if ours else None})
+        return
+    elif method == "item/tool/requestUserInput":
+        # Codex's own question tool: each question in the user's chat, the answers back by question id.
+        answers: dict[str, Any] = {}
+        for item in params.get("questions") or []:
+            if not isinstance(item, dict) or not item.get("id"):
+                continue
+            picked = await turn.question({"question": str(item.get("question") or ""), "header": str(item.get("header") or ""),
+                                          "options": _question_options(item.get("options"))}) if turn.question and not item.get("isSecret") else None
+            answers[str(item["id"])] = {"answers": [picked] if picked else []}
+        await peer.reply(ident, {"answers": answers})
         return
     elif method == "item/permissions/requestApproval":
         await peer.reply(ident, {"permissions": {}, "scope": "turn"})
@@ -1022,6 +1109,9 @@ async def _acp_events(peer: RpcPeer, turn: Turn, session: str, done: asyncio.Fut
                 yield ("thought", piece)
         elif kind == "plan" and plan_steps(update.get("entries")):
             yield ("plan", {"intro": "", "steps": plan_steps(update.get("entries"))})
+        elif kind == "usage_update":
+            if usage := _usage(update.get("size"), update.get("used")):
+                yield usage
         elif kind in ("tool_call", "tool_call_update"):
             changed = acp_changes(update)
             if changed:
@@ -1041,6 +1131,10 @@ def acp_changes(update: dict[str, Any]) -> dict[str, Any] | None:
     return {"given": given} if given else None
 
 
+_ACP_TOOL_NAMES = {"execute": "command", "read": "Read", "edit": "Edit", "delete": "Edit", "move": "Edit",
+                   "search": "Grep", "fetch": "WebFetch"}
+
+
 def _acp_tool(update: dict[str, Any], seen: set[str]) -> dict[str, Any] | None:
     ident = str(update.get("toolCallId") or "")
     status = {"completed": "completed", "failed": "failed"}.get(str(update.get("status") or ""), "in_progress")
@@ -1050,7 +1144,14 @@ def _acp_tool(update: dict[str, Any], seen: set[str]) -> dict[str, Any] | None:
     seen.add(ident)
     tool: dict[str, Any] = {"id": ident, "status": status}
     if first:
-        tool |= {"name": str(update.get("title") or update.get("kind") or "tool")[:120], "input": _clip(update.get("rawInput") or "")}
+        # By what it does, as Claude Code names its tools, so the chat labels an ACP agent's steps the same way
+        # ("Ran npm test", "Read app.js"); its own title stays as the description.
+        raw = update.get("rawInput") if isinstance(update.get("rawInput"), dict) else {}
+        title = str(update.get("title") or "")
+        name = _ACP_TOOL_NAMES.get(str(update.get("kind") or ""))
+        given: Any = ({**raw, **({"description": title} if title and not raw.get("command") else {})} if name
+                      else update.get("rawInput") or "")
+        tool |= {"name": name or (title or str(update.get("kind") or "tool"))[:120], "input": _clip(given)}
     if status != "in_progress":
         parts = [str((c.get("content") or {}).get("text") or "") for c in update.get("content") or []
                  if isinstance(c, dict) and isinstance(c.get("content"), dict)]

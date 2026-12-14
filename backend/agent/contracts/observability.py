@@ -36,6 +36,10 @@ class ThreadContext(BaseModel):
     latest: ContextWindowShape | None = None
     history: list[ContextFillPoint] = Field(default_factory=list)
     compactions: int = 0
+    # The window of the model the user has picked now, which the next turn will use.
+    model: str | None = None
+    model_window: int | None = None
+    model_input_limit: int | None = None
 
 
 class TraceSpan(BaseModel):

@@ -100,7 +100,7 @@
 <link rel="stylesheet" href="components/youtube-page.css?v=20261208-yt14"/>
 <script type="text/babel" data-presets="react" src="components/youtube-page.jsx?v=20261208-yt14"></script>
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
-<script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261202-stream2"></script>
+<script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261214-ctx2"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
 <link rel="stylesheet" href="components/memory-page.css?v=20261210-handoff1"/>
 <script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261210-handoff1"></script>
@@ -110,17 +110,17 @@
 <link rel="stylesheet" href="components/notification-toasts.css?v=20261202-stream2"/>
 <script type="text/babel" data-presets="react" src="components/notification-toasts.jsx?v=20261202-stream2"></script>
 <script src="api/settings.js?v=20261117-mem1"></script>
-<script src="api/observability.js?v=20261119-av1"></script>
+<script src="api/observability.js?v=20261214-ctx1"></script>
 <script src="api/knowledge.js?v=20260710-wiki"></script>
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
 <script src="components/answer-markdown.js?v=20261021-streaming-v5"></script>
-<link rel="stylesheet" href="components/agent-response.css?v=20261210-handoff1"/>
+<link rel="stylesheet" href="components/agent-response.css?v=20261214-stream5"/>
 <script src="components/morphic-ui.js?v=20261214-tipbelow"></script>
 <script src="components/streaming-text.js?v=20261209-runs1"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
-<script src="components/response-progress.js?v=20261207-follow1"></script>
-<script src="components/agent-response.js?v=20261210-handoff1"></script>
+<script src="components/response-progress.js?v=20261214-stream7"></script>
+<script src="components/agent-response.js?v=20261214-stream4"></script>
 <script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
@@ -3754,8 +3754,9 @@ const HarnessApprovals = () => {
   const [busy, setBusy] = useState('');
   // A bot's send shows in its own chat when that chat is open (bots-chat.jsx SendCard); this box takes the rest.
   const [, setShownTick] = useState(0);
-  useEffect(() => { const tick = () => setShownTick(n => n + 1); window.addEventListener('vellum-bot-sends-shown', tick); return () => window.removeEventListener('vellum-bot-sends-shown', tick); }, []);
-  const approvals = all.filter(a => !(window.VellumBotSends && window.VellumBotSends.shown(a.id)));
+  useEffect(() => { const tick = () => setShownTick(n => n + 1); window.addEventListener('vellum-bot-sends-shown', tick); window.addEventListener('vellum-questions-shown', tick); return () => { window.removeEventListener('vellum-bot-sends-shown', tick); window.removeEventListener('vellum-questions-shown', tick); }; }, []);
+  // A question the agent asked shows in its reply (agent-response.js QuestionPrompt); this box takes the rest.
+  const approvals = all.filter(a => !(window.VellumBotSends && window.VellumBotSends.shown(a.id)) && !(window.VellumQuestions && window.VellumQuestions.shown(a.id)));
   if (!approvals.length) return null;
   const item = approvals[0];
   const details = item.details || {};
@@ -3768,6 +3769,9 @@ const HarnessApprovals = () => {
     if (receipt?.status !== 'applied') throw new Error('Command approval could not be changed.');
     window.dispatchEvent(new CustomEvent('vellum:terminal-approval', {detail:{mode:'full'}}));
   });
+  if (details.kind === 'question' && window.VellumUI?.QuestionPrompt) return <AutomationDialog key={item.id} label={details.question || item.title} className="au-confirm-dialog" onCancel={() => window.VellumHarness.decide(item.id, false).catch(() => {})}>
+    <window.VellumUI.QuestionPrompt item={item} />
+  </AutomationDialog>;
   const allowAll = () => { setBusy(item.id); (terminal || provider ? allowAllCommands() : computer ? window.VellumApi.runtimes.setComputerUseFullAccess(true) : window.VellumHarness.setFullAccess(true)).then(() => decide(true)).catch(() => setBusy('')); };
   return <AutomationDialog key={item.id} label={item.title} className="au-confirm-dialog" onCancel={() => { if (busy !== item.id) decide(false); }}>
     <div className="au-confirm harness-approval">

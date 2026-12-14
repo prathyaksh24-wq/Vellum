@@ -301,14 +301,17 @@
   // shows only the card (used by /context before a chat exists).
   function ContextMeter({threadId, refreshKey, openSignal, model, contextWindow, placement = 'above', hideButton = false}) {
     const [data, setData] = useState(null);
-    // Which model the shown numbers were measured with; another picked model shows its own window.
-    const measuredModel = useRef(model), currentModel = useRef(model);
+    // The picked model's own window: what Vellum knows it gets here (a local model's is what the GPU
+    // holds), else the size the model lists; a model that reports its window mid-turn wins.
+    const [known, setKnown] = useState(null);
+    const currentModel = useRef(model), measured = useRef(model);
     currentModel.current = model;
     useEffect(() => {
       const live = event => {
         const detail = event.detail || {}, context = detail.context || {};
         if (!threadId || detail.thread_id !== threadId || !context.window) return;
-        measuredModel.current = detail.model || measuredModel.current;
+        measured.current = detail.model || currentModel.current;
+        if (!detail.model || detail.model === currentModel.current) setKnown({model: currentModel.current, window: context.window, limit: context.limit || context.window});
         setData(current => {
           const latest = {...((current && current.latest) || {}), context_window: context.window, input_used: context.used || 0,
             input_limit: context.limit || 0, output_reserved: context.output_reserved || 0, safety_margin: context.margin || 0,
@@ -323,11 +326,15 @@
     const ref = useRef(null);
     const api = window.VellumApi && window.VellumApi.observability;
     const load = useCallback(() => {
-      if (!threadId || !api) { setData(null); return; }
+      if (!api) { setData(null); return; }
       const asked = currentModel.current;
-      api.threadContext(threadId).then(next => { measuredModel.current = asked; setData(next); }).catch(() => setData(null));
+      api.threadContext(threadId, asked).then(next => {
+        if (asked !== currentModel.current) return;
+        if (next && next.model_window) setKnown({model: asked, window: next.model_window, limit: next.model_input_limit || next.model_window});
+        setData(threadId ? next : null);
+      }).catch(() => setData(null));
     }, [threadId]);
-    useEffect(() => { load(); }, [load, refreshKey]);
+    useEffect(() => { load(); }, [load, refreshKey, model]);
     useEffect(() => { if (openSignal) { setOpen(true); load(); } }, [openSignal]);
     useEffect(() => {
       if (!open) return;
@@ -337,9 +344,13 @@
       return () => { document.removeEventListener('mousedown', down); document.removeEventListener('keydown', key); };
     }, [open]);
     const recorded = data && data.latest;
-    // A model picked in the picker has its own window: show it right away, before the next turn.
-    const latest = recorded && contextWindow && model && measuredModel.current && model !== measuredModel.current && contextWindow !== recorded.context_window
-      ? {...recorded, context_window: contextWindow, input_limit: Math.max(0, contextWindow - (recorded.output_reserved || 0) - (recorded.safety_margin || 0))}
+    // Always against the picked model's window, so switching models updates the meter at once.
+    const own = known && known.model === model ? known : contextWindow ? {window: contextWindow, limit: 0} : null;
+    // A model whose size is not known yet (an account model before its first reply) shows no percentage,
+    // rather than this chat's fill against the previous model's window.
+    const unknown = recorded && model && !own && measured.current && measured.current !== model;
+    const latest = unknown ? null : recorded && own && own.window !== recorded.context_window
+      ? {...recorded, context_window: own.window, input_limit: own.limit || Math.max(0, own.window - (recorded.output_reserved || 0) - (recorded.safety_margin || 0))}
       : recorded;
     const fill = latest ? Math.min(1, latest.input_used / latest.context_window) : 0;
     const tone = fill >= 0.85 ? 'hot' : fill >= 0.65 ? 'warm' : 'calm';

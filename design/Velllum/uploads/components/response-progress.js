@@ -36,6 +36,12 @@
     const rows=[];
     for(const item of entries.values()) {
       if(item.metadata?.reported_after_completion && item.name && rows.some(row=>row.name===item.name && !row.metadata?.reported_after_completion))continue;
+      // Context bookkeeping shows only when it really compacted the conversation.
+      if(item.type==='context_compacted' && (item.metadata?.compacted===false || /already fits/i.test(item.label || '')))continue;
+      // A question the agent asks shows as its own card with buttons, not as a step.
+      if(/^(AskUserQuestion|ask_user)$/.test(item.name || ''))continue;
+      // An agent loading one of its own tools is housekeeping, not a step of the task.
+      if(item.name==='ToolSearch')continue;
       // Argument token events are preparation, not additional tool executions.
       if(item.type==='function_call' && !item.name)continue;
       if(item.type==='function_call' && [...entries.values()].some(other=>other!==item && other.name===item.name && /^tool_call/.test(other.type || '')))continue;
@@ -50,18 +56,32 @@
     return rows;
   }
   // The coding apps' own tools (Claude Code, Codex) in plain words, with what they acted on.
+  // The command itself, not the shell an agent wrapped it in: Codex on Windows runs
+  // "...\\powershell.exe" -Command '<the command>', and others bash -lc '<the command>'.
+  function bareCommand(value) {
+    let text=String(value || '').trim();
+    const wrapped=text.match(/^"?[^"\s]*?(?:powershell|pwsh|bash|sh|zsh|cmd)(?:\.exe)?"?\s+(?:-NoProfile\s+|-NoLogo\s+)*(?:-Command|-c|-lc|\/c)\s+([\s\S]+)$/i);
+    if(wrapped)text=wrapped[1].trim().replace(/^(['"])([\s\S]*)\1$/,'$2');
+    return text.replace(/\\\\/g,'\\');
+  }
   function codingLabel(name,input,done) {
     let given=input;
-    if(typeof given==='string')try{given=JSON.parse(given);}catch{given={command:given};}
+    if(typeof given==='string')try{given=JSON.parse(given);}catch{
+      // A long input arrives cut short: still read the file it names.
+      const path=given.match(/"(?:file_path|path|notebook_path)"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+      given=path?{file_path:path[1].replace(/\\\\/g,'\\')}:/^\s*\{/.test(given)?{}:{command:given};
+    }
     given=given && typeof given==='object'?given:{};
-    const file=String(given.file_path || given.path || given.notebook_path || '').split(/[\\/]/).at(-1);
+    const file=String(given.file_path || given.path || given.notebook_path || given.absolute_path || given.abs_path || given.filePath || given.target_file || '').split(/[\\/]/).at(-1);
     const short=value=>String(value || '').split('\n')[0].slice(0,70);
     const size=()=>{
       const pairs=Array.isArray(given.edits)?given.edits:[given],lines=key=>pairs.reduce((sum,edit)=>sum+(edit?.[key]?String(edit[key]).split('\n').length:0),0);
       return given.old_string===undefined && !given.edits?'':' +'+lines('new_string')+' −'+lines('old_string');
     };
+    // An ACP agent's step without a file or pattern Vellum can read: its own title already says it ("Read README").
+    if(/^(Read|Edit|MultiEdit|Write|Grep|Glob|WebFetch)$/.test(name) && !file && !given.pattern && !given.url && given.description)return short(given.description);
     switch(name) {
-      case 'Bash': case 'PowerShell': case 'command': case 'shell': return (done?'Ran ':'Running ')+(short(given.description || given.command) || 'a command');
+      case 'Bash': case 'PowerShell': case 'command': case 'shell': return (done?'Ran ':'Running ')+(short(given.description || bareCommand(given.command)) || 'a command');
       case 'Read': return (done?'Read ':'Reading ')+(file || 'a file');
       case 'Edit': case 'MultiEdit': case 'NotebookEdit': return (done?'Edited ':'Editing ')+(file || 'a file')+size();
       case 'file change': {const paths=Array.isArray(given)?given:[];return (done?'Edited ':'Editing ')+(paths.length>1?paths.length+' files':String(paths[0]?.path || 'a file').split(/[\\/]/).at(-1));}
@@ -73,15 +93,30 @@
       default: return '';
     }
   }
+  // A connected app's tool by the app's name and what it does: "Slack · send message".
+  const APPS={slack:'Slack',notion:'Notion',linear:'Linear',github:'GitHub',gmail:'Gmail',gdrive:'Google Drive',drive:'Google Drive',calendar:'Calendar',gcal:'Calendar',
+    spotify:'Spotify',asana:'Asana',airtable:'Airtable',clickup:'ClickUp',discord:'Discord',youtube:'YouTube',obsidian:'Obsidian',jira:'Jira',confluence:'Confluence',
+    figma:'Figma',apify:'Apify',district:'District',todoist:'Todoist',trello:'Trello',hubspot:'HubSpot',stripe:'Stripe',vercel:'Vercel',sentry:'Sentry',telegram:'Telegram',whatsapp:'WhatsApp'};
+  function appTool(name) {
+    const parts=String(name || '').split(/__|[_\-:.\s]+/).filter(Boolean);
+    const at=parts.findIndex(part=>APPS[part.toLowerCase()]);
+    if(at<0)return null;
+    const app=APPS[parts[at].toLowerCase()];
+    const action=parts.slice(at+1).filter(part=>!APPS[part.toLowerCase()] && !/^(mcp|api|tool|read|write)$/i.test(part)).join(' ').toLowerCase();
+    return {app,action};
+  }
   function workLabel(item) {
     const failed=['failed','error','blocked'].includes(item.status), done=ended(item.status);
     const type=item.type || '', name=item.name || '';
     if(type==='terminal_command') {
-      const phase=item.metadata?.phase, command=String(item.metadata?.command || '').split('\n')[0].slice(0,80);
+      const phase=item.metadata?.phase, command=bareCommand(item.metadata?.command).split('\n')[0].slice(0,80);
       const verb=phase==='approval' && !done?'Waiting for your approval':phase==='denied' || phase==='expired'?'Did not run':phase==='stopped' || item.status==='interrupted'?'Stopped':done?'Ran':'Running';
       return verb+(command?' · '+command:'');
     }
     if(failed) {
+      // Still what it tried ("Ran py hello.py"); the row's "1 failed" says how it went.
+      const tried=codingLabel(name,item.metadata?.input,true);
+      if(tried)return tried;
       const evidence=[name,item.detail,item.metadata?.output].map(v=>typeof v==='string'?v:JSON.stringify(v || '')).join(' ');
       return (/serpapi/i.test(evidence)?'SerpAPI search':human(name) || 'Tool')+(item.status==='blocked'?' blocked':' failed');
     }
@@ -105,6 +140,8 @@
       const command=item.metadata?.input?.command;
       return (done?'Used the computer':'Using the computer')+(command?' · '+command:'');
     }
+    const connected=appTool(name);
+    if(connected)return connected.app+(connected.action?' · '+connected.action:'');
     if(/sub.?agent/.test(type))return human(name) || item.label || 'Agent';
     if(/model_reasoning|reasoning_summary/.test(type))return 'Thinking';
     return item.label && !/^(Agent activity|Activity)$/.test(item.label) ? item.label.replace(/\.{3}$/, '') : (done?'Used ':'Using ')+human(name || 'tool');
@@ -200,5 +237,5 @@
     followers.set(box,follower);
     return follower;
   }
-  window.VellumUI={...window.VellumUI,chatFollower,responseProgress,responseModel,workItems,workLabel,taskPlan};
+  window.VellumUI={...window.VellumUI,appTool,chatFollower,responseProgress,responseModel,workItems,workLabel,taskPlan};
 })();

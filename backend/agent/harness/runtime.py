@@ -559,7 +559,19 @@ class Harness:
 
         ``stop`` withdraws the question, for example when the user stops the reply.
         """
+        return self._wait_for_user(title, details, timeout=timeout, stop=stop)["status"]
 
+    def ask_question(self, details: dict[str, Any], *, timeout: float = APPROVAL_TIMEOUT_SECONDS,
+                     stop: threading.Event | None = None) -> str | None:
+        """Ask the user a question (details: question, header, options, thread_id) and wait for the answer: the
+        option they picked or what they typed. None when they skipped it, it expired or ``stop`` withdrew it."""
+        question = str(details.get("question") or "").strip() or "The agent has a question"
+        record = self._wait_for_user(question[:200], {**details, "kind": "question", "question": question}, timeout=timeout, stop=stop)
+        answer = str(record.get("answer") or "").strip()
+        return answer if record["status"] == "approved" and answer else None
+
+    def _wait_for_user(self, title: str, details: dict[str, Any], *, timeout: float,
+                       stop: threading.Event | None) -> dict[str, Any]:
         approval_id = uuid4().hex
         record = {"id": approval_id, "title": title, "details": details, "status": "pending",
                   "created_at": time.time(), "event": threading.Event()}
@@ -575,14 +587,17 @@ class Harness:
                 record["status"] = "expired"
                 self.publish("harness/approval", self.public_approval(record))
                 break
-            return record["status"]
+            return record
         finally:
             self._approvals.pop(approval_id, None)
 
-    def resolve_approval(self, approval_id: str, approved: bool) -> dict[str, Any]:
+    def resolve_approval(self, approval_id: str, approved: bool, answer: str | None = None) -> dict[str, Any]:
+        """``answer``: what the user picked or typed, for a question."""
         record = self._approvals.get(approval_id)
         if record is None or record["status"] != "pending":
             raise HarnessError("APPROVAL_NOT_PENDING", "That approval is no longer pending.")
+        if approved and answer is not None:
+            record["answer"] = str(answer)[:2000]
         record["status"] = "approved" if approved else "denied"
         record["event"].set()
         public = self.public_approval(record)

@@ -110,6 +110,13 @@ async def _ask(stop: threading.Event, title: str, details: dict[str, Any]) -> bo
     return await asyncio.to_thread(lambda: harness.request_approval(title, details, stop=stop)) == "approved"
 
 
+async def _question(stop: threading.Event, thread_id: str, details: dict[str, Any]) -> str | None:
+    from agent.tools.ask_user import ask_question
+
+    return await asyncio.to_thread(ask_question, str(details.get("question") or ""), details.get("options"), str(details.get("header") or ""),
+                                   thread_id=thread_id, stop=stop)
+
+
 async def stream_turn(model: str, message: str, thread_id: str, *, history: list[tuple[str, str]], persona: str = "", effort: str | None = None,
                       images: list[tuple[str, str]] | None = None, mcp: dict[str, str] | None = None, asked: str = "") -> AsyncIterator[TurnEvent]:
     from agent.terminal.approval import get_mode
@@ -144,7 +151,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
 
     try:
         for attempt in range(2):
-            turn = Turn(app=app, model="" if slug == "default" else slug, prompt=prompt, ask=lambda t, d: _ask(stop, t, d), effort=effort_for(effort, offered),
+            turn = Turn(app=app, model="" if slug == "default" else slug, prompt=prompt, ask=lambda t, d: _ask(stop, t, d), question=lambda d: _question(stop, thread_id, d), effort=effort_for(effort, offered),
                         persona=persona, session=session, access=access, images=images or [], mcp=mcp if rec.get("vellum_tools", True) else None,
                         hold=_hold_key(instance_id, thread_id) if driver.protocol in HOLDS else "", folders=added)
             said, problem = False, ""
@@ -159,7 +166,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
                         problem = value
                     else:
                         said = True
-                        yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan") else TurnEvent(kind=kind, text=value)
+                        yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan", "usage") else TurnEvent(kind=kind, text=value)
             except TimeoutError:
                 problem = "It stopped answering."
             except (AppGone, RpcError, OSError) as exc:
@@ -229,7 +236,7 @@ async def wake_turn(model: str, thread_id: str) -> AsyncIterator[TurnEvent]:
                 if changes is not None:
                     await asyncio.to_thread(changes.event, value)
             else:
-                yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan") else TurnEvent(kind=kind, text=value)
+                yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan", "usage") else TurnEvent(kind=kind, text=value)
     except TimeoutError:
         yield TurnEvent(kind="error", text="It stopped answering.")
     except (AppGone, RpcError, OSError) as exc:

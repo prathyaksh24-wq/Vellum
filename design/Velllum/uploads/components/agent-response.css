@@ -308,3 +308,97 @@ button.agent-handoff-chip:focus-visible,.agent-handoff-rate button:focus-visible
 .agent-handoff-rate button{height:24px;padding:0 10px;border-radius:999px;border:1px solid var(--line2,rgba(255,255,255,.13));background:none;color:inherit;font:inherit;font-size:12px;cursor:pointer}
 .agent-handoff-rate button:hover{color:var(--t1,inherit);background:var(--hover,rgba(255,255,255,.05))}
 .agent-handoff-rate button:disabled{opacity:.5;cursor:default}
+
+/* --- The reply as a stream (Claude Code / Codex style) ---------------------
+   Text stays in view; each run of steps between two stretches of text is one
+   quiet line ("Ran 3 commands, read 2 files ›") that opens on click. */
+.agent-response>.agent-response-content+.agent-response-content{margin-top:10px}
+.agent-steps,.agent-live-line{margin:6px 0 10px;color:var(--dim,var(--agent-muted));font-size:13.5px;line-height:1.5;min-width:0}
+.agent-steps-heading{display:inline-flex;align-items:center;gap:7px;max-width:100%;min-height:28px;padding:2px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.agent-steps-heading:hover,.agent-steps-heading[aria-expanded=true]{color:var(--txt2,var(--t1,inherit))}
+.agent-steps-heading:focus-visible,.agent-step-trigger:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:3px;border-radius:4px}
+.agent-steps-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-steps .agent-shimmer,.agent-live-line .agent-shimmer{max-width:min(560px,68vw)}
+.agent-steps-meta{flex-shrink:0;color:var(--dim,var(--agent-muted));opacity:.8}
+.agent-steps-failed{color:#E8907A;opacity:1}
+.agent-steps-chevron{display:inline-flex;flex-shrink:0;transform:rotate(-90deg);transition:transform .16s ease}
+.agent-steps-heading[aria-expanded=true] .agent-steps-chevron{transform:none}
+.agent-steps-dot{width:6px;height:6px;flex-shrink:0;border-radius:50%;background:var(--accent,#D97757);animation:agent-attending 1.4s ease-in-out infinite}
+.agent-live-line{display:flex;align-items:center;gap:7px;min-height:28px}
+.agent-steps-list{list-style:none;margin:4px 0 6px 2px;padding:2px 0 2px 14px;border-left:1px solid var(--line,var(--agent-border));display:flex;flex-direction:column;gap:1px}
+.agent-step{min-width:0}
+.agent-step-line{display:flex;align-items:center;gap:8px;min-width:0}
+.agent-step-trigger{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;min-height:26px;padding:1px 0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.agent-step-trigger:disabled{cursor:default}
+.agent-step-trigger:not(:disabled):hover{color:var(--txt2,var(--t1,inherit))}
+.agent-step-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-step[data-status=running] .agent-step-label{color:var(--txt2,var(--t1,inherit))}
+.agent-step-flag{flex-shrink:0;color:#E8907A;font-size:12px}
+.agent-step-chevron{display:inline-flex;flex-shrink:0;transform:rotate(-90deg);transition:transform .16s ease}
+.agent-step-trigger[aria-expanded=true] .agent-step-chevron{transform:none}
+.agent-step-link{display:inline-flex;color:inherit;opacity:.7}
+.agent-step-link:hover{opacity:1}
+.agent-step-detail{margin:2px 0 8px;padding:8px 10px;border-radius:8px;background:var(--hover,rgba(127,127,127,.06));font-size:12px;color:var(--txt2,inherit);overflow-wrap:anywhere;max-height:320px;overflow:auto}
+.agent-step-terminal .agent-terminal-heading{padding-left:0;min-height:26px}
+.agent-response .agent-thought-process{margin:4px 0 8px}
+
+/* A question the agent asks: its choices as buttons, answered in the reply. */
+.agent-questions{display:flex;flex-direction:column;gap:10px;margin:10px 0 6px}
+.agent-question{max-width:640px;padding:14px 16px;border:1px solid var(--line2,var(--agent-border));border-radius:12px;background:var(--hover,rgba(127,127,127,.05))}
+.agent-question-header{display:block;margin-bottom:4px;color:var(--dim,var(--agent-muted));font-size:12px}
+.agent-question-text{margin:0 0 12px;color:var(--txt,inherit);font-size:14.5px;line-height:1.55}
+.agent-question-options{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.agent-question-option{display:flex;flex-direction:column;align-items:flex-start;gap:2px;max-width:100%;padding:7px 12px;border:1px solid var(--line2,var(--agent-border));border-radius:9px;background:var(--bg,transparent);color:var(--txt,inherit);font:inherit;font-size:13px;text-align:left;cursor:pointer}
+.agent-question-option.is-first{background:var(--txt,#eee);border-color:var(--txt,#eee);color:var(--bg,#111)}
+.agent-question-option:hover:not(:disabled){border-color:var(--txt2,currentColor)}
+.agent-question-option.is-first:hover:not(:disabled){opacity:.9}
+.agent-question-option:disabled{opacity:.55;cursor:default}
+.agent-question-option:focus-visible,.agent-question-other button:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:2px}
+.agent-question-label{font-weight:500}
+.agent-question-desc{font-size:11.5px;opacity:.75;line-height:1.4}
+.agent-question-other{display:flex;align-items:center;gap:8px}
+.agent-question-other input{flex:1;min-width:0;height:32px;padding:0 10px;border:1px solid var(--line,var(--agent-border));border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:13px}
+.agent-question-other input:focus{outline:none;border-color:var(--txt2,currentColor)}
+.agent-question-other button{height:32px;padding:0 12px;border:0;border-radius:8px;background:none;color:var(--dim,inherit);font:inherit;font-size:13px;cursor:pointer}
+.agent-question-other button:hover:not(:disabled){color:var(--txt,inherit);background:var(--hover,rgba(127,127,127,.08))}
+.agent-question-other button:disabled{opacity:.45;cursor:default}
+.agent-question-error{margin:8px 0 0;color:#F28B82;font-size:12px}
+@media(prefers-reduced-motion:reduce){.agent-steps-dot{animation:none}}
+
+/* Quieter outlines: cards in a reply sit back, so the words and buttons lead. */
+.agent-question{border-color:color-mix(in srgb,currentColor 7%,transparent);background:color-mix(in srgb,currentColor 3%,transparent)}
+.agent-question-option:not(.is-first){border-color:color-mix(in srgb,currentColor 10%,transparent)}
+.agent-question-option:not(.is-first):hover:not(:disabled){border-color:color-mix(in srgb,currentColor 22%,transparent)}
+.agent-question-other input{border-color:color-mix(in srgb,currentColor 8%,transparent)}
+.agent-question-other input:focus{border-color:color-mix(in srgb,currentColor 22%,transparent)}
+.agent-browser-card,.agent-browser-card-open{border-color:color-mix(in srgb,currentColor 7%,transparent)}
+.agent-steps-list{border-left-color:color-mix(in srgb,currentColor 8%,transparent)}
+
+/* While the agent works, its task list drops in one step after another, not all at once. */
+.task-plan.is-live li{animation:task-drop .32s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i,0) * 110ms)}
+@keyframes task-drop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.task-plan.is-live li{animation:none}}
+
+/* A question that closes a stage reads like a short hand-off: what is done, what comes next, then the choice. */
+.agent-question{max-width:720px;padding:18px 20px}
+.agent-question-header{font-size:12.5px;margin-bottom:8px}
+.agent-question-text{font-size:15.5px;margin-bottom:14px}
+.agent-question-option{padding:9px 16px;font-size:14px;border-radius:10px}
+.agent-question-section{margin:0 0 14px}
+.agent-question-section h4{margin:0 0 6px;font-size:12.5px;font-weight:500;color:var(--dim,var(--agent-muted))}
+.agent-question-section ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.agent-question-section li{font-size:14px;line-height:1.5;color:var(--txt2,inherit)}
+.agent-question-section li::marker{color:var(--dim,currentColor)}
+
+/* The working mark: a small shape that keeps changing (square, circle, diamond) as it turns and breathes,
+   so a long quiet stretch still looks alive. */
+.agent-steps-dot{width:8px;height:8px;border-radius:2px;background:var(--accent,#D97757);
+  box-shadow:0 0 8px color-mix(in srgb,var(--accent,#D97757) 45%,transparent);
+  animation:agent-shape 2.4s cubic-bezier(.5,0,.3,1) infinite}
+@keyframes agent-shape{
+  0%{border-radius:2px;transform:rotate(0) scale(.85);opacity:.85}
+  25%{border-radius:50%;transform:rotate(90deg) scale(1.1);opacity:1}
+  50%{border-radius:1px 50% 1px 50%;transform:rotate(180deg) scale(.9);opacity:.8}
+  75%{border-radius:50%;transform:rotate(270deg) scale(1.15);opacity:1}
+  100%{border-radius:2px;transform:rotate(360deg) scale(.85);opacity:.85}}
+@media(prefers-reduced-motion:reduce){.agent-steps-dot{animation:none;border-radius:50%}}
