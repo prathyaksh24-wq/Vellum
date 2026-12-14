@@ -19,7 +19,7 @@
 <script type="text/babel" data-presets="react" src="components/app-theme-settings.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/v-select.jsx"></script>
 <link rel="stylesheet" href="components/workspace-controller.css"/>
-<link rel="stylesheet" href="components/activity-panel.css?v=20261210-activity2"/>
+<link rel="stylesheet" href="components/activity-panel.css?v=20261214-activity3"/>
 <link rel="stylesheet" href="components/workspace-views.css"/>
 <script src="components/workspace-resources.js"></script>
 <script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261209-activity1"></script>
@@ -59,7 +59,7 @@
 <script src="components/github-diff.js"></script>
 <script type="text/babel" data-presets="react" src="components/github-workspace.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/github-details.jsx"></script>
-<script type="text/babel" data-presets="react" src="components/activity-panel.jsx?v=20261210-activity2"></script>
+<script type="text/babel" data-presets="react" src="components/activity-panel.jsx?v=20261214-activity3"></script>
 <script type="text/babel" data-presets="react" src="components/slack.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/airtable.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/notion.jsx"></script>
@@ -2374,7 +2374,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 @media(max-width:760px){.sidebar .sb-row{min-height:44px}}
 </style>
 <link rel="stylesheet" href="components/agent-composer.css?v=20261030-morphic-3"/>
-<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-peekpush"/>
+<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-flat"/>
 <link rel="stylesheet" href="components/navigation-shell.css?v=20261208-drag"/>
 <script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261214-reorder3"></script>
 <link rel="preload" href="assets/fonts/GeistSerifVF.woff2" as="font" type="font/woff2" crossorigin/>
@@ -14848,6 +14848,21 @@ const [slashSkills, setSlashSkills] = useState([]);
   // The Activity panel (the Claude app's): open or closed for every chat, as that app keeps it.
   const [activityOpen,setActivityOpen]=useState(()=>{try{return localStorage.getItem('vellum-activity-open')==='1';}catch{return false;}});
   const toggleActivity=next=>{const value=typeof next==='boolean'?next:!activityOpen;setActivityOpen(value);try{localStorage.setItem('vellum-activity-open',value?'1':'0');}catch{}};
+  // As in Claude: opening a surface (browser, diff, a new tab) closes the docked panel and takes its place; while one is
+  // open the Activity button shows the panel as a dropdown instead. Activity and the chat summary never show together.
+  const [activityDrop,setActivityDrop]=useState(false),[activityLeaving,setActivityLeaving]=useState(false);
+  const activityDocked=activityOpen&&!workspacePanelVisible;
+  const activityWasDocked=useRef(activityDocked),surfaceWasOpen=useRef(workspacePanelVisible);
+  useEffect(()=>{const was=activityWasDocked.current;activityWasDocked.current=activityDocked;
+    if(was&&!activityDocked&&!workspacePanelVisible){setActivityLeaving(true);const timer=setTimeout(()=>setActivityLeaving(false),200);return()=>clearTimeout(timer);}
+    setActivityLeaving(false);},[activityDocked]);
+  useEffect(()=>{if(workspacePanelVisible&&!surfaceWasOpen.current&&activityOpen)toggleActivity(false);if(!workspacePanelVisible)setActivityDrop(false);surfaceWasOpen.current=workspacePanelVisible;},[workspacePanelVisible]);
+  const hideSummaryQuietly=()=>{setActivityMsg(null);configureChatDetails({visible:false},{notify:false,persistence:'session'});};
+  const onActivityButton=()=>{
+    if(workspacePanelVisible){const next=!activityDrop;setActivityDrop(next);if(next&&workspaceDetailsVisible)hideSummaryQuietly();return;}
+    const next=!activityOpen;toggleActivity(next);if(next&&workspaceDetailsVisible)hideSummaryQuietly();
+  };
+  const closeActivity=()=>{setActivityDrop(false);if(!workspacePanelVisible)toggleActivity(false);};
   const closeWorkspaceSummary=()=>{setActivityMsg(null);configureChatDetails({visible:false},{notify:false,persistence:'session'});requestAnimationFrame(()=>document.querySelector('.workspace-summary-toggle')?.focus({preventScroll:true}));};
   // Starting the browser shows its first tab at once.
   const pendingBrowserTabs=Math.max(usePendingBrowserTabs(),workspaceBrowserVisible&&!browserState.tabs?.length?1:0);
@@ -14961,7 +14976,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     'find.open':state=>{if(state.browser)return browserPanelRef.current?.openFind();if(settingsOpen){document.querySelector('input[placeholder="Search settings"]')?.focus();return;}if(commandScope||menu||searchOpen)return false;setSurfaceFindOpen(true);},
     'find.next':state=>state.browser?browserPanelRef.current?.findNext(true):rootFind(surfaceFindQuery.current,true,true),
     'find.previous':state=>state.browser?browserPanelRef.current?.findNext(false):rootFind(surfaceFindQuery.current,true,false),
-    'workspace.activity':()=>{if(workspaceConversation)toggleActivity();},
+    'workspace.activity':()=>{if(workspaceConversation)onActivityButton();},
     'workspace.summary':()=>{if(workspaceConversation){setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}},
     'workspace.tabs':()=>{if(workspacePanelVisible&&workspaceTabs.length)window.dispatchEvent(new Event('vellum:new-tab-menu'));else openWorkspace('launcher','split');},
     'workspace.sideChat':()=>openWorkspace('chat','split'),
@@ -15039,8 +15054,8 @@ const [slashSkills, setSlashSkills] = useState([]);
             </nav> : view==='chat' && shellMode!=='bots' && window.VellumUI.ThreadCrumb ? <window.VellumUI.ThreadCrumb chatId={activeChatCardId} plainFolder={activeChat ? ccFolderName(activeChat.folder || '') || '' : ''} projectName={activeChat?.projectId ? (projects.find(item=>item.id===activeChat.projectId)?.name || '') : ''} onOpenProject={() => activeChat?.projectId && openProject(activeChat.projectId)} draft={!activeChat ? (draftFolder || (draftProjectId ? {name:projects.find(item=>item.id===draftProjectId)?.name} : null)) : null} onOpen={()=>{if(activeChat){setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}}/> : null}
             onRename={workspaceConversation && !(view==='chat' && activeScheduledTask) ? title=>renameChat(workspaceConversation.id,title) : undefined}
             conversation={workspaceConversation} sidebarVisible={contextualSidebarVisible} project={view==='chat'?activeChatProject:null} onNewChat={newChat} onOpenProject={openProject} detailsOpen={workspaceDetailsVisible}
-            onDetails={()=>{setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}}
-            activityOpen={activityOpen && !!workspaceConversation} onActivity={workspaceConversation && window.VellumUI.ActivityPanel ? ()=>toggleActivity() : null}
+            onDetails={()=>{setActivityMsg(null);if(!workspaceDetailsVisible){setActivityDrop(false);if(activityOpen)toggleActivity(false);}configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}}
+            activityOpen={(workspacePanelVisible ? activityDrop : activityOpen) && !!workspaceConversation} onActivity={workspaceConversation && window.VellumUI.ActivityPanel ? onActivityButton : null}
             onShare={()=>activeChatId && dispatchConversationAction('conversation.share',{conversation_id:activeChatId})}
             onOptions={event=>setMenu({type:'chathead',x:event.currentTarget.getBoundingClientRect().right,y:event.currentTarget.getBoundingClientRect().bottom})}
             contextMeter={workspaceConversation && window.VellumUI.ContextMeter ? <window.VellumUI.ContextMeter threadId={workspaceConversation.thread_id || workspaceConversation.id || ''}
@@ -15176,11 +15191,12 @@ const [slashSkills, setSlashSkills] = useState([]);
                   reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>}/>
           </aside>}
           </window.VellumUI.BrowserSplitView>
-          {activityOpen && workspaceConversation && shellMode!=='bots' && window.VellumUI.ActivityPanel && <window.VellumUI.ActivityPanel key={'activity:'+workspaceConversation.id} Logo={ConnLogo} onMemoryAction={dispatchMemoryAction}
+          {(activityDocked || activityLeaving || (workspacePanelVisible && activityDrop)) && workspaceConversation && shellMode!=='bots' && window.VellumUI.ActivityPanel && <window.VellumUI.ActivityPanel key={'activity:'+workspaceConversation.id} Logo={ConnLogo} onMemoryAction={dispatchMemoryAction}
+            variant={workspacePanelVisible ? 'dropdown' : 'docked'} leaving={activityLeaving && !activityDocked}
             chat={workspaceConversation} model={workspaceConversation.model || selModel}
             modelLabel={(allModels.find(entry=>entry.id===(workspaceConversation.model || selModel)) || {}).label || ''} workspace={workspaceViews}
-            onClose={()=>toggleActivity(false)} onOpenDetails={()=>{setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
-            onOpenPull={pull=>openGitHubPanel({kind:'pull',repo:pull.repo,number:pull.number})} onOpenDiff={()=>openGitHubPanel({kind:'changes'})}
+            onClose={closeActivity} onOpenDetails={()=>{setActivityMsg(null);closeActivity();configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
+            onOpenPull={pull=>{setActivityDrop(false);openGitHubPanel({kind:'pull',repo:pull.repo,number:pull.number});}} onOpenDiff={()=>{setActivityDrop(false);openGitHubPanel({kind:'changes'});}}
             onOpenPlugins={()=>nav('apps')} onOpenMemorySettings={()=>nav('memory')}/>}
           {workspaceDetailsVisible && <window.VellumUI.WorkspaceDetails chat={workspaceConversation} activity={activityMsg} pinned={!!chatDetails.properties.pinned} resources={workspaceResources} onOpen={openWorkspaceResource} tabsVisible={workspacePanelVisible}
             onPin={()=>configureChatDetails({properties:{pinned:!chatDetails.properties.pinned}},{notify:false})}

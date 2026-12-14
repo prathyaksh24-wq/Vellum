@@ -128,3 +128,14 @@ button.activity-row:focus-visible{outline:2px solid var(--ember);outline-offset:
 .workspace-activity-toggle{position:relative}
 .workspace-activity-toggle .activity-badge{position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--ember);box-shadow:0 0 0 2px var(--bg)}
 @media (max-width:900px){.activity-panel{position:absolute;right:0;top:0;bottom:0;box-shadow:-12px 0 32px rgba(0,0,0,.25)}}
+
+/* As in Claude: the docked panel slides in from the right (the chat makes room as it does) and back out;
+   while a surface is open it is a dropdown card under the Activity button instead. */
+.activity-panel[data-variant=docked]{animation:activity-dock-in .24s cubic-bezier(.22,1,.36,1)}
+.activity-panel[data-variant=docked][data-leaving=true]{animation:activity-dock-out .2s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
+@keyframes activity-dock-in{from{margin-right:-360px;opacity:.4}}
+@keyframes activity-dock-out{to{margin-right:-360px;opacity:0}}
+.activity-panel[data-variant=dropdown]{position:fixed;z-index:1200;flex:none;max-width:none;border:1px solid var(--line2,var(--line));border-radius:14px;background:var(--menu-solid,var(--bg));box-shadow:0 18px 44px rgba(0,0,0,.42);overflow:hidden;transform-origin:top right;animation:activity-drop-in .16s cubic-bezier(.22,1,.36,1)}
+.activity-panel[data-variant=dropdown] .activity-scroll{padding:4px 18px 10px;-webkit-mask-image:none;mask-image:none}
+@keyframes activity-drop-in{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+@media (prefers-reduced-motion:reduce){.activity-panel[data-variant]{animation:none!important}}

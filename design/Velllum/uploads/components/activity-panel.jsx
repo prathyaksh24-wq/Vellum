@@ -290,7 +290,9 @@
   }
 
   // ---------------------------------------------------------------- the panel
-  function ActivityPanel({chat, model, modelLabel, workspace, Logo, onClose, onOpenDetails, onOpenPull, onOpenDiff, onOpenPlugins, onOpenMemorySettings, onMemoryAction}) {
+  // variant "docked": a panel at the right that slides in. "dropdown": what Claude shows while a browser,
+  // diff or other surface is open, a card under the Activity button that closes on a click outside or Esc.
+  function ActivityPanel({chat, model, modelLabel, workspace, Logo, onClose, onOpenDetails, onOpenPull, onOpenDiff, onOpenPlugins, onOpenMemorySettings, onMemoryAction, variant = 'docked', leaving = false}) {
     const chatId = chat?.id || '', threadId = chat?.thread_id || chat?.id || '';
     const card = window.VellumUI.useChatCard ? window.VellumUI.useChatCard(chatId) : null;
     useEffect(() => { window.VellumUI.loadChatCard?.(chatId)?.catch?.(() => {}); }, [chatId]);
@@ -327,8 +329,23 @@
       </>,
     };
     const visible = order.filter(id => !(id === 'changes' && !card?.folder));
+    const drop = variant === 'dropdown', root = useRef(null);
+    const [place, setPlace] = useState(null);
+    useEffect(() => {
+      if (!drop) return;
+      const anchor = () => document.querySelector('.workspace-activity-toggle');
+      const measure = () => { const r = anchor()?.getBoundingClientRect(); if (!r) return; const width = Math.min(380, window.innerWidth - 24);
+        setPlace({top: r.bottom + 6, left: Math.max(12, Math.min(window.innerWidth - width - 12, r.right - width)), width, maxHeight: Math.max(200, window.innerHeight - r.bottom - 18)}); };
+      measure();
+      const away = event => { if (root.current?.contains(event.target) || anchor()?.contains(event.target) || event.target.closest?.('.activity-dialog-backdrop,.morphic-tooltip')) return; onClose?.(); };
+      const key = event => { if (event.key === 'Escape' && !document.querySelector('.activity-dialog-backdrop')) { event.stopPropagation(); onClose?.(); anchor()?.focus(); } };
+      window.addEventListener('resize', measure); document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', key, true);
+      return () => { window.removeEventListener('resize', measure); document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', key, true); };
+    }, [drop]);
+    if (drop && !place) return null;
 
-    return <aside id="activity-panel" className="activity-panel" aria-label="Activity" data-ui-reference="activity-panel">
+    const panel = <aside ref={root} id="activity-panel" className="activity-panel" aria-label="Activity" data-ui-reference="activity-panel" data-variant={variant} data-leaving={leaving ? 'true' : undefined}
+      role={drop ? 'dialog' : undefined} style={drop ? {top: place.top, left: place.left, width: place.width, maxHeight: place.maxHeight} : undefined}>
       <div className="activity-scroll">
         {visible.map((id, index) => <section key={id} className={'activity-section' + (dragging === id ? ' is-dragging' : '') + (over && over.id === id ? ' is-over-' + over.side : '')}
           onDragOver={event => { if (!dragging || dragging === id) return; event.preventDefault(); const box = event.currentTarget.getBoundingClientRect(); setOver({id, side: event.clientY < box.top + box.height / 2 ? 'before' : 'after'}); }}
@@ -346,6 +363,7 @@
       {dialog === 'memory' && <MemoryDialog memories={memories || []} groups={memoryView?.groups} project={memoryView?.project} onMemoryAction={onMemoryAction} onClose={() => setDialog(null)} onOpenSettings={() => { setDialog(null); onOpenMemorySettings?.(); }}
         onChanged={async () => setMemoryView(await loadMemories())}/>}
     </aside>;
+    return drop ? ReactDOM.createPortal(panel, document.body) : panel;
   }
   window.VellumUI = Object.assign(window.VellumUI || {}, {ActivityPanel});
 })();
