@@ -87,5 +87,9 @@ html,body{overflow:clip}
  .app-shell .mw-workspace.sidebar-collapsed:has(>.mw-sidebar[data-sidebar-preview=true]){grid-template-columns:260px minmax(0,1fr)!important}
  .app-shell .mw-workspace.sidebar-collapsed>.mw-sidebar[data-sidebar-preview=true]{position:relative!important;inset:auto!important;width:260px!important;height:auto!important;transform:none!important;border-radius:0!important;box-shadow:none!important;visibility:visible}
  .app-shell .vplug[data-sidebar-layout=directory][data-sidebar-state=closed] .pn[data-sidebar-preview=true]{position:relative!important;inset:auto!important;width:260px!important;min-width:260px!important;height:auto!important;margin-left:0!important;transform:none!important;border-radius:0!important;box-shadow:none!important;visibility:visible}
- html:has(.main-sidebar-slot[data-peeking=true]) .morphic-tooltip,html:has([data-sidebar-preview=true]) .morphic-tooltip{display:none!important}
+ html:has(.main-sidebar-slot[data-peeking=true]) .morphic-tooltip,html:has([data-sidebar-preview=true]) .morphic-tooltip,html:has(.rail-context-preview) .morphic-tooltip{display:none!important}
+ /* Hovering Music or Plugins on the rail from Home or a chat: the preview sits where the sidebar goes and the page moves over. */
+ .body.app-shell>.workspace-content{transition:margin-left .2s cubic-bezier(.22,1,.36,1)}
+ html:has(.rail-context-preview) .body.app-shell:has(>.main-sidebar-slot[data-state=closed])>.workspace-content{margin-left:var(--workspace-sidebar-width,260px)!important}
+ html:has(.rail-context-preview) .body.app-shell:has(>.main-sidebar-slot[data-state=closed]) .rail-context-preview{bottom:0;border-radius:0;box-shadow:none}
 }
