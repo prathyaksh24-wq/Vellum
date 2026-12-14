@@ -2522,6 +2522,30 @@ body.drag-reordering .cc-fly,body.drag-reordering [role=tooltip]{display:none!im
 .cc-tray-ibtn[aria-current="page"]{background:var(--active);color:var(--txt2)}
 /* Dragging rows: the row follows the pointer; where it lands is marked. */
 html.cc-dragging,html.cc-dragging *{cursor:grabbing!important;user-select:none}
+.cc-split-drop{position:fixed;z-index:4980}
+.cc-split-zone{position:absolute;display:flex;align-items:center;justify-content:center;border:2px solid #3b82f6;border-radius:12px;background:color-mix(in srgb,#3b82f6 16%,transparent);transition:left .14s cubic-bezier(.22,1,.36,1),top .14s cubic-bezier(.22,1,.36,1),width .14s cubic-bezier(.22,1,.36,1),height .14s cubic-bezier(.22,1,.36,1);animation:cc-split-in .14s cubic-bezier(.22,1,.36,1)}
+.cc-split-pill{padding:6px 14px;border-radius:999px;background:#2563eb;color:#fff;font-size:.875rem;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+@keyframes cc-split-in{from{opacity:0}to{opacity:1}}
+.split-panes{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
+.split-panes[data-split=true]{display:grid}
+.split-pane{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
+.split-panes[data-split=false]>.split-pane{flex:1}
+.split-panes[data-split=true]>.split-pane{box-shadow:inset 0 0 0 .5px var(--line2)}
+.split-panes[data-split=true]>.split-pane[data-focused=true]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--txt) 22%,transparent)}
+.split-pane-head{flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 6px 0 14px;border-bottom:1px solid var(--line2);font-size:.8125rem;color:var(--txt2)}
+.split-pane[data-focused=true] .split-pane-head{color:var(--txt)}
+.split-pane-head>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.split-pane-body{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.split-pane-missing{margin:auto;color:var(--txt3,var(--txt2));font-size:.875rem}
+.split-divider{position:absolute;z-index:6;touch-action:none}
+.split-divider.v{width:6px;cursor:col-resize}.split-divider.h{height:6px;cursor:row-resize}
+.split-divider:hover,html.pane-resizing .split-divider{background:color-mix(in srgb,#3b82f6 45%,transparent)}
+html.pane-resizing,html.pane-resizing *{user-select:none!important}
+.cc-newsec{position:fixed;bottom:64px;z-index:4990;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;padding:9px 20px;border-radius:999px;background:var(--menu-solid);border:1px solid var(--line2);box-shadow:0 10px 28px rgba(0,0,0,.35);color:var(--txt);font-size:.875rem;white-space:nowrap;animation:cc-newsec-in .18s cubic-bezier(.22,1,.36,1);transition:border-radius .16s cubic-bezier(.22,1,.36,1),background .16s}
+.cc-newsec[data-open=true]{transform:none;align-items:stretch;padding:10px;border-radius:14px;background:color-mix(in srgb,#3b82f6 12%,var(--menu-solid));border-color:color-mix(in srgb,#3b82f6 45%,transparent)}
+.cc-newsec[data-open=true] .cc-newsec-label{color:#60a5fa;font-size:.8125rem;padding:0 4px}
+.cc-newsec-item{display:block;padding:7px 10px;border-radius:8px;background:color-mix(in srgb,#3b82f6 22%,transparent);color:#93c5fd;overflow:hidden;text-overflow:ellipsis}
+@keyframes cc-newsec-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 .cc-ghost{position:fixed;z-index:5000;pointer-events:none;display:flex;align-items:center;height:var(--cc-row);padding:0 10px 0 4px;border-radius:var(--cc-radius);background:var(--menu-solid);border:1px solid var(--line2);box-shadow:0 12px 32px rgba(0,0,0,.4);color:var(--txt2);font-size:.9375rem;transform:scale(1.02);opacity:.96;animation:ccPop .12s var(--cc-ease) both}
 .cc-ghost:not(:has(.cc-row-ic)){padding-left:10px}
 .cc-ghost .cc-row-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -4687,6 +4711,9 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
   const [pos, setPos] = useState(null);
   const [sub, setSub] = useState(null);
   const [grew, setGrew] = useState(0);
+  const fromSidebar = useRef(anchor?.closest ? !!anchor.closest('.main-sidebar-slot') : !!document.querySelector('.main-sidebar-slot:hover'));
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => { const hidden = () => { if (fromSidebar.current) closeRef.current?.(); }; window.addEventListener('vellum:sidebar-hidden', hidden); return () => window.removeEventListener('vellum:sidebar-hidden', hidden); }, []);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -4882,6 +4909,116 @@ const CcDragGhost = () => {
     {d.item.icon && <span className="cc-row-ic">{d.item.icon}</span>}<span className="cc-row-label">{d.item.label}</span>
   </div>, document.body);
 };
+// Split view, as in Claude: up to four sessions in a 2x2 grid. Cells: {id, col, row, cs, rs}; 'main' is the open chat.
+const PANE_SOLO = {cols:1, rows:1, colAt:.5, rowAt:.5, cells:[{id:'main', col:0, row:0, cs:1, rs:1}]};
+const splitLayout = (L, target, dir, id) => {
+  const cells = L.cells.map(c => ({...c})), T = cells.find(c => c.id === target);
+  if (!T) return null;
+  let {cols, rows} = L;
+  const first = dir === 'left' || dir === 'top';
+  if (dir === 'left' || dir === 'right') {
+    if (cols === 1) { cols = 2; cells.forEach(c => { c.cs = 2; c.col = 0; }); }
+    else if (T.cs !== 2) return null;
+    T.cs = 1; T.col = first ? 1 : 0;
+    cells.push({id, col:first ? 0 : 1, row:T.row, cs:1, rs:T.rs});
+  } else {
+    if (rows === 1) { rows = 2; cells.forEach(c => { c.rs = 2; c.row = 0; }); }
+    else if (T.rs !== 2) return null;
+    T.rs = 1; T.row = first ? 1 : 0;
+    cells.push({id, col:T.col, row:first ? 0 : 1, cs:T.cs, rs:1});
+  }
+  return {...L, cols, rows, cells};
+};
+const closeLayout = (L, id) => {
+  const gone = L.cells.find(c => c.id === id); if (!gone) return L;
+  const cells = L.cells.filter(c => c.id !== id).map(c => ({...c}));
+  const sideBySide = c => c.col + c.cs === gone.col || gone.col + gone.cs === c.col;
+  const stacked = c => c.row + c.rs === gone.row || gone.row + gone.rs === c.row;
+  const across = cells.filter(c => sideBySide(c) && c.row >= gone.row && c.row + c.rs <= gone.row + gone.rs);
+  const down = cells.filter(c => stacked(c) && c.col >= gone.col && c.col + c.cs <= gone.col + gone.cs);
+  const covers = (list, key, span, start, size) => list.reduce((n, c) => n + c[span], 0) === size;
+  if (across.length && covers(across, 'row', 'rs', gone.row, gone.rs)) across.forEach(c => { c.col = Math.min(c.col, gone.col); c.cs += gone.cs; });
+  else if (down.length && covers(down, 'col', 'cs', gone.col, gone.cs)) down.forEach(c => { c.row = Math.min(c.row, gone.row); c.rs += gone.rs; });
+  let {cols, rows} = L;
+  if (cols === 2 && cells.every(c => c.cs === 2)) { cols = 1; cells.forEach(c => { c.cs = 1; c.col = 0; }); }
+  if (rows === 2 && cells.every(c => c.rs === 2)) { rows = 1; cells.forEach(c => { c.rs = 1; c.row = 0; }); }
+  return cells.length > 1 ? {...L, cols, rows, cells} : null;
+};
+// What the drop zone needs from the app: the layout and the sessions already open.
+const ccSplitState = {current:null};
+const ccSplitTarget = {current:null};
+const ccOpenSplit = (id, place) => window.dispatchEvent(new CustomEvent('vellum:open-split', {detail:{id, ...(place || {})}}));
+const SplitPanes = ({layout, main, renderPane, titleFor, focus, onFocus, onClose, onResize}) => {
+  const ref = useRef(null);
+  const L = layout || PANE_SOLO, split = !!layout;
+  const drag = axis => e => {
+    e.preventDefault();
+    const r = ref.current.getBoundingClientRect();
+    const move = ev => onResize(axis, Math.min(.8, Math.max(.2, axis === 'col' ? (ev.clientX - r.left) / r.width : (ev.clientY - r.top) / r.height)));
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.documentElement.classList.remove('pane-resizing'); };
+    document.documentElement.classList.add('pane-resizing');
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  // A divider runs only where panes actually meet.
+  const span = (axis) => {
+    const half = L.cells.filter(c => axis === 'col' ? c.cs === 1 : c.rs === 1);
+    const lo = Math.min(...half.map(c => axis === 'col' ? c.row : c.col)), hi = Math.max(...half.map(c => axis === 'col' ? c.row + c.rs : c.col + c.cs));
+    const at = axis === 'col' ? L.rowAt : L.colAt, n = axis === 'col' ? L.rows : L.cols;
+    const edge = k => n === 1 ? (k ? 1 : 0) : k === 0 ? 0 : k === 1 ? at : 1;
+    return [edge(lo) * 100, (edge(hi) - edge(lo)) * 100];
+  };
+  const cells = [...L.cells].sort((a, b) => (a.id === 'main' ? -1 : b.id === 'main' ? 1 : 0));
+  return <div ref={ref} className="split-panes" data-split={split}
+    style={split ? {gridTemplateColumns:L.cols === 2 ? `minmax(0,${L.colAt}fr) minmax(0,${1 - L.colAt}fr)` : 'minmax(0,1fr)', gridTemplateRows:L.rows === 2 ? `minmax(0,${L.rowAt}fr) minmax(0,${1 - L.rowAt}fr)` : 'minmax(0,1fr)'} : undefined}>
+    {cells.map(c => <section key={c.id} className="split-pane" data-pane-id={c.id} data-focused={split && focus === c.id}
+      style={split ? {gridColumn:`${c.col + 1} / span ${c.cs}`, gridRow:`${c.row + 1} / span ${c.rs}`} : undefined} onPointerDownCapture={split ? () => onFocus(c.id) : undefined}>
+      {split && <header className="split-pane-head"><span>{titleFor(c.id)}</span><button type="button" className="tbtn" aria-label={'Close ' + titleFor(c.id)} data-tip="Close pane" onClick={() => onClose(c.id)}><CcIc.x size={14}/></button></header>}
+      <div className="split-pane-body">{c.id === 'main' ? main : renderPane(c.id)}</div>
+    </section>)}
+    {split && L.cols === 2 && (() => { const [t, h] = span('col'); return <div className="split-divider v" role="separator" aria-orientation="vertical" style={{left:`calc(${L.colAt * 100}% - 3px)`, top:t + '%', height:h + '%'}} onPointerDown={drag('col')}/>; })()}
+    {split && L.rows === 2 && (() => { const [l, w] = span('row'); return <div className="split-divider h" role="separator" aria-orientation="horizontal" style={{top:`calc(${L.rowAt * 100}% - 3px)`, left:l + '%', width:w + '%'}} onPointerDown={drag('row')}/>; })()}
+  </div>;
+};
+// While a session is dragged over the chat area: the half of the pane nearest the pointer lights up.
+const CcSplitDrop = () => {
+  const d = React.useSyncExternalStore(ccDragStore.watch, ccDragStore.get);
+  const [box, setBox] = useState(null);
+  const active = d?.item.kind === 'chat' && !!ccSplitState.current;
+  useLayoutEffect(() => { if (active) { const r = document.querySelector('.split-panes')?.getBoundingClientRect(); setBox(r && r.width > 200 ? {left:r.left, top:r.top, width:r.width, height:r.height} : null); } }, [active]);
+  ccSplitTarget.current = null;
+  if (!active || !box) return null;
+  let zone = null;
+  const S = ccSplitState.current;
+  if (d.over?.key === 'split' && !S.open.includes(d.item.id)) {
+    const pane = [...document.querySelectorAll('.split-pane')].find(p => { const r = p.getBoundingClientRect(); return d.x >= r.left && d.x <= r.right && d.y >= r.top && d.y <= r.bottom; });
+    if (pane) {
+      const r = pane.getBoundingClientRect(), fx = (d.x - r.left) / r.width, fy = (d.y - r.top) / r.height, target = pane.dataset.paneId;
+      const dir = [['left', fx], ['right', 1 - fx], ['top', fy], ['bottom', 1 - fy]].sort((a, b) => a[1] - b[1]).map(e => e[0]).find(dir => splitLayout(S.layout, target, dir, '?'));
+      if (dir) {
+        ccSplitTarget.current = {target, dir};
+        const h = {left:[0, 0, .5, 1], right:[.5, 0, .5, 1], top:[0, 0, 1, .5], bottom:[0, .5, 1, .5]}[dir];
+        zone = {left:r.left - box.left + h[0] * r.width + 6, top:r.top - box.top + h[1] * r.height + 6, width:h[2] * r.width - 12, height:h[3] * r.height - 12};
+      }
+    }
+  }
+  return ReactDOM.createPortal(<div className="cc-split-drop" data-cc-drop="split" data-cc-accept="chat" style={box}>
+    {zone && <div className="cc-split-zone" style={zone}><span className="cc-split-pill">Split view</span></div>}
+  </div>, document.body);
+};
+// Claude's "New section" pill: shown at the bottom of the sidebar while a session is dragged; dropping makes a section with it.
+const CcNewSectionDrop = () => {
+  const d = React.useSyncExternalStore(ccDragStore.watch, ccDragStore.get);
+  const [box, setBox] = useState(null);
+  const active = d?.item.kind === 'chat';
+  useLayoutEffect(() => { if (active) { const r = document.querySelector('.main-sidebar-slot .cc-nav')?.getBoundingClientRect() || document.querySelector('.main-sidebar-slot')?.getBoundingClientRect(); if (r) setBox({left:r.left, width:r.width}); } }, [active]);
+  if (!active || !box) return null;
+  const over = d.over?.key === 'new-section';
+  return ReactDOM.createPortal(<div className="cc-newsec" data-cc-drop="new-section" data-cc-accept="chat" data-open={over}
+    style={over ? {left:box.left + 10, width:box.width - 20} : {left:box.left + box.width / 2}}>
+    <span className="cc-newsec-label">New section</span>
+    {over && <span className="cc-newsec-item">{d.item.label}</span>}
+  </div>, document.body);
+};
 const CcFlyRow = ({chat, onOpen, plain, age}) => <button type="button" data-shared-row="" className="cc-fly-row" {...ccFlyDrag(chat)} onClick={() => onOpen(chat.id)}>
   {!plain && <span className="cc-fly-ic"><CcIc.code size={15}/></span>}<span className="cc-fly-title">{chat.title || 'New session'}</span>{ccWaiting(chat) && <span className="cc-dot" aria-label="Waiting for you"/>}{age && <span className="cc-fly-age">{age}</span>}
 </button>;
@@ -5014,8 +5151,22 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   const onDrop = async (item, over) => {
     if (item.kind === 'chat') {
       const chat = live.find(c => c.id === item.id); if (!chat) return;
+      if (over.key === 'split') { if (ccSplitTarget.current) ccOpenSplit(chat.id, ccSplitTarget.current); return; }
       if (over.key === 'pinned') { if (!chat.pinned) await report(onAction('conversation.pin', {conversation_id:chat.id})); return; }
       if (chat.pinned) await report(onAction('conversation.unpin', {conversation_id:chat.id}));
+      if (over.key === 'new-section') {
+        const names = new Set(sidebar.sections.map(s => s.name.toLowerCase()));
+        let name = 'New section', n = 2;
+        while (names.has(name.toLowerCase())) name = 'New section ' + n++;
+        try {
+          const id = (await ccChange('sidebar.section.create', {name}))?.section?.id;
+          if (!id) return;
+          if (!groups.sections) toggleGroup('sections');
+          await report(onAction('conversation.section.set', {conversation_id:chat.id, section_id:id}));
+          setRenameSection(id);
+        } catch (e) { onToast(e.message); }
+        return;
+      }
       // On a folder: the session moves to work in that folder. On Recents: it leaves its folder.
       if (over.key.startsWith('folder:') || over.key === 'recents') {
         const target = over.key === 'recents' ? '' : (folders.find(f => f.path.toLowerCase() === over.key.slice(7))?.path || '');
@@ -5052,6 +5203,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {label:'Rename', shortcut:'R', onClick:() => onChatAction?.(chat.id, 'rename')},
     {sep:true},
     {label:'Open in', subWidth:220, sub:[
+      {label:'Split view', shortcut:'1', onClick:() => ccOpenSplit(chat.id)},
       {label:'New window', shortcut:'2', onClick:() => onAction('conversation.window.open', {conversation_id:chat.id})},
       ccChatFolder(chat) && {sep:true},
       ccChatFolder(chat) && {label:'Explorer', shortcut:'3', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:ccChatFolder(chat), app:'explorer'})},
@@ -5228,6 +5380,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   };
   return <div className={'cc-nav' + (dragKind ? ' dragging-' + dragKind : '')}>
     <CcDragGhost/>
+    <CcNewSectionDrop/>
+    <CcSplitDrop/>
     <CcReplyCard fly={replyFly} chat={replyChat && (live.find(c => c.id === replyChat.id) || replyChat)}/>
     {order.order.map(key => blocks[key] ? <div key={key} className="cc-reorder" {...order.item(key)}>{blocks[key]}</div> : null)}
     {menu?.key === 'pinned' && <CcMenu anchor={menu.anchor} onClose={() => setMenu(null)} items={[
@@ -5583,6 +5737,7 @@ const CcLibrary = ({tab, onTab, chats, projects, onOpenChat, onOpenProject, onAc
   const pullOf = c => pulls[c.thread_id] || pulls[c.id] || null;
   const toggle = id => setSelected(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
   const openIn = chat => [
+    {label:'Split view', shortcut:'1', onClick:() => ccOpenSplit(chat.id)},
     {label:'New window', shortcut:'2', onClick:() => onAction('conversation.window.open', {conversation_id:chat.id})},
     ccChatFolder(chat) && {sep:true},
     ccChatFolder(chat) && {label:'Explorer', shortcut:'3', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:ccChatFolder(chat), app:'explorer'})},
@@ -5798,7 +5953,6 @@ const ProjectMenu = ({pos, project, onAction, onNotify, onClose}) => {
     <div className="ctx-sep"/>
     {item('pin', <IcPin size={14}/>, project?.pinned ? 'Unpin' : 'Pin')}
     {item('rename', <IcPenLine size={14}/>, 'Rename')}
-    {item('icon', <ProjectIcon name={project?.icon} size={14}/>, 'Icon and color')}
     <div className="ctx-sep"/>
     <button type="button" className={'ctx-item pj-sub-trigger' + (sub ? ' open' : '')} aria-haspopup="menu" aria-expanded={!!sub} onMouseEnter={e => setSub(e.currentTarget.getBoundingClientRect())} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setSub(v => v ? false : r); }}>
       <span className="sb-ic"><IcBell size={14}/></span>Notifications<span className="ctx-hint-inline">{(PROJECT_NOTIFY_LEVELS.find(row => row[0] === level) || [0, 'Custom'])[1]}</span><IcChevR size={12}/></button>
@@ -8049,11 +8203,8 @@ const ProjectShape = ({shape, from, to, size = 18}) => {
       <radialGradient id={id + 'r'} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#fff" stopOpacity=".7"/><stop offset=".25" stopColor={from}/><stop offset="1" stopColor={to}/></radialGradient></defs>
     <rect x="1" y="1" width="22" height="22" rx="6" fill={`url(#${id})`} opacity=".22"/>{art}</svg>;
 };
-const ProjectIcon = ({name='Folder', size=18}) => {
-  const look = projectLook(name);
-  if (look.shape) return <ProjectShape {...look} size={size}/>;
-  return <span className="pj-glyph" style={look.color ? {color:look.color} : undefined}><I d={PROJECT_ICON_PATHS[look.name]} size={size}/></span>;
-};
+// Projects use one plain folder icon; the icon and color picker was removed.
+const ProjectIcon = ({size=18}) => <span className="pj-glyph"><I d={PROJECT_ICON_PATHS.Folder} size={size}/></span>;
 // "Pick for me": an icon from the project's name, and a color.
 const pjPickFor = name => {
   const n = String(name || '').toLowerCase();
@@ -8357,8 +8508,7 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   return <div className={'pj-shell' + (panel ? ' with-panel' : '') + (wide ? ' wide' : '')}>
     <section className="pj-coord" aria-label={project.name + ' main chat'}>
       <header className="pj-head">
-        <button type="button" className="pj-head-ic" aria-label="Icon and color" data-tip="Icon and color" onClick={e => setLook(e.currentTarget)}><ProjectIcon name={project.icon} size={17}/></button>
-        {look && <ProjectLookPicker anchor={look} value={project.icon} projectName={project.name} onPick={(icon, keep) => { onUpdate({icon}); if (!keep) setLook(null); }} onClose={() => setLook(null)}/>}
+        <span className="pj-head-ic" aria-hidden="true"><ProjectIcon size={17}/></span>
         <h1 className="pj-head-title">{project.name}</h1>
         <button type="button" className="tbtn" aria-label="Project options" onClick={onMenu}><IcDots size={16}/></button>
         <span className="pj-head-gap"/>
@@ -8517,8 +8667,7 @@ const ProjectSettingsModal = ({project, tab: initialTab = 'General', models = MO
         <div className="pj-settings-pane">
           <h3>{tab}</h3>
           {tab === 'General' && <React.Fragment>
-            <div className="pj-set-block"><b>Name and icon</b><div className="pj-name-field small">
-              <ProjectIconPicker value={project.icon} projectName={project.name} onChange={icon => save({icon})}/>
+            <div className="pj-set-block"><b>Name</b><div className="pj-name-field small">
               <input aria-label="Project name" maxLength={80} value={draft.name} onChange={e => setDraft(d => ({...d, name: e.target.value}))} onBlur={blurSave('name')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}/></div></div>
             <div className="pj-set-block"><b>Goal</b><p>What this project is working toward. Every thread sees it.</p>
               <textarea className="pj-textarea" rows={2} maxLength={2000} value={draft.goal} placeholder={PROJECT_GOAL_IDEAS[1]} onChange={e => setDraft(d => ({...d, goal: e.target.value}))} onBlur={blurSave('goal')}/></div>
@@ -11330,17 +11479,39 @@ const App = ({setupHandoff = null} = {}) => {
     setRailPreview(kind);
   };
   useEffect(()=>{window.dispatchEvent(new CustomEvent('vellum:rail-preview',{detail:{kind:railPreview}}));window.dispatchEvent(new Event('vellum:shell-overlay'));},[railPreview]);
+  // As in Claude: a menu opened from the sidebar is part of its hover area.
+  const SIDEBAR_HOVER_REGION='.main-sidebar-slot,.rail-context-preview,[data-sidebar-preview="true"],[data-sidebar-overlay="true"],[data-rail-preview-trigger],.cc-menu,.ctx-menu,.cc-newsec';
   const hideSidebarPeek=event=>{
+    if(document.documentElement.classList.contains('cc-dragging'))return;
     sidebarHoverSuppressed.current=false;
     clearTimeout(sidebarPeekTimer.current);
     // A portal profile menu is part of the temporary navigation hover region.
-    if(event?.relatedTarget?.closest?.('.main-sidebar-slot,.rail-context-preview,[data-sidebar-preview="true"],[data-sidebar-overlay="true"],[data-rail-preview-trigger]'))return;
+    if(event?.relatedTarget?.closest?.(SIDEBAR_HOVER_REGION))return;
     sidebarPeekTimer.current=setTimeout(()=>{
       setSidebarPeeking(false);setRailPreview(null);
       if(!sidebarPinned)setMenu(current=>current?.type==='profile' && current.fromHoverSidebar?null:current);
     },160);
   };
   const mainSidebarVisible=sidebarPinned || sidebarPeeking;
+  // Leaving a sidebar menu for the page closes the peeking sidebar, like leaving the sidebar itself.
+  useEffect(()=>{
+    if(!sidebarPeeking||sidebarPinned)return;
+    let leaving=false;
+    const over=event=>{
+      if(event.target?.closest?.(SIDEBAR_HOVER_REGION)){if(leaving){clearTimeout(sidebarPeekTimer.current);leaving=false;}return;}
+      if(!leaving){leaving=true;hideSidebarPeek({relatedTarget:event.target});}
+    };
+    document.addEventListener('mouseover',over,true);
+    return()=>document.removeEventListener('mouseover',over,true);
+  },[sidebarPeeking,sidebarPinned]);
+  // When the sidebar hides, menus opened from it close with it.
+  const sidebarWasShown=useRef(mainSidebarVisible);
+  useEffect(()=>{
+    const was=sidebarWasShown.current;sidebarWasShown.current=mainSidebarVisible;
+    if(!was||mainSidebarVisible)return;
+    setMenu(current=>current&&['chat','project','profile'].includes(current.type)?null:current);
+    window.dispatchEvent(new Event('vellum:sidebar-hidden'));
+  },[mainSidebarVisible]);
   useEffect(()=>{const enter=()=>clearTimeout(sidebarPeekTimer.current),leave=event=>hideSidebarPeek(event.detail);window.addEventListener('vellum:sidebar-preview-enter',enter);window.addEventListener('vellum:sidebar-preview-leave',leave);return()=>{window.removeEventListener('vellum:sidebar-preview-enter',enter);window.removeEventListener('vellum:sidebar-preview-leave',leave);};},[sidebarPinned]);
   useEffect(()=>{
     if(sidebarPinned){clearTimeout(sidebarPeekTimer.current);setSidebarPeeking(false);}
@@ -12777,7 +12948,6 @@ const [slashSkills, setSlashSkills] = useState([]);
     const project=projects.find(item=>item.id===id);
     if(!project)return;
     if(action==='newchat')return newProjectChat(id);
-    if(action==='icon')return setProjectLook({id, anchor:projectLookAt.current});
     if(action==='settings')return setProjectSettings({id,tab:'General'});
     if(action==='notifications')return setProjectSettings({id,tab:'Notifications'});
     if(action==='archive')return updateProject(id,{archived:!project.archived});
@@ -14757,6 +14927,58 @@ const [slashSkills, setSlashSkills] = useState([]);
       }
     }else await setWorkspace({items,content:'workspace',active_item:item.id,layout:mode});
   });
+  // Split view: real panes, as in Claude. A session dropped on a pane edge (or sent with Open in -> Split view) opens beside it.
+  const [panes,setPanes]=useState(null),[paneFocus,setPaneFocus]=useState('main');
+  ccSplitState.current=view==='chat'&&activeChatId?{layout:panes||PANE_SOLO,open:[activeChatId,...(panes?.cells||[]).map(c=>c.id)]}:null;
+  const loadPaneChat=id=>Promise.resolve(dispatchConversationAction('conversation.open',{conversation_id:id},{applyNavigation:false,notify:false})).then(receipt=>{
+    const conversation=receipt?.result?.conversation;if(!conversation)return;
+    setChats(previous=>previous.some(row=>row.id===conversation.id)?previous.map(row=>row.id===conversation.id?{...row,...conversation}:row):[conversation,...previous]);
+  }).catch(()=>{});
+  const openSplitRef=useRef(null);
+  openSplitRef.current=({id,target,dir})=>{
+    if(!id)return;
+    if(view!=='chat'||!activeChatId){openChat(id);return;}
+    const layout=panes||PANE_SOLO;
+    if(id===activeChatId||layout.cells.some(c=>c.id===id)){pushToast('That session is already open.');return;}
+    let next=target&&dir?splitLayout(layout,target,dir,id):null;
+    if(!next)for(const cell of [layout.cells.find(c=>c.id===paneFocus)||layout.cells[0],...layout.cells])for(const side of ['right','bottom']){next=next||splitLayout(layout,cell.id,side,id);}
+    if(!next){pushToast('Split view holds up to four sessions.');return;}
+    setPanes(next);setPaneFocus(id);loadPaneChat(id);
+  };
+  useEffect(()=>{const open=event=>openSplitRef.current?.(event.detail||{});window.addEventListener('vellum:open-split',open);return()=>window.removeEventListener('vellum:open-split',open);},[]);
+  const closePane=id=>{
+    if(!panes)return;
+    let next=closeLayout(panes,id);
+    if(id==='main'){
+      const heir=(next||panes).cells.find(c=>c.id!=='main');
+      if(heir){if(next)next={...next,cells:next.cells.map(c=>c.id===heir.id?{...c,id:'main'}:c)};openChat(heir.id);}
+    }
+    setPanes(next);setPaneFocus('main');
+  };
+  const resizePane=(axis,value)=>setPanes(layout=>layout&&{...layout,[axis==='col'?'colAt':'rowAt']:value});
+  const paneTitle=id=>(id==='main'?activeChat?.title:chats.find(chat=>chat.id===id)?.title)||'New session';
+  // Opening a session that already sits in another pane swaps the two, so none shows twice.
+  const paneActiveBefore=useRef(activeChatId);
+  useEffect(()=>{
+    const before=paneActiveBefore.current;paneActiveBefore.current=activeChatId;
+    if(!panes||!activeChatId||!panes.cells.some(c=>c.id===activeChatId))return;
+    setPanes(layout=>before&&before!==activeChatId?{...layout,cells:layout.cells.map(c=>c.id===activeChatId?{...c,id:before}:c)}:closeLayout(layout,activeChatId));
+  },[activeChatId]);
+  const renderSplitPane=id=>{
+    const chat=chats.find(row=>row.id===id);
+    if(!chat)return <div className="split-pane-missing">This session is no longer available.</div>;
+    return <ChatView key={'pane:'+id} sideChat chat={chat} model={resolveModel(chat.model)} setModel={id=>updateSideSession(chat,{model:id},'model.select',{model_id:id})} models={sourceModels[modelSource(chat.id,resolveModel(chat.model))] || models}
+                onSend={async(text,attachments)=>{try{return await sendMessage(text,attachments,{conversationId:chat.id,background:true});}catch(error){pushToast(error.message||'That session could not send.');}}} onStop={()=>stopActiveTurn(chat.id)}
+                onRegen={messageId=>regenerate(messageId,chat.id)} onViewImage={setViewer}
+                onAnswerNow={messageId=>answerNow(messageId)} onOpenActivity={message=>{setActivityMsg(message);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
+                onEditVoiceTranscript={(messageId,value)=>updateTurn(chat.id,messageId,m=>({...m,text:value,transcriptEdited:true}),true)}
+                onEditMessage={(messageId,value)=>editUserMessage(chat.id,messageId,value)}
+                onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
+                composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
+                  onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
+                  voiceEnabled:deviceSettings.values.personalization.voice !== false,
+                  reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>;
+  };
   async function openWorkspaceBrowser(mode,referenceId,incognito){
     setWorkspaceError('');
     try{return await openBrowser({mode,newTab:true,initialUrl:referenceId?API.browser.addressUrl(referenceId,browserState.preferences):'',...(incognito?{incognito}:{}),throwOnError:true});}
@@ -15095,7 +15317,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenThread={thread => thread.botId ? openBotThread(thread.botId, thread.convoId) : null}
               onOpenChat={(id, botId) => botId ? openBotThread(botId, id) : null}
               onClose={() => setBotsInboxOpen(false)}/>}
-            {view === 'chat' && <ChatView chatBar={activeChat && shellMode !== 'bots' ? draftText => <CcChatBar chat={activeChat} draft={draftText} model={activeChat.model} onToast={pushToast}
+            {view === 'chat' && <SplitPanes layout={panes} focus={paneFocus} onFocus={setPaneFocus} onClose={closePane} onResize={resizePane} titleFor={paneTitle} renderPane={renderSplitPane} main={<ChatView chatBar={activeChat && shellMode !== 'bots' ? draftText => <CcChatBar chat={activeChat} draft={draftText} model={activeChat.model} onToast={pushToast}
               onNewSession={(environment, folder) => newSessionIn(folder ? {environment, folder} : {environment})} onAsk={ask => sendMessage(ask, [])}
               onProviders={() => { setSettingsTab('Providers'); dispatchSurfacePresentation('settings', {visible:true}); }}/> : null} firstRun={!activeChat && !chats.some(item => !item.archived)} sessionBar={!activeChat && !draftProjectId ? pill => <CcSessionBar place={draftPlace} onPlace={setDraftPlace} gitFolder={draftFolder} onGitFolder={chooseDraftRepo} checkout={draftCheckout} onCheckout={setDraftCheckout} modelSlot={pill} onToast={pushToast}/> : null} newThread={!activeChat && draftProjectId && projects.some(item => item.id === draftProjectId) ? {folder:{name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat ? sendInPlace : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
@@ -15110,7 +15332,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               activity={null}
               onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }}
               onHeadMenu={e => setMenu({type: 'chathead', x: e.clientX, y: e.clientY})}
-              composerExtras={{followUps: followUps[activeChatId] || [], followUpMode, onSteerFollowUp: id => steerFollowUp(activeChatId, id), onDeleteFollowUp: id => removeFollowUp(activeChatId, id), pluginDraft, onPluginDraftConsumed:consumePluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), memoryEnabled:!activeChat || activeChat.store_to_memory !== false, onMemoryChange:setConversationMemory, onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider, onOpenContext:workspaceHasHeader && workspaceConversation ? () => setContextSignal(n => n + 1) : undefined}}/>}
+              composerExtras={{followUps: followUps[activeChatId] || [], followUpMode, onSteerFollowUp: id => steerFollowUp(activeChatId, id), onDeleteFollowUp: id => removeFollowUp(activeChatId, id), pluginDraft, onPluginDraftConsumed:consumePluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), memoryEnabled:!activeChat || activeChat.store_to_memory !== false, onMemoryChange:setConversationMemory, onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider, onOpenContext:workspaceHasHeader && workspaceConversation ? () => setContextSignal(n => n + 1) : undefined}}/>}/>}
             {view === 'library' && librarySection === 'books' && window.VellumUI.BooksView && <section className="library-books" aria-label="Books"><window.VellumUI.BooksView libraryOnly title="Books" agentProps={{onKnowledgeAction:dispatchKnowledgeAction, onAppActionReceipt:applyAppActionReceipt, onTheme:nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}} onAddToChat={addBookToChat} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/></section>}
             {view === 'library' && librarySection !== 'books' && <LibraryView projects={projects} items={libraryProjection} section={librarySection} onSection={setLibrarySection} onUpdate={updateLibraryItems} onUpload={uploadLibraryFiles} onOpenChat={openChat}/>}
             {view === 'projects' && <ProjectsView projects={projects} chats={chats} onNewProject={newProject} onOpenProject={openProject}/>}
@@ -15224,8 +15446,6 @@ const [slashSkills, setSlashSkills] = useState([]);
           cfg={agentCfg[activeAgentId] || {model:DEFAULT_MODEL, autonomy:'ask', tone:'', enabled:true, memory:true}}
           onClose={() => setAgentSettingsOpen(false)}
           onSave={c => { setAgentCfg(m => ({...m, [activeAgentId]: c})); setAgentSettingsOpen(false); }}/>}
-        {projectLook && projects.find(p => p.id === projectLook.id) && <ProjectLookPicker anchor={projectLook.anchor} value={projects.find(p => p.id === projectLook.id).icon} projectName={projects.find(p => p.id === projectLook.id).name}
-          onPick={(icon, keep) => { updateProject(projectLook.id, {icon}); if (!keep) setProjectLook(null); }} onClose={() => setProjectLook(null)}/>}
         {menu && menu.type === 'project' && <ProjectMenu pos={menu} project={projects.find(project=>project.id===menu.id)} onAction={a => projectMenuAction(menu.id, a)} onNotify={value => updateProject(menu.id, {notifications:value})} onClose={() => setMenu(null)}/>}
         {searchOpen && <SearchOverlay chats={chats} initialPreset={searchPreset}
           onNewChat={() => { setSearchOpen(false); setSearchPreset(null); newChat(); }}
