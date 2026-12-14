@@ -63,30 +63,54 @@
       {status==='installing'&&<UpdateInstallDialog progress={update.progress}/>}
     </>;
   }
-  // Drag to reorder, as in Claude's activity panel: press an item, drag it, the others make room; the order is kept.
+  // Drag to reorder, as in Claude's activity panel: the item lifts and follows the pointer, the others slide
+  // out of its way, and on release it settles into its slot. The order is kept.
+  const REORDER_EASE='cubic-bezier(.22,1,.36,1)';
   function readDragOrder(key){try{const v=JSON.parse(localStorage.getItem('vellum-cc-'+key));return Array.isArray(v)?v:[];}catch{return [];}}
   function useDragOrder(prefKey,keys,axis='y'){
     const [saved,setSaved]=useState(()=>readDragOrder(prefKey)),[dragging,setDragging]=useState(null);
     const order=useMemo(()=>{const known=saved.filter(k=>keys.includes(k));return [...known,...keys.filter(k=>!known.includes(k))];},[saved,keys.join('|')]);
     const live=useRef(order);live.current=order;
+    const flip=useRef(null),drag=useRef(null);
+    const nodes=list=>[...list.querySelectorAll(':scope > [data-reorder]')];
+    const place=()=>{const d=drag.current;if(!d)return;
+      d.el.style.transform='';const r=d.el.getBoundingClientRect();
+      const dx=axis==='x'?d.px-d.gx-r.left:0,dy=axis==='y'?d.py-d.gy-r.top:0;
+      d.el.style.transform=`translate(${dx}px,${dy}px) scale(1.03)`;};
+    // The others slide from where they were to where they are now.
+    useLayoutEffect(()=>{const f=flip.current;flip.current=null;if(!f)return;
+      nodes(f.list).forEach(el=>{const key=el.dataset.reorder;if(key===drag.current?.key)return;const was=f.rects[key];if(!was)return;
+        const now=el.getBoundingClientRect(),dx=was.left-now.left,dy=was.top-now.top;
+        if(dx||dy)el.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:240,easing:REORDER_EASE});});
+      place();},[order]);
     const handle=key=>({onPointerDown:event=>{
       if(event.button!==0||event.target.closest('input,textarea,[data-no-reorder]'))return;
-      const list=event.currentTarget.closest('[data-reorder]')?.parentElement;if(!list)return;
+      const el=event.currentTarget.closest('[data-reorder]'),list=el?.parentElement;if(!list)return;
       const start={x:event.clientX,y:event.clientY};let moved=false;
       const move=ev=>{
-        if(!moved){if(Math.hypot(ev.clientX-start.x,ev.clientY-start.y)<6)return;moved=true;setDragging(key);document.body.classList.add('drag-reordering');}
+        if(!moved){if(Math.hypot(ev.clientX-start.x,ev.clientY-start.y)<5)return;moved=true;
+          const r=el.getBoundingClientRect();drag.current={key,el,list,gx:start.x-r.left,gy:start.y-r.top,px:ev.clientX,py:ev.clientY};
+          setDragging(key);document.body.classList.add('drag-reordering');}
+        const d=drag.current;d.px=ev.clientX;d.py=ev.clientY;
         const pos=axis==='y'?ev.clientY:ev.clientX;
-        const others=[...list.querySelectorAll(':scope > [data-reorder]')].filter(el=>el.dataset.reorder!==key);
-        const before=others.find(el=>{const r=el.getBoundingClientRect();return pos<(axis==='y'?r.top+r.height/2:r.left+r.width/2);});
+        const others=nodes(list).filter(n=>n.dataset.reorder!==key);
+        const before=others.find(n=>{const r=n.getBoundingClientRect();return pos<(axis==='y'?r.top+r.height/2:r.left+r.width/2);});
         const rest=live.current.filter(k=>k!==key);
         let at=before?rest.indexOf(before.dataset.reorder):others.length?rest.indexOf(others[others.length-1].dataset.reorder)+1:rest.length;
         if(at<0)at=rest.length;
         rest.splice(at,0,key);
-        if(rest.join('|')!==live.current.join('|')){live.current=rest;setSaved(rest);}
+        if(rest.join('|')!==live.current.join('|')){
+          const rects={};others.forEach(n=>{rects[n.dataset.reorder]=n.getBoundingClientRect();});
+          flip.current={list,rects};live.current=rest;setSaved(rest);
+        } else place();
       };
       const up=()=>{
         window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
         if(!moved)return;
+        const d=drag.current;drag.current=null;
+        // Settle: from where the pointer left it into its slot.
+        const from=d.el.style.transform;d.el.style.transform='';
+        if(from)d.el.animate([{transform:from,boxShadow:'0 10px 28px rgba(0,0,0,.35)'},{transform:'none',boxShadow:'0 0 0 rgba(0,0,0,0)'}],{duration:220,easing:REORDER_EASE});
         setDragging(null);document.body.classList.remove('drag-reordering');
         try{localStorage.setItem('vellum-cc-'+prefKey,JSON.stringify(live.current));}catch{}
         // The release is not also a click on the item.

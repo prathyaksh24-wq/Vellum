@@ -2374,9 +2374,9 @@ body{font-size:14px;font-family:var(--font-ui)}
 @media(max-width:760px){.sidebar .sb-row{min-height:44px}}
 </style>
 <link rel="stylesheet" href="components/agent-composer.css?v=20261030-morphic-3"/>
-<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-offcanvas"/>
+<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-inset2"/>
 <link rel="stylesheet" href="components/navigation-shell.css?v=20261208-drag"/>
-<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261214-reorder"></script>
+<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261214-reorder2"></script>
 <link rel="preload" href="assets/fonts/GeistSerifVF.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="stylesheet" href="components/typography.css"/>
 <style id="cc-sidebar-styles">
@@ -2410,8 +2410,10 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-group-chev{display:grid;opacity:0;transition:opacity .12s,transform .2s var(--cc-ease)}
 .cc-group-head:hover{background:var(--hover)}
 body.drag-reordering,body.drag-reordering *{cursor:grabbing!important;user-select:none}
-[data-reordering=true]{opacity:.55}
-.cc-reorder{transition:transform .15s ease}
+[data-reordering=true]{position:relative;z-index:30;border-radius:10px;background:var(--menu-solid,#242322);box-shadow:0 10px 28px rgba(0,0,0,.35),0 0 0 1px var(--line2,rgba(255,255,255,.08));will-change:transform}
+.cc-reorder[data-reordering=true]{padding:2px 0}
+.app-rail-button[data-reordering=true]{color:var(--txt)}
+body.drag-reordering .cc-fly,body.drag-reordering [role=tooltip]{display:none!important}
 .cc-group-head:hover .cc-group-chev{opacity:1}
 .cc-group[data-open="false"] .cc-group-chev{transform:rotate(-90deg);opacity:1}
 .cc-group-actions{margin-left:auto;display:flex;gap:1px;opacity:0;transition:opacity .12s}

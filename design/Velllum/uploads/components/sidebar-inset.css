@@ -75,11 +75,13 @@ html,body{overflow:clip}
 .sidebar-resizing.main-sidebar-slot,.sidebar-resizing>.main-sidebar-slot,.sidebar-resizing>.main-sidebar-slot>.sidebar{transition:none}
 @media(max-width:760px){.sidebar-resizer{display:none}}
 
-/* Inset, off-canvas main sidebar: the content sits in its own rounded panel beside the sidebar,
-   and a hidden sidebar slides fully off the canvas (no leftover gap). */
-.body.app-shell .workspace-split>.main[data-variant=inset]{margin:8px 8px 8px 0!important;border:1px solid var(--line)!important;border-radius:12px!important;background:var(--inset-bg,rgb(from var(--bg,#171615) r g b / .92));box-shadow:0 1px 2px rgba(0,0,0,.18);overflow:clip;min-height:0}
-/* Off canvas: with the sidebar hidden the content fills the window, no inset gaps. */
-.body.app-shell:has(.main-sidebar-slot[data-state=closed]) .workspace-split>.main[data-variant=inset]{margin:0!important;border:0!important;border-radius:0!important;box-shadow:none}
-.body.app-shell .workspace-split>.main[data-variant=inset]{transition:margin .2s cubic-bezier(.22,1,.36,1),border-radius .2s cubic-bezier(.22,1,.36,1)}
+/* Inset, off-canvas main sidebar: the whole workspace (its header, the chat and the side panel) sits in one
+   rounded panel beside the sidebar; a hidden sidebar slides fully off the canvas and the panel fills the window. */
+.body.app-shell>.workspace-content{margin:8px 8px 8px 0!important;border:1px solid var(--line)!important;border-radius:12px!important;overflow:clip;background:rgb(from var(--bg,#171615) r g b / .92);box-shadow:0 1px 2px rgba(0,0,0,.18);transition:margin .2s cubic-bezier(.22,1,.36,1),border-radius .2s cubic-bezier(.22,1,.36,1)}
+.body.app-shell:has(>.main-sidebar-slot[data-state=closed])>.workspace-content{margin:0!important;border-width:0!important;border-radius:0!important;box-shadow:none}
+.body.app-shell .workspace-split>.main[data-variant=inset]{margin:0!important;border:0!important;border-radius:0!important;background:transparent}
+/* The header row's centre lines up with the sidebar title. */
+.body.app-shell>.workspace-content>.workspace-header{top:8px}
+.body.app-shell:has(>.main-sidebar-slot[data-state=closed])>.workspace-content>.workspace-header{top:14px}
 .app-shell .main-sidebar-slot[data-state=closed]{width:0;border:0}
-@media(max-width:760px){.body.app-shell .workspace-split>.main[data-variant=inset]{margin:6px!important;border-radius:12px!important}}
+@media(max-width:760px){.body.app-shell>.workspace-content{margin:6px!important;border-radius:12px!important}}
