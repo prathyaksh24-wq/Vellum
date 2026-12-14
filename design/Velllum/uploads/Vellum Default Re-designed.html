@@ -2527,7 +2527,8 @@ html.cc-dragging,html.cc-dragging *{cursor:grabbing!important;user-select:none}
 .cc-split-pill{padding:6px 14px;border-radius:999px;background:#2563eb;color:#fff;font-size:.875rem;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.3)}
 @keyframes cc-split-in{from{opacity:0}to{opacity:1}}
 .split-panes{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
-.split-panes[data-split=true]{display:grid}
+.split-panes[data-split=true]{display:grid;margin-top:44px}
+.split-panes[data-split=true] .msgs{padding-top:14px}
 .split-pane{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
 .split-panes[data-split=false]>.split-pane{flex:1}
 .split-panes[data-split=true]>.split-pane{box-shadow:inset 0 0 0 .5px var(--line2)}
@@ -11480,7 +11481,7 @@ const App = ({setupHandoff = null} = {}) => {
   };
   useEffect(()=>{window.dispatchEvent(new CustomEvent('vellum:rail-preview',{detail:{kind:railPreview}}));window.dispatchEvent(new Event('vellum:shell-overlay'));},[railPreview]);
   // As in Claude: a menu opened from the sidebar is part of its hover area.
-  const SIDEBAR_HOVER_REGION='.main-sidebar-slot,.rail-context-preview,[data-sidebar-preview="true"],[data-sidebar-overlay="true"],[data-rail-preview-trigger],.cc-menu,.ctx-menu,.cc-newsec';
+  const SIDEBAR_HOVER_REGION='.main-sidebar-slot,.rail-context-preview,[data-sidebar-preview="true"],[data-sidebar-overlay="true"],[data-rail-preview-trigger],.cc-menu,.ctx-menu,.cc-newsec,.cc-fly';
   const hideSidebarPeek=event=>{
     if(document.documentElement.classList.contains('cc-dragging'))return;
     sidebarHoverSuppressed.current=false;
@@ -11510,6 +11511,7 @@ const App = ({setupHandoff = null} = {}) => {
     const was=sidebarWasShown.current;sidebarWasShown.current=mainSidebarVisible;
     if(!was||mainSidebarVisible)return;
     setMenu(current=>current&&['chat','project','profile'].includes(current.type)?null:current);
+    ccFlyShared.current?.close?.(true);
     window.dispatchEvent(new Event('vellum:sidebar-hidden'));
   },[mainSidebarVisible]);
   useEffect(()=>{const enter=()=>clearTimeout(sidebarPeekTimer.current),leave=event=>hideSidebarPeek(event.detail);window.addEventListener('vellum:sidebar-preview-enter',enter);window.addEventListener('vellum:sidebar-preview-leave',leave);return()=>{window.removeEventListener('vellum:sidebar-preview-enter',enter);window.removeEventListener('vellum:sidebar-preview-leave',leave);};},[sidebarPinned]);
@@ -14929,7 +14931,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   });
   // Split view: real panes, as in Claude. A session dropped on a pane edge (or sent with Open in -> Split view) opens beside it.
   const [panes,setPanes]=useState(null),[paneFocus,setPaneFocus]=useState('main');
-  ccSplitState.current=view==='chat'&&activeChatId?{layout:panes||PANE_SOLO,open:[activeChatId,...(panes?.cells||[]).map(c=>c.id)]}:null;
+  ccSplitState.current=view==='chat'?{layout:panes||PANE_SOLO,open:[activeChatId,...(panes?.cells||[]).map(c=>c.id)].filter(Boolean)}:null;
   const loadPaneChat=id=>Promise.resolve(dispatchConversationAction('conversation.open',{conversation_id:id},{applyNavigation:false,notify:false})).then(receipt=>{
     const conversation=receipt?.result?.conversation;if(!conversation)return;
     setChats(previous=>previous.some(row=>row.id===conversation.id)?previous.map(row=>row.id===conversation.id?{...row,...conversation}:row):[conversation,...previous]);
@@ -14937,9 +14939,9 @@ const [slashSkills, setSlashSkills] = useState([]);
   const openSplitRef=useRef(null);
   openSplitRef.current=({id,target,dir})=>{
     if(!id)return;
-    if(view!=='chat'||!activeChatId){openChat(id);return;}
+    if(view!=='chat'){openChat(id);return;}
     const layout=panes||PANE_SOLO;
-    if(id===activeChatId||layout.cells.some(c=>c.id===id)){pushToast('That session is already open.');return;}
+    if((activeChatId&&id===activeChatId)||layout.cells.some(c=>c.id===id)){pushToast('That session is already open.');return;}
     let next=target&&dir?splitLayout(layout,target,dir,id):null;
     if(!next)for(const cell of [layout.cells.find(c=>c.id===paneFocus)||layout.cells[0],...layout.cells])for(const side of ['right','bottom']){next=next||splitLayout(layout,cell.id,side,id);}
     if(!next){pushToast('Split view holds up to four sessions.');return;}
