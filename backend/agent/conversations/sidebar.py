@@ -59,11 +59,14 @@ def _clean_name(value: Any, what: str) -> str:
 def _new_folder_path() -> Path:
     documents = Path.home() / "Documents"
     root = (documents if documents.is_dir() else Path.home()) / "Vellum Projects"
-    for number in range(1, 1000):
-        candidate = root / ("New folder" if number == 1 else f"New folder {number}")
+    # Always named just "New folder", as in Claude Code: each one gets its own parent folder so names never collide.
+    if not (root / "New folder").exists():
+        return root / "New folder"
+    for number in range(2, 10000):
+        candidate = root / str(number) / "New folder"
         if not candidate.exists():
             return candidate
-    raise ValueError("Vellum could not find a free name for the new folder.")
+    raise ValueError("Vellum could not find a place for the new folder.")
 
 
 def _folder_path(value: Any) -> str:

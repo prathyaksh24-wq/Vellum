@@ -112,7 +112,7 @@ def test_new_chat_folder_before_first_save(tmp_path, monkeypatch):
     assert owner.get('brand-new')['folder'] == str(folder)
 
 
-def test_new_folder_without_a_path_is_made_and_numbered(tmp_path, monkeypatch):
+def test_new_folder_without_a_path_is_always_named_new_folder(tmp_path, monkeypatch):
     owner, _, _, dispatch = setup(tmp_path)
     monkeypatch.setattr('pathlib.Path.home', lambda: tmp_path)
     (tmp_path / 'Documents').mkdir()
@@ -120,8 +120,8 @@ def test_new_folder_without_a_path_is_made_and_numbered(tmp_path, monkeypatch):
     second = dispatch('sidebar.folder.add', create=True)
     assert first.status == 'applied' and second.status == 'applied', (first, second)
     root = tmp_path / 'Documents' / 'Vellum Projects'
-    assert (root / 'New folder').is_dir() and (root / 'New folder 2').is_dir()
-    assert [f['name'] for f in owner.sidebar()['folders'][:2]] == ['New folder 2', 'New folder']
+    assert (root / 'New folder').is_dir() and (root / '2' / 'New folder').is_dir()
+    assert [f['name'] for f in owner.sidebar()['folders'][:2]] == ['New folder', 'New folder']
 
 
 def test_a_chat_can_have_added_folders(tmp_path, monkeypatch):

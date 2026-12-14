@@ -2448,7 +2448,9 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-menu-sep{height:1px;background:var(--line);margin:4px 6px}
 .cc-menu-head{font-size:.6875rem;color:var(--dim);padding:6px 8px 2px}
 .cc-menu-search{padding:2px 2px 4px}
-.cc-menu-search input{width:100%;height:30px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--txt2);font:inherit;font-size:.8125rem;padding:0 6px;outline:none}
+.cc-menu{padding:6px}.cc-menu-item{min-height:36px;padding:6px 10px;gap:10px;font-size:.875rem}.cc-menu-text small{font-size:.75rem;margin-top:1px}.cc-menu-sep{margin:6px 8px}.cc-menu-head{padding:8px 10px 4px}
+.cc-model-wrap .drop-item{padding:9px 14px;font-size:13.5px}
+.cc-menu-search input{height:34px;font-size:.875rem;width:100%;height:30px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--txt2);font:inherit;font-size:.8125rem;padding:0 6px;outline:none}
 .cc-toggle{width:28px;height:16px;border-radius:9px;background:var(--line2);position:relative;transition:background .2s var(--cc-ease)}
 .cc-toggle i{position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#fff;transition:transform .2s var(--cc-over)}
 .cc-toggle.on{background:var(--cc-blue)}.cc-toggle.on i{transform:translateX(12px)}
@@ -4663,7 +4665,7 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
     onMouseLeave={e => { const to = e.relatedTarget; if (to?.closest?.('.cc-menu')) return; if (onLeave) onLeave(); else setSub(null); }}>
     <window.VellumUI.SharedRowBackground className="cc-menu-list" activeSelector=".cc-menu-item.open" refreshKey={sub?.index ?? -1} revealActive={false}>
     {items.map((item, i) => item.sep ? <div key={i} className="cc-menu-sep" role="separator"/> : item.head ? <div key={i} className="cc-menu-head">{item.head}</div> : item.render ? <React.Fragment key={i}>{item.render()}</React.Fragment> :
-      <button key={i} type="button" role="menuitem" data-shared-row={item.disabled ? undefined : ''} data-tip={item.tip} className={'cc-menu-item' + (item.danger ? ' danger' : '') + (sub?.index === i ? ' open' : '') + (item.check ? ' checked' : '')} disabled={item.disabled}
+      <button key={i} type="button" role="menuitem" data-shared-row={item.disabled ? undefined : ''} data-tip={item.tip} data-tooltip-side={item.tip ? (side === 'right' ? 'right' : 'left') : undefined} className={'cc-menu-item' + (item.danger ? ' danger' : '') + (sub?.index === i ? ' open' : '') + (item.check ? ' checked' : '')} disabled={item.disabled}
         aria-haspopup={item.sub ? 'menu' : undefined}
         onMouseEnter={e => { if (item.sub) setSub({index:i, rect:e.currentTarget.getBoundingClientRect()}); else if (sub) setSub(null); }}
         onClick={e => { if (item.sub) { setSub({index:i, rect:e.currentTarget.getBoundingClientRect()}); return; } item.onClick?.(e); if (!item.keepOpen) onClose(); }}>
@@ -4756,13 +4758,16 @@ const ccDropAt = (item, x, y) => {
   }
   return null;
 };
-const ccDragProps = (item, onDrop) => ({
+// Sessions in a hover card drag like sidebar rows: the sidebar registers where drops go, and the card closes as the drag starts.
+const ccSidebarDrop = {current:null};
+const ccFlyDrag = chat => ccDragProps({kind:'chat', id:chat.id, label:chat.title || 'New session'}, (item, over) => ccSidebarDrop.current?.(item, over), () => ccFlyShared.current?.close?.(true));
+const ccDragProps = (item, onDrop, onStart) => ({
   onPointerDown: e => {
     if (e.button !== 0 || e.target.closest('input,.cc-row-actions,.cc-ibtn')) return;
     const sx = e.clientX, sy = e.clientY, row = e.currentTarget.getBoundingClientRect();
     let started = false;
     const move = ev => {
-      if (!started) { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return; started = true; document.documentElement.classList.add('cc-dragging'); window.getSelection?.()?.removeAllRanges(); }
+      if (!started) { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 5) return; started = true; document.documentElement.classList.add('cc-dragging'); window.getSelection?.()?.removeAllRanges(); onStart?.(); }
       ccDragStore.set({item, x:ev.clientX, y:ev.clientY, dx:sx - row.left, dy:sy - row.top, w:row.width, over:ccDropAt(item, ev.clientX, ev.clientY)});
     };
     const end = drop => {
@@ -4796,7 +4801,7 @@ const CcDragGhost = () => {
     {d.item.icon && <span className="cc-row-ic">{d.item.icon}</span>}<span className="cc-row-label">{d.item.label}</span>
   </div>, document.body);
 };
-const CcFlyRow = ({chat, onOpen, plain}) => <button type="button" data-shared-row="" className="cc-fly-row" onClick={() => onOpen(chat.id)}>
+const CcFlyRow = ({chat, onOpen, plain}) => <button type="button" data-shared-row="" className="cc-fly-row" {...ccFlyDrag(chat)} onClick={() => onOpen(chat.id)}>
   {!plain && <span className="cc-fly-ic"><CcIc.code size={15}/></span>}<span className="cc-fly-title">{chat.title || 'New session'}</span>{ccWaiting(chat) && <span className="cc-dot" aria-label="Waiting for you"/>}
 </button>;
 
@@ -4826,7 +4831,7 @@ const CcGroup = ({label, open, onToggle, actions, children, drop, accept, peek, 
     </div>
     <div className="cc-collapse" data-open={open}><div>{children}</div></div>
     <CcFly fly={fly} title={label} strong>
-      {items.map(item => item.heading ? <div key={item.key} className="cc-fly-sub">{item.label}</div> : <button key={item.key} type="button" data-shared-row="" className="cc-fly-row" onClick={() => { fly.close(); item.onClick(); }}>
+      {items.map(item => item.heading ? <div key={item.key} className="cc-fly-sub">{item.label}</div> : <button key={item.key} type="button" data-shared-row="" className="cc-fly-row" {...(item.chat ? ccFlyDrag(item.chat) : {})} onClick={() => { fly.close(); item.onClick(); }}>
         {item.icon && <span className="cc-fly-ic">{item.icon}</span>}<span className="cc-fly-title">{item.label}</span>{item.dot && <span className="cc-dot" aria-label="Waiting for you"/>}
       </button>)}
     </CcFly>
@@ -4926,6 +4931,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       setFolderOrder(list); ccSavePref('folder-order', list); setFolderSort('custom'); ccSavePref('folder-sort', 'custom');
     }
   };
+  ccSidebarDrop.current = onDrop;
   const sessionMenu = chat => [
     {label:chat.pinned ? 'Unpin' : 'Pin', shortcut:'P', onClick:() => onChatAction?.(chat.id, 'pin')},
     {label:chat.unread ? 'Mark as read' : 'Mark as unread', shortcut:'U', onClick:() => onAction('conversation.unread.set', {conversation_id:chat.id, unread:!chat.unread})},
@@ -5001,19 +5007,49 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {sep:true},
     {label:'New section', onClick:createSection},
   ];
-  const folderMenu = f => [
-    {label:'New session here', icon:<CcIc.pencil size={15}/>, onClick:() => onNewIn({folder:f.path})},
-    {label:'Open in Explorer', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'explorer'}).catch?.(e => onToast(e.message))},
-    {label:'Open in Windows Terminal', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'terminal'}).catch?.(e => onToast(e.message))},
+  // Claude's folder menus: on a folder row, and on the Folders header.
+  const allFoldersOpen = open => setOpenFolders(() => { const next = {}; if (open) folders.forEach(f => { next[f.path.toLowerCase()] = true; }); ccSavePref('open-folders', next); return next; });
+  const anyFolderOpen = folders.some(f => openFolders[f.path.toLowerCase()]), anyFolderClosed = folders.some(f => !openFolders[f.path.toLowerCase()]);
+  const moveFolder = (f, by) => {
+    const order = folders.map(x => x.path.toLowerCase()), i = order.indexOf(f.path.toLowerCase()), j = i + by;
+    if (i < 0 || j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    folderSettings('folder-sort', 'custom', setFolderSort); folderSettings('folder-order', order, setFolderOrder);
+  };
+  const folderMenu = f => {
+    const i = folders.findIndex(x => x.path.toLowerCase() === f.path.toLowerCase()), n = f.chats.length;
+    return [
+      {label:'New session', onClick:() => onNewIn({folder:f.path})},
+      {label:'New section', onClick:createSection},
+      {sep:true},
+      {label:'Move up', disabled:i <= 0, onClick:() => moveFolder(f, -1)},
+      {label:'Move down', disabled:i < 0 || i >= folders.length - 1, onClick:() => moveFolder(f, 1)},
+      {label:'Sort A to Z', onClick:() => folderSettings('folder-sort', 'name', setFolderSort)},
+      {sep:true},
+      {label:'Collapse all', disabled:!anyFolderOpen, onClick:() => allFoldersOpen(false)},
+      {label:'Expand all', disabled:!anyFolderClosed, onClick:() => allFoldersOpen(true)},
+      {sep:true},
+      {label:'Open in Explorer', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'explorer'}).catch?.(e => onToast(e.message))},
+      {label:'Open in terminal', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'terminal'}).catch?.(e => onToast(e.message))},
+      {sep:true},
+      {label:'Archive all' + (n ? ' (' + n + ')' : ''), disabled:!n, onClick:() => onAction('conversation.bulk.archive', {conversation_ids:f.chats.map(c => c.id)})},
+      {label:'Remove from list', hint:'Nothing on disk changes', disabled:!sidebar.folders.some(s => s.path.toLowerCase() === f.path.toLowerCase()), onClick:() => ccChange('sidebar.folder.remove', {path:f.path}).catch(e => onToast(e.message))},
+      {label:'Delete all sessions' + (n ? ' (' + n + ')' : ''), danger:true, disabled:!n, onClick:async () => { const ids = f.chats.map(c => c.id); if (await ccConfirm({title:'Delete ' + ids.length + ' session' + (ids.length === 1 ? '' : 's') + '?', body:'Every session in \u201c' + f.name + '\u201d will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
+    ];
+  };
+  const foldersHeadMenu = [
+    {label:'New session', onClick:onNewChat},
+    {label:'New section', onClick:createSection},
     {sep:true},
-    {label:'Remove from list', hint:'Nothing on disk changes', disabled:!sidebar.folders.some(s => s.path.toLowerCase() === f.path.toLowerCase()), onClick:() => ccChange('sidebar.folder.remove', {path:f.path}).catch(e => onToast(e.message))},
+    {label:'Collapse all', disabled:!anyFolderOpen, onClick:() => allFoldersOpen(false)},
+    {label:'Expand all', disabled:!anyFolderClosed, onClick:() => allFoldersOpen(true)},
   ];
   const showPinned = pinnedChats.length > 0 || pinnedProjects.length > 0 || dragKind === 'chat';
   return <div className={'cc-nav' + (dragKind ? ' dragging-' + dragKind : '')}>
     <CcDragGhost/>
     {showPinned && <CcGroup label="Pinned" menuOpen={menu?.key === 'pinned'} onMenu={anchor => setMenu({key:'pinned', anchor})} open={groups.pinned !== false || dragKind === 'chat'} onToggle={() => toggleGroup('pinned')} drop="pinned" accept="chat"
       peek={{noun:'item', items:[...pinnedProjects.map(p => ({key:'p' + p.id, icon:<CcIc.feather size={15}/>, label:p.name, onClick:() => onOpenProject(p.id)})),
-        ...pinnedChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))]}}
+        ...pinnedChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))]}}
       actions={<CcIconBtn label="Pinned options" pressed={menu?.key === 'pinned'} onClick={e => setMenu({key:'pinned', anchor:e.currentTarget})}><CcIc.dots size={16}/></CcIconBtn>}>
       {pinnedProjects.map(p => <CcRow key={'p' + p.id} icon={<CcIc.feather size={18}/>} label={p.name} onClick={() => onOpenProject(p.id)} hoverBind={{onContextMenu:e => { e.preventDefault(); onProjectMenu(p.id, e); }}}
         actions={<CcIconBtn label={'Options for project ' + p.name} onClick={e => onProjectMenu(p.id, e)}><CcIc.dots size={16}/></CcIconBtn>}/>)}
@@ -5021,7 +5057,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     </CcGroup>}
     <CcGroup label="Sections" menuOpen={menu?.key === 'sections'} onMenu={anchor => setMenu({key:'sections', anchor})} open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
       peek={{items:sidebar.sections.filter(sec => sectionChats(sec.id).length).flatMap(sec => [{key:'h' + sec.id, heading:true, label:sec.name},
-        ...sectionChats(sec.id).map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))])}}
+        ...sectionChats(sec.id).map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="New section" onClick={createSection}><CcIc.plus size={16}/></CcIconBtn>}>
       {sidebar.sections.map(section => <div key={section.id} className="cc-drop-slot" data-cc-drop={'section:' + section.id} data-cc-accept="chat section">
         <CcContainer kind="section" id={section.id} name={section.name} chats={sectionChats(section.id)} open={!section.collapsed}
@@ -5031,9 +5067,9 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
           renaming={renameSection === section.id} onRename={name => { setRenameSection(null); if (name && name.trim() && name.trim() !== section.name) ccChange('sidebar.section.update', {section_id:section.id, name}).catch(e => onToast(e.message)); }}/>
       </div>)}
     </CcGroup>
-    <CcGroup label="Folders" menuOpen={menu?.key === 'folders'} onMenu={anchor => setMenu({key:'folders', anchor})} open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
+    <CcGroup label="Folders" menuOpen={menu?.key === 'folders' || menu?.key === 'folders-head'} onMenu={anchor => setMenu({key:'folders-head', anchor})} open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
       peek={{items:folders.filter(f => f.chats.length).flatMap(f => [{key:'h' + f.path, heading:true, label:f.name},
-        ...f.chats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), onClick:() => onOpenChat(c.id)}))])}}
+        ...f.chats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="Folder organization" pressed={menu?.key === 'folders'} onClick={e => setMenu({key:'folders', anchor:e.currentTarget})}><CcIc.lines size={16}/></CcIconBtn>}>
       {folderFlat
         ? folders.flatMap(f => f.chats).sort(byRecent).slice(0, folderLimit * 4).map(chat => chatRow(chat))
@@ -5068,6 +5104,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     ]}/>}
     {menu?.items && <CcMenu anchor={menu.anchor} align={menu.align || 'start'} width={240} onClose={() => setMenu(null)} items={menu.items}/>}
     {menu?.key === 'folders' && <CcMenu anchor={menu.anchor} width={220} onClose={() => setMenu(null)} items={folderMenuItems}/>}
+    {menu?.key === 'folders-head' && <CcMenu anchor={menu.anchor} width={220} onClose={() => setMenu(null)} items={foldersHeadMenu}/>}
   </div>;
 };
 
@@ -5237,11 +5274,11 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
   ];
   const engine = ccUsageEngine(chat.model || model);
   return <div className="cc-sessionbar cc-chatbar">
-    <button type="button" className={'cc-bar-btn' + (menu?.key === 'folder' ? ' open' : '')} aria-haspopup="menu" data-tip={[folder || 'No folder', ...added].join('\n')} onClick={e => open('folder', e)}>
+    <button type="button" className={'cc-bar-btn' + (menu?.key === 'folder' ? ' open' : '')} aria-haspopup="menu" data-tip={menu?.key === 'folder' ? undefined : [folder || 'No folder', ...added].join('\n')} onClick={e => open('folder', e)}>
       <CcIc.folder size={16}/><span>{folder ? ccFolderName(folder) : 'No folder'}</span>{added.length > 0 && <span className="cc-bar-count">+{added.length}</span>}</button>
     <button type="button" className={'cc-bar-btn' + (menu?.key === 'env' ? ' open' : '')} aria-haspopup="menu" onClick={e => open('env', e)}>
       {env === 'local' ? <CcIc.laptop size={16}/> : <CcIc.machine size={16}/>}<span>{ccEnvLabel(env, sidebar.machines)}</span></button>
-    {branch && <button type="button" className={'cc-bar-btn' + (menu?.key === 'branch' ? ' open' : '')} aria-haspopup="menu" data-tip={branch} onClick={e => open('branch', e)}>
+    {branch && <button type="button" className={'cc-bar-btn' + (menu?.key === 'branch' ? ' open' : '')} aria-haspopup="menu" data-tip={menu?.key === 'branch' ? undefined : branch} onClick={e => open('branch', e)}>
       <CcIc.branch size={16}/><span>{branch}</span></button>}
     <span className="cc-bar-grow"/>
     {engine && <CcUsageRing engine={engine} onSeeAll={onProviders}/>}
@@ -5314,7 +5351,7 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     {render:() => <div className="cc-menu-search"><input placeholder="Search repositories" value={repoQ} onChange={e => setRepoQ(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
     {render:() => <window.VellumUI.SharedRowBackground className="cc-menu-scroll" activeSelector=".cc-menu-item.checked" revealActive={false}>
       {ghError ? <p className="cc-menu-note">{ghError}</p> : repoRows === null ? <p className="cc-menu-note">Loading…</p> : !repoRows.length ? <p className="cc-menu-note">{repoQ ? 'No repositories match' : 'No repositories found'}</p>
-        : repoRows.map(name => <button key={name} type="button" role="menuitem" data-shared-row="" data-tip={name} className="cc-menu-item" onClick={() => chooseRepo(name)}><span className="cc-menu-text"><span>{name.split('/').pop()}</span></span></button>)}
+        : repoRows.map(name => <button key={name} type="button" role="menuitem" data-shared-row="" data-tip={name} data-tooltip-side="right" className="cc-menu-item" onClick={() => chooseRepo(name)}><span className="cc-menu-text"><span>{name.split('/').pop()}</span></span></button>)}
     </window.VellumUI.SharedRowBackground>},
     {sep:true},
     {label:'Refresh list', keepOpen:true, onClick:() => { setGhRepos(null); loadRepos(repoQ); }},
@@ -5327,7 +5364,8 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     {label:'Turn on Remote Control here', icon:<CcIc.laptop size={16}/>, disabled:true, hint:'Coming later'},
     {label:'Add a computer', icon:<CcIc.plus size={16}/>, disabled:true, hint:'Coming later'},
   ];
-  const shown = matches.slice(0, 4);
+  const madeNew = p => /[\\/]Vellum Projects[\\/](\d+[\\/])?New folder( \d+)?$/i.test(p);
+  const shown = matches.filter(p => !madeNew(p)).slice(0, 4);
   const folderMenu = [
     {render:() => <div className="cc-menu-search"><input autoFocus placeholder="Search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
     {label:'New folder', icon:<CcIc.plus size={16}/>, check:!!place.newFolder, onClick:() => pick(true)},
