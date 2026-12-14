@@ -4686,9 +4686,10 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
     let up = false, maxHeight;
     if (side === 'right') { if (top + h > window.innerHeight - 8) { up = true; top = window.innerHeight - h - 8; } if (h > window.innerHeight - 16) maxHeight = window.innerHeight - 16; }
     else if (top + h > window.innerHeight - 8) {
-      // A menu opens downward; it scrolls rather than jumping above its button unless there is almost no room below.
+      // Like Claude's: a menu that doesn't fit below moves up just enough to show every item; it only scrolls when taller than the window.
       const below = window.innerHeight - top - 8, above = r.top - 12;
-      if (below >= 220 || below >= above) maxHeight = below;
+      if (h <= window.innerHeight - 16) { up = h > below && above > below; top = Math.max(8, window.innerHeight - h - 8); }
+      else if (below >= above) maxHeight = below;
       else { up = true; maxHeight = Math.min(h, above); top = r.top - 4 - maxHeight; }
     }
     left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
@@ -5125,7 +5126,6 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       {label:'Open in terminal', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'terminal'}).catch?.(e => onToast(e.message))},
       {sep:true},
       n > 0 && {label:'Archive all (' + n + ')', onClick:() => onAction('conversation.bulk.archive', {conversation_ids:f.chats.map(c => c.id)})},
-      sidebar.folders.some(s => s.path.toLowerCase() === f.path.toLowerCase()) && {label:'Remove from list', hint:'Nothing on disk changes', onClick:() => ccChange('sidebar.folder.remove', {path:f.path}).catch(e => onToast(e.message))},
       n > 0 && {label:'Delete all sessions (' + n + ')', danger:true, onClick:async () => { const ids = f.chats.map(c => c.id); if (await ccConfirm({title:'Delete ' + ids.length + ' session' + (ids.length === 1 ? '' : 's') + '?', body:'Every session in \u201c' + f.name + '\u201d will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
     ];
   };
