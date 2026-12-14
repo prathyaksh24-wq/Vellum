@@ -5025,7 +5025,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     ]},
     {sep:true},
     {label:'Archive', shortcut:'A', onClick:() => onAction('conversation.archive', {conversation_id:chat.id})},
-    {label:'Delete', danger:true, shortcut:'Backspace', onClick:async () => { if (await ccConfirm({title:'Delete chat?', body:'This chat will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onChatAction?.(chat.id, 'delete'); }},
+    {label:'Delete', danger:true, shortcut:'Backspace', onClick:async () => { onChatAction?.(chat.id, 'delete'); }},
   ];
   const bulkMenu = () => {
     const ids = [...picked], n = ids.length, done = () => setPicked(new Set());
@@ -5038,7 +5038,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
         !sidebar.sections.length && {label:'No sections yet', disabled:true}]},
       {sep:true},
       {label:'Archive (' + n + ')', onClick:() => { onAction('conversation.bulk.archive', {conversation_ids:ids}); done(); }},
-      {label:'Delete (' + n + ')', danger:true, onClick:async () => { if (await ccConfirm({title:'Delete ' + n + ' session' + (n === 1 ? '' : 's') + '?', body:'The selected sessions will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) { onAction('conversation.bulk.delete', {conversation_ids:ids}); done(); } }},
+      {label:'Delete (' + n + ')', danger:true, onClick:async () => { { onAction('conversation.bulk.delete', {conversation_ids:ids}); done(); } }},
       {sep:true},
       {label:'Clear selection', shortcut:'Esc', onClick:done},
     ];
@@ -5067,9 +5067,9 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {label:'Collapse all', onClick:() => setAll(true)},
     {label:'Expand all', onClick:() => setAll(false)},
     {sep:true},
-    {label:'Archive all', disabled:!sectionChats(section.id).length, onClick:() => onAction('conversation.bulk.archive', {conversation_ids:sectionChats(section.id).map(c => c.id)})},
+    sectionChats(section.id).length > 0 && {label:'Archive all (' + sectionChats(section.id).length + ')', onClick:() => onAction('conversation.bulk.archive', {conversation_ids:sectionChats(section.id).map(c => c.id)})},
     {label:'Remove section', onClick:async () => { const n = sectionChats(section.id).length; if (!await ccConfirm({title:'Remove section?', body:'\u201c' + section.name + '\u201d will be removed. ' + (n ? (n === 1 ? 'Its session stays in your list.' : 'Its ' + n + ' sessions stay in your list.') : 'Nothing is in it.'), confirm:'Remove section'})) return; ccChange('sidebar.section.remove', {section_id:section.id}).then(() => window.dispatchEvent(new Event('vellum:conversations-changed'))).catch(e => onToast(e.message)); }},
-    {label:'Delete all sessions', danger:true, disabled:!sectionChats(section.id).length, onClick:async () => { const ids = sectionChats(section.id).map(c => c.id); if (await ccConfirm({title:'Delete ' + ids.length + ' session' + (ids.length === 1 ? '' : 's') + '?', body:'Every session in \u201c' + section.name + '\u201d will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
+    sectionChats(section.id).length > 0 && {label:'Delete all sessions (' + sectionChats(section.id).length + ')', danger:true, onClick:async () => { const ids = sectionChats(section.id).map(c => c.id); onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
   ];
   // As in Claude: "+" makes "New section" (numbered when taken) and opens its name for typing.
   const createSection = () => {
@@ -5126,7 +5126,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       {label:'Open in terminal', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'terminal'}).catch?.(e => onToast(e.message))},
       {sep:true},
       n > 0 && {label:'Archive all (' + n + ')', onClick:() => onAction('conversation.bulk.archive', {conversation_ids:f.chats.map(c => c.id)})},
-      n > 0 && {label:'Delete all sessions (' + n + ')', danger:true, onClick:async () => { const ids = f.chats.map(c => c.id); if (await ccConfirm({title:'Delete ' + ids.length + ' session' + (ids.length === 1 ? '' : 's') + '?', body:'Every session in \u201c' + f.name + '\u201d will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
+      n > 0 && {label:'Delete all sessions (' + n + ')', danger:true, onClick:async () => { const ids = f.chats.map(c => c.id); onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
     ];
   };
   const foldersHeadMenu = [
@@ -5563,7 +5563,7 @@ const CcLibrary = ({tab, onTab, chats, projects, onOpenChat, onOpenProject, onAc
       ]},
       {sep:true},
       chat.archived ? {label:'Restore', onClick:() => onAction('conversation.restore', {conversation_id:chat.id})} : {label:'Archive', shortcut:'A', onClick:() => onAction('conversation.archive', {conversation_id:chat.id})},
-      {label:'Delete', danger:true, shortcut:'Backspace', onClick:async () => { if (await ccConfirm({title:'Delete chat?', body:'This chat will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onChatAction(chat.id, 'delete'); }},
+      {label:'Delete', danger:true, shortcut:'Backspace', onClick:async () => { onChatAction(chat.id, 'delete'); }},
     ];
   };
   const projectMenu = p => [
@@ -5578,7 +5578,7 @@ const CcLibrary = ({tab, onTab, chats, projects, onOpenChat, onOpenProject, onAc
   ];
   const bulk = async action => {
     const ids = selected.slice();
-    if (action === 'delete' && !await ccConfirm({title:ids.length === 1 ? 'Delete chat?' : 'Delete ' + ids.length + ' chats?', body:(ids.length === 1 ? 'This chat' : 'These chats') + ' will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) return;
+    // A delete asks once, in the app's own dialog that lists the chats.
     const receipt = await onBulk(action === 'delete' ? 'conversation.bulk.delete' : 'conversation.bulk.archive', ids);
     if (receipt?.status === 'applied') setSelected([]);
   };
