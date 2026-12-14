@@ -2454,6 +2454,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-reply-ask{margin:2px 0 10px;color:var(--txt2);font-size:.8125rem;line-height:1.4}.cc-reply-ask span{color:var(--dim)}
 .cc-reply-box{position:relative}.cc-reply-box input{width:100%;height:34px;border:1px solid var(--line2);border-radius:9px;background:var(--hover);color:var(--txt);font:inherit;font-size:.8125rem;padding:0 30px 0 10px;outline:none}
 .cc-reply-box input:focus{border-color:#3b82f6}.cc-reply-enter{position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--dim);font-size:.8125rem}
+.cc-row.selected{background:color-mix(in srgb,#3b82f6 20%,transparent)}.cc-row.selected .cc-row-label{color:var(--txt)}
 .cc-menu{padding:6px}.cc-menu-item{min-height:36px;padding:6px 10px;gap:10px;font-size:.875rem}.cc-menu-text small{font-size:.75rem;margin-top:1px}.cc-menu-sep{margin:6px 8px}.cc-menu-head{padding:8px 10px 4px}
 .cc-model-wrap .drop-item{padding:9px 14px;font-size:13.5px}
 .cc-menu-search input{height:34px;font-size:.875rem;width:100%;height:30px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--txt2);font:inherit;font-size:.8125rem;padding:0 6px;outline:none}
@@ -4607,6 +4608,22 @@ const ccAgo = value => { const t = Date.parse(value || ''); if (!t) return ''; c
 const ccEnvLabel = (env, machines) => !env || env === 'local' ? 'Local' : (machines.find(m => 'machine:' + m.id === env)?.name || 'Other machine');
 const ccPref = (key, fallback) => { try { const v = localStorage.getItem('vellum-cc-' + key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } };
 const ccSavePref = (key, value) => { try { localStorage.setItem('vellum-cc-' + key, JSON.stringify(value)); } catch {} };
+// "Save as environment": a folder and where it runs, saved under a name for new sessions.
+const ccEnvStore = (() => {
+  const listeners = new Set();
+  let list = ccPref('saved-environments', []);
+  return {
+    get:() => list,
+    watch:fn => { listeners.add(fn); return () => listeners.delete(fn); },
+    save:entry => {
+      const same = e => e.folder.toLowerCase() === entry.folder.toLowerCase() && e.environment === entry.environment;
+      list = [...list.filter(e => !same(e)), {id:'env_' + Date.now().toString(36), ...entry}];
+      ccSavePref('saved-environments', list); listeners.forEach(fn => fn());
+    },
+    remove:id => { list = list.filter(e => e.id !== id); ccSavePref('saved-environments', list); listeners.forEach(fn => fn()); },
+  };
+})();
+const useCcSavedEnvs = () => React.useSyncExternalStore(ccEnvStore.watch, ccEnvStore.get);
 
 // A menu that grows in beside or below what opened it. items: [{label, icon, hint, check, danger, disabled, onClick, sub:[...], sep, head, shortcut}]
 // A confirm dialog like Claude Code's ("Remove section?", "Delete chat?"). Resolves true when confirmed.
@@ -4896,6 +4913,15 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   const toggleGroup = key => setGroups(g => { const next = {...g, [key]:!g[key]}; ccSavePref('groups', next); return next; });
   const [openFolders, setOpenFolders] = useState(() => ccPref('open-folders', {}));
   const [replyChat, setReplyChat] = useState(null);
+  const [picked, setPicked] = useState(() => new Set());
+  const pick = ids => setPicked(new Set(ids));
+  const togglePick = id => setPicked(cur => { const next = new Set(cur); next.has(id) ? next.delete(id) : next.add(id); return next; });
+  useEffect(() => {
+    if (!picked.size) return;
+    const key = e => { if (e.key === 'Escape') setPicked(new Set()); };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [picked.size]);
   const replyFly = useCcHoverFly(true);
   const [folderGroup, setFolderGroup] = useState(() => ccPref('folder-group', 'folder'));
   const [folderSort, setFolderSort] = useState(() => ccPref('folder-sort', 'custom'));
@@ -4982,16 +5008,33 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {label:'Archive', shortcut:'A', onClick:() => onAction('conversation.archive', {conversation_id:chat.id})},
     {label:'Delete', danger:true, shortcut:'Backspace', onClick:async () => { if (await ccConfirm({title:'Delete chat?', body:'This chat will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onChatAction?.(chat.id, 'delete'); }},
   ];
+  const bulkMenu = () => {
+    const ids = [...picked], n = ids.length, done = () => setPicked(new Set());
+    return [
+      {head:n + ' selected'},
+      {label:'Pin', onClick:() => { ids.forEach(id => { const c = live.find(x => x.id === id); if (c && !c.pinned) onChatAction?.(id, 'pin'); }); done(); }},
+      {label:'Mark as read', onClick:() => { ids.forEach(id => onAction('conversation.unread.set', {conversation_id:id, unread:false})); done(); }},
+      {label:'Move to section', sub:[
+        ...sidebar.sections.map(sec => ({label:sec.name, onClick:() => { ids.forEach(id => onAction('conversation.section.set', {conversation_id:id, section_id:sec.id})); done(); }})),
+        !sidebar.sections.length && {label:'No sections yet', disabled:true}]},
+      {sep:true},
+      {label:'Archive (' + n + ')', onClick:() => { onAction('conversation.bulk.archive', {conversation_ids:ids}); done(); }},
+      {label:'Delete (' + n + ')', danger:true, onClick:async () => { if (await ccConfirm({title:'Delete ' + n + ' session' + (n === 1 ? '' : 's') + '?', body:'The selected sessions will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) { onAction('conversation.bulk.delete', {conversation_ids:ids}); done(); } }},
+      {sep:true},
+      {label:'Clear selection', shortcut:'Esc', onClick:done},
+    ];
+  };
   const chatRow = (chat, indent = 0, noMenu = false) => {
+    const isPicked = picked.has(chat.id);
     const waits = ccWaiting(chat) && renamingId !== chat.id;
     const replyHover = waits ? {onMouseEnter:e => { setReplyChat(chat); replyFly.bind.onMouseEnter(e); }, onMouseLeave:replyFly.bind.onMouseLeave} : {};
-    return <CcRow key={chat.id} indent={indent} active={view === 'chat' && chat.id === activeChatId} dot={ccWaiting(chat)} className="cc-session"
+    return <CcRow key={chat.id} indent={indent} active={view === 'chat' && chat.id === activeChatId} dot={ccWaiting(chat)} className={'cc-session' + (isPicked ? ' selected' : '')}
       label={renamingId === chat.id ? <input className="cc-rename" autoFocus defaultValue={chat.title} onClick={e => e.stopPropagation()} onBlur={e => onRename(chat.id, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') onRename(chat.id, e.target.value); if (e.key === 'Escape') onRename(chat.id, chat.title); }}/> : chat.title || 'New session'}
-      onClick={() => onOpenChat(chat.id)} onDoubleClick={() => onChatAction?.(chat.id, 'rename')}
+      onClick={e => { if (e?.ctrlKey || e?.metaKey) { togglePick(chat.id); return; } if (picked.size) setPicked(new Set()); onOpenChat(chat.id); }} onDoubleClick={() => onChatAction?.(chat.id, 'rename')}
       dragProps={renamingId === chat.id ? undefined : ccDragProps({kind:'chat', id:chat.id, label:chat.title || 'New session'}, onDrop)}
       menuOpen={menu?.key === 'chat:' + chat.id}
-      hoverBind={{...replyHover, onContextMenu:e => { e.preventDefault(); replyFly.close(); setMenu({key:'chat:' + chat.id, anchor:ccPoint(e), items:sessionMenu(chat)}); }}}
-      actions={noMenu ? null : <CcIconBtn label={'Options for ' + (chat.title || 'session')} pressed={menu?.key === 'chat:' + chat.id} onClick={e => setMenu({key:'chat:' + chat.id, anchor:e.currentTarget, items:sessionMenu(chat)})}><CcIc.dots size={16}/></CcIconBtn>}/>;
+      hoverBind={{...replyHover, onContextMenu:e => { e.preventDefault(); replyFly.close(); setMenu({key:'chat:' + chat.id, anchor:ccPoint(e), items:isPicked && picked.size > 1 ? bulkMenu() : sessionMenu(chat)}); }}}
+      actions={noMenu ? null : <CcIconBtn label={'Options for ' + (chat.title || 'session')} pressed={menu?.key === 'chat:' + chat.id} onClick={e => setMenu({key:'chat:' + chat.id, anchor:e.currentTarget, items:isPicked && picked.size > 1 ? bulkMenu() : sessionMenu(chat)})}><CcIc.dots size={16}/></CcIconBtn>}/>;
   };
   const moveSection = (section, by) => { const i = sidebar.sections.findIndex(x => x.id === section.id); ccChange('sidebar.section.update', {section_id:section.id, index:Math.max(0, Math.min(sidebar.sections.length - 1, i + by))}).catch(e => onToast(e.message)); };
   const sectionMenu = section => [
@@ -5051,10 +5094,12 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       {label:'New session', onClick:() => onNewIn({folder:f.path})},
       {label:'New section', onClick:createSection},
       {sep:true},
+      {label:'Save as environment', onClick:() => { ccEnvStore.save({name:f.name, folder:f.path, environment:'local'}); onToast('Saved \u201c' + f.name + '\u201d as an environment. Pick it from Environments when you start a session.'); }},
       {label:'Move up', disabled:i <= 0, onClick:() => moveFolder(f, -1)},
       {label:'Move down', disabled:i < 0 || i >= folders.length - 1, onClick:() => moveFolder(f, 1)},
       {label:'Sort A to Z', onClick:() => folderSettings('folder-sort', 'name', setFolderSort)},
       {sep:true},
+      {label:'Select all', disabled:!n, onClick:() => { pick(f.chats.map(c => c.id)); if (!openFolders[f.path.toLowerCase()]) setOpenFolders(o => ({...o, [f.path.toLowerCase()]:true})); }},
       {label:'Collapse all', disabled:!anyFolderOpen, onClick:() => allFoldersOpen(false)},
       {label:'Expand all', disabled:!anyFolderClosed, onClick:() => allFoldersOpen(true)},
       {sep:true},
@@ -5070,6 +5115,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {label:'New session', onClick:onNewChat},
     {label:'New section', onClick:createSection},
     {sep:true},
+    {label:'Select all', disabled:!folders.some(f => f.chats.length), onClick:() => { pick(folders.flatMap(f => f.chats.map(c => c.id))); allFoldersOpen(true); }},
     {label:'Collapse all', disabled:!anyFolderOpen, onClick:() => allFoldersOpen(false)},
     {label:'Expand all', disabled:!anyFolderClosed, onClick:() => allFoldersOpen(true)},
   ];
@@ -5212,6 +5258,7 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
   const card = window.VellumUI.useChatCard ? window.VellumUI.useChatCard(chat.id) : null;
   const [menu, setMenu] = useState(null), [branches, setBranches] = useState(null), [branchQ, setBranchQ] = useState('');
   const folder = ccChatFolder(chat), env = chat.environment || 'local';
+  const savedEnvs = useCcSavedEnvs();
   const [addedNow, setAddedNow] = useState(null);
   useEffect(() => setAddedNow(null), [chat.id, (chat.folders || []).join('|')]);
   const added = addedNow || chat.folders || [];
@@ -5270,7 +5317,8 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
     {label:'New session', icon:<CcIc.plus size={16}/>, onClick:() => onNewSession(env)},
     {label:'New session in', icon:<CcIc.cube size={16}/>, sub:[
       {label:'This computer', icon:<CcIc.laptop size={16}/>, onClick:() => onNewSession('local')},
-      ...sidebar.machines.map(m => ({label:m.name, icon:<CcIc.machine size={16}/>, onClick:() => onNewSession('machine:' + m.id)}))]},
+      ...sidebar.machines.map(m => ({label:m.name, icon:<CcIc.machine size={16}/>, onClick:() => onNewSession('machine:' + m.id)})),
+      ...(savedEnvs.length ? [{sep:true}, {head:'Saved'}, ...savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), icon:<CcIc.cube size={16}/>, onClick:() => onNewSession(e.environment, e.folder)}))] : [])]},
   ];
   // Branches load with the bar so the menu opens with them; opening it refreshes the list quietly.
   useEffect(() => {
@@ -5334,6 +5382,7 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
   const machines = sidebar.machines;
   const env = place.environment || 'local';
   const repoOf = path => repos.find(r => r.path.toLowerCase() === String(path).toLowerCase());
+  const savedEnvs = useCcSavedEnvs();
   const choose = path => { const repo = repoOf(path); if (repo) { onGitFolder({path:repo.path, name:repo.name}); onPlace({...place, folder:'', newFolder:false}); } else { onGitFolder(null); onPlace({...place, folder:path, newFolder:false}); } setMenu(null); };
   // A GitHub repository: use it here, copying it to this computer the first time.
   const chooseRepo = async fullName => {
@@ -5406,6 +5455,9 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     {label:'Repositories', icon:<CcIc.repo size={16}/>, subWidth:340, sub:repoSub},
     {label:'Environments', icon:<CcIc.cube size={16}/>, subWidth:300, sub:[
       {label:'This computer', icon:<CcIc.laptop size={16}/>, check:env === 'local', onClick:() => onPlace({...place, environment:'local'})},
+      ...(savedEnvs.length ? [{head:'Saved'}, ...savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), tip:e.folder, icon:<CcIc.cube size={16}/>,
+        check:env === e.environment && folderPath.toLowerCase() === e.folder.toLowerCase(), onClick:() => { const repo = repoOf(e.folder); onGitFolder(repo ? {path:repo.path, name:repo.name} : null); onPlace({...place, folder:repo ? '' : e.folder, newFolder:false, environment:e.environment}); setMenu(null); }})),
+        {label:'Remove a saved environment', subWidth:260, sub:savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), onClick:() => ccEnvStore.remove(e.id)}))}] : []),
       {head:'Other machines'}, ...machineItems]},
     folderPath && {sep:true},
     (folderPath || place.newFolder) && {label:'No folder', hint:'Work without a folder', onClick:() => { onGitFolder(null); onPlace({...place, folder:'', newFolder:false}); }},
@@ -14845,7 +14897,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenChat={(id, botId) => botId ? openBotThread(botId, id) : null}
               onClose={() => setBotsInboxOpen(false)}/>}
             {view === 'chat' && <ChatView chatBar={activeChat && shellMode !== 'bots' ? draftText => <CcChatBar chat={activeChat} draft={draftText} model={activeChat.model} onToast={pushToast}
-              onNewSession={environment => newSessionIn({environment})} onAsk={ask => sendMessage(ask, [])}
+              onNewSession={(environment, folder) => newSessionIn(folder ? {environment, folder} : {environment})} onAsk={ask => sendMessage(ask, [])}
               onProviders={() => { setSettingsTab('Providers'); dispatchSurfacePresentation('settings', {visible:true}); }}/> : null} firstRun={!activeChat && !chats.some(item => !item.archived)} sessionBar={!activeChat && !draftProjectId ? pill => <CcSessionBar place={draftPlace} onPlace={setDraftPlace} gitFolder={draftFolder} onGitFolder={chooseDraftRepo} checkout={draftCheckout} onCheckout={setDraftCheckout} modelSlot={pill} onToast={pushToast}/> : null} newThread={!activeChat && draftProjectId && projects.some(item => item.id === draftProjectId) ? {folder:{name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat ? sendInPlace : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
