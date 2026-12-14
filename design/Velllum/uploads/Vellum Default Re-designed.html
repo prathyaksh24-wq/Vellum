@@ -1326,6 +1326,7 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .pj-caret.shut{transform:rotate(-90deg)}
 .pj-trow{display:flex;align-items:flex-start;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:10px;background:none;color:var(--txt2);font:inherit;text-align:left;cursor:pointer}
 .pj-trow:hover,.pj-trow.menu-open{background:var(--hover)}
+.pj-remind-custom{display:flex;flex-direction:column;gap:6px;padding:6px 10px;font-size:.875rem;color:var(--txt)}.pj-remind-custom input{height:30px;border:1px solid var(--line2);border-radius:7px;background:var(--hover);color:var(--txt);font:inherit;font-size:.8125rem;padding:0 8px;color-scheme:dark}
 .pj-trow{position:relative;align-items:center}.pj-trow-more{display:grid;place-items:center;width:24px;height:24px;flex:0 0 24px;border:0;border-radius:6px;background:none;color:var(--dim);opacity:0;cursor:pointer}
 .pj-trow:hover .pj-trow-more,.pj-trow.menu-open .pj-trow-more,.pj-trow:focus-within .pj-trow-more{opacity:1}.pj-trow-more:hover{background:var(--hover2,var(--hover));color:var(--txt2)}
 .pj-trow:hover .pj-trow-time,.pj-trow.menu-open .pj-trow-time{display:none}
@@ -4620,6 +4621,11 @@ const ccEnvLabel = (env, machines) => !env || env === 'local' ? 'Local' : (machi
 const ccPref = (key, fallback) => { try { const v = localStorage.getItem('vellum-cc-' + key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } };
 const ccSavePref = (key, value) => { try { localStorage.setItem('vellum-cc-' + key, JSON.stringify(value)); } catch {} };
 // "Save as environment": a folder and where it runs, saved under a name for new sessions.
+// Thread reminders, kept on this computer: {conversation id: time}.
+const ccSetReminder = (id, at) => { const all = {...ccPref('thread-reminders', {})}; if (at) all[id] = at; else delete all[id]; ccSavePref('thread-reminders', all); };
+const ccWhen = at => { const d = new Date(at), days = Math.round((new Date(d).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 86400000);
+  const time = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  return days < 7 ? d.toLocaleDateString([], {weekday:'short'}) + ' ' + time : d.toLocaleDateString([], {month:'short', day:'numeric'}) + ', ' + time; };
 const ccEnvStore = (() => {
   const listeners = new Set();
   let list = ccPref('saved-environments', []);
@@ -4655,7 +4661,8 @@ const ccConfirm = ({title, body, confirm, danger}) => new Promise(resolve => {
   root.render(<Dialog/>);
 });
 const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, width=232, className='', onLeave}) => {
-  const items = (allItems || []).filter(Boolean);
+  // Hidden items can leave separators side by side or at an end: drop those.
+  const items = (allItems || []).filter(Boolean).reduce((out, it) => it.sep && (!out.length || out[out.length - 1].sep) ? out : [...out, it], []).filter((it, i, all) => !(it.sep && i === all.length - 1));
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
   const [sub, setSub] = useState(null);
@@ -5056,8 +5063,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {label:'Move up', disabled:sidebar.sections[0]?.id === section.id, onClick:() => moveSection(section, -1)},
     {label:'Move down', disabled:sidebar.sections[sidebar.sections.length - 1]?.id === section.id, onClick:() => moveSection(section, 1)},
     {sep:true},
-    {label:'Collapse all', disabled:sidebar.sections.every(x => x.collapsed), onClick:() => setAll(true)},
-    {label:'Expand all', disabled:sidebar.sections.every(x => !x.collapsed), onClick:() => setAll(false)},
+    {label:'Collapse all', onClick:() => setAll(true)},
+    {label:'Expand all', onClick:() => setAll(false)},
     {sep:true},
     {label:'Archive all', disabled:!sectionChats(section.id).length, onClick:() => onAction('conversation.bulk.archive', {conversation_ids:sectionChats(section.id).map(c => c.id)})},
     {label:'Remove section', onClick:async () => { const n = sectionChats(section.id).length; if (!await ccConfirm({title:'Remove section?', body:'\u201c' + section.name + '\u201d will be removed. ' + (n ? (n === 1 ? 'Its session stays in your list.' : 'Its ' + n + ' sessions stay in your list.') : 'Nothing is in it.'), confirm:'Remove section'})) return; ccChange('sidebar.section.remove', {section_id:section.id}).then(() => window.dispatchEvent(new Event('vellum:conversations-changed'))).catch(e => onToast(e.message)); }},
@@ -5106,29 +5113,29 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       {label:'New section', onClick:createSection},
       {sep:true},
       {label:'Save as environment', onClick:() => { ccEnvStore.save({name:f.name, folder:f.path, environment:'local'}); onToast('Saved \u201c' + f.name + '\u201d as an environment. Pick it from Environments when you start a session.'); }},
-      {label:'Move up', disabled:i <= 0, onClick:() => moveFolder(f, -1)},
-      {label:'Move down', disabled:i < 0 || i >= folders.length - 1, onClick:() => moveFolder(f, 1)},
+      i > 0 && {label:'Move up', onClick:() => moveFolder(f, -1)},
+      i >= 0 && i < folders.length - 1 && {label:'Move down', onClick:() => moveFolder(f, 1)},
       {label:'Sort A to Z', onClick:() => folderSettings('folder-sort', 'name', setFolderSort)},
       {sep:true},
-      {label:'Select all', disabled:!n, onClick:() => { pick(f.chats.map(c => c.id)); if (!openFolders[f.path.toLowerCase()]) setOpenFolders(o => ({...o, [f.path.toLowerCase()]:true})); }},
-      {label:'Collapse all', disabled:!anyFolderOpen, onClick:() => allFoldersOpen(false)},
-      {label:'Expand all', disabled:!anyFolderClosed, onClick:() => allFoldersOpen(true)},
+      n > 0 && {label:'Select all', onClick:() => { pick(f.chats.map(c => c.id)); if (!openFolders[f.path.toLowerCase()]) setOpenFolders(o => ({...o, [f.path.toLowerCase()]:true})); }},
+      {label:'Collapse all', onClick:() => allFoldersOpen(false)},
+      {label:'Expand all', onClick:() => allFoldersOpen(true)},
       {sep:true},
       {label:'Open in Explorer', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'explorer'}).catch?.(e => onToast(e.message))},
       {label:'Open in terminal', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'terminal'}).catch?.(e => onToast(e.message))},
       {sep:true},
-      {label:'Archive all' + (n ? ' (' + n + ')' : ''), disabled:!n, onClick:() => onAction('conversation.bulk.archive', {conversation_ids:f.chats.map(c => c.id)})},
-      {label:'Remove from list', hint:'Nothing on disk changes', disabled:!sidebar.folders.some(s => s.path.toLowerCase() === f.path.toLowerCase()), onClick:() => ccChange('sidebar.folder.remove', {path:f.path}).catch(e => onToast(e.message))},
-      {label:'Delete all sessions' + (n ? ' (' + n + ')' : ''), danger:true, disabled:!n, onClick:async () => { const ids = f.chats.map(c => c.id); if (await ccConfirm({title:'Delete ' + ids.length + ' session' + (ids.length === 1 ? '' : 's') + '?', body:'Every session in \u201c' + f.name + '\u201d will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
+      n > 0 && {label:'Archive all (' + n + ')', onClick:() => onAction('conversation.bulk.archive', {conversation_ids:f.chats.map(c => c.id)})},
+      sidebar.folders.some(s => s.path.toLowerCase() === f.path.toLowerCase()) && {label:'Remove from list', hint:'Nothing on disk changes', onClick:() => ccChange('sidebar.folder.remove', {path:f.path}).catch(e => onToast(e.message))},
+      n > 0 && {label:'Delete all sessions (' + n + ')', danger:true, onClick:async () => { const ids = f.chats.map(c => c.id); if (await ccConfirm({title:'Delete ' + ids.length + ' session' + (ids.length === 1 ? '' : 's') + '?', body:'Every session in \u201c' + f.name + '\u201d will be permanently deleted. This can\u2019t be undone.', confirm:'Delete', danger:true})) onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
     ];
   };
   const foldersHeadMenu = [
     {label:'New session', onClick:onNewChat},
     {label:'New section', onClick:createSection},
     {sep:true},
-    {label:'Select all', disabled:!folders.some(f => f.chats.length), onClick:() => { pick(folders.flatMap(f => f.chats.map(c => c.id))); allFoldersOpen(true); }},
-    {label:'Collapse all', disabled:!anyFolderOpen, onClick:() => allFoldersOpen(false)},
-    {label:'Expand all', disabled:!anyFolderClosed, onClick:() => allFoldersOpen(true)},
+    folders.some(f => f.chats.length) && {label:'Select all', onClick:() => { pick(folders.flatMap(f => f.chats.map(c => c.id))); allFoldersOpen(true); }},
+    {label:'Collapse all', onClick:() => allFoldersOpen(false)},
+    {label:'Expand all', onClick:() => allFoldersOpen(true)},
   ];
   const showPinned = pinnedChats.length > 0 || pinnedProjects.length > 0 || dragKind === 'chat';
   return <div className={'cc-nav' + (dragKind ? ' dragging-' + dragKind : '')}>
@@ -5186,8 +5193,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {menu?.key === 'sections' && <CcMenu anchor={menu.anchor} onClose={() => setMenu(null)} items={[
       {label:'New section', onClick:createSection},
       {sep:true},
-      {label:'Expand all', disabled:!sidebar.sections.length, onClick:() => setAll(false)},
-      {label:'Collapse all', disabled:!sidebar.sections.length, onClick:() => setAll(true)},
+      sidebar.sections.length > 0 && {label:'Expand all', onClick:() => setAll(false)},
+      sidebar.sections.length > 0 && {label:'Collapse all', onClick:() => setAll(true)},
     ]}/>}
     {menu?.items && <CcMenu anchor={menu.anchor} align={menu.align || 'start'} width={240} onClose={() => setMenu(null)} items={menu.items}/>}
     {menu?.key === 'folders' && <CcMenu anchor={menu.anchor} width={220} onClose={() => setMenu(null)} items={folderMenuItems}/>}
@@ -6457,7 +6464,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
       <div className={'cpill' + (animated && glow?' glowing':'') + (voiceState !== 'idle' ? ' voicing' : '')} ref={cpillRef}
         onDragOver={event => { if (event.dataTransfer && event.dataTransfer.files.length) event.preventDefault(); }}
         onDrop={event => { if (event.dataTransfer && event.dataTransfer.files.length) { event.preventDefault(); prepareComposerFiles(event.dataTransfer.files); } }}>
-      {modelOpen && !sessionBar && <ModelDrop model={model} models={models} drop={drop} providerSources={providerSources} modelProvider={modelProvider} onProviderChange={onProviderChange} reasoningMode={reasoningMode} onReasoningChange={onReasoningChange} onPick={m => { setModel(m); closeModel(true); }} onClose={closeModel}/>}
+      {modelOpen && <ModelDrop model={model} models={models} drop={drop} providerSources={providerSources} modelProvider={modelProvider} onProviderChange={onProviderChange} reasoningMode={reasoningMode} onReasoningChange={onReasoningChange} onPick={m => { setModel(m); closeModel(true); }} onClose={closeModel}/>}
         {attachError && <div className="attach-error" role="alert">{attachError}</div>}
         {attach.length > 0 && (
           <div className="attach-strip">
@@ -6531,7 +6538,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
           {dictationActive && dictationUi}
           {/* A new chat has no header yet: /context shows its (empty) card here instead. */}
           {!onOpenContext && contextSignal > 0 && window.VellumUI.ContextMeter && <window.VellumUI.ContextMeter threadId="" openSignal={contextSignal} model={model} hideButton/>}
-          {!sessionBar && modelPillEl}
+          {modelPillEl}
           <span className={'cc-mic' + (dictationActive ? ' on' : '') + (voiceMenu ? ' open' : '')}>
             <button type="button" className={'cbtn cc-mic-main' + (dictationActive ? ' mic-on' : '')} disabled={!API.voice?.createDictation || !['idle','error'].includes(voiceState) || ['connecting','processing'].includes(dictation.state)} aria-label={dictationActive ? 'Finish dictation' : 'Start dictation'} aria-pressed={dictationActive} title={dictationActive ? 'Finish dictation' : 'Dictate'} onClick={toggleDictation}><IcMic size={17}/></button>
             <button type="button" className="cbtn cc-mic-caret" aria-label="Voice options" aria-haspopup="menu" aria-expanded={!!voiceMenu} title="Voice options" onClick={event => setVoiceMenu(voiceMenu ? null : event.currentTarget)}><CcIc.caret size={13}/></button>
@@ -6559,7 +6566,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
           </Popover>}
         </div>
       </div>
-      {sessionBar && sessionBar(<span className="cc-model-wrap">{modelPillEl}{modelOpen && <ModelDrop model={model} models={models} drop="down" providerSources={providerSources} modelProvider={modelProvider} onProviderChange={onProviderChange} reasoningMode={reasoningMode} onReasoningChange={onReasoningChange} onPick={m => { setModel(m); closeModel(true); }} onClose={closeModel}/>}</span>)}
+      {sessionBar && sessionBar(null)}
       {searchMode && !text && (
         <div className="trending">
           <div className="trend-head">Trending &amp; recent</div>
@@ -8112,12 +8119,12 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   onMenu, onSettings, onInstructions, onUpdate, onAddContext, onRemoveContext, onScheduled, automations = [],
   renderThread, onLoadThread, onThreadAction}) => {
   const [text, setText] = useState('');
-  const [panel, setPanel] = useState(() => window.innerWidth > 1100), [tab, setTab] = useState('threads'), [wide, setWide] = useState(false);
+  const [panel, setPanel] = useState(false), [tab, setTab] = useState('threads'), [wide, setWide] = useState(false);
   const [openId, setOpenId] = useState(null), [query, setQuery] = useState(null), [filter, setFilter] = useState('all');
   const [collapsed, setCollapsed] = useState({}), [pop, setPop] = useState(null), [renaming, setRenaming] = useState(null);
   const [view, setView] = useState(() => ({sort:'activity', group:'status', show:'open', ...ccPref('project-thread-view', {})}));
   const setViewPref = patch => setView(v => { const next = {...v, ...patch}; ccSavePref('project-thread-view', next); return next; });
-  const [tmenu, setTmenu] = useState(null);
+  const [tmenu, setTmenu] = useState(null), [reminders, setReminders] = useState(() => ccPref('thread-reminders', {}));
   const endRef = useRef(null);
   const msgs = coordinator?.messages || [];
   const busy = msgs.some(m => m.streaming);
@@ -8156,11 +8163,26 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
       {label:'Previous thread', shortcut:'Alt+Up', disabled:at <= 0, onClick:() => openThread(sorted[at - 1].id)},
       {label:'Next thread', shortcut:'Alt+Down', disabled:at < 0 || at >= sorted.length - 1, onClick:() => openThread(sorted[at + 1].id)},
       {sep:true},
+      {label:'Open in new window', onClick:() => onThreadAction(chat.id, 'window')},
       {label:'Open as a full chat', onClick:() => onThreadAction(chat.id, 'open')},
       {label:'Share', subWidth:200, sub:[{label:'Share link', onClick:() => shareThread(chat, false)}, {label:'Copy link', shortcut:'Ctrl+L', onClick:() => shareThread(chat, true)}]},
       {sep:true},
+      {label:'Open browser', onClick:() => onThreadAction(chat.id, 'browser')},
       {label:'Rename', onClick:() => { if (openId !== chat.id) openThread(chat.id); setRenaming(chat.title || ''); }},
       {label:chat.pinned ? 'Unpin from project' : 'Pin to project', onClick:() => onThreadAction(chat.id, chat.pinned ? 'unpin' : 'pin')},
+      reminders[chat.id] ? {label:'Remove reminder', hint:'Reminder set · ' + ccWhen(reminders[chat.id]), onClick:() => { onThreadAction(chat.id, 'remind', null); setReminders(ccPref('thread-reminders', {})); }}
+        : {label:'Add a reminder', subWidth:250, sub:(() => {
+          const at = days => { const d = new Date(); d.setDate(d.getDate() + days); return d.getTime(); };
+          const set = when => { onThreadAction(chat.id, 'remind', when); setReminders(ccPref('thread-reminders', {})); };
+          return [
+            {label:'Tomorrow', shortcut:ccWhen(at(1)), onClick:() => set(at(1))},
+            {label:'In 3 days', shortcut:ccWhen(at(3)), onClick:() => set(at(3))},
+            {label:'Next week', shortcut:ccWhen(at(7)), onClick:() => set(at(7))},
+            {sep:true},
+            {render:close => <label className="pj-remind-custom">Custom time<input type="datetime-local" min={new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16)}
+              onKeyDown={e => e.stopPropagation()} onChange={e => { const t = Date.parse(e.target.value); if (t > Date.now()) { set(t); setTmenu(null); } }}/></label>},
+          ];
+        })()},
       {label:chat.archived ? 'Reopen' : 'Resolve', shortcut:'Ctrl+Alt+Enter', onClick:() => onThreadAction(chat.id, chat.archived ? 'reopen' : 'resolve')},
       {sep:true},
       {label:'Delete', danger:true, onClick:() => { if (openId === chat.id) setOpenId(null); onThreadAction(chat.id, 'delete'); }},
@@ -13454,7 +13476,24 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (action === 'resolve') return dispatchConversationAction('conversation.archive', {conversation_id:id}, quiet);
     if (action === 'reopen') return restoreChat(id);
     if (action === 'delete') return deleteChat(id);
+    if (action === 'window') return dispatchConversationAction('conversation.window.open', {conversation_id:id}, quiet);
+    if (action === 'browser') return openBrowser().catch(error => pushToast(error.message));
+    if (action === 'remind') { ccSetReminder(id, value); if (value) pushToast('Reminder set for ' + ccWhen(value) + '.'); return; }
   };
+  // Thread reminders: when one is due, Vellum says so and marks the thread unread (blue dot).
+  useEffect(() => {
+    const check = () => {
+      const due = Object.entries(ccPref('thread-reminders', {})).filter(([, at]) => at <= Date.now());
+      due.forEach(([id]) => {
+        ccSetReminder(id, null);
+        const chat = chatsRef.current?.find?.(c => c.id === id);
+        pushToast('Reminder: ' + (chat?.title || 'a thread') + '.');
+        dispatchConversationAction('conversation.unread.set', {conversation_id:id, unread:true}, {applyNavigation:false, notify:false});
+      });
+    };
+    check(); const t = setInterval(check, 30000);
+    return () => clearInterval(t);
+  }, []);
   // A thread the main chat started (project.thread.start): add it and send its task, without leaving the project.
   const startedThreadsRef = useRef(new Set());
   const startProjectThread = result => {
