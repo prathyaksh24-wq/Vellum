@@ -63,6 +63,42 @@
       {status==='installing'&&<UpdateInstallDialog progress={update.progress}/>}
     </>;
   }
+  // Drag to reorder, as in Claude's activity panel: press an item, drag it, the others make room; the order is kept.
+  function readDragOrder(key){try{const v=JSON.parse(localStorage.getItem('vellum-cc-'+key));return Array.isArray(v)?v:[];}catch{return [];}}
+  function useDragOrder(prefKey,keys,axis='y'){
+    const [saved,setSaved]=useState(()=>readDragOrder(prefKey)),[dragging,setDragging]=useState(null);
+    const order=useMemo(()=>{const known=saved.filter(k=>keys.includes(k));return [...known,...keys.filter(k=>!known.includes(k))];},[saved,keys.join('|')]);
+    const live=useRef(order);live.current=order;
+    const handle=key=>({onPointerDown:event=>{
+      if(event.button!==0||event.target.closest('input,textarea,[data-no-reorder]'))return;
+      const list=event.currentTarget.closest('[data-reorder]')?.parentElement;if(!list)return;
+      const start={x:event.clientX,y:event.clientY};let moved=false;
+      const move=ev=>{
+        if(!moved){if(Math.hypot(ev.clientX-start.x,ev.clientY-start.y)<6)return;moved=true;setDragging(key);document.body.classList.add('drag-reordering');}
+        const pos=axis==='y'?ev.clientY:ev.clientX;
+        const others=[...list.querySelectorAll(':scope > [data-reorder]')].filter(el=>el.dataset.reorder!==key);
+        const before=others.find(el=>{const r=el.getBoundingClientRect();return pos<(axis==='y'?r.top+r.height/2:r.left+r.width/2);});
+        const rest=live.current.filter(k=>k!==key);
+        let at=before?rest.indexOf(before.dataset.reorder):others.length?rest.indexOf(others[others.length-1].dataset.reorder)+1:rest.length;
+        if(at<0)at=rest.length;
+        rest.splice(at,0,key);
+        if(rest.join('|')!==live.current.join('|')){live.current=rest;setSaved(rest);}
+      };
+      const up=()=>{
+        window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',up);window.removeEventListener('pointercancel',up);
+        if(!moved)return;
+        setDragging(null);document.body.classList.remove('drag-reordering');
+        try{localStorage.setItem('vellum-cc-'+prefKey,JSON.stringify(live.current));}catch{}
+        // The release is not also a click on the item.
+        const stop=e=>{e.stopPropagation();e.preventDefault();};
+        window.addEventListener('click',stop,true);setTimeout(()=>window.removeEventListener('click',stop,true),0);
+      };
+      window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('pointercancel',up);
+    }});
+    const item=key=>({'data-reorder':key,'data-reordering':dragging===key?'true':undefined});
+    const reset=()=>{setSaved([]);try{localStorage.removeItem('vellum-cc-'+prefKey);}catch{}};
+    return {order,handle,item,dragging,reset};
+  }
   function NavigationRail({hiddenItems=[],view,contextualView=view,profile,onHome,onNav,onProfile,onSettings,onSearch,onNotifications,youtubeUnread,unread=0,notificationsOpen=false,onToggleSidebar,sidebarVisible,onPreviewSidebar,onLeaveSidebar,onDismissPreview,closedItems=[]}){
     const [more,setMore]=useState(false),[position,setPosition]=useState({}),ref=useRef(null),trigger=useRef(null),popup=useRef(null);
     useShellOverlay(more);
@@ -73,12 +109,15 @@
     },[more]);
     const hidden=new Set(Array.isArray(hiddenItems)?hiddenItems:[]);
     const items=[['chat','Home','Home'],['library','Library','BookOpen'],['music','Music','Music'],['youtube','YouTube','Play'],['scheduled','Scheduled','Calendar'],['apps','Plugins','ConnectApps']].filter(([id])=>!hidden.has(id));
+    const rail=useDragOrder('rail-order',[...items.map(([id])=>'nav:'+id),...(closedItems||[]).map(item=>'tray:'+item.id)]);
     return <nav className="app-destination-rail" aria-label="App destinations" onPointerLeave={onLeaveSidebar}>
       <div className="app-rail-destinations">
         <button type="button" className="app-rail-button web-sidebar-toggle" data-command="sidebar.toggle" title={sidebarVisible?'Hide sidebar':'Show sidebar'} aria-label={sidebarVisible?'Hide sidebar':'Show sidebar'} aria-expanded={sidebarVisible} onClick={onToggleSidebar}><Icon name="SidebarLeft"/></button>
-        {items.map(([id,label,icon])=><button key={id} type="button" className="app-rail-button" data-rail-preview-trigger={id} title={label} data-command={{chat:'app.home',library:'library.open'}[id]} data-tip={label} aria-label={label} aria-current={contextualView===id||id==='chat'&&['project','projects','agent'].includes(view)?'page':undefined} onPointerEnter={()=>onPreviewSidebar?.(id)} onFocus={()=>onPreviewSidebar?.(id)} onPointerLeave={id==='scheduled'?onLeaveSidebar:undefined} onBlur={id==='scheduled'?onLeaveSidebar:undefined} onClick={()=>{onDismissPreview?.();id==='chat'?onHome():onNav(id);}}>{id==='chat'?<window.VellumUI.VellumFace animated={false} interactive={false}/>:<Icon name={icon} size={20}/>}{id==='youtube'&&youtubeUnread&&<span className="app-rail-unread" title="New videos"/>}</button>)}
+        {rail.order.map(key=>{const [kind,id]=[key.slice(0,key.indexOf(':')),key.slice(key.indexOf(':')+1)];
+          if(kind==='nav'){const entry=items.find(row=>row[0]===id);if(!entry)return null;const [,label,icon]=entry;return <button key={key} type="button" className="app-rail-button" {...rail.item('nav:'+id)} {...rail.handle('nav:'+id)} data-rail-preview-trigger={id} title={label} data-command={{chat:'app.home',library:'library.open'}[id]} data-tip={label} aria-label={label} aria-current={contextualView===id||id==='chat'&&['project','projects','agent'].includes(view)?'page':undefined} onPointerEnter={()=>onPreviewSidebar?.(id)} onFocus={()=>onPreviewSidebar?.(id)} onPointerLeave={id==='scheduled'?onLeaveSidebar:undefined} onBlur={id==='scheduled'?onLeaveSidebar:undefined} onClick={()=>{onDismissPreview?.();id==='chat'?onHome():onNav(id);}}>{id==='chat'?<window.VellumUI.VellumFace animated={false} interactive={false}/>:<Icon name={icon} size={20}/>}{id==='youtube'&&youtubeUnread&&<span className="app-rail-unread" title="New videos"/>}</button>;}
+          const item=sidebarVisible?null:(closedItems||[]).find(row=>row.id===id);if(!item)return null;return <button key={key} type="button" className="app-rail-button app-rail-closed-item" {...rail.item('tray:'+item.id)} {...rail.handle('tray:'+item.id)} onPointerEnter={()=>onDismissPreview?.()} title={item.label} data-tip={item.label} aria-label={item.label} aria-current={item.current?'page':undefined} onClick={()=>{onDismissPreview?.();item.onClick();}}>{item.icon}</button>;})}
         {/* With the sidebar closed, its tray destinations (projects, library, pull requests, issues) move onto the rail. */}
-        {!sidebarVisible&&closedItems.map(item=><button key={item.id} type="button" className="app-rail-button app-rail-closed-item" onPointerEnter={()=>onDismissPreview?.()} title={item.label} data-tip={item.label} aria-label={item.label} aria-current={item.current?'page':undefined} onClick={()=>{onDismissPreview?.();item.onClick();}}>{item.icon}</button>)}
+        
         {/* Plugin entries (sidebar.panellist), for example Analytics when placed in the sidebar. */}
         {window.VellumHarness&&<window.VellumHarness.VellumSlot name="sidebar.panellist" props={{app:{view:contextualView,nav:id=>{onDismissPreview?.();onNav(id);}},compact:true,buttonClass:'app-rail-button',iconSize:20}}/>}
         {!hidden.has('more')&&<div className="app-rail-more" ref={ref} onKeyDown={event=>{
@@ -429,5 +468,5 @@
     };
     return {dragging,start};
   }
-  window.VellumUI=Object.assign(window.VellumUI||{}, {applySidebarOrder,moveInSidebarOrder,useSidebarDrag,ModeSwitcher,NavigationRail,UpdateRailButton,SidebarHoverProvider,useSidebarHover,SidebarSectionMenu,ProjectHoverCard,RailContextPreview,chatStatus,ChatStatus,ChatHoverCard,LibrarySidebar,LibraryWorkspace,libraryItems});
+  window.VellumUI=Object.assign(window.VellumUI||{}, {useDragOrder,applySidebarOrder,moveInSidebarOrder,useSidebarDrag,ModeSwitcher,NavigationRail,UpdateRailButton,SidebarHoverProvider,useSidebarHover,SidebarSectionMenu,ProjectHoverCard,RailContextPreview,chatStatus,ChatStatus,ChatHoverCard,LibrarySidebar,LibraryWorkspace,libraryItems});
 })();

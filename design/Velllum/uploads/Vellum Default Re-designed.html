@@ -1327,6 +1327,21 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .pj-trow{display:flex;align-items:flex-start;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:10px;background:none;color:var(--txt2);font:inherit;text-align:left;cursor:pointer}
 .pj-trow:hover,.pj-trow.menu-open{background:var(--hover)}
 .pj-remind-custom{display:flex;flex-direction:column;gap:6px;padding:6px 10px;font-size:.875rem;color:var(--txt)}.pj-remind-custom input{height:30px;border:1px solid var(--line2);border-radius:7px;background:var(--hover);color:var(--txt);font:inherit;font-size:.8125rem;padding:0 8px;color-scheme:dark}
+.pj-head-ic{display:grid;place-items:center;width:28px;height:28px;border:0;border-radius:7px;background:none;color:inherit;cursor:pointer;padding:0}.pj-head-ic:hover{background:var(--hover)}
+.pj-glyph{display:inline-grid;place-items:center}.pj-shape{display:block}
+.pj-look{position:fixed;z-index:1000;width:280px;padding:8px;border:1px solid var(--line2);border-radius:14px;background:var(--menu-bg,#232323);box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.pj-look-tabs{display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:9px;background:var(--hover);margin-bottom:10px}
+.pj-look-tabs button{height:28px;border:0;border-radius:7px;background:none;color:var(--txt2);font:inherit;font-size:.8125rem;cursor:pointer}.pj-look-tabs button.on{background:var(--hover2,#3a3a3a);color:var(--txt)}
+.pj-look-colors{display:flex;justify-content:space-between;padding:0 4px 10px}
+.pj-look-colors button{width:20px;height:20px;border:0;border-radius:50%;cursor:pointer;outline-offset:2px}.pj-look-colors button.on{outline:2px solid var(--txt)}
+.pj-look-colors button.none{background:none;border:1.5px solid var(--dim);position:relative}.pj-look-colors button.none::after{content:'';position:absolute;left:50%;top:-1px;width:1.5px;height:20px;background:var(--dim);transform:rotate(45deg)}
+.pj-look-icons{display:grid;grid-template-columns:repeat(9,1fr);gap:2px}
+.pj-look-icons button{display:grid;place-items:center;height:28px;border:0;border-radius:7px;background:none;color:var(--txt2);cursor:pointer}.pj-look-icons button:hover{background:var(--hover)}.pj-look-icons button.on{background:var(--hover2,#3a3a3a)}
+.pj-look-shapes{display:flex;gap:6px;justify-content:space-between;margin-bottom:10px}.pj-look-shapes button{padding:2px;border:2px solid transparent;border-radius:12px;background:none;cursor:pointer}.pj-look-shapes button.on{border-color:var(--txt2)}
+.pj-look-pad{position:relative;height:130px;border-radius:10px;background:linear-gradient(to bottom,transparent,rgba(0,0,0,.35)),linear-gradient(to right,hsl(0 85% 62%),hsl(60 85% 62%),hsl(120 85% 62%),hsl(180 85% 62%),hsl(240 85% 62%),hsl(300 85% 62%),hsl(330 85% 62%));touch-action:none}
+.pj-look-line{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.pj-look-line line{stroke:#fff;stroke-width:4;stroke-linecap:round;opacity:.9}
+.pj-look-knob{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #fff;border-radius:50%;cursor:grab;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.pj-look-auto{display:block;width:100%;margin-top:8px;padding:8px 6px;border:0;border-top:1px solid var(--line2);background:none;color:var(--txt2);font:inherit;font-size:.8125rem;text-align:left;cursor:pointer}.pj-look-auto:hover{color:var(--txt)}
 .pj-trow{position:relative;align-items:center}.pj-trow-more{display:grid;place-items:center;width:24px;height:24px;flex:0 0 24px;border:0;border-radius:6px;background:none;color:var(--dim);opacity:0;cursor:pointer}
 .pj-trow:hover .pj-trow-more,.pj-trow.menu-open .pj-trow-more,.pj-trow:focus-within .pj-trow-more{opacity:1}.pj-trow-more:hover{background:var(--hover2,var(--hover));color:var(--txt2)}
 .pj-trow:hover .pj-trow-time,.pj-trow.menu-open .pj-trow-time{display:none}
@@ -2359,17 +2374,17 @@ body{font-size:14px;font-family:var(--font-ui)}
 @media(max-width:760px){.sidebar .sb-row{min-height:44px}}
 </style>
 <link rel="stylesheet" href="components/agent-composer.css?v=20261030-morphic-3"/>
-<link rel="stylesheet" href="components/sidebar-inset.css?v=20261030-clean-music"/>
+<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-offcanvas"/>
 <link rel="stylesheet" href="components/navigation-shell.css?v=20261208-drag"/>
-<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261208-yt14"></script>
+<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261214-reorder"></script>
 <link rel="preload" href="assets/fonts/GeistSerifVF.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="stylesheet" href="components/typography.css"/>
 <style id="cc-sidebar-styles">
 /* Claude Code-style sidebar, menus, session bar and library. Sizes and motion from Claude's desktop bundle. */
 :root{--cc-row:32px;--cc-radius:8px;--cc-ease:cubic-bezier(.32,.72,0,1);--cc-fade:cubic-bezier(.1,1.18,0,1);--cc-over:cubic-bezier(.34,1.3,.64,1);--cc-blue:#3b82f6}
-.cc-sidebar .sb-scroll.cc-scroll{padding:0 8px 8px;overflow-y:auto;overflow-x:hidden}
-.cc-primary{padding:2px 8px 4px}
-.cc-row{position:relative;display:flex;align-items:center;min-height:var(--cc-row);border-radius:var(--cc-radius);color:var(--txt);font-size:.9375rem;width:100%;border:0;background:none;padding:0 2px 0 calc(2px + var(--cc-indent,0px));gap:0;font-family:inherit;text-align:left;cursor:pointer;transition:background-color .12s var(--cc-ease)}
+.cc-sidebar .sb-scroll.cc-scroll{padding:0 2px 8px;overflow-y:auto;overflow-x:hidden}
+.cc-primary,.app-shell .sb-primary.cc-primary{padding:0 2px 16px}
+.cc-row{position:relative;display:flex;align-items:center;min-height:var(--cc-row);border-radius:var(--cc-radius);color:var(--txt);font-size:.9375rem;width:100%;border:0;background:none;padding:0 8px 0 calc(8px + var(--cc-indent,0px));gap:0;font-family:inherit;text-align:left;cursor:pointer;transition:background-color .12s var(--cc-ease)}
 .cc-row:hover,.cc-row.menu-open{background:var(--hover)}
 .cc-row.active{background:var(--active);color:var(--txt2)}
 .cc-row-main{flex:1;min-width:0;display:flex;align-items:center;height:var(--cc-row);border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;padding:0;gap:0}
@@ -2384,16 +2399,19 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-row:hover .cc-row-end,.cc-row.menu-open .cc-row-end{display:none}
 .cc-ibtn{width:1.5rem;height:1.5rem;display:grid;place-items:center;border:0;background:none;border-radius:6px;color:var(--dim);cursor:pointer;opacity:.85;transition:background-color .12s var(--cc-ease),color .12s,opacity .12s}
 .cc-ibtn:hover,.cc-ibtn[aria-expanded="true"]{background:var(--active);color:var(--txt2);opacity:1}
-.cc-new{padding-left:2px}.cc-new .cc-row-label{font-weight:500;color:var(--txt2)}
+.cc-new{padding-left:8px}.cc-new .cc-row-label{font-weight:500;color:var(--txt2)}
 .cc-kbd{font:500 .6875rem var(--font-m);color:var(--dim);opacity:0;padding-right:8px;transition:opacity .12s}
 .cc-new:hover .cc-kbd{opacity:.8}
 .cc-dot{width:7px;height:7px;border-radius:50%;background:var(--cc-blue);flex:0 0 auto;box-shadow:0 0 0 2px color-mix(in srgb,var(--cc-blue) 18%,transparent)}
 .cc-group{padding-top:16px}
-.cc-group-head{display:flex;align-items:center;height:28px;padding:0 2px 0 10px;cursor:pointer;border-radius:var(--cc-radius)}
+.cc-group-head{display:flex;align-items:center;height:30px;padding:0 8px 0 8px;cursor:pointer;border-radius:var(--cc-radius)}
 .cc-group-label{display:flex;align-items:center;gap:4px;border:0;background:none;padding:0;color:var(--dim);font:500 .8125rem var(--font-ui);cursor:pointer}
 .cc-group-label:hover{color:var(--txt)}
 .cc-group-chev{display:grid;opacity:0;transition:opacity .12s,transform .2s var(--cc-ease)}
 .cc-group-head:hover{background:var(--hover)}
+body.drag-reordering,body.drag-reordering *{cursor:grabbing!important;user-select:none}
+[data-reordering=true]{opacity:.55}
+.cc-reorder{transition:transform .15s ease}
 .cc-group-head:hover .cc-group-chev{opacity:1}
 .cc-group[data-open="false"] .cc-group-chev{transform:rotate(-90deg);opacity:1}
 .cc-group-actions{margin-left:auto;display:flex;gap:1px;opacity:0;transition:opacity .12s}
@@ -4574,6 +4592,7 @@ const CcIc = {
   chevR: p => <CcSvg {...p}><path d="M8 6.5l3.5 3.5L8 13.5"/></CcSvg>,
   external: p => <CcSvg {...p}><path d="M7 13l6-6M8.5 7H13v4.5"/></CcSvg>,
   check: p => <CcSvg {...p}><path d="M4.5 10.5l3.5 3.5 7.5-8"/></CcSvg>,
+  compose: p => <CcSvg {...p}><g transform="scale(.8333)"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/></g></CcSvg>,
   pin: p => <CcSvg {...p}><g transform="scale(.8333)"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></g></CcSvg>,
   pr: p => <CcSvg {...p}><circle cx="5.5" cy="5" r="1.75"/><circle cx="5.5" cy="15" r="1.75"/><circle cx="14.5" cy="15" r="1.75"/><path d="M5.5 6.75v6.5M14.5 13.25V8.5a2 2 0 0 0-2-2H9.5M11 5l-1.5 1.5L11 8"/></CcSvg>,
   archive: p => <CcSvg {...p}><rect x="3" y="4" width="14" height="3.5" rx="1"/><path d="M4.5 7.5v7c0 .83.67 1.5 1.5 1.5h8c.83 0 1.5-.67 1.5-1.5v-7M8.25 10.5h3.5"/></CcSvg>,
@@ -4881,12 +4900,13 @@ const CcIconBtn = ({label, onClick, children, pressed}) => <button type="button"
 
 // A sidebar group: "Pinned", "Sections", "Folders". The label opens and closes it; its buttons show while the pointer is on the header.
 // A sidebar group. While it is closed, hovering its header shows what is inside, as in Claude Code.
-const CcGroup = ({label, open, onToggle, actions, children, drop, accept, peek, onMenu, menuOpen}) => {
+const CC_GROUP_KEYS = ['pinned', 'sections', 'folders', 'recents'];
+const CcGroup = ({reorder, label, open, onToggle, actions, children, drop, accept, peek, onMenu, menuOpen}) => {
   const items = peek?.items || [];
   const fly = useCcHoverFly(!open && items.length > 0 && !menuOpen);
   useEffect(() => { if (menuOpen) fly.close(true); }, [menuOpen]);
   return <section className="cc-group" data-open={open} data-cc-drop={drop} data-cc-accept={accept}>
-    <div className="cc-group-head" {...fly.bind} onContextMenu={onMenu ? e => { e.preventDefault(); fly.close(); onMenu(ccPoint(e)); } : undefined} onClick={e => { if (!e.target.closest('.cc-group-actions,.cc-group-label')) { fly.close(); onToggle(); } }}>
+    <div className="cc-group-head" {...fly.bind} {...(reorder || {})} onContextMenu={onMenu ? e => { e.preventDefault(); fly.close(); onMenu(ccPoint(e)); } : undefined} onClick={e => { if (!e.target.closest('.cc-group-actions,.cc-group-label')) { fly.close(); onToggle(); } }}>
       <button type="button" className="cc-group-label" aria-expanded={open} onClick={() => { fly.close(); onToggle(); }}>{label}<span className="cc-group-chev"><CcIc.chev size={13}/></span></button>
       {actions && <span className="cc-group-actions" onPointerDownCapture={() => fly.close(true)}>{actions}</span>}
     </div>
@@ -4982,6 +5002,13 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       const chat = live.find(c => c.id === item.id); if (!chat) return;
       if (over.key === 'pinned') { if (!chat.pinned) await report(onAction('conversation.pin', {conversation_id:chat.id})); return; }
       if (chat.pinned) await report(onAction('conversation.unpin', {conversation_id:chat.id}));
+      // On a folder: the session moves to work in that folder. On Recents: it leaves its folder.
+      if (over.key.startsWith('folder:') || over.key === 'recents') {
+        const target = over.key === 'recents' ? '' : (folders.find(f => f.path.toLowerCase() === over.key.slice(7))?.path || '');
+        if (over.key === 'recents' ? chat.folder : target && ccChatFolder(chat).toLowerCase() !== target.toLowerCase())
+          await report(onAction('conversation.workspace.set', {conversation_id:chat.id, folder:target}));
+        if (target) setOpenFolders(o => ({...o, [target.toLowerCase()]:true}));
+      }
       const sectionId = over.key.startsWith('section:') ? over.key.slice(8) : null;
       if ((chat.sectionId || null) !== sectionId && (sectionId || (chat.sectionId && known.has(chat.sectionId)))) await report(onAction('conversation.section.set', {conversation_id:chat.id, section_id:sectionId}));
       return;
@@ -5061,15 +5088,15 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {label:'New section', onClick:createSection},
     {sep:true},
     {label:'Rename section', onClick:() => setRenameSection(section.id)},
-    {label:'Move up', disabled:sidebar.sections[0]?.id === section.id, onClick:() => moveSection(section, -1)},
-    {label:'Move down', disabled:sidebar.sections[sidebar.sections.length - 1]?.id === section.id, onClick:() => moveSection(section, 1)},
+    {label:'Move up', onClick:() => sidebar.sections[0]?.id === section.id ? onToast('\u201c' + section.name + '\u201d is already at the top.') : moveSection(section, -1)},
+    {label:'Move down', onClick:() => sidebar.sections[sidebar.sections.length - 1]?.id === section.id ? onToast('\u201c' + section.name + '\u201d is already at the bottom.') : moveSection(section, 1)},
     {sep:true},
     {label:'Collapse all', onClick:() => setAll(true)},
     {label:'Expand all', onClick:() => setAll(false)},
     {sep:true},
-    sectionChats(section.id).length > 0 && {label:'Archive all (' + sectionChats(section.id).length + ')', onClick:() => onAction('conversation.bulk.archive', {conversation_ids:sectionChats(section.id).map(c => c.id)})},
+    {label:'Archive all' + (sectionChats(section.id).length ? ' (' + sectionChats(section.id).length + ')' : ''), onClick:!sectionChats(section.id).length ? () => onToast('No sessions in \u201c' + section.name + '\u201d to archive.') :() => onAction('conversation.bulk.archive', {conversation_ids:sectionChats(section.id).map(c => c.id)})},
     {label:'Remove section', onClick:async () => { const n = sectionChats(section.id).length; if (!await ccConfirm({title:'Remove section?', body:'\u201c' + section.name + '\u201d will be removed. ' + (n ? (n === 1 ? 'Its session stays in your list.' : 'Its ' + n + ' sessions stay in your list.') : 'Nothing is in it.'), confirm:'Remove section'})) return; ccChange('sidebar.section.remove', {section_id:section.id}).then(() => window.dispatchEvent(new Event('vellum:conversations-changed'))).catch(e => onToast(e.message)); }},
-    sectionChats(section.id).length > 0 && {label:'Delete all sessions (' + sectionChats(section.id).length + ')', danger:true, onClick:async () => { const ids = sectionChats(section.id).map(c => c.id); onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
+    {label:'Delete all sessions' + (sectionChats(section.id).length ? ' (' + sectionChats(section.id).length + ')' : ''), danger:true, onClick:!sectionChats(section.id).length ? () => onToast('No sessions in \u201c' + section.name + '\u201d to delete.') :async () => { const ids = sectionChats(section.id).map(c => c.id); onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
   ];
   // As in Claude: "+" makes "New section" (numbered when taken) and opens its name for typing.
   const createSection = () => {
@@ -5114,19 +5141,19 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       {label:'New section', onClick:createSection},
       {sep:true},
       {label:'Save as environment', onClick:() => { ccEnvStore.save({name:f.name, folder:f.path, environment:'local'}); onToast('Saved \u201c' + f.name + '\u201d as an environment. Pick it from Environments when you start a session.'); }},
-      i > 0 && {label:'Move up', onClick:() => moveFolder(f, -1)},
-      i >= 0 && i < folders.length - 1 && {label:'Move down', onClick:() => moveFolder(f, 1)},
+      {label:'Move up', onClick:() => i > 0 ? moveFolder(f, -1) : onToast('\u201c' + f.name + '\u201d is already at the top.')},
+      {label:'Move down', onClick:() => i >= 0 && i < folders.length - 1 ? moveFolder(f, 1) : onToast('\u201c' + f.name + '\u201d is already at the bottom.')},
       {label:'Sort A to Z', onClick:() => folderSettings('folder-sort', 'name', setFolderSort)},
       {sep:true},
-      n > 0 && {label:'Select all', onClick:() => { pick(f.chats.map(c => c.id)); if (!openFolders[f.path.toLowerCase()]) setOpenFolders(o => ({...o, [f.path.toLowerCase()]:true})); }},
+      {label:'Select all', onClick:() => { if (!n) { onToast('No sessions in \u201c' + f.name + '\u201d yet.'); return; } pick(f.chats.map(c => c.id)); if (!openFolders[f.path.toLowerCase()]) setOpenFolders(o => ({...o, [f.path.toLowerCase()]:true})); }},
       {label:'Collapse all', onClick:() => allFoldersOpen(false)},
       {label:'Expand all', onClick:() => allFoldersOpen(true)},
       {sep:true},
       {label:'Open in Explorer', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'explorer'}).catch?.(e => onToast(e.message))},
       {label:'Open in terminal', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'terminal'}).catch?.(e => onToast(e.message))},
       {sep:true},
-      n > 0 && {label:'Archive all (' + n + ')', onClick:() => onAction('conversation.bulk.archive', {conversation_ids:f.chats.map(c => c.id)})},
-      n > 0 && {label:'Delete all sessions (' + n + ')', danger:true, onClick:async () => { const ids = f.chats.map(c => c.id); onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
+      {label:'Archive all' + (n ? ' (' + n + ')' : ''), onClick:!n ? () => onToast('No sessions in \u201c' + f.name + '\u201d to archive.') :() => onAction('conversation.bulk.archive', {conversation_ids:f.chats.map(c => c.id)})},
+      {label:'Delete all sessions' + (n ? ' (' + n + ')' : ''), danger:true, onClick:!n ? () => onToast('No sessions in \u201c' + f.name + '\u201d to delete.') :async () => { const ids = f.chats.map(c => c.id); onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
     ];
   };
   const foldersHeadMenu = [
@@ -5138,18 +5165,18 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {label:'Expand all', onClick:() => allFoldersOpen(true)},
   ];
   const showPinned = pinnedChats.length > 0 || pinnedProjects.length > 0 || dragKind === 'chat';
-  return <div className={'cc-nav' + (dragKind ? ' dragging-' + dragKind : '')}>
-    <CcDragGhost/>
-    <CcReplyCard fly={replyFly} chat={replyChat && (live.find(c => c.id === replyChat.id) || replyChat)}/>
-    {showPinned && <CcGroup label="Pinned" menuOpen={menu?.key === 'pinned'} onMenu={anchor => setMenu({key:'pinned', anchor})} open={groups.pinned !== false || dragKind === 'chat'} onToggle={() => toggleGroup('pinned')} drop="pinned" accept="chat"
-      peek={{noun:'item', items:[...pinnedProjects.map(p => ({key:'p' + p.id, icon:<CcIc.feather size={15}/>, label:p.name, onClick:() => onOpenProject(p.id)})),
+  const order = window.VellumUI.useDragOrder('sidebar-group-order', CC_GROUP_KEYS);
+  // Pinned, Sections, Folders and Recents: drag a header to put them in any order, as in Claude's activity panel.
+  const blocks = {
+    pinned: showPinned && <CcGroup reorder={order.handle('pinned')} label="Pinned" menuOpen={menu?.key === 'pinned'} onMenu={anchor => setMenu({key:'pinned', anchor})} open={groups.pinned !== false || dragKind === 'chat'} onToggle={() => toggleGroup('pinned')} drop="pinned" accept="chat"
+      peek={{noun:'item', items:[...pinnedProjects.map(p => ({key:'p' + p.id, icon:<ProjectIcon name={p.icon} size={15}/>, label:p.name, onClick:() => onOpenProject(p.id)})),
         ...pinnedChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))]}}
       actions={<CcIconBtn label="Pinned options" pressed={menu?.key === 'pinned'} onClick={e => setMenu({key:'pinned', anchor:e.currentTarget})}><CcIc.dots size={16}/></CcIconBtn>}>
-      {pinnedProjects.map(p => <CcRow key={'p' + p.id} icon={<CcIc.feather size={18}/>} label={p.name} onClick={() => onOpenProject(p.id)} hoverBind={{onContextMenu:e => { e.preventDefault(); onProjectMenu(p.id, e); }}}
+      {pinnedProjects.map(p => <CcRow key={'p' + p.id} icon={<ProjectIcon name={p.icon} size={17}/>} label={p.name} onClick={() => onOpenProject(p.id)} hoverBind={{onContextMenu:e => { e.preventDefault(); onProjectMenu(p.id, e); }}}
         actions={<CcIconBtn label={'Options for project ' + p.name} onClick={e => onProjectMenu(p.id, e)}><CcIc.dots size={16}/></CcIconBtn>}/>)}
       {pinnedChats.map(chat => chatRow(chat))}
-    </CcGroup>}
-    <CcGroup label="Sections" menuOpen={menu?.key === 'sections'} onMenu={anchor => setMenu({key:'sections', anchor})} open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
+    </CcGroup>,
+    sections: <CcGroup reorder={order.handle('sections')} label="Sections" menuOpen={menu?.key === 'sections'} onMenu={anchor => setMenu({key:'sections', anchor})} open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
       peek={{items:sidebar.sections.filter(sec => sectionChats(sec.id).length).flatMap(sec => [{key:'h' + sec.id, heading:true, label:sec.name},
         ...sectionChats(sec.id).map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="New section" onClick={createSection}><CcIc.plus size={16}/></CcIconBtn>}>
@@ -5160,22 +5187,22 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
           drag={ccDragProps({kind:'section', id:section.id, label:section.name, icon:<CcIc.folder size={18}/>}, onDrop)}
           renaming={renameSection === section.id} onRename={name => { setRenameSection(null); if (name && name.trim() && name.trim() !== section.name) ccChange('sidebar.section.update', {section_id:section.id, name}).catch(e => onToast(e.message)); }}/>
       </div>)}
-    </CcGroup>
-    <CcGroup label="Folders" menuOpen={menu?.key === 'folders' || menu?.key === 'folders-head'} onMenu={anchor => setMenu({key:'folders-head', anchor})} open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
+    </CcGroup>,
+    folders: <CcGroup reorder={order.handle('folders')} label="Folders" menuOpen={menu?.key === 'folders' || menu?.key === 'folders-head'} onMenu={anchor => setMenu({key:'folders-head', anchor})} open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
       peek={{items:folders.filter(f => f.chats.length).flatMap(f => [{key:'h' + f.path, heading:true, label:f.name},
         ...f.chats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))])}}
       actions={<CcIconBtn label="Folder organization" pressed={menu?.key === 'folders'} onClick={e => setMenu({key:'folders', anchor:e.currentTarget})}><CcIc.lines size={16}/></CcIconBtn>}>
       {folderFlat
         ? folders.flatMap(f => f.chats).sort(byRecent).slice(0, folderLimit * 4).map(chat => chatRow(chat))
-        : folders.slice(0, folderLimit).map(f => <div key={f.path} className="cc-drop-slot" data-cc-drop={'folder:' + f.path.toLowerCase()} data-cc-accept="folder">
+        : folders.slice(0, folderLimit).map(f => <div key={f.path} className="cc-drop-slot" data-cc-drop={'folder:' + f.path.toLowerCase()} data-cc-accept="folder chat">
             <CcContainer kind="folder" id={f.path} name={f.name} path={f.path} chats={f.chats}
               open={!!openFolders[f.path.toLowerCase()]} onToggle={() => setOpenFolders(o => { const next = {...o, [f.path.toLowerCase()]:!o[f.path.toLowerCase()]}; ccSavePref('open-folders', next); return next; })}
               onOpenChat={onOpenChat} renderChat={chat => chatRow(chat, 14)} onNew={() => onNewIn({folder:f.path})} menuItems={folderMenu(f)}
               drag={ccDragProps({kind:'folder', id:f.path.toLowerCase(), label:f.name, icon:<CcIc.folder size={18}/>}, onDrop)}/>
           </div>)}
       {!folderFlat && folders.length > folderLimit && <button type="button" className="cc-row cc-more" onClick={() => setFolderLimit(n => n + 10)}><span className="cc-row-label">Show more</span></button>}
-    </CcGroup>
-    <div className="cc-recents-wrap" data-cc-drop="recents" data-cc-accept="chat" {...recentsFly.bind}>
+    </CcGroup>,
+    recents: <><div className="cc-recents-wrap" {...order.handle('recents')} data-cc-drop="recents" data-cc-accept="chat" {...recentsFly.bind}>
       <CcRow icon={<CcIc.clock size={18}/>} label="Recents" active={view === 'yourlibrary'} dot={attention.length > 0} onClick={() => { recentsFly.close(); onLibrary('recents'); }}/>
     </div>
     <CcFly fly={recentsFly}>
@@ -5183,12 +5210,17 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       <div className="cc-fly-sub">Recents</div>
       {recents.filter(c => !ccWaiting(c)).slice(0, 8).map(chat => <CcFlyRow key={chat.id} plain chat={chat} onOpen={id => { recentsFly.close(); onOpenChat(id); }}/>)}
       {!recents.length && <p className="cc-empty">No sessions yet.</p>}
-    </CcFly>
+    </CcFly></>,
+  };
+  return <div className={'cc-nav' + (dragKind ? ' dragging-' + dragKind : '')}>
+    <CcDragGhost/>
+    <CcReplyCard fly={replyFly} chat={replyChat && (live.find(c => c.id === replyChat.id) || replyChat)}/>
+    {order.order.map(key => blocks[key] ? <div key={key} className="cc-reorder" {...order.item(key)}>{blocks[key]}</div> : null)}
     {menu?.key === 'pinned' && <CcMenu anchor={menu.anchor} onClose={() => setMenu(null)} items={[
       {label:'New session', onClick:onNewChat},
       {label:groups.pinned === false ? 'Expand' : 'Collapse', onClick:() => toggleGroup('pinned')},
       {sep:true},
-      {label:'Unpin all sessions', disabled:!pinnedChats.length, onClick:() => pinnedChats.forEach(chat => onChatAction?.(chat.id, 'pin'))},
+      {label:'Unpin all sessions', onClick:() => !pinnedChats.length ? onToast('No pinned sessions.') : pinnedChats.forEach(chat => onChatAction?.(chat.id, 'pin'))},
     ]}/>}
     {menu?.key === 'sections' && <CcMenu anchor={menu.anchor} onClose={() => setMenu(null)} items={[
       {label:'New section', onClick:createSection},
@@ -5637,7 +5669,7 @@ const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, ch
   const attention = chats.filter(chat => !chat.archived && !isSideChat(chat) && !isAutomationChatId(chat.id) && (chat.unread || status?.(chat)));
   return <window.VellumUI.SidebarHoverProvider enabled={hoverEnabled}><aside className="sidebar shell-conversations cc-sidebar" data-ui-reference="sidebar" aria-label="Sessions">
     <div className="sb-head"><window.VellumUI.ModeSwitcher mode={shellMode} onMode={onShellMode}/></div>
-    <div className="sb-primary cc-primary"><button type="button" className={'cc-row cc-new' + (view==='chat'&&!activeChatId ? ' active' : '')} data-command="chat.new" data-tip="New session" onClick={onNewChat}><span className="cc-row-ic"><CcIc.pencil size={17}/></span><span className="cc-row-label">New session</span></button></div>
+    <div className="sb-primary cc-primary"><button type="button" className={'cc-row cc-new' + (view==='chat'&&!activeChatId ? ' active' : '')} data-command="chat.new" data-tip="New session" onClick={onNewChat}><span className="cc-row-ic"><CcIc.compose size={17}/></span><span className="cc-row-label">New session</span></button></div>
     <div className="sb-scroll cc-scroll">
       <CcSidebarBody chats={chats} projects={projects} activeChatId={activeChatId} view={view} onOpenChat={onOpenChat} onChatMenu={onChatMenu} onChatAction={onChatAction} onRename={onRename} renamingId={renamingId}
         onOpenProject={onOpenProject} onProjectMenu={onProjectMenu} onNewChat={onNewChat} onNewIn={onNewIn} onAction={onConversationAction} onLibrary={onLibrary} onToast={onToast}/>
@@ -5752,7 +5784,7 @@ const ProjectMenu = ({pos, project, onAction, onNotify, onClose}) => {
     <div className="ctx-sep"/>
     {item('pin', <IcPin size={14}/>, project?.pinned ? 'Unpin' : 'Pin')}
     {item('rename', <IcPenLine size={14}/>, 'Rename')}
-    {item('icon', <ProjectIcon name={project?.icon} size={14}/>, 'Icon')}
+    {item('icon', <ProjectIcon name={project?.icon} size={14}/>, 'Icon and color')}
     <div className="ctx-sep"/>
     <button type="button" className={'ctx-item pj-sub-trigger' + (sub ? ' open' : '')} aria-haspopup="menu" aria-expanded={!!sub} onMouseEnter={e => setSub(e.currentTarget.getBoundingClientRect())} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setSub(v => v ? false : r); }}>
       <span className="sb-ic"><IcBell size={14}/></span>Notifications<span className="ctx-hint-inline">{(PROJECT_NOTIFY_LEVELS.find(row => row[0] === level) || [0, 'Custom'])[1]}</span><IcChevR size={12}/></button>
@@ -7964,9 +7996,103 @@ const PROJECT_ICON_PATHS = {
   Camera: 'M4 8h3l2-3h6l2 3h3v11H4Z M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
   Heart: 'M12 20s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9Z',
   Star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z',
+  Flask: 'M9 3h6 M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3 M7.5 15h9',
+  Coffee: 'M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Z M17 10h1.5a2.5 2.5 0 0 1 0 5H17 M8 3v3 M12 3v3',
+  Briefcase: 'M3 8h18v11H3Z M8 8V5h8v3 M3 13h18',
+  Clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7v5l3 2',
+  Smile: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M8.5 14a4.5 4.5 0 0 0 7 0 M9 9.5h.01 M15 9.5h.01',
+  Sun: 'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z M12 2v2 M12 20v2 M4.9 4.9l1.4 1.4 M17.7 17.7l1.4 1.4 M2 12h2 M20 12h2 M4.9 19.1l1.4-1.4 M17.7 6.3l1.4-1.4',
+  Moon: 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z',
+  Cloud: 'M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 9.5 4.3 4.3 0 0 0 7 18Z',
+  Home: 'M4 11l8-7 8 7v9H4Z M10 20v-6h4v6',
+  Bolt: 'M13 2L4 14h7l-1 8 9-12h-7Z',
+  Bell: 'M6 16V11a6 6 0 1 1 12 0v5l2 2H4Z M10 21h4',
+  Ticket: 'M3 8a2 2 0 0 0 0 4v4h18v-4a2 2 0 0 1 0-4V4H3Z M14 4v12',
+  Gift: 'M4 10h16v10H4Z M3 7h18v3H3Z M12 7v13 M12 7c-1.5-3-5-3-5-1s3 1 5 1c2 0 5 1 5-1s-3.5-2-5 1',
+  Leaf: 'M5 19c0-8 5-14 15-14 0 10-6 15-14 15 M5 19l8-8',
+  Plane: 'M21 15l-8-4V5a1.5 1.5 0 0 0-3 0v6l-8 4v2l8-2v4l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-4l8 2Z',
 };
 const PROJECT_ICON_NAMES = Object.keys(PROJECT_ICON_PATHS);
-const ProjectIcon = ({name='Folder', size=18}) => <I d={PROJECT_ICON_PATHS[name] || PROJECT_ICON_PATHS.Folder} size={size}/>;
+// Claude's "Icon and color": the stored icon is "Name", "Name|#color" or "shape:id|#from|#to".
+const PROJECT_COLORS = ['#e4695d', '#e88a3e', '#e8b33c', '#5aa86b', '#3da49b', '#4a90e2', '#7b85e8', '#e27aa2'];
+const PROJECT_SHAPES = ['orb', 'dome', 'sunrise', 'wave', 'prism'];
+const projectLook = (value = '') => {
+  const [head, ...rest] = String(value || 'Folder').split('|');
+  if (head.startsWith('shape:')) return {shape:head.slice(6), from:rest[0] || '#4a90e2', to:rest[1] || '#7b85e8'};
+  return {name:PROJECT_ICON_PATHS[head] ? head : 'Folder', color:rest[0] || ''};
+};
+const ProjectShape = ({shape, from, to, size = 18}) => {
+  const id = 'pjs' + (shape + from + to).replace(/[^a-z0-9]/gi, '');
+  const art = {
+    orb: <circle cx="12" cy="12" r="8" fill={`url(#${id}r)`}/>,
+    dome: <path d="M3 20a9 9 0 0 1 18 0Z" fill={`url(#${id})`}/>,
+    sunrise: <React.Fragment><circle cx="12" cy="14" r="6" fill={`url(#${id}r)`}/><path d="M2 15h20v7H2Z" fill={to} opacity=".55"/></React.Fragment>,
+    wave: <path d="M2 14c3-4 6 0 10-2s6-4 10-1v11H2Z" fill={`url(#${id})`}/>,
+    prism: <path d="M12 3l9 17H3Z" fill={`url(#${id})`}/>,
+  }[shape] || null;
+  return <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" className="pj-shape">
+    <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={from}/><stop offset="1" stopColor={to}/></linearGradient>
+      <radialGradient id={id + 'r'} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#fff" stopOpacity=".7"/><stop offset=".25" stopColor={from}/><stop offset="1" stopColor={to}/></radialGradient></defs>
+    <rect x="1" y="1" width="22" height="22" rx="6" fill={`url(#${id})`} opacity=".22"/>{art}</svg>;
+};
+const ProjectIcon = ({name='Folder', size=18}) => {
+  const look = projectLook(name);
+  if (look.shape) return <ProjectShape {...look} size={size}/>;
+  return <span className="pj-glyph" style={look.color ? {color:look.color} : undefined}><I d={PROJECT_ICON_PATHS[look.name]} size={size}/></span>;
+};
+// "Pick for me": an icon from the project's name, and a color.
+const pjPickFor = name => {
+  const n = String(name || '').toLowerCase();
+  const hints = [['Music', /music|song|audio|band/], ['Camera', /photo|video|youtube|clip|film|stream/], ['Code', /code|app|dev|api|bot|script|vellum/],
+    ['Book', /book|read|study|learn|course|note/], ['Chart', /data|chart|stat|finance|money|sales/], ['Rocket', /launch|startup|ship|growth/],
+    ['Globe', /web|site|travel|world/], ['Flask', /test|qa|lab|experiment|research/], ['Briefcase', /work|job|client|business/], ['Home', /home|house|family/],
+    ['Heart', /health|fit|love|care/], ['Plane', /trip|flight|travel/], ['Leaf', /garden|plant|green|eco/], ['Coffee', /cafe|coffee|morning/]];
+  const name0 = (hints.find(([, re]) => re.test(n)) || ['Lightbulb'])[0];
+  const color = PROJECT_COLORS[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % PROJECT_COLORS.length];
+  return name0 + '|' + color;
+};
+// The picker Claude shows under a project's row or header: Icons (colors, icons, Pick for me) and Shapes (shape tiles, a gradient pad).
+const ProjectLookPicker = ({anchor, value, projectName, onPick, onClose}) => {
+  const look = projectLook(value);
+  const [tab, setTab] = useState(look.shape ? 'shapes' : 'icons'), [choosing, setChoosing] = useState(false);
+  const [color, setColor] = useState(look.color || ''), [grad, setGrad] = useState({from:look.from || '#3da49b', to:look.to || '#4a90e2', a:[.25, .8], b:[.75, .2]});
+  const r = anchor?.getBoundingClientRect ? anchor.getBoundingClientRect() : anchor || {left:80, bottom:120, top:120};
+  const left = Math.min(Math.max(8, r.left), window.innerWidth - 300), top = Math.min(r.bottom + 6, window.innerHeight - 330);
+  const icon = n => n + (color ? '|' + color : '');
+  const padColor = ([x, y]) => `hsl(${Math.round(x * 330)} ${Math.round(85 - y * 25)}% ${Math.round(62 - y * 22)}%)`;
+  const toHex = css => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = css; return c.fillStyle; };
+  const drag = (end, e) => {
+    const box = e.currentTarget.closest('.pj-look-pad').getBoundingClientRect();
+    const move = ev => {
+      const pt = [Math.min(1, Math.max(0, (ev.clientX - box.left) / box.width)), Math.min(1, Math.max(0, (ev.clientY - box.top) / box.height))];
+      setGrad(g => { const next = {...g, [end]:pt}; next.from = toHex(padColor(next.a)); next.to = toHex(padColor(next.b)); return next; });
+    };
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up);
+      setGrad(g => { onPick('shape:' + (look.shape || 'orb') + '|' + g.from + '|' + g.to, true); return g; }); };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); e.preventDefault();
+  };
+  const currentShape = look.shape || 'orb';
+  return ReactDOM.createPortal(<Popover className="pj-look" style={{left, top}} onClose={onClose}>
+    <div className="pj-look-tabs" role="tablist">{[['icons', 'Icons'], ['shapes', 'Shapes']].map(([id, label]) =>
+      <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}</div>
+    {tab === 'icons' ? <React.Fragment>
+      <div className="pj-look-colors">{PROJECT_COLORS.map(c => <button key={c} type="button" aria-label={'Color ' + c} className={color === c ? 'on' : ''} style={{background:c}}
+          onClick={() => { setColor(c); if (!look.shape) onPick(look.name + '|' + c, true); }}/>)}
+        <button type="button" aria-label="No color" className={'none' + (!color ? ' on' : '')} onClick={() => { setColor(''); if (!look.shape) onPick(look.name, true); }}/></div>
+      <div className="pj-look-icons">{PROJECT_ICON_NAMES.map(n => <button key={n} type="button" aria-label={n} className={!look.shape && look.name === n ? 'on' : ''}
+          style={color ? {color} : undefined} onClick={() => onPick(icon(n))}><I d={PROJECT_ICON_PATHS[n]} size={17}/></button>)}</div>
+    </React.Fragment> : <React.Fragment>
+      <div className="pj-look-shapes">{PROJECT_SHAPES.map(sh => <button key={sh} type="button" aria-label={sh} className={currentShape === sh && look.shape ? 'on' : ''}
+          onClick={() => onPick('shape:' + sh + '|' + grad.from + '|' + grad.to, true)}><ProjectShape shape={sh} from={grad.from} to={grad.to} size={40}/></button>)}</div>
+      <div className="pj-look-pad">
+        <svg className="pj-look-line" aria-hidden="true"><line x1={grad.a[0] * 100 + '%'} y1={grad.a[1] * 100 + '%'} x2={grad.b[0] * 100 + '%'} y2={grad.b[1] * 100 + '%'}/></svg>
+        {['a', 'b'].map(end => <span key={end} className="pj-look-knob" role="slider" aria-label={end === 'a' ? 'Start color' : 'End color'} tabIndex={0}
+          style={{left:grad[end][0] * 100 + '%', top:grad[end][1] * 100 + '%', background:end === 'a' ? grad.from : grad.to}} onPointerDown={e => drag(end, e)}/>)}
+      </div>
+    </React.Fragment>}
+    <button type="button" className="pj-look-auto" disabled={choosing} onClick={() => { setChoosing(true); setTimeout(() => { onPick(pjPickFor(projectName)); setChoosing(false); }, 450); }}>{choosing ? 'Choosing…' : 'Pick for me'}</button>
+  </Popover>, document.body);
+};
 const PROJECT_GOAL_IDEAS = ['Bring p95 latency under 200 ms across the whole API', 'Redesign onboarding so more new users finish setup', 'Triage and fix the top production errors every week', 'Plan a two-week trip to Japan in spring'];
 const PROJECT_INSTRUCTIONS_LIMIT = 16000;
 const projectDate = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : d.toLocaleDateString([], {month:'short', day:'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})}); };
@@ -8124,6 +8250,7 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   const [collapsed, setCollapsed] = useState({}), [pop, setPop] = useState(null), [renaming, setRenaming] = useState(null);
   const [view, setView] = useState(() => ({sort:'activity', group:'status', show:'open', ...ccPref('project-thread-view', {})}));
   const setViewPref = patch => setView(v => { const next = {...v, ...patch}; ccSavePref('project-thread-view', next); return next; });
+  const [look, setLook] = useState(null);
   const [tmenu, setTmenu] = useState(null), [reminders, setReminders] = useState(() => ccPref('thread-reminders', {}));
   const endRef = useRef(null);
   const msgs = coordinator?.messages || [];
@@ -8160,8 +8287,8 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   const threadItems = chat => {
     const at = sorted.findIndex(c => c.id === chat.id);
     return [
-      {label:'Previous thread', shortcut:'Alt+Up', disabled:at <= 0, onClick:() => openThread(sorted[at - 1].id)},
-      {label:'Next thread', shortcut:'Alt+Down', disabled:at < 0 || at >= sorted.length - 1, onClick:() => openThread(sorted[at + 1].id)},
+      {label:'Previous thread', shortcut:'Alt+Up', onClick:() => sorted.length > 1 ? openThread(sorted[(at - 1 + sorted.length) % sorted.length].id) : window.dispatchEvent(new CustomEvent('vellum:toast', {detail:{text:'This is the only thread.'}}))},
+      {label:'Next thread', shortcut:'Alt+Down', onClick:() => sorted.length > 1 ? openThread(sorted[(at + 1) % sorted.length].id) : window.dispatchEvent(new CustomEvent('vellum:toast', {detail:{text:'This is the only thread.'}}))},
       {sep:true},
       {label:'Open in new window', onClick:() => onThreadAction(chat.id, 'window')},
       {label:'Open as a full chat', onClick:() => onThreadAction(chat.id, 'open')},
@@ -8193,7 +8320,7 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   useEffect(() => {
     if (!open) return;
     const key = e => {
-      if (e.altKey && !e.ctrlKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { const j = index + (e.key === 'ArrowUp' ? -1 : 1); if (sorted[j]) { e.preventDefault(); openThread(sorted[j].id); } }
+      if (e.altKey && !e.ctrlKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && sorted.length > 1) { const j = (index + (e.key === 'ArrowUp' ? -1 : 1) + sorted.length) % sorted.length; if (sorted[j]) { e.preventDefault(); openThread(sorted[j].id); } }
       else if (e.ctrlKey && e.altKey && e.key === 'Enter') { e.preventDefault(); onThreadAction(open.id, open.archived ? 'reopen' : 'resolve'); }
       else if (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'l' || e.key === 'L')) { e.preventDefault(); shareThread(open, true); }
     };
@@ -8216,7 +8343,8 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   return <div className={'pj-shell' + (panel ? ' with-panel' : '') + (wide ? ' wide' : '')}>
     <section className="pj-coord" aria-label={project.name + ' main chat'}>
       <header className="pj-head">
-        <span className="pj-head-ic"><ProjectIcon name={project.icon} size={17}/></span>
+        <button type="button" className="pj-head-ic" aria-label="Icon and color" data-tip="Icon and color" onClick={e => setLook(e.currentTarget)}><ProjectIcon name={project.icon} size={17}/></button>
+        {look && <ProjectLookPicker anchor={look} value={project.icon} projectName={project.name} onPick={(icon, keep) => { onUpdate({icon}); if (!keep) setLook(null); }} onClose={() => setLook(null)}/>}
         <h1 className="pj-head-title">{project.name}</h1>
         <button type="button" className="tbtn" aria-label="Project options" onClick={onMenu}><IcDots size={16}/></button>
         <span className="pj-head-gap"/>
@@ -8376,7 +8504,7 @@ const ProjectSettingsModal = ({project, tab: initialTab = 'General', models = MO
           <h3>{tab}</h3>
           {tab === 'General' && <React.Fragment>
             <div className="pj-set-block"><b>Name and icon</b><div className="pj-name-field small">
-              <ProjectIconPicker value={project.icon} onChange={icon => save({icon})}/>
+              <ProjectIconPicker value={project.icon} projectName={project.name} onChange={icon => save({icon})}/>
               <input aria-label="Project name" maxLength={80} value={draft.name} onChange={e => setDraft(d => ({...d, name: e.target.value}))} onBlur={blurSave('name')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}/></div></div>
             <div className="pj-set-block"><b>Goal</b><p>What this project is working toward. Every thread sees it.</p>
               <textarea className="pj-textarea" rows={2} maxLength={2000} value={draft.goal} placeholder={PROJECT_GOAL_IDEAS[1]} onChange={e => setDraft(d => ({...d, goal: e.target.value}))} onBlur={blurSave('goal')}/></div>
@@ -8412,10 +8540,10 @@ const ProjectSettingsModal = ({project, tab: initialTab = 'General', models = MO
   </React.Fragment>;
 };
 
-const ProjectIconPicker = ({value, onChange}) => {
-  const [open, setOpen] = useState(false);
-  return <span className="pj-icon-wrap"><button type="button" className="pj-icon-btn" aria-label="Choose an icon" aria-expanded={open} onClick={() => setOpen(v => !v)}><ProjectIcon name={value}/></button>
-    {open && <div className="pj-icon-grid" role="listbox" aria-label="Project icon">{PROJECT_ICON_NAMES.map(n => <button key={n} type="button" role="option" aria-selected={n === value} aria-label={n} className={n === value ? 'on' : ''} onClick={() => { setOpen(false); if (n !== value) onChange(n); }}><ProjectIcon name={n}/></button>)}</div>}</span>;
+const ProjectIconPicker = ({value, onChange, projectName = ''}) => {
+  const [open, setOpen] = useState(null);
+  return <span className="pj-icon-wrap"><button type="button" className="pj-icon-btn" aria-label="Icon and color" aria-expanded={!!open} onClick={e => setOpen(open ? null : e.currentTarget)}><ProjectIcon name={value}/></button>
+    {open && <ProjectLookPicker anchor={open} value={value} projectName={projectName} onPick={(icon, keep) => { onChange(icon); if (!keep) setOpen(null); }} onClose={() => setOpen(null)}/>}</span>;
 };
 
 // Claude's project Memory tab: Auto memory, the project's MEMORY.md (click to read it, with its size against the limit),
@@ -12611,6 +12739,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   };
   const updateProject = (projectId, patch) => dispatchConversationAction('project.update', {project_id:projectId, patch}, {notify:false}).then(receipt => { scheduleConversationLibraryRefresh(); return receipt; });
   const [projectSettings, setProjectSettings] = useState(null);
+  const [projectLook, setProjectLook] = useState(null), projectLookAt = useRef(null);
   const [projectInstructions, setProjectInstructions] = useState(null);
   const createProject = async ({name,memory,icon,goal,pendingContext=[]}) => {
     if(projectCreationRef.current)return projectCreationRef.current;
@@ -12634,7 +12763,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     const project=projects.find(item=>item.id===id);
     if(!project)return;
     if(action==='newchat')return newProjectChat(id);
-    if(action==='settings'||action==='icon')return setProjectSettings({id,tab:'General'});
+    if(action==='icon')return setProjectLook({id, anchor:projectLookAt.current});
+    if(action==='settings')return setProjectSettings({id,tab:'General'});
     if(action==='notifications')return setProjectSettings({id,tab:'Notifications'});
     if(action==='archive')return updateProject(id,{archived:!project.archived});
     if(action==='open')return openProject(id);
@@ -14887,7 +15017,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 onRename={renameChat} onProfile={openProfileMenu}
                 onNewProject={newProject}
                 onAddProject={() => setCommandScope('add')} onProjectSettings={() => { setSettingsTab('Threads'); dispatchSurfacePresentation('settings', {visible:true}, {notify:false}); }}
-                onProjectMenu={(id, e) => setMenu({type: 'project', id, x: e.clientX, y: e.clientY})}
+                onProjectMenu={(id, e) => { const row = e.currentTarget?.closest?.('.cc-row'); projectLookAt.current = row || {left:e.clientX, bottom:e.clientY, top:e.clientY}; setMenu({type: 'project', id, x: e.clientX, y: e.clientY}); }}
                 projectMenuId={menu?.type==='project'?menu.id:null} onProjectRename={renameProject} onOpenProject={openProject} onProjectNewChat={newProjectChat} onMoveChat={moveChat} onProjectAction={projectMenuAction}
                 onNewIn={newSessionIn} onLibrary={openLibrary} onToast={pushToast} onConversationAction={(id, args, options) => dispatchConversationAction(id, args, {conversationId:args?.conversation_id ?? null, ...(options || {})})}
                 />}
@@ -15092,6 +15222,8 @@ const [slashSkills, setSlashSkills] = useState([]);
           cfg={agentCfg[activeAgentId] || {model:DEFAULT_MODEL, autonomy:'ask', tone:'', enabled:true, memory:true}}
           onClose={() => setAgentSettingsOpen(false)}
           onSave={c => { setAgentCfg(m => ({...m, [activeAgentId]: c})); setAgentSettingsOpen(false); }}/>}
+        {projectLook && projects.find(p => p.id === projectLook.id) && <ProjectLookPicker anchor={projectLook.anchor} value={projects.find(p => p.id === projectLook.id).icon} projectName={projects.find(p => p.id === projectLook.id).name}
+          onPick={(icon, keep) => { updateProject(projectLook.id, {icon}); if (!keep) setProjectLook(null); }} onClose={() => setProjectLook(null)}/>}
         {menu && menu.type === 'project' && <ProjectMenu pos={menu} project={projects.find(project=>project.id===menu.id)} onAction={a => projectMenuAction(menu.id, a)} onNotify={value => updateProject(menu.id, {notifications:value})} onClose={() => setMenu(null)}/>}
         {searchOpen && <SearchOverlay chats={chats} initialPreset={searchPreset}
           onNewChat={() => { setSearchOpen(false); setSearchPreset(null); newChat(); }}
