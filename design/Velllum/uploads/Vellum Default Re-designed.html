@@ -8141,8 +8141,6 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   const used = files.reduce((sum, item) => sum + (item.size || 0), 0);
   const picker = useProjectContextPicker(entry => onAddContext(project.id, entry));
   const [drag, setDrag] = useState(false);
-  const firstAt = msgs.find(m => messageTime(m)) ? messageTime(msgs.find(m => messageTime(m))) : '';
-  const welcomeAt = project.created_at || firstAt || new Date().toISOString();
   const shareThread = async (chat, copy) => {
     try {
       const receipt = await window.VellumApi.appActions.dispatch({request_id:'pj_' + crypto.randomUUID(), action_id:'conversation.share', arguments:{conversation_id:chat.id}}, {source:'ui'});
@@ -8204,13 +8202,8 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
         {!panel && <button type="button" className="tbtn" aria-label="Show threads and context" data-tip="Threads and context" onClick={() => setPanel(true)}><IcPanel size={17}/></button>}
       </header>
       <div className="pj-coord-msgs"><div className="pj-coord-inner">
-        <DateDivider at={welcomeAt}/>
-        <div className="pj-welcome">
-          <p>Hi{profileName ? ' ' + profileName : ''} 👋 welcome to {msgs.length ? project.name : 'your new project'}. Start with one thing or a whole list. I’ll coordinate it all at once and keep you updated. You can also give me project instructions or scheduled tasks.</p>
-          {!msgs.length && <p>What would you like to start with here?</p>}
-        </div>
         {msgs.map((m, i) => <React.Fragment key={m.id}>
-          {i > 0 && dateBreakBefore(msgs, i) && <DateDivider at={messageTime(m)}/>}
+          {(i === 0 || dateBreakBefore(msgs, i)) && <DateDivider at={messageTime(m)}/>}
           {m.role === 'user' ? <UserMessage msg={m} onViewImage={onViewImage} onEdit={onEditMessage} busy={busy}/> : coordinatorTurn(m)}
         </React.Fragment>)}
         <div ref={endRef}/>
@@ -8253,7 +8246,7 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
           <button type="button" className="tbtn" aria-label="Search threads" aria-pressed={query !== null} onClick={() => setQuery(q => q === null ? '' : null)}><IcSearch size={16}/></button>
           <button type="button" className={'tbtn' + (view.show === 'all' ? ' active' : '')} aria-label={view.show === 'all' ? 'View options' : 'View options, threads filtered'} data-tip="View options" onClick={e => setTmenu({anchor:e.currentTarget, view:true})}><IcFilter size={16}/></button>
         </div>
-        {!shown.length && <div className="pj-empty">{threads.length ? 'No threads match.' : 'No threads yet. Ask in the main chat and Vellum starts threads here, or press + to start one yourself.'}</div>}
+        {!shown.length && <div className="pj-empty">{threads.length ? 'No threads match.' : 'No threads yet. Ask for some work and it will show up here.'}</div>}
         {listGroups.map(([id, label, inGroup]) => { const rows = shown.filter(inGroup); if (!rows.length) return null; return <section key={id} className="pj-group">
           {view.group !== 'none' && <button type="button" className="pj-group-head" aria-expanded={!collapsed[id]} onClick={() => setCollapsed(v => ({...v, [id]: !v[id]}))}>{label} · {rows.length}<span className={'pj-caret' + (collapsed[id] ? ' shut' : '')}><IcChevD size={12}/></span></button>}
           {!collapsed[id] && rows.map(c => <div key={c.id} role="button" tabIndex={0} className={'pj-trow' + (tmenu?.chat?.id === c.id ? ' menu-open' : '')} onClick={() => openThread(c.id)} onKeyDown={e => { if (e.key === 'Enter') openThread(c.id); }}>
