@@ -261,9 +261,10 @@ def _write(thread_id: str, data: dict[str, Any]) -> None:
     os.replace(tmp, path)
 
 
-def save(thread_id: str, prompt: str, files: list[c.GitHubFile], source: str = "") -> None:
+def save(thread_id: str, prompt: str, files: list[c.GitHubFile], source: str = "") -> int | None:
+    """Keep a reply's changes as the chat's next turn; its number, or None when it changed nothing."""
     if not thread_id or not files:
-        return
+        return None
     with _lock:
         data = _load(thread_id)
         turns = data["turns"]
@@ -272,6 +273,7 @@ def save(thread_id: str, prompt: str, files: list[c.GitHubFile], source: str = "
         turns.append({"number": number, "at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "source": source,
                       "prompt": " ".join(prompt.split())[:140], "files": [f.model_dump() for f in files]})
         _write(thread_id, data)
+        return number
 
 
 def _current(thread_id: str) -> dict[str, Any]:

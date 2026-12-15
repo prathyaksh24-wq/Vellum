@@ -115,12 +115,12 @@
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
 <script src="components/answer-markdown.js?v=20261021-streaming-v5"></script>
-<link rel="stylesheet" href="components/agent-response.css?v=20261215-t3e"/>
+<link rel="stylesheet" href="components/agent-response.css?v=20261215-cc1"/>
 <script src="components/morphic-ui.js?v=20261214-tipbelow"></script>
 <script src="components/streaming-text.js?v=20261209-runs1"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
-<script src="components/response-progress.js?v=20261215-t3a"></script>
-<script src="components/agent-response.js?v=20261215-t3d"></script>
+<script src="components/response-progress.js?v=20261215-cc1"></script>
+<script src="components/agent-response.js?v=20261215-cc1"></script>
 <script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
@@ -6643,6 +6643,18 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
     window.addEventListener('vellum:reply-to', pick);
     return () => window.removeEventListener('vellum:reply-to', pick);
   }, []);
+  // A next-step button under a reply sends its words from this box, when the reply is in this box's chat.
+  const sendText = useRef(null), wrapRef = useRef(null);
+  sendText.current = text => onSend(text, [], {forceWebSearch:false, searchScope, deliveryMode: busy ? 'queue' : 'send', invertFollowUp:false, reasoningMode});
+  useEffect(() => {
+    const take = event => {
+      const box = wrapRef.current; let node = event.detail?.from;
+      while (node && box && !node.contains(box)) node = node.parentElement;
+      if (node && node.querySelectorAll('.composer-wrap').length === 1 && event.detail?.text) sendText.current(String(event.detail.text));
+    };
+    window.addEventListener('vellum:send-text', take);
+    return () => window.removeEventListener('vellum:send-text', take);
+  }, []);
   const send = (submitOptions) => {
     const invertFollowUp = !!(submitOptions && submitOptions.invert === true);
     if (!['idle','error'].includes(voiceState) || dictationActive) return;
@@ -6680,7 +6692,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
 
             : <button ref={modelTriggerRef} className={'model-pill' + (modelOpen ? ' select-open' : '')} aria-haspopup="dialog" aria-expanded={modelOpen} data-command="model.open" data-tip="Model and effort" onClick={() => setModelOpen(true)}><ModelLogo model={models.find(item=>item.id===model) || {id:model}}/><span className="model-num">{modelLabel(model, models)}{isAccountModel(model) && reasoningMode ? ' ' + ((window.VellumUI.ProvidersSettings?.effortChoices(models.find(item=>item.id===model)) || []).find(([value])=>value===reasoningMode)?.[1] || '') : ''}</span><IcChevD size={12}/></button>;
   return (
-    <div className={'composer-wrap composer-size-' + composerSize + (dictationActive ? ' dictation-active' : '')} data-ui-reference="composer">
+    <div ref={wrapRef} className={'composer-wrap composer-size-' + composerSize + (dictationActive ? ' dictation-active' : '')} data-ui-reference="composer">
       <FollowUpTray items={followUps} mode={followUpMode} onSteer={onSteerFollowUp} onDelete={onDeleteFollowUp}
         onEdit={item => { onDeleteFollowUp?.(item.id); setText(item.text); setTimeout(() => taRef.current?.focus(), 0); }}/>
       {replyTo && <div className="reply-strip" role="status">
@@ -7977,13 +7989,13 @@ const noThreadPrefs = () => ({});
 const noLimitResume = () => {};
 // While a reply streams, Settings › Threads › Response streaming may hold back the paragraph still being written.
 const finishedParagraphs = text => { const value = String(text || ''), end = value.lastIndexOf('\n\n'); return end < 0 ? '' : value.slice(0, end); };
-const AssistantTurn = ({msg, onRegen, onAnswerNow, onOpenActivity, onFork, onShare, onRate}) => {
+const AssistantTurn = ({msg, onRegen, onAnswerNow, onOpenActivity, onFork, onShare, onRate, latest}) => {
   const streaming = (window.VellumUI.useThreadPrefs || noThreadPrefs)().streaming;
   if (msg.streaming && streaming === 'paragraphs') msg = {...msg, text:finishedParagraphs(msg.text)};
   if (msg.phase === 'queued') return <div className="turn"><div className="ref-line"><IcChat size={14}/>Queued — this message will run after the current response.</div></div>;
   const visibleMsg={...msg,text:cleanVisibleAnswer(msg.text,msg)};
   return <div className="turn"><window.VellumUI.StreamingResponse
-    msg={{...visibleMsg, sources:sourcesForMsg(msg)}} onOpenActivity={onOpenActivity}
+    msg={{...visibleMsg, sources:sourcesForMsg(msg)}} onOpenActivity={onOpenActivity} latest={latest}
     actions={<MsgActions msg={visibleMsg} onRegen={onRegen} onFork={onFork} onShare={onShare} onRate={onRate}/>}/></div>;
 };
 
@@ -8069,7 +8081,7 @@ const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false
             <UserMessage key={m.id} msg={m} onViewImage={onViewImage} onEdit={onEditMessage} busy={busy}/>
           ) : (
             <div key={m.id} id={'m-' + m.id}>
-              <AssistantTurn msg={m} onRegen={() => onRegen(m.id)} onFork={onFork ? () => onFork(m.id) : undefined} onShare={onShare} onRate={onRateMessage ? (vote, reason) => onRateMessage(m.id, vote, reason) : undefined} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
+              <AssistantTurn msg={m} latest={i === msgs.length - 1} onRegen={() => onRegen(m.id)} onFork={onFork ? () => onFork(m.id) : undefined} onShare={onShare} onRate={onRateMessage ? (vote, reason) => onRateMessage(m.id, vote, reason) : undefined} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
             </div>
          )}</React.Fragment>; })}
           {(() => { const last = replyModelId([...msgs].reverse().find(m => m.role === 'assistant')); return !busy && last && model && last !== model ? <HandoffDivider from={last} to={model} models={models} pending/> : null; })()}
@@ -13695,6 +13707,8 @@ const [slashSkills, setSlashSkills] = useState([]);
       return null;
     }
     if(!opts.background)navigationEpochRef.current += 1;
+    // A new task may use the browser again: its next page opens the panel even if you closed it during the last one.
+    if(!opts.background)browserSuppressed.current = false;
     let chatId = opts.forceNew ? null : (opts.conversationId || activeChatId);
     const existingChat = chatId ? chats.find(c => c.id === chatId) : null;
     if (FEATURE_FLAGS.realChat && chatId && !opts.followUpRelease && !opts.background && activeRunsRef.current.has(chatId)) {
@@ -15136,6 +15150,9 @@ const [slashSkills, setSlashSkills] = useState([]);
   };
   // The chat's changes and pull request open as the right panel's Diff and Pull request tabs.
   const openGitHubPanel=target=>{window.VellumUI.openGitHub({...target,panel:true});return openWorkspace('github','split',target?.kind==='changes'?'diff':'pull');};
+  // "View changes" under a reply: the Diff panel beside the chat, at that reply's turn.
+  const openGitHubPanelRef=useRef(openGitHubPanel);openGitHubPanelRef.current=openGitHubPanel;
+  useEffect(()=>{const show=event=>{void openGitHubPanelRef.current({kind:'changes',turn:Number(event.detail?.turn)||0});};window.addEventListener('vellum:open-changes',show);return()=>window.removeEventListener('vellum:open-changes',show);},[]);
   const closeWorkspaceSummary=()=>{setActivityMsg(null);configureChatDetails({visible:false},{notify:false,persistence:'session'});requestAnimationFrame(()=>document.querySelector('.workspace-summary-toggle')?.focus({preventScroll:true}));};
   // Starting the browser shows its first tab at once.
   const pendingBrowserTabs=Math.max(usePendingBrowserTabs(),workspaceBrowserVisible&&!browserState.tabs?.length?1:0);

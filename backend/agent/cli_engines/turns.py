@@ -154,6 +154,7 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     def steers() -> list[dict[str, str]]:
         return [{"id": str(m.id), "text": m.text} for m in get_steering_inbox().drain(thread_id)]
 
+    kept = False
     ask_prompt, later = prompt, []  # later: messages sent mid-reply that it read only after this reply
     try:
         attempt = 0
@@ -193,20 +194,36 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
             # Sent while it worked but read only now (an app that can't take them mid-reply, or just too late):
             # the same reply carries on with them, in the app's own session, as T3 Code does.
             if not session:
-                return  # nothing to carry on in; anything sent meanwhile goes as the next message
+                break  # nothing to carry on in; anything sent meanwhile goes as the next message
             later = turn.leftover + steers()
             if not later:
-                return
+                break
             for steer in later:
                 yield TurnEvent(kind="steer", tool=steer)
             text = "\n\n".join(steer["text"] for steer in later)
             ask_prompt, images, attempt = (lambda _resumed, text=text: text), [], 1
+        # What the reply changed in files, kept for the Diff tab and shown at its end ("View changes").
+        kept = True
+        if (summary := await _keep_changes(thread_id, asked or message, changes)) is not None:
+            yield TurnEvent(kind="changes", tool=summary)
     finally:
         stop.set()
-        try:
-            await asyncio.to_thread(lambda: turn_changes.save(thread_id, asked or message, changes.files(), changes.source))
-        except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
-            _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
+        if not kept:
+            await _keep_changes(thread_id, asked or message, changes)
+
+
+async def _keep_changes(thread_id: str, prompt: str, changes: turn_changes.Recorder) -> dict[str, Any] | None:
+    try:
+        files = await asyncio.to_thread(changes.files)
+        number = await asyncio.to_thread(turn_changes.save, thread_id, prompt, files, changes.source)
+    except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
+        _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
+        return None
+    if not number:
+        return None
+    return {"number": number, "additions": sum(f.additions for f in files), "deletions": sum(f.deletions for f in files),
+            "files": [{"path": f.path, "status": f.status, "additions": f.additions, "deletions": f.deletions} for f in files[:50]],
+            "count": len(files)}
 
 
 # ---------------------------------------------------------------- held apps and wakes

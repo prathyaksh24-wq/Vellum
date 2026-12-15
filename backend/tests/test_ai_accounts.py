@@ -517,3 +517,27 @@ def test_the_reply_says_what_the_app_is_doing_before_its_first_word(store, monke
     assert turns.startup("cli/claude/opus", "fresh-thread") == "Starting Claude"
     turns.set_session("claude", "fresh-thread", "abc", 2)
     assert turns.startup("cli/claude/opus", "fresh-thread") == "Resuming Claude session"
+
+
+def test_a_reply_that_changed_files_says_so_at_its_end(store, monkeypatch):
+    async def script(turn):
+        yield ("changes", {"given": [{"path": "game.py", "old": None, "new": "print(1)\nprint(2)\n"}]})
+        yield ("session", "sess")
+        yield ("text", "Wrote game.py.")
+
+    events = _stream(store, monkeypatch, script)
+    assert events[-1].kind == "changes"
+    summary = events[-1].tool
+    assert summary["number"] == 1 and summary["count"] == 1 and summary["additions"] == 2
+    assert summary["files"][0]["path"].endswith("game.py") and summary["files"][0]["status"] == "added"
+    # The Diff tab has the same turn.
+    from agent.cli_engines import turn_changes
+    assert turn_changes.turns("thread-1").turns[0].number == 1
+
+
+def test_a_reply_that_changed_nothing_says_nothing_about_files(store, monkeypatch):
+    async def script(turn):
+        yield ("session", "sess")
+        yield ("text", "Nothing to change.")
+
+    assert all(event.kind != "changes" for event in _stream(store, monkeypatch, script))

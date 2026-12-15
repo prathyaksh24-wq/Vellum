@@ -33,11 +33,10 @@ afterEach(async()=>{await act(async()=>root.unmount());host.remove();document.bo
 
 const button=label=>document.querySelector(`[aria-label="${label}"]`);
 
-test('a finished reply shows the last page as a card that opens it in the browser',async()=>{
+test('a finished reply shows the last page full width, and it opens in the browser',async()=>{
   await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:message,actions:null})));
-  const card=host.querySelector('.agent-browser-card');
-  expect(card.querySelector('strong').textContent).toBe('A video - YouTube');
-  expect(card.textContent).toContain('youtube.com, opened in Browser');
+  const card=[...host.querySelectorAll('.agent-shot')].at(-1);
+  expect(card.querySelector('figcaption').textContent).toContain('A video - YouTube · youtube.com');
   expect(card.querySelector('img').getAttribute('src')).toBe('http://127.0.0.1:8000'+image('b'));
   const opened=vi.fn();window.addEventListener('vellum:open-browser-page',event=>opened(event.detail.url));
   await act(async()=>[...card.querySelectorAll('button')].find(node=>node.textContent==='Open').click());
@@ -62,4 +61,44 @@ test('browser steps carry thumbnails that peek on hover and open a full view wit
   expect(button('Next preview').disabled).toBe(true);
   await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
   expect(viewer()).toBeNull();
+});
+
+test('while it works, each run of browser steps shows the page it left full width',async()=>{
+  const live={...message,streaming:true,responseStatus:'answering',text:''};
+  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:live,actions:null})));
+  const shots=[...host.querySelectorAll('.agent-shot img')];
+  expect(shots).toHaveLength(1); // one run of steps: the last page it saw
+  expect(shots[0].getAttribute('src')).toBe('http://127.0.0.1:8000'+image('b'));
+});
+
+test('a finished reply offers its next step as a slim line whose buttons send your answer',async()=>{
+  const done={...message,activity:[...message.activity,
+    {id:'next-step',type:'next_step',name:'next_step',status:'completed',label:'Commit and release?',metadata:{ask:'Commit and release?',actions:['Commit and release','Not yet']}}]};
+  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:done,actions:null,latest:true})));
+  const line=host.querySelector('.agent-next');
+  expect(line.textContent).toContain('Commit and release?');
+  expect(host.querySelector('.agent-steps-heading')?.textContent || '').not.toContain('next_step');
+  const sent=vi.fn();window.addEventListener('vellum:send-text',event=>sent(event.detail.text));
+  await act(async()=>line.querySelector('.agent-next-action.is-primary').click());
+  expect(sent).toHaveBeenCalledWith('Commit and release');
+  expect(line.querySelector('.agent-next-action').disabled).toBe(true);
+});
+
+test('an older reply no longer offers its next step',async()=>{
+  const old={...message,activity:[...message.activity,{id:'next-step',type:'next_step',name:'next_step',status:'completed',metadata:{ask:'Ship it?',actions:['Ship it']}}]};
+  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:old,actions:null,latest:false})));
+  expect(host.querySelector('.agent-next')).toBeNull();
+});
+
+test('a reply that changed files ends with View changes, which opens its turn in the Diff panel',async()=>{
+  const done={...message,activity:[...message.activity,{id:'turn-changes',type:'turn_changes',name:'turn_changes',status:'completed',
+    metadata:{number:3,count:2,additions:12,deletions:4,files:[{path:'src/game.py',status:'added',additions:10,deletions:0},{path:'README.md',status:'modified',additions:2,deletions:4}]}}]};
+  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:done,actions:null})));
+  const row=host.querySelector('.agent-changes');
+  expect(row.textContent).toContain('2 files');expect(row.textContent).toContain('+12');expect(row.textContent).toContain('−4');
+  await act(async()=>row.querySelector('.agent-changes-sum').click());
+  expect(row.querySelector('.agent-changes-files').textContent).toContain('game.py');
+  const opened=vi.fn();window.addEventListener('vellum:open-changes',event=>opened(event.detail.turn));
+  await act(async()=>row.querySelector('.agent-changes-open').click());
+  expect(opened).toHaveBeenCalledWith(3);
 });

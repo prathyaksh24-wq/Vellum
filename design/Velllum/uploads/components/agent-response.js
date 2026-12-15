@@ -291,15 +291,50 @@
         h('img',{src:preview.src,alt:'',draggable:false}),
         h('div',null,h('span',null,preview.label),previews.length>1 && h('span',null,`${index+1} of ${previews.length}`)))));
   }
-  function BrowserPreviewCard({previews,onOpen}) {
-    const preview=previews.at(-1);
+  // The page as the agent left it after a run of browser steps, full width in the reply.
+  function PageShot({previews,index,onOpen}) {
+    const preview=previews[index];
     if(!preview)return null;
-    return h('div',{className:'agent-browser-card'},
-      h('button',{type:'button',className:'agent-browser-card-image','aria-label':'View page preview',onClick:()=>onOpen(previews.length-1)},h('img',{src:preview.src,alt:'',loading:'lazy',draggable:false})),
-      h('div',{className:'agent-browser-card-body'},
-        h('div',{className:'agent-browser-card-copy'},h('strong',null,preview.title),h('span',null,(preview.host ? preview.host+', ' : '')+'opened in Browser')),
-        preview.url && h('button',{type:'button',className:'agent-browser-card-open',onClick:()=>openPage(preview.url)},'Open')));
+    return h('figure',{className:'agent-shot'},
+      h('button',{type:'button',className:'agent-shot-image','aria-label':'View page: '+preview.title,onClick:()=>onOpen(index)},h('img',{src:preview.src,alt:preview.title,loading:'lazy',draggable:false})),
+      h('figcaption',null,h('span',null,preview.title+(preview.host && preview.title!==preview.host?' · '+preview.host:'')),
+        preview.url && h('button',{type:'button',onClick:()=>openPage(preview.url)},'Open')));
   }
+  // What the reply changed in files: one slim row, as Claude Code's "View changes"; it opens the Diff panel at this turn.
+  function ChangesRow({msg}) {
+    const found=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(item=>item?.type==='turn_changes' && item.metadata?.number).at(-1);
+    const [open,setOpen]=window.React.useState(false);
+    if(!found)return null;
+    const meta=found.metadata,files=meta.files || [],count=meta.count || files.length;
+    const region='changes-'+String(msg.id || '').replace(/[^\w-]/g,'-');
+    const show=()=>window.dispatchEvent(new CustomEvent('vellum:open-changes',{detail:{turn:meta.number}}));
+    const name=path=>String(path).split(/[\\/]/).pop();
+    return h('section',{className:'agent-changes'},
+      h('div',{className:'agent-changes-line'},
+        h('button',{type:'button',className:'agent-changes-open',onClick:show},'View changes'),
+        h('button',{type:'button',className:'agent-changes-sum','aria-expanded':open,'aria-controls':region,onClick:()=>setOpen(!open)},
+          plural(count,'file','files'),h('span',{className:'agent-changes-add'},'+'+(meta.additions || 0)),h('span',{className:'agent-changes-del'},'−'+(meta.deletions || 0)),
+          h('span',{className:'agent-steps-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:11})))),
+      open && h('ul',{id:region,className:'agent-changes-files'},files.map(file=>h('li',{key:file.path},
+        h('button',{type:'button',onClick:show,title:file.path},h('span',{className:'agent-changes-name'},name(file.path)),h('span',{className:'agent-changes-path'},file.path)),
+        file.status==='added' && h('span',{className:'agent-changes-tag'},'new'),
+        h('span',{className:'agent-changes-add'},'+'+(file.additions || 0)),h('span',{className:'agent-changes-del'},'−'+(file.deletions || 0))))));
+  }
+  // The one decision the finished work leaves you, under the reply: a question and one or two buttons.
+  // A click sends the button's words as your next message; it goes once you've answered or moved on.
+  function NextStep({msg,latest}) {
+    const found=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(item=>item?.type==='next_step' && item.metadata?.ask).at(-1);
+    const [chosen,setChosen]=window.React.useState('');
+    const root=window.React.useRef(null);
+    if(!found || latest===false && !chosen)return null;
+    const {ask,actions=[]}=found.metadata;
+    const pick=label=>{setChosen(label);window.dispatchEvent(new CustomEvent('vellum:send-text',{detail:{text:label,from:root.current}}));};
+    return h('div',{ref:root,className:'agent-next','data-chosen':chosen?'true':undefined},
+      h('span',{className:'agent-next-ask'},ask),
+      h('span',{className:'agent-next-actions'},actions.map((label,index)=>h('button',{key:label,type:'button',className:'agent-next-action'+(index===0?' is-primary':''),
+        disabled:!!chosen,'aria-pressed':chosen===label || undefined,onClick:()=>pick(label)},label))));
+  }
+
 
   // --- Terminal commands ---------------------------------------------------------
   // Each command the agent runs: output streams in while it runs, then it folds to one line.
@@ -711,7 +746,7 @@
           h('span',{className:'agent-sr-only'},status==='completed'?' (done)':status==='in_progress'?' (working on it)':''));
       })));
   }
-  function StreamingResponse({msg,actions,onOpenActivity}) {
+  function StreamingResponse({msg,actions,onOpenActivity,latest}) {
     const prefs=window.VellumUI.useResponsePreferences();
     const reveal=window.VellumUI.useStreamingText(msg.text || '',!!msg.streaming,prefs.speed);
     const responseRef=window.React.useRef(null);
@@ -743,7 +778,9 @@
       if(segment.kind==='steer')return h('div',{key,className:'agent-steer'},
         h('span',{className:'agent-steer-label'},h('svg',{width:12,height:12,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:'M15 14l5-5-5-5'}),h('path',{d:'M20 9H9.5A5.5 5.5 0 0 0 4 14.5V20'})),'Steer'),
         h('div',{className:'agent-steer-bubble'},segment.items[0].text));
-      return h(StepGroup,{key,items:segment.items,live,previews,onPreview:setViewer});
+      const shot=previews.findLastIndex(preview=>segment.items.some(item=>item.id===preview.id));
+      const group=h(StepGroup,{key,items:segment.items,live,previews,onPreview:setViewer});
+      return shot<0?group:h(window.React.Fragment,{key},group,h(PageShot,{previews,index:shot,onOpen:setViewer}));
     });
     // Done: the work folds, as in T3 Code. Each stretch before a message you sent mid-reply
     // folds whole under "Worked for …"; the last folds up to its answer, "Continued for …" after a steer.
@@ -776,7 +813,9 @@
     const ended=['done','completed','cancelled','interrupted','error','failed'].includes(msg.responseStatus || msg.trace?.status);
     if(live && !ended && !moving && !msg.voice)body.push(h(LiveLine,{key:'live',msg}));
     body.push(h(QuestionCards,{key:'questions',msg}));
-    body.push(h(BrowserPreviewCard,{key:'browser-card',previews,onOpen:setViewer}));
+    // Done: the last page it saw stays in view under the folded work.
+    if(!live && previews.length)body.push(h(PageShot,{key:'last-page',previews,index:previews.length-1,onOpen:setViewer}));
+    if(!live){body.push(h(ChangesRow,{key:'changes',msg}));body.push(h(NextStep,{key:'next',msg,latest}));}
     if(viewer!==null)body.push(h(PreviewViewer,{key:'viewer',previews,index:Math.min(viewer,previews.length-1),onIndex:setViewer,onClose:()=>setViewer(null)}));
     return h('div',{className:'agent-response',ref:responseRef,'data-status':status},
       ...body,

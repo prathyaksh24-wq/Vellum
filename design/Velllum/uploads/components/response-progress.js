@@ -18,8 +18,8 @@
   const commandInput=item=>item.metadata?.input?.arguments || item.metadata?.input || {};
   const isCommand=item=>item.name==='run_command' || item.name==='tool_call' && item.metadata?.input?.name==='run_command';
   // The checklist has its own card; its updates are not steps of the work.
-  const PLAN_TOOLS=/^(?:update_plan|TodoWrite|TaskCreate|TaskUpdate|TaskList|TaskGet)$/;
-  const isPlan=item=>item.type==='task_plan' || PLAN_TOOLS.test(item.name || '') || item.name==='tool_call' && PLAN_TOOLS.test(item.metadata?.input?.name || item.metadata?.input?.tool_name || '');
+  const PLAN_TOOLS=/^(?:update_plan|next_step|TodoWrite|TaskCreate|TaskUpdate|TaskList|TaskGet)$/;
+  const isPlan=item=>['task_plan','next_step','turn_changes'].includes(item.type) || PLAN_TOOLS.test(item.name || '') || item.name==='tool_call' && PLAN_TOOLS.test(item.metadata?.input?.name || item.metadata?.input?.tool_name || '');
   function taskPlan(msg) {
     const found=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(item=>item?.type==='task_plan' && Array.isArray(item.metadata?.steps)).sort((a,b)=>stamp(a)-stamp(b)).at(-1);
     if(!found)return null;

@@ -604,12 +604,12 @@
   // What a chat changed, as T3 Code's Diff panel shows it: each reply's own changes (recorded as the coding app made
   // them, so they stay after a commit and push, and need no project), the folder's uncommitted work, and its commits.
   function ChatChanges({chatId,card,start}){
-    const [turns,setTurns]=useState(null),[scope,setScope]=useState(start?{kind:'folder'}:null),[open,setOpen]=useState(false),ref=useRef(null);
+    const [turns,setTurns]=useState(null),[scope,setScope]=useState(start?(start.turn?{kind:'turn',number:start.turn}:{kind:'folder'}):null),[open,setOpen]=useState(false),ref=useRef(null);
     const [diff,setDiff]=useState(null),[error,setError]=useState(''),[commits,setCommits]=useState(null);
     const folder=card?.folder,uncommitted=!card?.compared;
     const loadTurns=useCallback(()=>api().chatTurns(chatId).then(value=>setTurns(value.turns),()=>setTurns(current=>current||[])),[chatId]);
     useEffect(()=>{setTurns(null);loadTurns();const timer=setInterval(()=>{if(!document.hidden)loadTurns();},10000);return()=>clearInterval(timer);},[loadTurns]);
-    useEffect(()=>{if(start)setScope({kind:'folder'});},[start]);
+    useEffect(()=>{if(start)setScope(start.turn?{kind:'turn',number:start.turn}:{kind:'folder'});},[start]);
     // Until one is chosen: the latest turn, else the folder's own changes.
     const shown=scope||(turns?.length?{kind:'turn',number:turns[0].number,latest:true}:folder?{kind:'folder'}:null);
     const key=shown?shown.kind+(shown.number||'')+(shown.sha||''):'';

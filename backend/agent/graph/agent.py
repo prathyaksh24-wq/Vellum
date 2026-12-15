@@ -102,6 +102,7 @@ from agent.tools.delegation import available_delegation_tool
 from agent.tools.app_actions import app_action, app_action_confirmation_pending
 from agent.tools.dev_server import dev_server
 from agent.tools.task_plan import update_plan
+from agent.tools.next_step import next_step
 from agent.tools.terminal_command import run_command
 from agent.tools.ask_user import ask_user
 
@@ -111,8 +112,9 @@ WORKING_IN_THE_OPEN = (
     "Keep the user posted in your reply text: one short sentence before a batch of tool calls (what and why), one after "
     "(what you found, what's next). Plain words, no tool names; the steps fold under your sentences, so never list commands.\n"
     "When you need the user's choice to go on, call ask_user with 2 to 4 short options, your pick first, instead of guessing.\n"
-    "When you finish and a next step is the user's call (next phase, a fix you found, whether to ship), end with ask_user: "
-    "done (what you finished), next (what that step would do), the question, go-ahead first (\"Start phase 2\"); on it, carry on."
+    "Finishing work that took steps, end with a short report: what is now true, bold-led bullets for what changed and what "
+    "you checked (or could not), and where it stands (\"Nothing is committed yet\"). If a next step is the user's call "
+    "(ship it, next phase, a fix you found), call next_step last with that question and 1-2 short buttons, your pick first; not ask_user."
 )
 
 VELLUM_SYSTEM_PROMPT = """## Vellum operating specifics
@@ -650,6 +652,7 @@ def core_tool_registry() -> ToolRegistry:
     tools = [
         app_action,
         update_plan,
+        next_step,
         ask_user,
         run_command,
         dev_server,
@@ -1065,7 +1068,7 @@ def _runtime_tools_snapshot() -> tuple[list[StructuredTool], set[str]]:
     portables = [tool for tool in portable_agent_tools() if not tool.name.startswith("spotify_")]
     from agent.bots.kit import ask_bot_tool
     tools = [*core_tools(), *portables, ask_bot_tool()]
-    directly_visible = {"ask_bot", "update_plan", "ask_user", "run_command", "dev_server", "conversation_history", "vellum_chats", "spotify_listening", "gmail_users_messages_send", "web_search", "delegate_to_agent", "app_action", "cronjob", "google_workspace_read", "plugins_list", "skills_list",
+    directly_visible = {"ask_bot", "update_plan", "next_step", "ask_user", "run_command", "dev_server", "conversation_history", "vellum_chats", "spotify_listening", "gmail_users_messages_send", "web_search", "delegate_to_agent", "app_action", "cronjob", "google_workspace_read", "plugins_list", "skills_list",
                         "context_status", "search_context", "decompress", "compress",
                         "harness_inspect", "plugin_manager", "workspace_files", "skill_view", "skill_manage", "hand_off"}
     deferred_names = {tool.name for tool in tools if tool.name not in directly_visible}

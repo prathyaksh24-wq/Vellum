@@ -443,3 +443,46 @@ button.agent-handoff-chip:focus-visible,.agent-handoff-rate button:focus-visible
 .agent-steps-dot{background:var(--agent-live);box-shadow:0 0 8px color-mix(in srgb,var(--agent-live) 40%,transparent)}
 @keyframes agent-word-glimmer{0%{opacity:0;transform:translateY(3px);text-shadow:0 0 12px color-mix(in srgb,var(--agent-live) 85%,transparent)}
   35%{opacity:1;transform:translateY(0)}100%{opacity:1;text-shadow:0 0 0 transparent}}
+
+/* The page after a run of browser steps, full width in the reply, as Claude Code shows it. */
+.agent-shot{margin:6px 0 14px;max-width:560px}
+.agent-shot-image{display:block;width:100%;padding:0;border:1px solid var(--line2,rgba(255,255,255,.12));border-radius:10px;overflow:hidden;background:var(--hover,rgba(255,255,255,.04));cursor:zoom-in}
+.agent-shot-image img{display:block;width:100%;height:auto;max-height:420px;object-fit:cover;object-position:top}
+.agent-shot figcaption{display:flex;align-items:center;gap:10px;margin-top:6px;font-size:12px;color:var(--agent-muted,var(--txt3))}
+.agent-shot figcaption span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-shot figcaption button{margin-left:auto;border:0;background:none;color:var(--txt2,inherit);font:inherit;cursor:pointer;padding:2px 4px;border-radius:5px}
+.agent-shot figcaption button:hover{background:var(--hover)}
+.agent-shot-image:focus-visible,.agent-shot figcaption button:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:2px}
+
+/* "View changes": what the reply changed in files, one slim row. */
+.agent-changes{margin:14px 0 4px;border:1px solid var(--line2,rgba(255,255,255,.12));border-radius:10px;font-size:13px}
+.agent-changes-line{display:flex;align-items:center;gap:6px;padding:6px 8px}
+.agent-changes button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;border-radius:6px}
+.agent-changes-open{padding:3px 8px;background:var(--hover,rgba(255,255,255,.06))!important;color:var(--txt,inherit)!important}
+.agent-changes-open:hover{filter:brightness(1.25)}
+.agent-changes-sum{display:inline-flex;align-items:center;gap:8px;padding:3px 6px;color:var(--agent-muted,var(--txt3))!important}
+.agent-changes-sum:hover{color:var(--txt,inherit)!important}
+.agent-changes-sum .agent-steps-chevron{transform:rotate(-90deg);transition:transform .15s}
+.agent-changes-sum[aria-expanded=true] .agent-steps-chevron{transform:none}
+.agent-changes-add{color:#3fb950;font-variant-numeric:tabular-nums}
+.agent-changes-del{color:#f85149;font-variant-numeric:tabular-nums}
+.agent-changes-files{list-style:none;margin:0;padding:4px 8px 8px;border-top:1px solid var(--line2,rgba(255,255,255,.08));display:grid;gap:2px}
+.agent-changes-files li{display:flex;align-items:center;gap:8px}
+.agent-changes-files li>button{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1;text-align:left;padding:3px 4px}
+.agent-changes-files li>button:hover{background:var(--hover)}
+.agent-changes-name{color:var(--txt,inherit);white-space:nowrap}
+.agent-changes-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--agent-muted,var(--txt3));font-size:12px}
+.agent-changes-tag{font-size:11px;color:var(--agent-muted,var(--txt3))}
+.agent-changes button:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:1px}
+
+/* The next step the finished work leaves you: a question and its buttons, under the reply. */
+.agent-next{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:14px 0 4px;padding:8px 8px 8px 12px;border:1px solid var(--line2,rgba(255,255,255,.12));border-radius:10px;font-size:13.5px}
+.agent-next-ask{flex:1 1 220px;color:var(--txt,inherit)}
+.agent-next-actions{display:flex;gap:6px;flex-wrap:wrap}
+.agent-next-action{border:1px solid var(--line2,rgba(255,255,255,.14));background:none;color:var(--txt,inherit);font:inherit;font-size:13px;padding:5px 12px;border-radius:8px;cursor:pointer}
+.agent-next-action.is-primary{background:var(--txt,#eee);color:var(--bg,#111);border-color:transparent}
+.agent-next-action:hover:not(:disabled){filter:brightness(1.1)}
+.agent-next-action:disabled{opacity:.5;cursor:default}
+.agent-next-action[aria-pressed=true]{opacity:1}
+.agent-next[data-chosen=true] .agent-next-ask{color:var(--agent-muted,var(--txt3))}
+.agent-next-action:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:2px}

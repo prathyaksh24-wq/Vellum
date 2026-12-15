@@ -222,3 +222,56 @@ def test_a_long_file_write_shows_its_file_as_soon_as_the_path_streams():
     event = _early_file(draft)
     assert event[0] == "tool" and json.loads(event[1]["input"]) == {"file_path": "C:\\game\\game.js"}
     assert _early_file(draft) is None  # once per call
+
+
+def test_any_agent_ends_finished_work_with_a_next_step_not_a_step(monkeypatch):
+    import asyncio
+    from agent import api
+    from agent.contracts.ai_providers import TurnEvent
+    from agent.tools.next_step import next_step_from
+
+    given = json.dumps({"ask": "Commit and release this?", "actions": ["Commit and release", "Not yet", "Maybe"]})
+
+    async def events():
+        yield TurnEvent(kind="tool", tool={"id": "n1", "name": "mcp__vellum__next_step", "input": '{"ask": "Comm'})  # still streaming
+        yield TurnEvent(kind="tool", tool={"id": "n1", "name": "mcp__vellum__next_step", "input": given})
+        yield TurnEvent(kind="tool", tool={"id": "n1", "status": "completed", "output": "{}"})
+        yield TurnEvent(kind="text", text="Done.")
+
+    async def collect():
+        return [frame async for frame in api._account_reply_frames(events(), api._AccountReply([]), response_id="r", item_id="i", item={}, thread_id="t")]
+
+    frames = "".join(asyncio.run(collect()))
+    assert frames.count('"next_step"') >= 1 and "Commit and release" in frames and "tool_call_started" not in frames
+    assert next_step_from(given)["actions"] == ["Commit and release", "Not yet"]  # two buttons at most
+    assert next_step_from({"ask": "Ship it?", "actions": []}) is None
+    assert api._is_next_step_tool("vellum.next_step") and not api._is_next_step_tool("next_steps")
+
+
+def test_a_browser_step_by_any_agent_shows_the_page_after_it(monkeypatch):
+    import asyncio
+    from agent import api
+    from agent.contracts.ai_providers import TurnEvent
+
+    seen = []
+
+    async def preview(name):
+        seen.append(name)
+        return {"id": "x", "url": "https://example.com", "title": "Example", "image": "/api/browser/step-previews/" + "a" * 32 + ".jpg"}
+
+    monkeypatch.setattr(api, "_browser_step_preview", preview)
+
+    async def events():
+        yield TurnEvent(kind="tool", tool={"id": "b1", "name": "tool_call", "input": {"name": "browser_action", "arguments": {"action": "click"}}})
+        yield TurnEvent(kind="tool", tool={"id": "b1", "status": "completed", "output": "ok"})
+        yield TurnEvent(kind="text", text="Clicked.")
+
+    async def collect():
+        return [frame async for frame in api._account_reply_frames(events(), api._AccountReply([]), response_id="r", item_id="i", item={}, thread_id="t")]
+
+    frames = "".join(asyncio.run(collect()))
+    assert seen == ["browser_action"] and "step-previews" in frames
+    assert api._vellum_tool_name("mcp__vellum__browser_navigate", {}) == "browser_navigate"
+    assert api._browser_step_name("tool_call", {"name": "agent_desktop", "arguments": {}}) == "browser_action"
+    assert api._browser_step_name("delegate_to_agent", {"agent": "BrowserAgent"}) == "browser_action"
+    assert api._browser_step_name("web_search", {}) == "web_search"

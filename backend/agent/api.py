@@ -6042,7 +6042,7 @@ def _account_persona(thread_id: str = "", model: str = "") -> str:
     # own question tool (AskUserQuestion) and may use it instead of the vellum ask_user tool.
     from agent.graph.agent import WORKING_IN_THE_OPEN
     work = (WORKING_IN_THE_OPEN.replace("call ask_user", "call the vellum ask_user tool (or your own question tool)")
-            .replace("end with ask_user", "end with the vellum ask_user tool (not your own question tool)"))
+            .replace("call next_step last", "call the vellum next_step tool last"))
     # The task list shows in Vellum's chat for every model: Claude Code's todo list, Codex's plan, an ACP agent's plan.
     work = ("For work of three or more steps, call the vellum update_plan tool with a short task list before you start, "
             "and again as each step finishes, one step in progress at a time. Vellum shows that list to the user, so do not "
@@ -6121,6 +6121,34 @@ async def _account_prompt(message: str, thread_id: str, model: str, attachments:
 def _is_plan_tool(name: Any) -> bool:
     """Vellum's update_plan however an agent names it: mcp__vellum__update_plan, vellum.update_plan, update_plan."""
     return bool(re.search(r"(^|[_:./\s])update_plan$", str(name or "")))
+
+
+def _is_next_step_tool(name: Any) -> bool:
+    """Vellum's next_step however an agent names it (mcp__vellum__next_step, vellum.next_step, next_step)."""
+    return bool(re.search(r"(^|[_:./\s])next_step$", str(name or "")))
+
+
+def _vellum_tool_name(name: Any, given: Any) -> str:
+    """The Vellum tool a step ran, without the app's prefix, and through tool_call ("browser_action")."""
+    bare = re.split(r"__|[:./\s]", str(name or ""))[-1]
+    if bare == "tool_call":
+        if isinstance(given, str):
+            try:
+                given = json.loads(given)
+            except ValueError:
+                given = {}
+        if isinstance(given, dict):
+            bare = str(given.get("name") or given.get("tool_name") or bare)
+    return bare
+
+
+def _browser_step_name(name: Any, given: Any) -> str:
+    """The step as a browser step when it drove Vellum's browser: its own browser tools, the computer tools
+    (which open pages in it), or the Browser specialist. Anything else is left as it is."""
+    bare = _vellum_tool_name(name, given)
+    if bare in ("agent_desktop", "computer_use") or (bare == "delegate_to_agent" and "browser" in json.dumps(given, default=str).casefold()):
+        return "browser_action"
+    return bare
 
 
 def _plan_from_call(given: Any) -> dict[str, Any] | None:
@@ -6202,6 +6230,11 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
             # What the app is doing before its first word ("Starting Claude"): the live line shows it with the app's mark.
             yield activity("engine_status", event.text, status="in_progress", item_id="engine-status", name="engine_status", metadata={"model": model})
             continue
+        if event.kind == "changes":
+            # What this reply changed in files ("View changes"): the Diff tab keeps it as the chat's turn event.tool["number"].
+            yield activity("turn_changes", "Changed " + str(event.tool.get("count") or 0) + " files", item_id="turn-changes", name="turn_changes",
+                           status="completed", metadata=event.tool)
+            continue
         if event.kind == "usage":
             # The agent's own window and how full it is: the context meter shows it, as for Vellum's own model.
             window, used = int(event.tool["window"]), int(event.tool["used"])
@@ -6229,6 +6262,14 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
                         yield activity("task_plan", shown["intro"] or "Task list", item_id="task-plan", name="update_plan", metadata=shown,
                                        status="completed" if all(step["status"] == "completed" for step in shown["steps"]) else "in_progress")
                 continue
+            # Vellum's next_step: the slim question under the finished reply, not a step.
+            if tool_id in plans or (tool_id not in running and _is_next_step_tool(event.tool.get("name"))):
+                if tool_id not in plans and event.tool.get("input"):
+                    from agent.tools.next_step import next_step_from
+                    if shown := next_step_from(event.tool.get("input")):  # not yet while its input is still streaming
+                        plans.add(tool_id)
+                        yield activity("next_step", shown["ask"], item_id="next-step", name="next_step", status="completed", metadata=shown)
+                continue
             if tool_id not in running:
                 name = str(event.tool.get("name") or "tool")
                 running[tool_id] = {"name": name, "input": event.tool.get("input") or ""}
@@ -6247,8 +6288,12 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
             if event.tool.get("status") in {"completed", "failed"}:
                 known = running[tool_id]
                 failed = event.tool["status"] == "failed"
+                done = {"input": known["input"], "output": event.tool.get("output") or ""}
+                # A browser step by any agent: a picture of the page after it, shown in the reply as Claude Code does.
+                if not failed and (preview := await _browser_step_preview(_browser_step_name(known["name"], known["input"]))):
+                    done["preview"] = preview
                 yield activity("tool_call_completed", f"{known['name']} failed" if failed else f"Used {known['name']}", status="failed" if failed else "completed",
-                               item_id=tool_id, name=known["name"], detail=str(known["input"])[:400], metadata={"input": known["input"], "output": event.tool.get("output") or ""})
+                               item_id=tool_id, name=known["name"], detail=str(known["input"])[:400], metadata=done)
                 for receipt in receipts():
                     yield receipt
             continue
