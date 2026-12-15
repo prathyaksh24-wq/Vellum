@@ -557,8 +557,15 @@ class Harness:
                          stop: threading.Event | None = None) -> str:
         """Block the calling tool until the user approves or denies this one call.
 
-        ``stop`` withdraws the question, for example when the user stops the reply.
+        ``stop`` withdraws the question, for example when the user stops the reply. In Bypass permissions
+        (the composer's "full" mode, chosen only by the user) nothing waits: every call is approved, as in
+        Claude Code. Questions the agent asks (ask_question) still show.
         """
+        from agent.terminal.approval import get_mode
+
+        if get_mode() == "full":
+            log.info("Approved without asking (Bypass permissions): %s", title[:120])
+            return "approved"
         return self._wait_for_user(title, details, timeout=timeout, stop=stop)["status"]
 
     def ask_question(self, details: dict[str, Any], *, timeout: float = APPROVAL_TIMEOUT_SECONDS,

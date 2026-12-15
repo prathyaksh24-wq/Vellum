@@ -28,9 +28,11 @@ beforeEach(()=>{
 });
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();});
 
-const render=msg=>act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg,actions:null})));
-// The reply's pieces as they read top to bottom.
-const pieces=()=>[...host.querySelector('.agent-response').children].map(node=>
+const show=msg=>act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg,actions:null})));
+// Renders a reply, with a finished one's "Worked for" fold opened so its steps can be read.
+const render=async msg=>{await show(msg);const fold=host.querySelector('.agent-worked-heading');if(fold && fold.getAttribute('aria-expanded')==='false')await act(async()=>fold.click());};
+// The reply's pieces as they read top to bottom (inside the opened fold too).
+const pieces=()=>[...host.querySelector('.agent-response').children].flatMap(node=>node.classList.contains('agent-worked')?[...node.querySelector('.agent-worked-body').children]:[node]).map(node=>
   node.classList.contains('agent-response-content')?'text:'+node.textContent
   :node.classList.contains('agent-steps')?'steps:'+node.querySelector('.agent-steps-label').textContent
   :node.classList.contains('agent-thought-process')?'thought'
@@ -150,4 +152,49 @@ test('a question that closes a stage shows what is done and what comes next',asy
   await render({...reply,text:'Phase 1 is in.',streaming:true,activity:[]});
   const sections=[...host.querySelectorAll('.agent-question-section')].map(node=>node.textContent);
   expect(sections).toEqual(['DoneWrote index.html and style.css','NextAdd game.js with movement and scoring']);
+});
+
+test('a finished reply folds its work under "Worked for" and keeps the answer in view',async()=>{
+  const said='Let me list your plugins.';
+  await show({...reply,text:said+'Turned off Petdex.',activity:[
+    {...reply.activity[0],textOffset:0},{...reply.activity[1],textOffset:said.length},{...reply.activity[2],textOffset:said.length}]});
+  const fold=host.querySelector('.agent-worked-heading');
+  expect(fold.textContent).toBe('Worked for 27s');
+  expect(fold.getAttribute('aria-expanded')).toBe('false');
+  expect([...host.querySelectorAll('.agent-response-content')].map(node=>node.textContent)).toEqual(['Turned off Petdex.']);
+  await act(async()=>fold.click());
+  expect(host.querySelector('.agent-worked-body').textContent).toContain(said);
+  // While it still works, nothing is folded.
+  await show({...reply,text:said,streaming:true,responseStatus:'answering',activity:[{...reply.activity[1],textOffset:said.length,status:'in_progress'}]});
+  expect(host.querySelector('.agent-worked')).toBeNull();
+});
+
+test('before its first word, the app says it is starting, with its mark',async()=>{
+  window.VellumUI.ModelLogo=({model})=>React.createElement('i',{className:'logo','data-model':model.id});
+  await show({id:'m2',text:'',streaming:true,responseStatus:'answering',trace:{startedAt:Date.now()},
+    activity:[{id:'engine-status',type:'engine_status',status:'in_progress',label:'Resuming Claude session',metadata:{model:'cli/claude/opus'}}]});
+  const line=host.querySelector('.agent-live-line');
+  expect(line.textContent).toContain('Resuming Claude session');
+  expect(line.querySelector('.logo').dataset.model).toBe('cli/claude/opus');
+  expect(host.querySelector('.agent-steps')).toBeNull(); // not a step
+});
+
+test('a command step can be copied',async()=>{
+  await render({...reply,text:'Ran it.Done.',activity:[{id:'b1',type:'tool_call_completed',name:'Bash',status:'completed',at:at(3),textOffset:7,metadata:{input:{command:'npm test -- --run'}}}]});
+  const steps=host.querySelector('.agent-steps-heading');
+  if(steps && !host.querySelector('.agent-step'))await act(async()=>steps.click());
+  expect(host.querySelector('.agent-step .agent-copy')).not.toBeNull();
+  await act(async()=>host.querySelector('.agent-step-trigger').click());
+  expect(host.querySelector('.agent-step-command pre').textContent).toBe('npm test -- --run');
+});
+
+test('a message sent mid-reply shows where it joined, and the work on each side folds',async()=>{
+  const first='Looking at the repo.';
+  const msg={...reply,text:first+'Checked it.It is by David.',trace:{startedAt:Date.parse(at(0)),completedAt:Date.parse(at(60))},
+    steers:[{id:'s1',text:"it's by david ondrej",textOffset:first.length,at:at(40)}],
+    activity:[{...reply.activity[1],id:'a',textOffset:first.length,at:at(10)},{...reply.activity[1],id:'b',name:'Read',textOffset:first.length+'Checked it.'.length,at:at(45)}]};
+  await show(msg);
+  expect(host.querySelector('.agent-steer-bubble').textContent).toBe("it's by david ondrej");
+  expect([...host.querySelectorAll('.agent-worked-heading')].map(node=>node.textContent)).toEqual(['Worked for 40s','Continued for 20s']);
+  expect([...host.querySelectorAll('.agent-response-content')].map(node=>node.textContent)).toEqual(['It is by David.']);
 });

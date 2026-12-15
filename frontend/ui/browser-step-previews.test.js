@@ -46,6 +46,7 @@ test('a finished reply shows the last page as a card that opens it in the browse
 
 test('browser steps carry thumbnails that peek on hover and open a full view with paging',async()=>{
   await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:message,actions:null})));
+  await act(async()=>host.querySelector('.agent-worked-heading').click()); // the finished reply's work, folded
   await act(async()=>host.querySelector('.agent-steps-heading').click());
   const thumbs=[...host.querySelectorAll('.agent-step-thumb')];
   expect(thumbs).toHaveLength(2);

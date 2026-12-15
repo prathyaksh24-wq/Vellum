@@ -402,3 +402,44 @@ button.agent-handoff-chip:focus-visible,.agent-handoff-rate button:focus-visible
   75%{border-radius:50%;transform:rotate(270deg) scale(1.15);opacity:1}
   100%{border-radius:2px;transform:rotate(360deg) scale(.85);opacity:.85}}
 @media(prefers-reduced-motion:reduce){.agent-steps-dot{animation:none;border-radius:50%}}
+
+/* Streaming text glimmers as it lands: each new word comes in with a soft light that fades. */
+.agent-response-content[aria-busy=true] .agent-word{animation:agent-word-glimmer .9s ease-out both}
+@keyframes agent-word-glimmer{0%{opacity:0;transform:translateY(3px);color:var(--accent,#d9a77a);text-shadow:0 0 10px color-mix(in srgb,var(--accent,#d9a77a) 70%,transparent)}
+  35%{opacity:1;transform:translateY(0)}100%{opacity:1;color:inherit;text-shadow:0 0 0 transparent}}
+/* The app's own mark while it opens ("Starting Claude"), in place of the working shape. */
+.agent-live-logo{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center;animation:agent-live-logo 1.6s ease-in-out infinite}
+.agent-live-logo .model-vendor-icon{width:16px;height:16px}
+@keyframes agent-live-logo{0%,100%{opacity:.7;transform:scale(.92) rotate(0)}50%{opacity:1;transform:scale(1.05) rotate(18deg)}}
+@media(prefers-reduced-motion:reduce){.agent-response-content[aria-busy=true] .agent-word,.agent-live-logo{animation:none}}
+
+/* "Worked for 1m 21s": a finished reply's notes and steps, folded above its answer. */
+.agent-worked{margin:0 0 14px;border-bottom:1px solid color-mix(in srgb,currentColor 9%,transparent);padding-bottom:6px}
+.agent-worked-heading{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:2px 0;font:inherit;font-size:13.5px;color:var(--agent-muted);background:none;border:0;cursor:pointer}
+.agent-worked-heading:hover{color:var(--t1,inherit)}
+.agent-worked-heading svg{transition:transform .15s ease;transform:rotate(-90deg)}.agent-worked.is-open .agent-worked-heading svg{transform:none}
+.agent-worked-heading:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:3px}
+.agent-worked-body{padding:6px 0 4px;opacity:.92}
+
+/* Copy what the agent ran: on a step's line (on hover) and beside the command itself. */
+.agent-copy{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;padding:0;border:0;border-radius:6px;background:none;color:var(--agent-muted);cursor:pointer;opacity:0;transition:opacity .12s ease,background .12s ease}
+.agent-step-line:hover .agent-copy,.agent-terminal-heading:hover .agent-copy,.agent-step-command .agent-copy,.agent-copy:focus-visible,.agent-copy.is-done{opacity:1}
+.agent-copy:hover{background:color-mix(in srgb,currentColor 10%,transparent);color:var(--t1,inherit)}
+.agent-copy.is-done{color:var(--success,#4caf7d)}
+.agent-copy:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:1px}
+.agent-step-command{position:relative;display:flex;align-items:flex-start;gap:6px;margin:6px 0;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,currentColor 5%,transparent)}
+.agent-step-command pre{flex:1;margin:0;font:12.5px/1.55 var(--mono,ui-monospace,Consolas,monospace);white-space:pre-wrap;overflow-wrap:anywhere}
+@media(hover:none){.agent-copy{opacity:1}}
+.agent-terminal-cwd{display:flex;align-items:center;justify-content:space-between;gap:8px}.agent-terminal-cwd .agent-copy{opacity:1}
+
+/* A message you sent while the reply ran, shown where it joined the reply (T3 Code's "Steer"). */
+.agent-steer{display:flex;flex-direction:column;align-items:flex-end;gap:4px;margin:14px 0 16px}
+.agent-steer-label{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--agent-muted)}
+.agent-steer-bubble{max-width:min(78%,560px);padding:9px 14px;border-radius:14px;background:var(--user-bubble,color-mix(in srgb,currentColor 9%,transparent));color:var(--t1,inherit);font-size:14.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Live marks take the reply's own text colour, not a fixed orange, so they sit well on any background
+   (a green theme, a light one, a photo). Glows come from that same colour. */
+.agent-response{--agent-live:var(--txt,currentColor)}
+.agent-steps-dot{background:var(--agent-live);box-shadow:0 0 8px color-mix(in srgb,var(--agent-live) 40%,transparent)}
+@keyframes agent-word-glimmer{0%{opacity:0;transform:translateY(3px);text-shadow:0 0 12px color-mix(in srgb,var(--agent-live) 85%,transparent)}
+  35%{opacity:1;transform:translateY(0)}100%{opacity:1;text-shadow:0 0 0 transparent}}

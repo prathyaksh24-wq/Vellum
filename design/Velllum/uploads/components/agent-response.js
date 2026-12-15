@@ -303,6 +303,26 @@
 
   // --- Terminal commands ---------------------------------------------------------
   // Each command the agent runs: output streams in while it runs, then it folds to one line.
+  // --- Copy what the agent ran ----------------------------------------------------
+  function CopyButton({text,label='Copy command'}) {
+    const [done,setDone]=window.React.useState(false);
+    const copy=event=>{
+      event.stopPropagation();
+      navigator.clipboard?.writeText(String(text)).then(()=>{setDone(true);setTimeout(()=>setDone(false),1400);}).catch(()=>{});
+    };
+    const svg=(...paths)=>h('svg',{width:13,height:13,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},...paths);
+    return h('button',{type:'button',className:'agent-copy'+(done?' is-done':''),onClick:copy,'aria-label':done?'Copied':label,title:done?'Copied':label},
+      done?svg(h('path',{key:'c',d:'M20 6 9 17l-5-5'})):svg(h('rect',{key:'a',x:9,y:9,width:12,height:12,rx:2}),h('path',{key:'b',d:'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'})));
+  }
+  // The command a step ran, as the agent wrote it (no shell wrapper), copyable.
+  function stepCommand(item) {
+    if(stepKind(item)!=='command')return '';
+    const input=item.metadata?.input ?? item.input;
+    let given=input;
+    if(typeof input==='string'){try{given=JSON.parse(input);}catch{given={command:input};}}
+    const command=given && typeof given==='object'?(given.command ?? given.cmd ?? given.arguments?.command):'';
+    return String(Array.isArray(command)?command.join(' '):command || '').trim();
+  }
   function TerminalCard({item,live}) {
     const meta=item.metadata || {}, running=live && !terminal(item.status);
     const [choice,setChoice]=window.React.useState(null);
@@ -321,7 +341,7 @@
         h('span',{className:'agent-terminal-status',role:'status'},status),
         h('span',{className:'agent-terminal-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:12}))),
       open && h('div',{id:region,className:'agent-terminal-body'},
-        h('div',{className:'agent-terminal-cwd'},meta.cwd || ''),
+        h('div',{className:'agent-terminal-cwd'},h('span',null,meta.cwd || ''),meta.command && h(CopyButton,{text:meta.command})),
         String(meta.command || '').includes('\n') && h('pre',{className:'agent-terminal-command'},meta.command),
         h('pre',{ref:screen,className:'agent-terminal-output',tabIndex:0,'aria-label':'Command output',
           onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
@@ -381,6 +401,7 @@
     const text=parts.join(', ');
     return text.charAt(0).toUpperCase()+text.slice(1);
   }
+  const sameText=(a,b)=>{const flat=value=>{if(value==null)return '';if(typeof value==='string'){try{return JSON.stringify(JSON.parse(value));}catch{return value.trim();}}return JSON.stringify(value);};return !!a && flat(a)===flat(b);};
   const hasValue=value=>value!=null && value!=='' && !(typeof value==='object' && !Object.keys(value).length);
   function StepRow({item,live,previews,onPreview}) {
     const [open,setOpen]=window.React.useState(false);
@@ -389,6 +410,7 @@
     const meta=item.metadata || {}, failed=failedStatus(item.status), running=live && !terminal(item.status);
     const link=safeUrl(item.source?.url);
     const opens=[meta.input ?? item.input,item.detail,meta.output].some(hasValue) || !!item.source;
+    const command=stepCommand(item);
     const at=previews.findIndex(preview=>preview.id===item.id);
     return h('li',{className:'agent-step','data-status':failed?'failed':running?'running':'done'},
       h('div',{className:'agent-step-line'},
@@ -397,10 +419,13 @@
           failed && h('span',{className:'agent-step-flag'},'Failed'),
           opens && h('span',{className:'agent-step-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:11}))),
         link && h('a',{href:link,target:'_blank',rel:'noopener noreferrer',className:'agent-step-link','aria-label':'Open source'},h(Icon,{kind:'external',size:11})),
+        command && h(CopyButton,{text:command}),
         at>=0 && onPreview && h(StepThumb,{previews,index:at,onOpen:onPreview})),
       open && h('div',{id:region,className:'agent-step-detail'},
-        h(Preview,{label:'Input',value:meta.input ?? item.input}),
-        !isMemoryItem(item) && h(Preview,{label:'Details',value:item.detail}),
+        command ? h('div',{className:'agent-step-command'},h('pre',null,command),h(CopyButton,{text:command}))
+          : h(Preview,{label:'Input',value:meta.input ?? item.input}),
+        // The same text as the input again adds nothing.
+        !isMemoryItem(item) && !sameText(item.detail,meta.input ?? item.input) && !(command && String(item.detail || '').includes(command.slice(0,60))) && h(Preview,{label:'Details',value:item.detail}),
         h(Preview,{label:'Result',value:meta.output}),
         item.source && h(SourceDetails,{source:item.source})));
   }
@@ -435,7 +460,8 @@
     const thoughts=prefs.thinking?all.filter(item=>isReasoning(item) && String(item.detail || '').trim()):[];
     const plans=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(item=>item?.type==='task_plan');
     const firstPlan=plans.length && window.VellumUI.taskPlan(msg)?plans.reduce((first,item)=>(item.textOffset || 0)<(first.textOffset || 0)?item:first):null;
-    const events=[...steps.map(item=>({kind:'steps',item})),...thoughts.map(item=>({kind:'thought',item})),...(firstPlan?[{kind:'plan',item:firstPlan}]:[])]
+    const steers=(msg.steers || []).map(item=>({kind:'steer',item}));
+    const events=[...steps.map(item=>({kind:'steps',item})),...thoughts.map(item=>({kind:'thought',item})),...(firstPlan?[{kind:'plan',item:firstPlan}]:[]),...steers]
       .map((event,order)=>({...event,offset:Math.min(text.length,Math.max(0,event.item.textOffset || 0)),at:time(event.item.at) ?? 0,order}))
       .sort((a,b)=>a.offset-b.offset || a.at-b.at || a.order-b.order);
     const segments=[];
@@ -443,7 +469,7 @@
     for(const event of events) {
       if(event.offset>position){segments.push({kind:'text',from:position,to:event.offset});position=event.offset;}
       const last=segments.at(-1);
-      if(last && last.kind===event.kind && event.kind!=='plan')last.items.push(event.item);
+      if(last && last.kind===event.kind && event.kind!=='plan' && event.kind!=='steer')last.items.push(event.item);
       else segments.push({kind:event.kind,items:[event.item]});
     }
     if(text.length>position || !segments.length)segments.push({kind:'text',from:position,to:Infinity});
@@ -465,14 +491,39 @@
     if(step)return String(step.content);
     return thoughtHeading(items);
   }
+  // --- Finished work, folded -------------------------------------------------------
+  // Once a reply is done, the notes and steps that led to the answer fold into one
+  // line ("Worked for 1m 21s", or "Continued for 41s" after a steer), as T3 Code and Codex do.
+  function workedSeconds(msg) {
+    const trace=msg.trace || {};
+    if(Number(trace.elapsedSeconds)>0)return Number(trace.elapsedSeconds);
+    const start=time(trace.startedAt),end=time(trace.completedAt);
+    if(start!==null && end!==null && end>start)return (end-start)/1000;
+    const stamps=window.VellumUI.workItems(msg).flatMap(item=>[time(item.startedAt || item.at),time(item.completedAt || item.at)]).filter(value=>value!==null);
+    return stamps.length>1?(Math.max(...stamps)-Math.min(...stamps))/1000:0;
+  }
+  function WorkedFor({msg,children,seconds:given,continued}) {
+    const [open,setOpen]=window.React.useState(false);
+    const region=window.React.useId();
+    const seconds=given ?? workedSeconds(msg);
+    const verb=continued?'Continued':'Worked';
+    return h('section',{className:'agent-worked'+(open?' is-open':'')},
+      h('button',{type:'button',className:'agent-worked-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setOpen(!open)},
+        h('span',null,seconds>=1?verb+' for '+duration(seconds):verb),h(Icon,{kind:'chevron',size:12})),
+      open && h('div',{id:region,className:'agent-worked-body'},children));
+  }
   function LiveLine({msg}) {
     const [now,setNow]=window.React.useState(Date.now());
     window.React.useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
     // Holds each label long enough to read, but fills an empty line at once.
-    const focus=taskFocus(msg),label=useSteadyLabel(focus,true) || focus;
+    // Before its first word, the app says what it is doing ("Starting Claude", "Resuming Claude session").
+    const opening=!taskFocus(msg) && !String(msg.content || '').trim() && window.VellumUI.workItems(msg).length===0
+      ? (msg.activity || []).filter(item=>item && item.type==='engine_status').at(-1) : null;
+    const focus=taskFocus(msg) || opening?.label || '',label=useSteadyLabel(focus,true) || focus;
     const started=time(msg.trace?.startedAt), elapsed=started===null?0:(now-started)/1000;
-    return h('div',{className:'agent-live-line',role:'status','aria-live':'polite','aria-label':label || 'Working'},
-      h('span',{className:'agent-steps-dot','aria-hidden':true}),
+    const Logo=window.VellumUI.ModelLogo;
+    return h('div',{className:'agent-live-line'+(opening?' is-opening':''),role:'status','aria-live':'polite','aria-label':label || 'Working'},
+      opening && Logo ? h('span',{className:'agent-live-logo','aria-hidden':true},h(Logo,{model:{id:opening.metadata?.model || ''}})) : h('span',{className:'agent-steps-dot','aria-hidden':true}),
       label && h('span',{key:label,className:'agent-steps-label agent-shimmer','data-text':label},label),
       label && elapsed>=1 && h('span',{className:'agent-steps-meta'},duration(elapsed)));
   }
@@ -684,13 +735,39 @@
     // and the steps it took in between, each run of steps folded to one line.
     const segments=replySegments(msg,prefs);
     const lastText=segments.findLastIndex(segment=>segment.kind==='text');
-    const body=segments.map((segment,index)=>{
+    let body=segments.map((segment,index)=>{
       if(segment.kind==='text')return textBlock(reveal.text.slice(segment.from,segment.to),'text-'+segment.from,reveal.animated && index===lastText);
       const key=segment.kind+'-'+segment.items[0].id;
       if(segment.kind==='thought')return h(ThoughtProcess,{key,msg,items:segment.items});
       if(segment.kind==='plan')return h(TaskPlan,{key,msg});
+      if(segment.kind==='steer')return h('div',{key,className:'agent-steer'},
+        h('span',{className:'agent-steer-label'},h('svg',{width:12,height:12,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:'M15 14l5-5-5-5'}),h('path',{d:'M20 9H9.5A5.5 5.5 0 0 0 4 14.5V20'})),'Steer'),
+        h('div',{className:'agent-steer-bubble'},segment.items[0].text));
       return h(StepGroup,{key,items:segment.items,live,previews,onPreview:setViewer});
     });
+    // Done: the work folds, as in T3 Code. Each stretch before a message you sent mid-reply
+    // folds whole under "Worked for …"; the last folds up to its answer, "Continued for …" after a steer.
+    if(!live){
+      const cuts=segments.map((segment,index)=>segment.kind==='steer'?index:-1).filter(index=>index>=0);
+      const steerAt=index=>time(segments[index].items[0].at);
+      const spans=[],folded=[];
+      let from=0;
+      for(const cut of [...cuts,segments.length]){spans.push([from,cut]);from=cut+1;}
+      spans.forEach(([start,end],n)=>{
+        const final=n===spans.length-1;
+        const kinds=segments.slice(start,end);
+        const lastWords=kinds.findLastIndex(segment=>segment.kind==='text');
+        const answer=final?(lastWords<0?kinds.length:kinds.slice(0,lastWords+1).findLastIndex(segment=>segment.kind!=='text')+1):kinds.length;
+        const began=n===0?time(msg.trace?.startedAt):steerAt(cuts[n-1]);
+        const ended=final?time(msg.trace?.completedAt):steerAt(cuts[n]);
+        const seconds=n===0 && final?undefined:(began!==null && ended!==null && ended>began?(ended-began)/1000:0);
+        if(answer>0 && kinds.slice(0,answer).some(segment=>segment.kind!=='text'))
+          folded.push(h(WorkedFor,{key:'worked-'+n,msg,seconds,continued:n>0},body.slice(start,start+answer)),...body.slice(start+answer,end));
+        else folded.push(...body.slice(start,end));
+        if(!final)folded.push(body[end]);
+      });
+      body=folded;
+    }
     // The live line shows only when nothing else on screen is visibly moving.
     const last=segments.at(-1);
     const moving=live && last && (last.kind==='steps' && last.items.some(item=>!terminal(item.status))

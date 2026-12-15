@@ -6145,6 +6145,7 @@ class _AccountReply:
         self.parts: list[str] = []
         self.tool_names = list(tools)
         self.failed = False
+        self.steered: list[str] = []  # messages the user sent mid-reply that the app read
 
     @property
     def answer(self) -> str:
@@ -6191,6 +6192,15 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
         if event.kind == "notice":
             notices.append(event.text)
             yield activity("background_task_completed", "Background work finished", detail=event.text, status="completed", item_id=_stream_id("bg"), name="background_task")
+            continue
+        if event.kind == "steer":
+            # A message the user sent while this reply ran, now read by the app: it shows as theirs, mid-reply.
+            reply.steered.append(str(event.tool.get("text") or ""))
+            yield _sse("steer.accepted", {"thread_id": thread_id, "response_id": response_id, "steers": [event.tool]})
+            continue
+        if event.kind == "status":
+            # What the app is doing before its first word ("Starting Claude"): the live line shows it with the app's mark.
+            yield activity("engine_status", event.text, status="in_progress", item_id="engine-status", name="engine_status", metadata={"model": model})
             continue
         if event.kind == "usage":
             # The agent's own window and how full it is: the context meter shows it, as for Vellum's own model.
@@ -6302,10 +6312,16 @@ async def _account_turn_events(*, message: str, shown_message: str, thread_id: s
             return
         saved = True
         try:
-            await _checkpoint_specialist_exchange(shown_message, reply.answer, thread_id, model)
+            # What the user added mid-reply stays in the chat's history with what they first asked.
+            asked = "\n\n".join([shown_message, *[text for text in reply.steered if text.strip()]])
+            await _checkpoint_specialist_exchange(asked, reply.answer, thread_id, model)
         except Exception:  # noqa: BLE001 - the app has the conversation; Vellum's copy is best effort
             _LOGGER.warning("Couldn't save a provider's turn to the chat history.")
 
+    # Say at once what the app is doing (T3 Code's "Starting Claude"), not a bare dot while it opens.
+    starting = turns.startup(model, thread_id)
+    if starting:
+        yield activity("engine_status", starting, status="in_progress", item_id="engine-status", name="engine_status", metadata={"model": model})
     try:
         prompt, images, history = await _account_prompt(message, thread_id, model, attachments)
     except DisclosureBlocked as exc:
@@ -6314,7 +6330,7 @@ async def _account_turn_events(*, message: str, shown_message: str, thread_id: s
         yield _sse("error", {"error": reason})
         return
 
-    async with _agent_turns.hold(thread_id):
+    async with _agent_turns.hold(thread_id), _steering_turn(thread_id):
         try:
             # An app kept open between replies keeps one tools address for all of them.
             with tools_session(thread_id, model, keep=turns.hold_key(model, thread_id)) as mcp:

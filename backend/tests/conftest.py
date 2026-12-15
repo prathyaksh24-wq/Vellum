@@ -216,3 +216,14 @@ def isolated_handoffs():
     yield
     handoffs._agent_models, handoffs._free_models, handoffs.DB_PATH, handoffs.SKILLS_ROOT = previous
     handoffs.forget_choices()
+
+
+@pytest.fixture(autouse=True)
+def _own_permission_mode(tmp_path_factory):
+    """Each test starts in "Ask for approval", whatever mode the user's own data/terminal-approval.json holds."""
+    import agent.terminal.approval as approval
+
+    own, real = tmp_path_factory.mktemp("approval") / "terminal-approval.json", approval._path
+    approval._path = lambda: own
+    yield
+    approval._path = real

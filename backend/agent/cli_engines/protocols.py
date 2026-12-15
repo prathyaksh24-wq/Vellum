@@ -56,6 +56,8 @@ class Turn:
     hold: str = ""  # keep the app open after this reply under this key (one per account and chat)
     folders: tuple[str, ...] = ()  # folders the user added to the chat besides its own
     question: Question | None = None  # asks the user in their chat, with the options as buttons
+    steers: Callable[[], list[dict[str, str]]] | None = None  # takes what the user sent while this reply runs ({id, text})
+    leftover: list[dict[str, str]] = field(default_factory=list)  # steers that couldn't join the running reply
 
     def allows(self, kind: str) -> bool:
         return self.access == "full" or kind == "read" or (self.access == "auto" and kind == "edit")
@@ -404,6 +406,27 @@ def _claude_spawn(turn: Turn) -> tuple[LineProcess, contextlib.ExitStack]:
         raise
 
 
+_STEER_SLICE = 0.5
+
+
+async def _receive(get: Callable[[float], Awaitable[Any]], timeout: float, turn: Turn | None) -> tuple[list[dict[str, str]], Any]:
+    """The app's next message, or, first, anything the user sent meanwhile (steers): ([steers], None) or ([], message).
+    Raises TimeoutError after ``timeout`` with neither."""
+    if turn is None or turn.steers is None:
+        return [], await get(timeout)
+    waited = 0.0
+    while True:
+        taken = turn.steers()
+        if taken:
+            return taken, None
+        try:
+            return [], await get(min(_STEER_SLICE, max(0.01, timeout - waited)))
+        except TimeoutError:
+            waited += _STEER_SLICE
+            if waited >= timeout:
+                raise
+
+
 async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
     signature = _claude_signature(turn)
     held = await _take(turn, "claude", signature)
@@ -429,14 +452,22 @@ async def claude_turn(turn: Turn) -> AsyncIterator[Event]:
 async def _claude_events(held: _Held, turn: Turn, *, wake: bool = False) -> AsyncIterator[Event]:
     process = held.process
     paragraphs, block, streamed, plan, editing = _Paragraphs(), 0, False, ClaudePlan(), {}
-    started, commands, last_usage, drafting = not wake, {}, {}, {}
+    started, commands, last_usage, drafting, steered = not wake, {}, {}, {}, False
     while True:
         try:
-            message = await process.receive(IDLE_SECONDS if started else WAKE_START_SECONDS)
+            taken, message = await _receive(process.receive, IDLE_SECONDS if started else WAKE_START_SECONDS, turn if started else None)
         except TimeoutError:
             if started:
                 raise
             return  # only a notice, and no reply came of it
+        if taken:
+            # What the user sent while Claude works joins the running session, as typing into Claude Code does.
+            for steer in taken:
+                await process.send({"type": "user", "session_id": "", "parent_tool_use_id": None,
+                                    "message": {"role": "user", "content": [{"type": "text", "text": steer["text"]}]}})
+                yield ("steer", steer)
+            steered = True
+            continue
         if message is None:
             raise AppGone(process.last_error() or "Claude Code closed before finishing.")
         kind = message.get("type")
@@ -536,6 +567,18 @@ async def _claude_events(held: _Held, turn: Turn, *, wake: bool = False) -> Asyn
             if message.get("is_error") or message.get("subtype") not in (None, "success"):
                 reasons = message.get("errors") or []
                 yield ("error", str(message.get("result") or (reasons[0] if reasons else "") or "Claude Code stopped with an error."))
+                return
+            if steered:
+                # Claude may answer a message sent mid-reply as a reply of its own, right after this one.
+                steered = False
+                try:
+                    after = await process.receive(4.0)
+                except TimeoutError:
+                    return
+                if after is None:
+                    return
+                process.unget(after)
+                continue
             return
 
 
@@ -748,11 +791,22 @@ async def _codex_events(held: _Held, turn: Turn, *, wake: bool = False) -> Async
     in_turn = not wake
     while True:
         try:
-            message = await peer.incoming(IDLE_SECONDS if in_turn else WAKE_START_SECONDS)
+            taken, message = await _receive(peer.incoming, IDLE_SECONDS if in_turn else WAKE_START_SECONDS, turn if in_turn else None)
         except TimeoutError:
             if in_turn:
                 raise
             return  # nothing more came of it
+        if taken:
+            # Codex's own turn/steer: the running reply reads it at its next step.
+            for steer in taken:
+                try:
+                    await peer.call("turn/steer", {"threadId": thread, "expectedTurnId": held.extra.get("turn_id") or "",
+                                                   "input": [{"type": "text", "text": steer["text"], "text_elements": []}]})
+                except RpcError:
+                    turn.leftover.append(steer)  # it couldn't join this reply: it goes as the next one
+                    continue
+                yield ("steer", steer)
+            continue
         if message is None:
             raise AppGone(peer.process.last_error() or "Codex closed before finishing.")
         method, params = str(message["method"]), message.get("params") or {}
