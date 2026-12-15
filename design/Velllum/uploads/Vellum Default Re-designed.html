@@ -11432,6 +11432,8 @@ const App = ({setupHandoff = null} = {}) => {
   const refreshBrowser = async () => {
     const status = await API.browser.status();
     setBrowserState(status);
+    // After a reload, learn again which chats have tabs open, so each chat shows only its own browser.
+    if (status.chats?.length) setBrowserChats(chats => status.chats.every(chat => chats.has(chat)) ? chats : new Set([...chats, ...status.chats]));
     const presentation = status.session_id + ':' + (status.presentation_revision || 0);
     if (browserSeenSession.current === null) {
       browserSeenSession.current = status.running && status.presentation_requested !== false ? presentation : '';

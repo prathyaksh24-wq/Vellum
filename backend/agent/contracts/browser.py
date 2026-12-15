@@ -260,6 +260,8 @@ class BrowserStatus(BaseModel):
     session_id: str = ""
     active_tab_id: str = ""
     tabs: list[BrowserTab] = Field(default_factory=list)
+    # The chats that have tabs open, so a reloaded window knows which chats the browser belongs to.
+    chats: list[str] = Field(default_factory=list)
     downloads: list[BrowserDownload] = Field(default_factory=list)
     activity: str = ""
     pointer: BrowserPointer | None = None

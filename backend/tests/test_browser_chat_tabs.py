@@ -169,3 +169,93 @@ def test_looking_at_a_chat_brings_its_tab_to_the_front_without_taking_control(mo
     asyncio.run(run())
     assert browser.active_page.url == "https://youtube.com"
     assert browser.control == "agent"
+
+
+def _reads(monkeypatch):
+    """Reading a page gives each tab its own @e1, so a step can tell which tab's read it is using."""
+    ran = _steps(monkeypatch)
+    real_snapshot = DedicatedBrowser.snapshot
+
+    async def collect(_full):
+        key = browser._key_of(browser.active_page)
+        return f"page {key}", {"e1": f"control in {key}"}, {"e1": {"tab": key}}
+
+    async def owned(params):
+        page = browser.active_page
+        if params.get("action") == "navigate":
+            page.url = params["url"]
+        if params.get("action") == "snapshot":
+            await real_snapshot(browser)
+        ran.append((params.get("action"), browser._key_of(page), browser._refs.get("e1")))
+        return "ok"
+
+    monkeypatch.setattr(browser, "_collect_snapshot", collect)
+    monkeypatch.setattr(browser, "_tool_owned", owned)
+    return ran
+
+
+def test_a_chats_page_read_survives_another_chat_working_meanwhile(monkeypatch):
+    _browser()
+    ran = _reads(monkeypatch)
+
+    async def run():
+        await browser.tool({"action": "navigate", "url": "https://youtube.com", "owner": "A"})
+        await browser.tool({"action": "snapshot", "owner": "A"})
+        await browser.tool({"action": "navigate", "url": "https://open.spotify.com", "owner": "B"})
+        await browser.tool({"action": "snapshot", "owner": "B"})
+        await browser.tool({"action": "click", "ref": "e1", "owner": "A"})
+
+    asyncio.run(run())
+    a_tab = ran[0][1]
+    # A clicks with the refs from its own read, not B's, and without reading the page again.
+    assert ran[-1] == ("click", a_tab, f"control in {a_tab}")
+    assert browser._refs_restored
+
+
+def test_a_tabs_own_navigation_drops_its_saved_read(monkeypatch):
+    _browser()
+    ran = _reads(monkeypatch)
+
+    async def run():
+        await browser.tool({"action": "navigate", "url": "https://youtube.com", "owner": "A"})
+        await browser.tool({"action": "snapshot", "owner": "A"})
+        await browser.tool({"action": "navigate", "url": "https://open.spotify.com", "owner": "B"})
+        page = browser._pages[ran[0][1]]
+        browser._frame_navigated(page, page.main_frame)  # A's page moved while B was in front.
+        await browser.tool({"action": "click", "ref": "e1", "owner": "A"})
+
+    Page.main_frame = object()
+    try:
+        asyncio.run(run())
+    finally:
+        del Page.main_frame
+    assert ran[-1][2] is None  # No stale refs: A has to read its page again.
+
+
+def test_another_chat_closing_its_tabs_keeps_the_read_of_the_page_in_front(monkeypatch):
+    _browser()
+    ran = _reads(monkeypatch)
+
+    async def run():
+        await browser.tool({"action": "navigate", "url": "https://open.spotify.com", "owner": "B"})
+        await browser.tool({"action": "navigate", "url": "https://youtube.com", "owner": "A"})
+        await browser.tool({"action": "snapshot", "owner": "A"})
+        snapshot = browser.snapshot_id
+        await browser.finish_owner_turn("B", keep=False, close_browser=False)
+        return snapshot
+
+    snapshot = asyncio.run(run())
+    assert browser._refs.get("e1") == f"control in {ran[1][1]}"
+    assert browser.snapshot_id == snapshot
+
+
+def test_status_lists_the_chats_that_have_tabs(monkeypatch):
+    _browser()
+    _steps(monkeypatch)
+
+    async def run():
+        await browser.tool({"action": "navigate", "url": "https://youtube.com", "owner": "A"})
+        await browser.tool({"action": "navigate", "url": "https://open.spotify.com", "owner": "B"})
+        return await browser.status()
+
+    assert asyncio.run(run()).chats == ["A", "B"]

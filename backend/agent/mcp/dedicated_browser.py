@@ -216,6 +216,10 @@ class DedicatedBrowser(BrowserSettingsMixin):
         self._refs: dict[str, Any] = {}
         self._ref_signatures: dict[str, dict] = {}
         self.snapshot_id = ""
+        # Each tab's last read (refs, signatures, snapshot id, digest), so a chat's @refs survive another chat
+        # working in another tab meanwhile. A tab's own navigation drops its entry.
+        self._page_refs: dict[str, tuple] = {}
+        self._refs_restored = False
         self._snapshot_digest = ""
         self._downloads: dict[str, BrowserDownload] = {}
         self._paths: dict[str, Path] = {}
@@ -517,6 +521,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
             self._remember_address(getattr(page, "url", ""), visited=True)
             self._tab_titles.pop(id(page), None)
             self._title_checked.pop(id(page), None)
+            self._page_refs.pop(self._key_of(page), None)
         if page is self.active_page:
             # Background loads must not stale clicks on the visible page. Child
             # frames invalidate agent observations, while their changed pixels
@@ -554,9 +559,16 @@ class DedicatedBrowser(BrowserSettingsMixin):
             title_task.cancel()
         self._pages = {key: value for key, value in self._pages.items() if value is not page}
         self._owners = {key: owner for key, owner in self._owners.items() if key in self._pages}
+        self._page_refs = {key: value for key, value in self._page_refs.items() if key in self._pages}
         if self.active_page is page:
             self.active_page = next(iter(self._pages.values()), None)
-        self._invalidate(view_changed=was_active)
+            self._invalidate(view_changed=was_active)
+        else:
+            # Another tab closed (say, another chat's at the end of its reply): the page in front is unchanged,
+            # so the read of it stays good.
+            kept = (self._refs, self._ref_signatures, self.snapshot_id, self._refs_restored)
+            self._invalidate(view_changed=False)
+            self._refs, self._ref_signatures, self.snapshot_id, self._refs_restored = kept
 
     def _invalidate(self, *, view_changed: bool = True) -> None:
         if view_changed:
@@ -570,11 +582,24 @@ class DedicatedBrowser(BrowserSettingsMixin):
                 })
             else:
                 self._pointer = None
+        self._page_refs.pop(self._page_id(), None)
         self._refs = {}
         self._ref_signatures = {}
         self.snapshot_id = ""
+        self._refs_restored = False
+
+    def _show_tab(self, key: str) -> None:
+        """Bring a tab to the front, with the refs from its last read if the page has not moved since."""
+        saved = self._page_refs.get(key)
+        self.active_page = self._pages[key]
+        self._invalidate()
+        if saved:
+            self._refs, self._ref_signatures, self.snapshot_id, self._snapshot_digest = saved
+            self._page_refs[key] = saved
+            self._refs_restored = True
 
     def _forget_owners(self) -> None:
+        self._page_refs.clear()
         self._owners.clear()
         self._owner_last.clear()
         self._turn_tabs.clear()
@@ -615,8 +640,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
         last = self._owner_last.get(owner, "")
         choice = last if last in mine else (mine[-1] if mine else "")
         if choice:
-            self.active_page = self._pages[choice]
-            self._invalidate()
+            self._show_tab(choice)
         elif action == "navigate":
             await self._new_owned_page(owner)
         elif action == "tabs":
@@ -845,9 +869,8 @@ class DedicatedBrowser(BrowserSettingsMixin):
                 # The page in front is another chat's: show this chat's instead. Who is in control stays the same;
                 # the other chat's next step goes back to its own tab.
                 last = self._owner_last.get(self._view_chat, "")
-                self.active_page = self._pages[last if last in visible else visible[-1]]
                 self._view_id = ""
-                self._invalidate()
+                self._show_tab(last if last in visible else visible[-1])
         if owner is None:
             owner = self._call_owner or ("" if agent else self._view_chat)
         if agent:
@@ -923,6 +946,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
             presentation_requested=self.presentation_requested,
             presentation_revision=self.presentation_revision,
             control=self.control, session_id=self.session_id, active_tab_id=shown_id, tabs=tabs,
+            chats=sorted({chat for key, chat in self._owners.items() if chat and key in self._pages}),
             downloads=list(self._downloads.values())[-50:], activity=self.activity, snapshot_id=self.snapshot_id,
             pointer=self._pointer if self.control == "agent" and self._pointer and self._pointer.tab_id == self._page_id() else None,
             viewport_width=self._viewport["width"], viewport_height=self._viewport["height"],
@@ -1291,6 +1315,9 @@ class DedicatedBrowser(BrowserSettingsMixin):
         self._ref_signatures = signatures
         self.snapshot_id = uuid4().hex
         self._snapshot_digest = hashlib.sha256(observation.encode()).hexdigest() if full else ""
+        self._refs_restored = False
+        if self._page_id():
+            self._page_refs[self._page_id()] = (refs, signatures, self.snapshot_id, self._snapshot_digest)
         return observation
 
     async def verify_snapshot(self) -> None:
@@ -1539,6 +1566,9 @@ class DedicatedBrowser(BrowserSettingsMixin):
             target = self._refs.get(ref)
             if target is None:
                 raise BrowserSessionError("Refresh browser_snapshot and use a current element reference.")
+            if self._refs_restored:
+                # A read from before this chat stepped away from the tab: make sure the control is still there.
+                await self.verify_routine_target({"action": action, "ref": ref})
             if action == "click":
                 # Geometry is already snapshot-bound. Playwright's animation
                 # stability wait can stall hidden native windows for seconds.

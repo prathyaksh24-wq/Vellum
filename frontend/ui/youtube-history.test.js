@@ -23,7 +23,7 @@ async function mount(dispatch) {
 }
 
 // The page's browser code also tracks which chat owns the browser; these tests run it outside any chat.
-const chatless = 'const browserPanelShown={current:false},setBrowserOwner=()=>{},browserTaskChat={current:null},activeChatRef={current:null};';
+const chatless = 'const browserPanelShown={current:false},setBrowserOwner=()=>{},browserTaskChat={current:null},activeChatRef={current:null},setBrowserChats=()=>{};';
 
 test('refresh dispatches the typed action and displays receipt-backed fresh coverage', async()=> {
   const dispatch = vi.fn(async()=>({status:'applied', result:{history:{total:18, account_id:'a', refreshed_at:'2026-10-07T10:00:00Z'}}}));
@@ -132,4 +132,16 @@ test.each([false,true])('sidebar opens explicitly and a dismissal cancels a pend
   // A dismissal during setup must not launch the browser session.
   if (cancelled) expect(control).not.toHaveBeenCalled();
   else expect(control).toHaveBeenCalledWith({operation:'open'},{invocation_conversation_id:'chat'});
+});
+
+test('a reloaded window learns which chats have browser tabs open', async()=> {
+  const html = readFileSync(resolve('../design/Velllum/uploads/Vellum Default Re-designed.html'), 'utf8');
+  const body = html.match(/const refreshBrowser = async \(\) => \{([\s\S]*?)\n  \};/)[1];
+  let owners = new Set(['chat-a']);
+  const setChats = update => { owners = update(owners); };
+  const refresh = Function('API','setBrowserState','browserSeenSession','setBrowserFloat','browserSuppressed','setBrowserChats',
+    'const browserPanelShown={current:false},setBrowserOwner=()=>{},browserTaskChat={current:null},activeChatRef={current:null};return async()=>{' + body + '}')(
+    {browser:{status:async()=>({running:true,session_id:'s',chats:['chat-a','chat-b']})}}, vi.fn(), {current:null}, vi.fn(), {current:false}, setChats);
+  await refresh();
+  expect([...owners]).toEqual(['chat-a','chat-b']);
 });
