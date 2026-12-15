@@ -23,7 +23,7 @@ def run_sync() -> dict[str, int]:
             result = registry.invoke(
                 "discord.messages",
                 {"channel_id": channel_id, "limit": 100},
-                agent_name="DiscordAgent",
+                agent_name="VellumAgent",
             )
         except Exception as exc:  # noqa: BLE001 - one channel cannot stop the remaining sync
             logger.warning("[DISCORD] Channel sync failed for %s: %s", channel_id, type(exc).__name__)

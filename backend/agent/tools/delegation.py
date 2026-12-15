@@ -125,7 +125,7 @@ def _music_operations(response) -> set[str]:
     return {str(plan.get("operation")) for plan in plans if isinstance(plan, dict) and plan.get("operation")}
 
 
-_CONNECTOR_AGENTS = {"CalendarAgent", "DiscordAgent", "XAgent", "MusicAgent"}
+_CONNECTOR_AGENTS = {"CalendarAgent", "XAgent", "MusicAgent"}
 
 
 def applies_without_asking(response) -> bool:

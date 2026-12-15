@@ -602,7 +602,7 @@
         const rect = screenRef.current.getBoundingClientRect();
         if (rect.width < 240 || rect.height < 160) return;
         const size = api.viewport(rect);
-        const identity = size.width + ':' + size.height;
+        const identity = size.width + ':' + size.height + ':' + (size.scale || 1);
         if (last === identity) return;
         last = identity;
         command('resize', {...size, tab_id:state.active_tab_id});

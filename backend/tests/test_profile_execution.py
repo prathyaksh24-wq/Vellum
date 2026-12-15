@@ -86,7 +86,7 @@ def test_handoff_keeps_provenance_and_excludes_unrelated_memory(tmp_path):
     assert "Unrelated" not in str(packet)
 
 
-@pytest.mark.parametrize("source,recipient", [("CalendarAgent","XAgent"),("DiscordAgent","BooksAgent")])
+@pytest.mark.parametrize("source,recipient", [("CalendarAgent","XAgent"),("CalendarAgent","BooksAgent")])
 def test_private_summary_only_agents_cannot_export_packets(tmp_path,source,recipient):
     runtime,_=build_runtime(tmp_path)
     profiles=builtin_profiles()

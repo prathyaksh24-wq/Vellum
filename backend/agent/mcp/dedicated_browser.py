@@ -202,12 +202,24 @@ class DedicatedBrowser(BrowserSettingsMixin):
         self.presentation_requested = True
         self.presentation_revision = 0
         self._pages: dict[str, Any] = {}
+        # Each tab belongs to the chat that opened it. A chat sees its own tabs and the ones the person opened
+        # (no owner), never another chat's. _turn_tabs are the tabs a chat opened during its current reply.
+        self._owners: dict[str, str] = {}
+        self._call_owner = ""
+        self._agent_call = False
+        self._owner_last: dict[str, str] = {}
+        self._turn_tabs: dict[str, set[str]] = {}
+        self._view_chat = ""
         self._closed_tabs: list[tuple[str, str]] = []
         self._opening_background = False
         self._revision = 0
         self._refs: dict[str, Any] = {}
         self._ref_signatures: dict[str, dict] = {}
         self.snapshot_id = ""
+        # Each tab's last read (refs, signatures, snapshot id, digest), so a chat's @refs survive another chat
+        # working in another tab meanwhile. A tab's own navigation drops its entry.
+        self._page_refs: dict[str, tuple] = {}
+        self._refs_restored = False
         self._snapshot_digest = ""
         self._downloads: dict[str, BrowserDownload] = {}
         self._paths: dict[str, Path] = {}
@@ -220,6 +232,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
         self._console: list[str] = []
         self._dialog = None
         self._viewport = {"width":1280, "height":800}
+        self._scale = 1.0
         self._preview_session = None
         self._preview_identity = ""
         self._preview_frame = None
@@ -482,7 +495,12 @@ class DedicatedBrowser(BrowserSettingsMixin):
             return
         # A desktop tab keeps its own identity, so the window can name a tab this process has not seen yet.
         target = self.context.target_for_page(page) if self._native is not None and self.context is not None else ''
-        self._pages[target or uuid4().hex] = page
+        key = target or uuid4().hex
+        self._pages[key] = page
+        if self._call_owner:
+            self._owners[key] = self._call_owner
+            if self._agent_call:  # Opened by the agent for its task, not by the person in the panel.
+                self._turn_tabs.setdefault(self._call_owner, set()).add(key)
         if not isinstance(page, DesktopTab):
             self._watch_page(page)
         self.active_page = page
@@ -503,6 +521,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
             self._remember_address(getattr(page, "url", ""), visited=True)
             self._tab_titles.pop(id(page), None)
             self._title_checked.pop(id(page), None)
+            self._page_refs.pop(self._key_of(page), None)
         if page is self.active_page:
             # Background loads must not stale clicks on the visible page. Child
             # frames invalidate agent observations, while their changed pixels
@@ -513,6 +532,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
         self.context = None
         self.control = "closed"
         self._pages.clear()
+        self._forget_owners()
         self.active_page = None
         self._invalidate()
         self.activity = "Closed"
@@ -538,9 +558,17 @@ class DedicatedBrowser(BrowserSettingsMixin):
         if title_task is not None:
             title_task.cancel()
         self._pages = {key: value for key, value in self._pages.items() if value is not page}
+        self._owners = {key: owner for key, owner in self._owners.items() if key in self._pages}
+        self._page_refs = {key: value for key, value in self._page_refs.items() if key in self._pages}
         if self.active_page is page:
             self.active_page = next(iter(self._pages.values()), None)
-        self._invalidate(view_changed=was_active)
+            self._invalidate(view_changed=was_active)
+        else:
+            # Another tab closed (say, another chat's at the end of its reply): the page in front is unchanged,
+            # so the read of it stays good.
+            kept = (self._refs, self._ref_signatures, self.snapshot_id, self._refs_restored)
+            self._invalidate(view_changed=False)
+            self._refs, self._ref_signatures, self.snapshot_id, self._refs_restored = kept
 
     def _invalidate(self, *, view_changed: bool = True) -> None:
         if view_changed:
@@ -554,9 +582,89 @@ class DedicatedBrowser(BrowserSettingsMixin):
                 })
             else:
                 self._pointer = None
+        self._page_refs.pop(self._page_id(), None)
         self._refs = {}
         self._ref_signatures = {}
         self.snapshot_id = ""
+        self._refs_restored = False
+
+    def _show_tab(self, key: str) -> None:
+        """Bring a tab to the front, with the refs from its last read if the page has not moved since."""
+        saved = self._page_refs.get(key)
+        self.active_page = self._pages[key]
+        self._invalidate()
+        if saved:
+            self._refs, self._ref_signatures, self.snapshot_id, self._snapshot_digest = saved
+            self._page_refs[key] = saved
+            self._refs_restored = True
+
+    def _forget_owners(self) -> None:
+        self._page_refs.clear()
+        self._owners.clear()
+        self._owner_last.clear()
+        self._turn_tabs.clear()
+
+    def _key_of(self, page) -> str:
+        return next((key for key, value in self._pages.items() if value is page), "")
+
+    def _visible_keys(self, owner: str) -> list[str]:
+        """The tabs a chat sees: its own and the ones the person opened, never another chat's."""
+        return [key for key in self._pages if not owner or self._owners.get(key, "") in ("", owner)]
+
+    async def _new_owned_page(self, owner: str):
+        page = await self.context.new_page()
+        if page not in self._pages.values():
+            self._add_page(page)
+        key = self._key_of(page)
+        if owner and key and self._owners.get(key) != owner:
+            self._owners[key] = owner
+            self._turn_tabs.setdefault(owner, set()).add(key)
+        self.active_page = page
+        self._invalidate()
+        return page
+
+    async def _focus_owner(self, owner: str, action: str, params: dict[str, Any]) -> None:
+        """Before a chat's step: work in that chat's tab, opening one if it has none, never in another chat's."""
+        if self.context is None:
+            return
+        key = self._page_id()
+        current = self._owners.get(key, "")
+        if self.active_page is not None and key and current in ("", owner):
+            if not current and action == "navigate":
+                # The chat takes the tab it browses in. A blank one it found counts as opened for this reply.
+                self._owners[key] = owner
+                if getattr(self.active_page, "url", "about:blank") == "about:blank":
+                    self._turn_tabs.setdefault(owner, set()).add(key)
+            return
+        mine = [k for k in self._pages if self._owners.get(k) == owner]
+        last = self._owner_last.get(owner, "")
+        choice = last if last in mine else (mine[-1] if mine else "")
+        if choice:
+            self._show_tab(choice)
+        elif action == "navigate":
+            await self._new_owned_page(owner)
+        elif action == "tabs":
+            pass  # browser_tabs lists only this chat's tabs; "new" opens one for it.
+        else:
+            raise BrowserSessionError("This chat has no open tab yet. Use browser_navigate to open one.")
+
+    async def finish_owner_turn(self, owner: str, *, keep: bool, close_browser: bool) -> bool:
+        """At the end of a chat's reply: close the tabs it opened for the task, or the whole browser when it
+        opened it and nothing else is open in it. Tabs it was asked to keep stay."""
+        opened = self._turn_tabs.pop(owner, set())
+        if keep or self.context is None:
+            return False
+        others = [key for key, page in self._pages.items()
+                  if key not in opened and getattr(page, "url", "about:blank") != "about:blank"]
+        if close_browser and not others:
+            await self.close()
+            return True
+        for key in opened:
+            page = self._pages.get(key)
+            if page is not None and not page.is_closed():
+                await self._cancel_tab_load(page)
+                await self._close_tab(page)
+        return False
 
     def _page_id(self) -> str:
         return next((key for key, page in self._pages.items() if page is self.active_page), "")
@@ -751,8 +859,20 @@ class DedicatedBrowser(BrowserSettingsMixin):
             stale.unlink(missing_ok=True)
         return {"id": identity, "url": url[:4096], "title": str(title)[:300], "image": f"/api/browser/step-previews/{identity}.jpg"}
 
-    async def status(self, *, agent: bool = False) -> BrowserStatus:
-        """The session as the person sees it, or as the agent does: each may be on a different tab."""
+    async def status(self, *, agent: bool = False, owner: str | None = None, viewer: bool = False) -> BrowserStatus:
+        """The session as the person sees it, or as the agent does: each may be on a different tab.
+        Only one chat's tabs (and the person's own) are listed: the given chat, else the one working or on screen."""
+        if viewer:
+            self._view_chat = owner or ""
+            visible = self._visible_keys(self._view_chat)
+            if self._view_chat and self.context is not None and visible and self._page_id() not in visible:
+                # The page in front is another chat's: show this chat's instead. Who is in control stays the same;
+                # the other chat's next step goes back to its own tab.
+                last = self._owner_last.get(self._view_chat, "")
+                self._view_id = ""
+                self._show_tab(last if last in visible else visible[-1])
+        if owner is None:
+            owner = self._call_owner or ("" if agent else self._view_chat)
         if agent:
             self._agent_at = time.monotonic()
         shown_page = self.active_page
@@ -792,7 +912,14 @@ class DedicatedBrowser(BrowserSettingsMixin):
             shown_page = self.active_page
         shown_id = next((key for key, page in self._pages.items() if page is shown_page), '')
         tabs = []
-        for index, (key, page) in enumerate(self._pages.items()):
+        visible = set(self._visible_keys(owner))
+        if shown_id not in visible:
+            shown_id = ''
+        index = -1
+        for key, page in self._pages.items():
+            if key not in visible:
+                continue
+            index += 1
             if not page.is_closed():
                 title = "New tab"
                 if page.url != "about:blank" and id(page) not in self._tab_loads:
@@ -819,6 +946,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
             presentation_requested=self.presentation_requested,
             presentation_revision=self.presentation_revision,
             control=self.control, session_id=self.session_id, active_tab_id=shown_id, tabs=tabs,
+            chats=sorted({chat for key, chat in self._owners.items() if chat and key in self._pages}),
             downloads=list(self._downloads.values())[-50:], activity=self.activity, snapshot_id=self.snapshot_id,
             pointer=self._pointer if self.control == "agent" and self._pointer and self._pointer.tab_id == self._page_id() else None,
             viewport_width=self._viewport["width"], viewport_height=self._viewport["height"],
@@ -868,14 +996,22 @@ class DedicatedBrowser(BrowserSettingsMixin):
                 task.add_done_callback(self._tasks.discard)
             session.on("Page.screencastFrame", receive)
             try:
-                await session.send("Page.startScreencast", {"format":"jpeg", "quality":85,
-                    "maxWidth":viewport["width"], "maxHeight":viewport["height"], "everyNthFrame":1})
+                # Frames at the screen's real pixels (not CSS pixels stretched up), so text stays crisp.
+                if self._scale > 1:
+                    # Held by this session for as long as the live view runs; the page's layout size is unchanged.
+                    try:
+                        await session.send("Emulation.setDeviceMetricsOverride", {"width":viewport["width"],
+                            "height":viewport["height"], "deviceScaleFactor":self._scale, "mobile":False})
+                    except Exception:
+                        pass
+                await session.send("Page.startScreencast", {"format":"jpeg", "quality":92,
+                    "maxWidth":round(viewport["width"]*self._scale), "maxHeight":round(viewport["height"]*self._scale), "everyNthFrame":1})
             except Exception:
                 await self._stop_preview()
                 raise BrowserSessionError("The live browser view could not start. Reopen the session.") from None
         if self._preview_frame is not None:
             return self.cached_frame()
-        raw = await page.screenshot(type="jpeg", quality=75, timeout=5000)
+        raw = await page.screenshot(type="jpeg", quality=90, timeout=5000)
         if identity != self._frame_id():
             raise BrowserSessionError("The page changed. Refresh the browser view.")
         frame = BrowserFrame(frame_id=identity, tab_id=self._page_id(), **self._viewport,
@@ -956,6 +1092,15 @@ class DedicatedBrowser(BrowserSettingsMixin):
         return await self.status()
 
     async def _ui_control(self, request: BrowserControl) -> BrowserStatus:
+        if request.chat and not self._call_owner:
+            self._call_owner = request.chat
+            try:
+                return await self._ui_control_for_chat(request)
+            finally:
+                self._call_owner = ""
+        return await self._ui_control_for_chat(request)
+
+    async def _ui_control_for_chat(self, request: BrowserControl) -> BrowserStatus:
         operation = request.operation
         if operation == "preferences":
             self._update_preferences(request)
@@ -1002,7 +1147,7 @@ class DedicatedBrowser(BrowserSettingsMixin):
             await self.close()
         elif operation in {"pause", "take_over", "resume"}:
             if operation == "resume" and not self._browser_preferences().agent_enabled:
-                raise BrowserSessionError("Enable BrowserAgent in Settings before resuming it.")
+                raise BrowserSessionError("Turn on Browser control in Settings before resuming it.")
             if self.context is None:
                 raise BrowserSessionError("Open the browser first.")
             if operation == "take_over" and request.frame_id and request.frame_id != self._frame_id():
@@ -1050,10 +1195,12 @@ class DedicatedBrowser(BrowserSettingsMixin):
             if page is None or not request.tab_id or request.tab_id != self._page_id():
                 raise BrowserSessionError("The active tab changed. Resize the current browser view.")
             viewport = {"width":request.width, "height":request.height}
-            if viewport != self._viewport:
+            scale = round(min(max(float(request.scale or 1), 1.0), 3.0), 2)
+            if viewport != self._viewport or scale != self._scale:
                 if self._native is None:
                     await page.set_viewport_size(viewport)
                 self._viewport = viewport
+                self._scale = scale
                 self._invalidate()
         elif operation == "hover":
             page = self.active_page
@@ -1168,13 +1315,16 @@ class DedicatedBrowser(BrowserSettingsMixin):
         self._ref_signatures = signatures
         self.snapshot_id = uuid4().hex
         self._snapshot_digest = hashlib.sha256(observation.encode()).hexdigest() if full else ""
+        self._refs_restored = False
+        if self._page_id():
+            self._page_refs[self._page_id()] = (refs, signatures, self.snapshot_id, self._snapshot_digest)
         return observation
 
     async def verify_snapshot(self) -> None:
         observation, _refs, _signatures = await asyncio.wait_for(self._collect_snapshot(True), timeout=20)
         if not self._snapshot_digest or hashlib.sha256(observation.encode()).hexdigest() != self._snapshot_digest:
             self._invalidate()
-            raise BrowserSessionError("The page content changed since the interaction was prepared. Ask BrowserAgent to review it again.")
+            raise BrowserSessionError("The page content changed since the interaction was prepared. Read the page again.")
 
     async def verify_routine_target(self, params: dict) -> None:
         ref = str(params.get('ref','')).lstrip('@')
@@ -1255,6 +1405,8 @@ class DedicatedBrowser(BrowserSettingsMixin):
             info = await target.evaluate(script)
         else:
             info = await self.active_page.evaluate("() => ("+script+")(document.activeElement)")
+        if not isinstance(info, dict):
+            return False
         return bool(info.get('secret') or info.get('type') in {'password','file'} or re.search(
             r'\b(?:purchase|buy|checkout|pay|payment|delete|remove account|send|publish|post|upload|password|sign in|log in|sign out|log out|unsubscribe|subscribe|transfer|confirm order)\b',
             info.get('label',''), re.I))
@@ -1342,13 +1494,21 @@ class DedicatedBrowser(BrowserSettingsMixin):
             self._take_agent_turn()
             await self.attach_automation()
             await self._native.call('activity', active=True)
+        params = dict(params)
+        owner = str(params.pop("owner", "") or "")
         before = self._page_id()
+        self._call_owner, self._agent_call = owner, True
         try:
+            if owner:
+                await self._focus_owner(owner, str(params.get("action") or "snapshot").lower(), params)
             return await self._tool_owned(params)
         finally:
+            self._call_owner, self._agent_call = "", False
             self._agent_at = time.monotonic()
-            if self._page_id() != before:
-                self._view_id = ''  # The agent moved to another tab: show it.
+            if owner and self._page_id():
+                self._owner_last[owner] = self._page_id()
+            if self._page_id() != before and (not owner or not self._view_chat or owner == self._view_chat):
+                self._view_id = ''  # The agent moved to another tab: show it, when the person is looking at this chat.
             if self._native is not None:
                 await self._native.call('activity', active=False)
 
@@ -1356,40 +1516,47 @@ class DedicatedBrowser(BrowserSettingsMixin):
         self.presentation_requested = True
         action = str(params.get("action") or "snapshot").lower()
         if not self._browser_preferences().agent_enabled:
-            raise BrowserSessionError("BrowserAgent is disabled in Browser settings.")
+            raise BrowserSessionError("Browser control is off in Settings > Browser. Ask the user to turn it on.")
         if action in {"vision", "screenshot", "take_screenshot"} and self._browser_preferences().agent_screenshots == "block":
-            raise BrowserSessionError("Page screenshots are disabled for BrowserAgent.")
+            raise BrowserSessionError("Page screenshots are turned off in Browser settings.")
         target_url = params.get("url") or getattr(self.active_page, "url", "about:blank")
         policy = self.agent_policy(target_url)
         parsed = urlsplit(target_url)
         origin = site_origin(parsed.scheme + "://" + parsed.netloc) if target_url != "about:blank" else "about:blank"
+        confirmed = bool(params.get("confirm"))  # the user said yes in chat to this step
+        if action != "close" and policy == "ask" and confirmed and origin not in self._approved_origins:
+            self._approved_origins.add(origin)
         if action != "close" and (policy == "block" or policy == "ask" and origin not in self._approved_origins):
-            raise BrowserSessionError("BrowserAgent needs browsing approval for this site in Browser settings.")
+            raise BrowserSessionError("This site needs the user's approval first. Ask them, then call again with confirm=true.")
         if self.control != "agent":
-            raise BrowserSessionError("BrowserAgent is paused in Vellum.")
+            raise BrowserSessionError("The user has taken control of the browser. Wait until they hand it back.")
         page = self.active_page
         if action == "close":
             await self.close()
             return "Dedicated browser closed."
         if action == "tabs":
             verb = str(params.get("tab_action") or "list")
+            owner = self._call_owner
             if verb == "new":
-                page = await self.context.new_page()
+                page = await self._new_owned_page(owner) if owner else await self.context.new_page()
                 if params.get("url"):
                     await self._goto(page, params["url"])
             elif verb in {"select", "close"}:
                 try:
-                    page = list(self._pages.values())[int(params.get("index", ""))]
-                except (ValueError, IndexError):
+                    page = self._pages[self._visible_keys(owner)[int(params.get("index", ""))]]
+                except (ValueError, IndexError, KeyError):
                     raise BrowserSessionError("Select a tab index from browser_tabs.") from None
                 if verb == "close":
                     await self._close_tab(page)
                 else:
                     self.active_page = page
                     self._invalidate()
-            return json.dumps([tab.model_dump() for tab in (await self.status()).tabs])
+            return json.dumps([tab.model_dump() for tab in (await self.status(owner=owner)).tabs])
         if page is None:
             raise BrowserSessionError("No open tabs. Use browser_tabs to open one.")
+        if action in {"click", "type", "press_key", "select_option"} and not confirmed and await self.sensitive_interaction(params):
+            raise BrowserSessionError("This step signs in, pays, sends, posts or deletes something. Ask the user first, "
+                                      "or let them do it in the browser, then call again with confirm=true.")
         if action == "navigate":
             await self._goto(page, params.get("url", ""))
         elif action == "snapshot":
@@ -1399,6 +1566,9 @@ class DedicatedBrowser(BrowserSettingsMixin):
             target = self._refs.get(ref)
             if target is None:
                 raise BrowserSessionError("Refresh browser_snapshot and use a current element reference.")
+            if self._refs_restored:
+                # A read from before this chat stepped away from the tab: make sure the control is still there.
+                await self.verify_routine_target({"action": action, "ref": ref})
             if action == "click":
                 # Geometry is already snapshot-bound. Playwright's animation
                 # stability wait can stall hidden native windows for seconds.

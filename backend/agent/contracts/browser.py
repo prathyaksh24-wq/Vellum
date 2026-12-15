@@ -106,6 +106,8 @@ class BrowserControl(BaseModel):
     model_config = ConfigDict(extra="forbid")
     operation: Literal["open", "close", "pause", "resume", "take_over", "navigate", "back", "forward", "reload", "new_tab", "select_tab", "close_tab", "reopen_tab", "click", "hover", "type", "press", "scroll", "show_download", "resize", "preferences", "find", "zoom", "print", "ack_downloads", "pause_download", "resume_download", "cancel_download"]
     zoom_factor: float = Field(default=1, ge=0.25, le=3)
+    # The chat the person has open: tabs opened from the panel belong to it.
+    chat: str = Field(default="", max_length=200)
     search_engine: SearchEngine | None = None
     suggestions_enabled: bool | None = None
     searxng_url: str | None = Field(default=None, max_length=4096)
@@ -125,6 +127,8 @@ class BrowserControl(BaseModel):
     delta: int = Field(default=0, ge=-2000, le=2000)
     width: int = Field(default=1280, ge=240, le=1920)
     height: int = Field(default=800, ge=160, le=1080)
+    # The screen's pixel density, so the live view is captured sharp on scaled displays.
+    scale: float = Field(default=1.0, ge=1.0, le=3.0)
 
 
 class BrowserTab(BaseModel):
@@ -256,6 +260,8 @@ class BrowserStatus(BaseModel):
     session_id: str = ""
     active_tab_id: str = ""
     tabs: list[BrowserTab] = Field(default_factory=list)
+    # The chats that have tabs open, so a reloaded window knows which chats the browser belongs to.
+    chats: list[str] = Field(default_factory=list)
     downloads: list[BrowserDownload] = Field(default_factory=list)
     activity: str = ""
     pointer: BrowserPointer | None = None

@@ -39,10 +39,11 @@ def suggestions(response: Response, q: str = Query(default="", max_length=256)):
 
 
 @router.get("/status", response_model=BrowserStatus)
-def status(response: Response):
+def status(response: Response, chat: str = Query(default="", max_length=200)):
     response.headers["Cache-Control"] = "no-store"
     try:
-        return browser_session("status")
+        # chat: the chat the person has open. Its tabs (and the person's own) are listed, not other chats'.
+        return browser_session("status", {"chat": chat} if chat else None)
     except Exception:
         raise HTTPException(503, "Browser status is unavailable. Retry shortly.") from None
 

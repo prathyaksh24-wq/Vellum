@@ -110,7 +110,7 @@
         const d=drag.current;drag.current=null;
         // Settle: from where the pointer left it into its slot.
         const from=d.el.style.transform;d.el.style.transform='';
-        if(from)d.el.animate([{transform:from,boxShadow:'0 10px 28px rgba(0,0,0,.35)'},{transform:'none',boxShadow:'0 0 0 rgba(0,0,0,0)'}],{duration:220,easing:REORDER_EASE});
+        if(from)d.el.animate([{transform:from},{transform:'none'}],{duration:220,easing:REORDER_EASE});
         setDragging(null);document.body.classList.remove('drag-reordering');
         try{localStorage.setItem('vellum-cc-'+prefKey,JSON.stringify(live.current));}catch{}
         // The release is not also a click on the item.

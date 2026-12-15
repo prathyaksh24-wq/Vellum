@@ -715,7 +715,7 @@ class DelegationRuntime:
             scoped = self.pending_action_store.get_specialist_context(parent_thread_id, profile.id) if self.pending_action_store is not None else {}
             use_handler = profile.executor == "deterministic" or (
                 profile.executor == "hybrid" and executor is not None and (
-                    action_request is not None or profile.id in {"BooksAgent", "BrowserAgent"}
+                    action_request is not None or profile.id == "BooksAgent"
                     or self.memory_orchestrator is None or any(k != "memory_handoff" for k in scoped)
                     or bool(executor.can_handle(goal))
                 )

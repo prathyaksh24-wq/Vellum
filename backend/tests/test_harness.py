@@ -305,16 +305,6 @@ def test_skill_named_tool_call_is_repaired_into_skill_view(monkeypatch):
     assert repaired.tool_calls[1]["name"] == "web_search"
 
 
-def test_a_vellum_tab_is_not_a_browser_request():
-    from agent.agents.browser import BrowserAgent
-
-    agent = BrowserAgent.__new__(BrowserAgent)
-    assert not agent.can_handle("Bring the Analytics tab out of Settings and put it in the main sidebar.")
-    assert agent.can_handle("close this tab")
-    assert agent.can_handle("show me my browser tabs")
-    assert agent.can_handle("open a new tab")
-
-
 def test_full_access_applies_without_an_approval(live_harness):
     from agent.tools.harness import plugin_manager
 
@@ -369,3 +359,13 @@ def test_asking_permission_for_a_step_the_agent_can_take_is_nudged():
     assert not graph_agent._announced_without_acting({"messages": [human, clarify]})
     offer = AIMessage(content="Here are three artists: A, B and C. Would you like me to play one?")
     assert not graph_agent._announced_without_acting({"messages": [human, offer]})
+
+
+def test_bypass_permissions_approves_without_a_card(tmp_path):
+    from agent.terminal.approval import set_mode
+
+    harness = _harness(tmp_path, [], [])
+    set_mode("full")
+    assert harness.request_approval("Run this command?", {"kind": "terminal", "command": "ls"}, timeout=0.01) == "approved"
+    # A question still waits for the user's answer.
+    assert harness.ask_question({"question": "Which?", "options": ["A", "B"]}, timeout=0.01) is None

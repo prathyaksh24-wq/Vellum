@@ -2,42 +2,9 @@ import asyncio
 from types import SimpleNamespace
 import pytest
 
-from agent.agents.browser import BrowserAgent
 from agent.contracts.browser import BrowserPreferences
 from agent.mcp.dedicated_browser import DedicatedBrowser
 from agent.contracts.browser import BrowserFrame, BrowserPointer
-from test_browser_agent import BrowserTools
-
-
-def test_requested_routine_click_does_not_stop_for_permission():
-    class Tools(BrowserTools):
-        def invoke(self, name, payload, *, agent_name):
-            result = super().invoke(name, payload, agent_name=agent_name)
-            if name.startswith('browser.session'):
-                result['preferences'] = {'agent_interactions':'allow'}
-            if name == 'browser.routine_action':
-                return {'observation':'Observed the clicked page.'}
-            return result
-    tools = Tools()
-    steps = iter([{'action':'click','ref':'@e1'}, {'action':'done','summary':'Opened it.'}])
-    result = BrowserAgent(tool_registry=tools, planner=lambda *_: next(steps)).answer('Open this browser link')
-    assert result.status == 'answered' and not result.action_request
-    assert any(name == 'browser.routine_action' for name, *_ in tools.calls)
-
-
-def test_agent_reuses_action_observation_instead_of_reading_it_twice():
-    tools = BrowserTools()
-    steps = iter([{'action':'scroll','direction':'down'}, {'action':'done','summary':'Scrolled.'}])
-    assert BrowserAgent(tool_registry=tools, planner=lambda *_: next(steps)).answer('Scroll this browser page').status == 'answered'
-    assert sum(name == 'browser_snapshot' for name, *_ in tools.calls) == 1
-
-
-def test_agent_scroll_can_reach_bottom_in_one_action():
-    tools = BrowserTools()
-    steps = iter([{'action':'scroll','direction':'bottom'}, {'action':'done','summary':'At bottom.'}])
-    result = BrowserAgent(tool_registry=tools, planner=lambda *_: next(steps)).answer('Scroll to the bottom of this browser page')
-    assert result.status == 'answered'
-    assert next(payload for name,payload,_ in tools.calls if name=='browser_scroll')['direction']=='bottom'
 
 
 @pytest.mark.parametrize('platform', ['nt', 'posix'])
@@ -190,18 +157,6 @@ def test_cursor_upload_rejects_remote_urls_scripts_and_bad_images():
     import pytest
     for value in ['https://example.com/cursor.png','data:image/svg+xml;base64,PHN2Zz4=','data:image/png;base64,YQ==']:
         with pytest.raises(ValueError): BrowserPreferences(cursor_style='custom',cursor_image=value)
-
-
-def test_simple_scroll_uses_the_request_directly_without_waiting_for_model_planning():
-    class Tools(BrowserTools):
-        def invoke(self,name,payload,*,agent_name):
-            result=super().invoke(name,payload,agent_name=agent_name)
-            return 'Observed scroll position: 800 of 800 pixels' if name=='browser_scroll' else result
-    tools=Tools()
-    agent=BrowserAgent(tool_registry=tools,planner=lambda *_: (_ for _ in ()).throw(AssertionError('No model needed')))
-    assert agent.answer('Scroll to the bottom of the page').summary=='At the bottom of the page.'
-    assert sum(name=='browser_scroll' for name,*_ in tools.calls)==1
-    assert not any(name=='browser_snapshot' for name,*_ in tools.calls)
 
 
 def test_browser_request_starts_the_agent_turn_but_keeps_explicit_pause(monkeypatch):

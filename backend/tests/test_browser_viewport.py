@@ -151,7 +151,7 @@ def test_agent_closing_last_tab_keeps_native_session_alive(monkeypatch):
         async def close():
             assert 'replacement' in browser._pages, 'Native Brave exits if its last page closes first'
             browser._page_closed(page)
-        async def status(): return SimpleNamespace(tabs=[])
+        async def status(**_): return SimpleNamespace(tabs=[])
         page.close = close
         browser.context = SimpleNamespace(new_page=new_page)
         monkeypatch.setattr(browser, 'status', status)
@@ -170,7 +170,7 @@ def test_user_closing_last_tab_ends_owned_session(monkeypatch):
             closed.append(True)
             browser.context = None
             browser._pages.clear()
-        async def status(): return SimpleNamespace(running=browser.context is not None)
+        async def status(**_): return SimpleNamespace(running=browser.context is not None)
         monkeypatch.setattr(browser,'close',close)
         monkeypatch.setattr(browser,'status',status)
         result = await browser.ui_control(BrowserControl(operation='close_tab',tab_id='only'))

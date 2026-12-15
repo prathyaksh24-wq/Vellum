@@ -484,3 +484,60 @@ def test_an_account_turn_is_a_declared_destination_for_account_models_only():
     broker.prepare_messages([HumanMessage(content="hello")], destination=ACCOUNT_APP_DESTINATION, model="cli/codex/gpt", purpose="chat", thread_id="t")
     with pytest.raises(DisclosureBlocked):
         broker.prepare_messages([HumanMessage(content="hello")], destination=ACCOUNT_APP_DESTINATION, model="openrouter/x", purpose="chat", thread_id="t")
+
+
+def test_a_message_sent_mid_reply_joins_it_and_late_ones_carry_it_on(store, monkeypatch):
+    from agent.graph.steering import get_steering_inbox
+
+    inbox, prompts = get_steering_inbox(), []
+    inbox.begin("thread-1")
+
+    async def script(turn):
+        prompts.append(turn.prompt(bool(turn.session)))
+        if len(prompts) == 1:
+            inbox.submit("thread-1", "it's by David", "s1")
+            taken = turn.steers()  # what the app reads while it works (Claude: stdin, Codex: turn/steer)
+            yield ("steer", taken[0])
+            inbox.submit("thread-1", "and keep it short", "s2")  # arrives after it is done reading
+        yield ("session", "sess")
+        yield ("text", f"answer {len(prompts)}")
+
+    try:
+        events = _stream(store, monkeypatch, script)
+    finally:
+        inbox.end("thread-1")
+    steers = [e.tool["text"] for e in events if e.kind == "steer"]
+    assert steers == ["it's by David", "and keep it short"]
+    assert prompts[1] == "and keep it short"  # the same reply carries on in the app's session
+    assert [e.text for e in events if e.kind == "text"] == ["answer 1", "answer 2"]
+
+
+def test_the_reply_says_what_the_app_is_doing_before_its_first_word(store, monkeypatch):
+    accounts._set_status("claude", READY)
+    assert turns.startup("cli/claude/opus", "fresh-thread") == "Starting Claude"
+    turns.set_session("claude", "fresh-thread", "abc", 2)
+    assert turns.startup("cli/claude/opus", "fresh-thread") == "Resuming Claude session"
+
+
+def test_a_reply_that_changed_files_says_so_at_its_end(store, monkeypatch):
+    async def script(turn):
+        yield ("changes", {"given": [{"path": "game.py", "old": None, "new": "print(1)\nprint(2)\n"}]})
+        yield ("session", "sess")
+        yield ("text", "Wrote game.py.")
+
+    events = _stream(store, monkeypatch, script)
+    assert events[-1].kind == "changes"
+    summary = events[-1].tool
+    assert summary["number"] == 1 and summary["count"] == 1 and summary["additions"] == 2
+    assert summary["files"][0]["path"].endswith("game.py") and summary["files"][0]["status"] == "added"
+    # The Diff tab has the same turn.
+    from agent.cli_engines import turn_changes
+    assert turn_changes.turns("thread-1").turns[0].number == 1
+
+
+def test_a_reply_that_changed_nothing_says_nothing_about_files(store, monkeypatch):
+    async def script(turn):
+        yield ("session", "sess")
+        yield ("text", "Nothing to change.")
+
+    assert all(event.kind != "changes" for event in _stream(store, monkeypatch, script))

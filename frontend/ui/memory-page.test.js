@@ -221,7 +221,7 @@ test('settings rows save each memory preference and the import dialog reviews be
   expect(host.textContent).toContain('Added 2 memories.');
 });
 
-test('a chat turn shows "Recalled from memory" with feedback, and saved memories can be undone',async()=>{
+test('a chat turn hides memory lookups, and saved memories can be undone',async()=>{
   window.VellumUI={...window.VellumUI,useResponsePreferences:()=>({thinking:false}),responseProgress:()=>({active:false,state:'base'}),responseModel:()=>({})};
   new Function(chatCode)();
   const msg={id:'m1',streaming:false,responseStatus:'done',activity:[
@@ -232,7 +232,7 @@ test('a chat turn shows "Recalled from memory" with feedback, and saved memories
   ]};
   expect(window.VellumUI.recalledMemories(msg).map(memory=>memory.id)).toEqual([1,4]);
   await render(React.createElement(window.VellumUI.MemoryRecall,{msg}));
-  expect(host.textContent).toBe('Recalled from memory2');
+  expect(host.textContent).toBe('Recalled from memory2'); // still available, no longer placed in replies
   await click(host.querySelector('.agent-citations-heading'));
   expect(host.querySelector('.agent-memory-meta').textContent).toBe('Preferences · Stated');
   await click(button('Relevant'));
@@ -241,7 +241,7 @@ test('a chat turn shows "Recalled from memory" with feedback, and saved memories
   await click([...host.querySelectorAll('.agent-memory-row')][1].querySelector('button:last-child'));
   expect(api.memorySuppress).toHaveBeenCalledWith({memory_id:4});
   await render(React.createElement(window.VellumUI.AgentActivity,{msg,defaultOpen:true}));
-  expect([...host.querySelectorAll('.agent-row-label')].map(node=>node.textContent)).toEqual(['Recalled 2 memories','Saved to memory · Uses metric units','Searched past chats']);
+  expect([...host.querySelectorAll('.agent-row-label')].map(node=>node.textContent)).toEqual(['Saved to memory · Uses metric units','Searched past chats']);
   await click(button('Undo'));
   expect(api.memoryUndoSave).toHaveBeenCalledWith('I use metric units.','t1');
   expect(host.textContent).toContain('Removed from memory');

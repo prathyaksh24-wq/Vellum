@@ -3,7 +3,6 @@ from types import SimpleNamespace
 
 import pytest
 
-from agent.agents.browser import BrowserAgent
 from agent.agents.books import BooksAgent
 from agent.conversations.recall import wants_previous_chats
 from agent.knowledge.book_materialization import _chunk_blocks
@@ -49,21 +48,6 @@ def test_installed_title_question_reaches_books_even_without_the_word_book():
 
 
 @pytest.mark.parametrize("query", [
-    "Which web browser have I used before? Use my saved conversations or memory as evidence.",
-    "What did we discuss about my calendar in previous chats?",
-    "From our saved conversations, which music service do I use?",
-    "Which browser have I used before?",
-    "Whose latest album did I ask you to play?",
-    "What song did I ask you to remove from liked songs?",
-])
-def test_saved_conversation_questions_do_not_match_action_specialists(tmp_path, query):
-    executor = SimpleNamespace(can_handle=lambda query: True)
-    catalog = AgentCatalog(profile_dir=tmp_path, executors={"BrowserAgent": executor})
-    assert catalog.match(query) is None
-    assert wants_previous_chats(query)
-
-
-@pytest.mark.parametrize("query", [
     "Play the song I mentioned in our previous chat.",
     "What videos have I watched on YouTube?",
     "Show my browser history.",
@@ -84,16 +68,6 @@ def test_history_search_ignores_answer_instructions_when_ranking_sources():
     result = recall_history(conversations, thread_id="new", scope="previous", limit=1,
         query="Which browser have I used? Use my saved conversations as evidence; answer briefly and do not guess.")
     assert result["messages"][0]["message_id"] == "fact"
-
-
-def test_misdirected_browser_recall_never_opens_a_browser():
-    class NoBrowser:
-        def invoke(self, *args, **kwargs):
-            pytest.fail("Historical recall must not invoke browser tools")
-    browser = BrowserAgent(tool_registry=NoBrowser())
-    query = "Which browser have I used before? Use my saved conversations as evidence."
-    assert not browser.can_handle(query)
-    assert browser.answer(query).status == "needs_fetch"
 
 
 @pytest.mark.parametrize("capable,mode,expected", [

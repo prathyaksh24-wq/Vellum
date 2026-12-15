@@ -13,8 +13,9 @@
     trace: function (responseId) {
       return client.request("/api/observability/runs/" + encodeURIComponent(responseId) + "/trace", {cache: "no-store"});
     },
-    threadContext: function (threadId) {
-      return client.request("/api/observability/context?thread_id=" + encodeURIComponent(threadId), {cache: "no-store"});
+    // With a model: also the window that model gets on this computer (model_window).
+    threadContext: function (threadId, model) {
+      return client.request("/api/observability/context?thread_id=" + encodeURIComponent(threadId || "") + (model ? "&model=" + encodeURIComponent(model) : ""), {cache: "no-store"});
     },
     health: function () { return client.request("/api/health"); },
     models: function () { return client.request("/api/models"); },

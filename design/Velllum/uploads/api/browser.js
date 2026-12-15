@@ -66,7 +66,12 @@
       if (/^[a-z][a-z0-9+.-]*:/i.test(value)) return value;
       return this.searchUrl(value, preferences);
     },
-    status: function () { return client.request('/api/browser/status', {cache:'no-store'}); },
+    // The chat on screen (set by the app): the browser lists its tabs, and tabs opened from the panel belong to it.
+    chat: '',
+    status: function () {
+      var chat = window.VellumApi && window.VellumApi.browser && window.VellumApi.browser.chat;
+      return client.request('/api/browser/status' + (chat ? '?chat=' + encodeURIComponent(chat) : ''), {cache:'no-store'});
+    },
     suggestions: function (query) { return client.request('/api/browser/suggestions?q=' + encodeURIComponent(String(query || '').slice(0,256)), {cache:'no-store'}); },
     // The pages visited last, for the new tab page.
     recentPages: function () { return client.request('/api/browser/suggestions?q=', {cache:'no-store'}); },
@@ -148,7 +153,9 @@
     viewport: function (rect) {
       // Preserve the panel's aspect ratio within the transport's bounded viewport.
       var scale = Math.min(1, 1920 / rect.width, 1080 / rect.height);
-      return {width:Math.max(240, Math.round(rect.width * scale)), height:Math.max(160, Math.round(rect.height * scale))};
+      // The screen's pixel density goes along, so the page is captured at real pixels and text stays sharp.
+      var density = Math.min(3, Math.max(1, Math.round((window.devicePixelRatio || 1) / scale * 100) / 100));
+      return {width:Math.max(240, Math.round(rect.width * scale)), height:Math.max(160, Math.round(rect.height * scale)), scale:density};
     },
     stream: function (onFrame, onError) {
       var url = new URL(client.backendBase() + '/api/browser/stream');
@@ -166,6 +173,8 @@
       return function () { socket.onclose = null; socket.onerror = null; socket.close(); };
     },
     control: function (arguments_, context) {
+      var chat = window.VellumApi.browser.chat;
+      if (chat && arguments_ && !arguments_.chat && /^(open|new_tab|reopen_tab|navigate)$/.test(arguments_.operation || '')) arguments_ = Object.assign({}, arguments_, {chat:chat});
       return window.VellumApi.appActions.dispatch(
         {action_id:'browser.session.control', action_version:'1', arguments:arguments_},
         Object.assign({source:'ui'}, context || {}, {source:'ui'}),

@@ -110,6 +110,13 @@ async def _ask(stop: threading.Event, title: str, details: dict[str, Any]) -> bo
     return await asyncio.to_thread(lambda: harness.request_approval(title, details, stop=stop)) == "approved"
 
 
+async def _question(stop: threading.Event, thread_id: str, details: dict[str, Any]) -> str | None:
+    from agent.tools.ask_user import ask_question
+
+    return await asyncio.to_thread(ask_question, str(details.get("question") or ""), details.get("options"), str(details.get("header") or ""),
+                                   thread_id=thread_id, stop=stop)
+
+
 async def stream_turn(model: str, message: str, thread_id: str, *, history: list[tuple[str, str]], persona: str = "", effort: str | None = None,
                       images: list[tuple[str, str]] | None = None, mcp: dict[str, str] | None = None, asked: str = "") -> AsyncIterator[TurnEvent]:
     from agent.terminal.approval import get_mode
@@ -136,22 +143,35 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     saved = get_session(instance_id, thread_id)
     session, access, stop = str(saved.get("session") or ""), get_mode(), threading.Event()
     changes = turn_changes.Recorder(folder)
+    try:
+        await asyncio.to_thread(changes.watch)
+    except OSError:
+        pass
     if history and int(saved.get("seen") or 0) > len(history):
         session = ""  # the chat was cut back since: begin again from what it says now
 
     def prompt(resumed: bool) -> str:
         return transcript(history[int(saved.get("seen") or 0):] if resumed else history) + message
 
+    from agent.graph.steering import get_steering_inbox
+
+    def steers() -> list[dict[str, str]]:
+        return [{"id": str(m.id), "text": m.text} for m in get_steering_inbox().drain(thread_id)]
+
+    kept = False
+    ask_prompt, later = prompt, []  # later: messages sent mid-reply that it read only after this reply
     try:
-        for attempt in range(2):
-            turn = Turn(app=app, model="" if slug == "default" else slug, prompt=prompt, ask=lambda t, d: _ask(stop, t, d), effort=effort_for(effort, offered),
+        attempt = 0
+        while True:
+            turn = Turn(app=app, model="" if slug == "default" else slug, prompt=ask_prompt, ask=lambda t, d: _ask(stop, t, d), question=lambda d: _question(stop, thread_id, d), effort=effort_for(effort, offered),
                         persona=persona, session=session, access=access, images=images or [], mcp=mcp if rec.get("vellum_tools", True) else None,
-                        hold=_hold_key(instance_id, thread_id) if driver.protocol in HOLDS else "", folders=added)
+                        hold=_hold_key(instance_id, thread_id) if driver.protocol in HOLDS else "", folders=added, steers=steers)
             said, problem = False, ""
             try:
                 async for kind, value in protocols.TURNS[driver.protocol](turn):
                     if kind == "session":
                         if value:
+                            session = value
                             set_session(instance_id, thread_id, value, len(history) + 2)
                     elif kind == "changes":
                         await asyncio.to_thread(changes.event, value)
@@ -159,27 +179,65 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
                         problem = value
                     else:
                         said = True
-                        yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan") else TurnEvent(kind=kind, text=value)
+                        yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan", "usage", "steer") else TurnEvent(kind=kind, text=value)
             except TimeoutError:
                 problem = "It stopped answering."
             except (AppGone, RpcError, OSError) as exc:
                 _LOG.info("A %s turn ended early (%s).", instance_id, type(exc).__name__)
                 problem = str(exc) or "It stopped unexpectedly."
             if problem and session and not said and attempt == 0 and any(w in problem.casefold() for w in ("session", "conversation", "resume")):
-                session = ""  # the app no longer has this chat: begin again with Vellum's copy of it
+                session, attempt = "", 1  # the app no longer has this chat: begin again with Vellum's copy of it
+                yield TurnEvent(kind="status", text=f"Starting a new {shown.name} session")
                 continue
             if problem and _SIGNED_OUT.search(problem):
                 accounts.check_soon(instance_id)
                 problem = f"{shown.name} is signed out on this computer. Sign in again in Settings, Providers."
             if problem:
                 yield TurnEvent(kind="error", text=problem)
-            return
+                return
+            # Sent while it worked but read only now (an app that can't take them mid-reply, or just too late):
+            # the same reply carries on with them, in the app's own session, as T3 Code does.
+            if not session:
+                break  # nothing to carry on in; anything sent meanwhile goes as the next message
+            later = turn.leftover + steers()
+            if not later:
+                break
+            for steer in later:
+                yield TurnEvent(kind="steer", tool=steer)
+            text = "\n\n".join(steer["text"] for steer in later)
+            ask_prompt, images, attempt = (lambda _resumed, text=text: text), [], 1
+        # What the reply changed in files, kept for the Diff tab and shown at its end ("View changes").
+        kept = True
+        if (summary := await _keep_changes(thread_id, asked or message, changes)) is not None:
+            yield TurnEvent(kind="changes", tool=summary)
     finally:
         stop.set()
-        try:
-            await asyncio.to_thread(lambda: turn_changes.save(thread_id, asked or message, changes.files(), changes.source))
-        except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
-            _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
+        if not kept:
+            await _keep_changes(thread_id, asked or message, changes)
+        await _close_task_browser(thread_id)
+
+
+async def _close_task_browser(thread_id: str = "") -> None:
+    """A browser the reply opened for its task closes with it, unless asked to stay open (like Vellum's own turns)."""
+    try:
+        from agent.mcp.browser_runtime import finish_agent_turn
+        await asyncio.to_thread(finish_agent_turn, thread_id)
+    except Exception:  # noqa: BLE001 - tidying up never fails the reply
+        _LOG.debug("Couldn't close the task browser.", exc_info=True)
+
+
+async def _keep_changes(thread_id: str, prompt: str, changes: turn_changes.Recorder) -> dict[str, Any] | None:
+    try:
+        files = await asyncio.to_thread(changes.files)
+        number = await asyncio.to_thread(turn_changes.save, thread_id, prompt, files, changes.source)
+    except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
+        _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
+        return None
+    if not number:
+        return None
+    return {"number": number, "additions": sum(f.additions for f in files), "deletions": sum(f.deletions for f in files),
+            "files": [{"path": f.path, "status": f.status, "additions": f.additions, "deletions": f.deletions} for f in files[:50]],
+            "count": len(files)}
 
 
 # ---------------------------------------------------------------- held apps and wakes
@@ -229,7 +287,7 @@ async def wake_turn(model: str, thread_id: str) -> AsyncIterator[TurnEvent]:
                 if changes is not None:
                     await asyncio.to_thread(changes.event, value)
             else:
-                yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan") else TurnEvent(kind=kind, text=value)
+                yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan", "usage") else TurnEvent(kind=kind, text=value)
     except TimeoutError:
         yield TurnEvent(kind="error", text="It stopped answering.")
     except (AppGone, RpcError, OSError) as exc:
@@ -241,6 +299,19 @@ async def wake_turn(model: str, thread_id: str) -> AsyncIterator[TurnEvent]:
                 await asyncio.to_thread(lambda: turn_changes.save(thread_id, "Finished background work", changes.files(), changes.source))
             except Exception:  # noqa: BLE001 - the reply matters more than its Diff tab record
                 _LOG.warning("Couldn't keep a turn's changes.", exc_info=True)
+
+
+def startup(model: str, thread_id: str) -> str:
+    """What the app is doing before its first word, as T3 Code says it: "Starting Claude", "Resuming Claude session"."""
+    try:
+        instance_id, rec, _slug = accounts.account_for_model(model)
+        name = accounts.public(instance_id, rec).name
+    except (accounts.AccountError, OSError):
+        return ""
+    key = _hold_key(instance_id, thread_id) if accounts.driver_for(rec).protocol in HOLDS else ""
+    if key and protocols.held_open(key):
+        return f"Sending to {name}"
+    return f"Resuming {name} session" if get_session(instance_id, thread_id).get("session") else f"Starting {name}"
 
 
 def held(model: str, thread_id: str) -> bool:

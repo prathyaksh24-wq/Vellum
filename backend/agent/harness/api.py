@@ -67,13 +67,14 @@ async def harness_events() -> StreamingResponse:
 
 class ApprovalDecision(BaseModel):
     approved: bool
+    answer: str | None = None  # a question's answer: the option picked or what the user typed
 
 
 @router.post("/approvals/{approval_id}")
 async def harness_approval(approval_id: str, decision: ApprovalDecision) -> dict[str, Any]:
     harness = await asyncio.to_thread(get_harness)
     try:
-        return harness.resolve_approval(approval_id, decision.approved)
+        return harness.resolve_approval(approval_id, decision.approved, decision.answer)
     except HarnessError as exc:
         raise _http(exc) from exc
 

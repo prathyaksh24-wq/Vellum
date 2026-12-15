@@ -19,9 +19,11 @@ _LOG = logging.getLogger(__name__)
 PATH = "/api/ai-providers/tools"
 # Every tool Vellum's own model has, listed the same way: the everyday ones by name, the rest (connectors such
 # as Slack, Linear, Notion and GitHub, skills, specialists) found with tool_search and run with tool_call.
-# Not here: what the app does itself under the same approval setting (commands, the chat's files, its own plan)
+# Not here: what the app does itself under the same approval setting (commands, the chat's files)
 # and Vellum's handling of its own context window, which the app manages for itself.
-APP_OWN = frozenset({"update_plan", "run_command", "dev_server", "read_file", "list_files",
+# update_plan is offered: not every agent has a task list of its own (Claude Code run by Vellum has none), and the
+# chat shows the call as the task list for every model alike.
+APP_OWN = frozenset({"run_command", "dev_server", "read_file", "list_files",
                      "context_status", "search_context", "decompress", "compress"})
 # Never for a cloud coding agent. memory_orchestrator reads saved memories whatever their label: the agent gets
 # the chat's shareable memories with its prompt instead, and Vellum learns from the conversation afterwards.

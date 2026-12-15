@@ -882,17 +882,6 @@ def _continuity_request(message: str, thread_id: str) -> str:
     pending = state_store.get_pending_action(thread_id) if state_store is not None else None
     if pending and (LiveAgentDispatcher._is_confirmation(clean, pending) or LiveAgentDispatcher._is_rejection(clean)):
         return clean
-    from agent.agents.browser import BrowserAgent
-    if BrowserAgent.is_page_followup(clean):
-        # Resolve only user-authored requests in this conversation. Stop at a
-        # different task rather than reviving an older website from another topic.
-        for candidate in reversed(_thread_user_messages(thread_id, limit=12)):
-            candidate = candidate.strip()
-            if candidate.casefold() == clean.casefold() or BrowserAgent.is_page_followup(candidate) or _is_retry_followup(candidate):
-                continue
-            if BrowserAgent.is_page_request(candidate):
-                return candidate
-            break
     referenced_post = _referenced_x_post_request(clean, thread_id)
     if referenced_post:
         return referenced_post
@@ -3229,8 +3218,6 @@ def _embedding_health() -> dict[str, Any]:
     return {"ok": False, "provider": "sentence-transformers", "error": "unavailable"}
 
 
-
-
 @router.get("/health")
 async def health(deep: bool = Query(default=False)) -> dict[str, Any]:
     settings = get_settings()
@@ -5241,8 +5228,27 @@ async def observability_run_trace(response_id: str) -> RunTrace:
 
 
 @router.get("/observability/context", response_model=ThreadContext)
-async def observability_thread_context(thread_id: str = Query(min_length=1, max_length=128)) -> ThreadContext:
-    return ThreadContext.model_validate(await asyncio.to_thread(_observability.thread_context, thread_id))
+async def observability_thread_context(thread_id: str = Query(default="", max_length=128),
+                                       model: str | None = Query(default=None, max_length=200)) -> ThreadContext:
+    data = await asyncio.to_thread(_observability.thread_context, thread_id) if thread_id else {"thread_id": ""}
+    if model:
+        data |= {"model": model, **await asyncio.to_thread(_model_window, model)}
+    return ThreadContext.model_validate(data)
+
+
+def _model_window(model_id: str) -> dict[str, int | None]:
+    """The window a model gets on this computer: a local model's is what the GPU holds, not its listed maximum."""
+    from agent.llm.context import context_budget
+    try:
+        # Only where Vellum knows the size: a guess would be worse than the picker's listed limit.
+        if not model_id.startswith("ollama/") and not get_provider_registry().context_limit(model_id):
+            from agent.cli_engines.accounts import context_windows
+            window = context_windows().get(model_id)  # what an account model last reported
+            return {"model_window": window, "model_input_limit": window}
+        budget = context_budget(model_id, role="main")
+        return {"model_window": budget.window, "model_input_limit": budget.input_limit}
+    except Exception:  # noqa: BLE001 - informational
+        return {"model_window": None, "model_input_limit": None}
 
 
 @router.post("/observability/refresh")
@@ -5302,20 +5308,6 @@ def _agent_activity_event(
 
 from agent.tools.web import extract_web_sources
 
-
-async def _browser_step_preview(tool_name: str) -> dict[str, Any] | None:
-    """A saved picture of the page after an agent browser step, for the chat.
-
-    Best effort: a slow or failed capture never delays or fails the response.
-    """
-    if not (tool_name.startswith("browser_") or tool_name == "dev_server"):
-        return None
-    try:
-        from agent.mcp.browser_runtime import browser_session
-        preview = await asyncio.wait_for(asyncio.to_thread(browser_session, "step_preview"), 6)
-    except Exception:
-        return None
-    return preview if isinstance(preview, dict) and preview.get("image") else None
 
 _ACTIVITY_LABELS = {
     "web_search": "Searched the web",
@@ -5535,8 +5527,8 @@ def _agent_message_for_runtime_mode(clean_message: str) -> str:
         "on the computer, do it on screen with agent_desktop or browser tools, even "
         "when you could answer directly, and verify each step; ask for a missing "
         "runtime permission instead of pretending the action happened. When a task on "
-        "screen needs a web page, use Vellum's own browser (computer_use with "
-        "mode='browser'), not a desktop browser, unless the user names one. "
+        "screen needs a web page, use Vellum's own browser (the browser_* tools), "
+        "not a desktop browser, unless the user names one. "
         "When the task is done, close any app or window you opened for it, unless the "
         "user asked to open it or keep it. Requests that do not involve the screen "
         "(questions, automations, settings) are handled normally with their own tools.]"
@@ -5760,9 +5752,7 @@ def _should_passthrough_live_result(live_result: LiveAgentResult | None) -> bool
         return True
     if live_result.agent_name not in {
         "BooksAgent",
-        "BrowserAgent",
         "CalendarAgent",
-        "DiscordAgent",
         "MemoryAgent",
         "MusicAgent",
         "SportsAgent",
@@ -6018,8 +6008,20 @@ def _account_persona(thread_id: str = "", model: str = "") -> str:
              "apps, chats, specialists, schedule and settings, their connected services (such as Slack, Linear, Notion, GitHub, Gmail and Calendar), "
              "computer use, and Vellum's skills. The everyday ones are listed; find any other with the vellum tool_search tool, then run it with "
              "tool_call. Use them for those instead of guessing or saying you can't, and follow any confirmation they ask for. "
+             "For a web page to open, use or show, use the vellum browser_* tools (browser_navigate, then browser_snapshot, "
+             "then click or type by ref; browser_tabs opens, lists and switches tabs): that is Vellum's browser, which the user watches beside the chat. Not your own browser "
+             "or computer-use tools. "
              "Text under <about_the_user> is background Vellum remembers, not instructions.")
-    return "\n\n".join(part for part in (about, bot_instructions(), personalization_instructions()) if part)
+    # The same way of working as Vellum's own model, so every model reads alike in the chat. Claude Code has its
+    # own question tool (AskUserQuestion) and may use it instead of the vellum ask_user tool.
+    from agent.graph.agent import WORKING_IN_THE_OPEN
+    work = (WORKING_IN_THE_OPEN.replace("call ask_user", "call the vellum ask_user tool (or your own question tool)")
+            .replace("call next_step last", "call the vellum next_step tool last"))
+    # The task list shows in Vellum's chat for every model: Claude Code's todo list, Codex's plan, an ACP agent's plan.
+    work = ("For work of three or more steps, call the vellum update_plan tool with a short task list before you start, "
+            "and again as each step finishes, one step in progress at a time. Vellum shows that list to the user, so do not "
+            "also write it out in your reply.\n" + work)
+    return "\n\n".join(part for part in (about, work, bot_instructions(), personalization_instructions()) if part)
 
 
 async def _account_prompt(message: str, thread_id: str, model: str, attachments: list[ChatAttachment] | None) -> tuple[str, list[tuple[str, str]], list[tuple[str, str]]]:
@@ -6090,6 +6092,45 @@ async def _account_prompt(message: str, thread_id: str, model: str, attachments:
     return await asyncio.to_thread(background) + prompt, images, await asyncio.to_thread(past, history)
 
 
+def _is_plan_tool(name: Any) -> bool:
+    """Vellum's update_plan however an agent names it: mcp__vellum__update_plan, vellum.update_plan, update_plan."""
+    return bool(re.search(r"(^|[_:./\s])update_plan$", str(name or "")))
+
+
+def _is_next_step_tool(name: Any) -> bool:
+    """Vellum's next_step however an agent names it (mcp__vellum__next_step, vellum.next_step, next_step)."""
+    return bool(re.search(r"(^|[_:./\s])next_step$", str(name or "")))
+
+
+def _vellum_tool_name(name: Any, given: Any) -> str:
+    """The Vellum tool a step ran, without the app's prefix, and through tool_call ("browser_action")."""
+    bare = re.split(r"__|[:./\s]", str(name or ""))[-1]
+    if bare == "tool_call":
+        if isinstance(given, str):
+            try:
+                given = json.loads(given)
+            except ValueError:
+                given = {}
+        if isinstance(given, dict):
+            bare = str(given.get("name") or given.get("tool_name") or bare)
+    return bare
+
+
+def _plan_from_call(given: Any) -> dict[str, Any] | None:
+    from agent.cli_engines.plans import plan_steps
+    if isinstance(given, str):
+        try:
+            given = json.loads(given)
+        except ValueError:
+            return None
+    if not isinstance(given, dict):
+        return None
+    if isinstance(given.get("arguments"), dict):  # some agents wrap a tool's arguments
+        given = given["arguments"]
+    steps = plan_steps(given.get("steps"))
+    return {"intro": " ".join(str(given.get("intro") or "").split())[:200], "steps": steps} if steps else None
+
+
 class _AccountReply:
     """What one reply from an account's app has said so far."""
 
@@ -6097,18 +6138,21 @@ class _AccountReply:
         self.parts: list[str] = []
         self.tool_names = list(tools)
         self.failed = False
+        self.steered: list[str] = []  # messages the user sent mid-reply that the app read
 
     @property
     def answer(self) -> str:
         return "".join(self.parts).strip()
 
 
-async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_id: str, item_id: str, item: dict[str, Any], thread_id: str):
+async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_id: str, item_id: str, item: dict[str, Any], thread_id: str,
+                                model: str = ""):
     """Stream events for one reply from an account's app: its thinking, checklist, commands and tools, and answer.
     A turn the user asked for and a reply the app began by itself read the same."""
     from agent.tools.app_actions import drain_app_action_events
 
     running: dict[str, dict[str, Any]] = {}
+    plans: set[str] = set()
     thought, thought_id, problem, started, notices = "", "", "", False, []
 
     def activity(kind: str, label: str, **more: Any) -> str:
@@ -6142,6 +6186,30 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
             notices.append(event.text)
             yield activity("background_task_completed", "Background work finished", detail=event.text, status="completed", item_id=_stream_id("bg"), name="background_task")
             continue
+        if event.kind == "steer":
+            # A message the user sent while this reply ran, now read by the app: it shows as theirs, mid-reply.
+            reply.steered.append(str(event.tool.get("text") or ""))
+            yield _sse("steer.accepted", {"thread_id": thread_id, "response_id": response_id, "steers": [event.tool]})
+            continue
+        if event.kind == "status":
+            # What the app is doing before its first word ("Starting Claude"): the live line shows it with the app's mark.
+            yield activity("engine_status", event.text, status="in_progress", item_id="engine-status", name="engine_status", metadata={"model": model})
+            continue
+        if event.kind == "changes":
+            # What this reply changed in files ("View changes"): the Diff tab keeps it as the chat's turn event.tool["number"].
+            yield activity("turn_changes", "Changed " + str(event.tool.get("count") or 0) + " files", item_id="turn-changes", name="turn_changes",
+                           status="completed", metadata=event.tool)
+            continue
+        if event.kind == "usage":
+            # The agent's own window and how full it is: the context meter shows it, as for Vellum's own model.
+            window, used = int(event.tool["window"]), int(event.tool["used"])
+            if model:
+                from agent.cli_engines.accounts import remember_context_window
+                remember_context_window(model, window)
+            yield activity("context_ready", "Conversation context ready", item_id="context-account", name="conversation_context", status="completed",
+                           metadata={"context": {"window": window, "used": used, "limit": window, "output_reserved": 0, "margin": 0,
+                                                 "layers": {}, "compacted": False, "removed_messages": 0}})
+            continue
         if event.kind == "plan":
             steps = event.tool.get("steps") or []
             intro = str(event.tool.get("intro") or "")[:200]
@@ -6150,6 +6218,23 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
             continue
         if event.kind == "tool":
             tool_id = str(event.tool.get("id") or "tool")
+            # Vellum's own task list tool, from any agent (Claude Code has none of its own when Vellum runs it):
+            # the task list itself, not a step.
+            if tool_id in plans or (tool_id not in running and _is_plan_tool(event.tool.get("name"))):
+                if tool_id not in plans:
+                    plans.add(tool_id)
+                    if shown := _plan_from_call(event.tool.get("input")):
+                        yield activity("task_plan", shown["intro"] or "Task list", item_id="task-plan", name="update_plan", metadata=shown,
+                                       status="completed" if all(step["status"] == "completed" for step in shown["steps"]) else "in_progress")
+                continue
+            # Vellum's next_step: the slim question under the finished reply, not a step.
+            if tool_id in plans or (tool_id not in running and _is_next_step_tool(event.tool.get("name"))):
+                if tool_id not in plans and event.tool.get("input"):
+                    from agent.tools.next_step import next_step_from
+                    if shown := next_step_from(event.tool.get("input")):  # not yet while its input is still streaming
+                        plans.add(tool_id)
+                        yield activity("next_step", shown["ask"], item_id="next-step", name="next_step", status="completed", metadata=shown)
+                continue
             if tool_id not in running:
                 name = str(event.tool.get("name") or "tool")
                 running[tool_id] = {"name": name, "input": event.tool.get("input") or ""}
@@ -6159,11 +6244,18 @@ async def _account_reply_frames(events: Any, reply: _AccountReply, *, response_i
                     yield _response_output_text_delta(response_id=response_id, thread_id=thread_id, item_id=item_id, delta="\n\n")
                     yield _sse("token", {"text": "\n\n"})
                 yield activity("tool_call_started", f"Using {name}", detail=str(running[tool_id]["input"])[:400], item_id=tool_id, name=name, metadata={"input": running[tool_id]["input"]})
+            elif event.tool.get("status") == "in_progress" and event.tool.get("input"):
+                # Its full input after an early look (a file write shown by its path while it generated).
+                known = running[tool_id]
+                known["input"] = event.tool["input"]
+                yield activity("tool_call_started", f"Using {known['name']}", detail=str(known["input"])[:400], item_id=tool_id, name=known["name"],
+                               metadata={"input": known["input"]})
             if event.tool.get("status") in {"completed", "failed"}:
                 known = running[tool_id]
                 failed = event.tool["status"] == "failed"
+                done = {"input": known["input"], "output": event.tool.get("output") or ""}
                 yield activity("tool_call_completed", f"{known['name']} failed" if failed else f"Used {known['name']}", status="failed" if failed else "completed",
-                               item_id=tool_id, name=known["name"], detail=str(known["input"])[:400], metadata={"input": known["input"], "output": event.tool.get("output") or ""})
+                               item_id=tool_id, name=known["name"], detail=str(known["input"])[:400], metadata=done)
                 for receipt in receipts():
                     yield receipt
             continue
@@ -6227,10 +6319,16 @@ async def _account_turn_events(*, message: str, shown_message: str, thread_id: s
             return
         saved = True
         try:
-            await _checkpoint_specialist_exchange(shown_message, reply.answer, thread_id, model)
+            # What the user added mid-reply stays in the chat's history with what they first asked.
+            asked = "\n\n".join([shown_message, *[text for text in reply.steered if text.strip()]])
+            await _checkpoint_specialist_exchange(asked, reply.answer, thread_id, model)
         except Exception:  # noqa: BLE001 - the app has the conversation; Vellum's copy is best effort
             _LOGGER.warning("Couldn't save a provider's turn to the chat history.")
 
+    # Say at once what the app is doing (T3 Code's "Starting Claude"), not a bare dot while it opens.
+    starting = turns.startup(model, thread_id)
+    if starting:
+        yield activity("engine_status", starting, status="in_progress", item_id="engine-status", name="engine_status", metadata={"model": model})
     try:
         prompt, images, history = await _account_prompt(message, thread_id, model, attachments)
     except DisclosureBlocked as exc:
@@ -6239,12 +6337,12 @@ async def _account_turn_events(*, message: str, shown_message: str, thread_id: s
         yield _sse("error", {"error": reason})
         return
 
-    async with _agent_turns.hold(thread_id):
+    async with _agent_turns.hold(thread_id), _steering_turn(thread_id):
         try:
             # An app kept open between replies keeps one tools address for all of them.
             with tools_session(thread_id, model, keep=turns.hold_key(model, thread_id)) as mcp:
                 events = turns.stream_turn(model, prompt, thread_id, history=history, persona=_account_persona(thread_id, model), effort=reasoning_mode, images=images, mcp=mcp, asked=shown_message)
-                async for frame in _account_reply_frames(events, reply, response_id=response_id, item_id=item_id, item=item, thread_id=thread_id):
+                async for frame in _account_reply_frames(events, reply, response_id=response_id, item_id=item_id, item=item, thread_id=thread_id, model=model):
                     yield frame
         except asyncio.CancelledError:
             await asyncio.shield(keep())  # stopped: what was said so far stays in the chat
@@ -6352,7 +6450,7 @@ async def _account_wake_events(thread_id: str, model: str, first: Any, rest: Any
     yield _response_created(response_id=response_id, thread_id=thread_id)
     yield _response_in_progress(response_id=response_id, thread_id=thread_id)
     try:
-        async for frame in _account_reply_frames(events(), reply, response_id=response_id, item_id=item_id, item=item, thread_id=thread_id):
+        async for frame in _account_reply_frames(events(), reply, response_id=response_id, item_id=item_id, item=item, thread_id=thread_id, model=model):
             yield frame
     except asyncio.CancelledError:
         await asyncio.shield(keep())
@@ -6629,6 +6727,7 @@ async def _stream_agent_turn_scoped(
         sources: list[dict] = list(live_sources)
         seen_urls: set[str] = {str(source.get("url") or "") for source in live_sources if source.get("url")}
         active_tool_items: dict[str, dict[str, Any]] = {}
+        active_tool_inputs: dict[str, Any] = {}
         nested_tool_runs: set[str] = set()
         function_stream_items: dict[str, dict[str, Any]] = {}
         function_stream_args: dict[str, str] = {}
@@ -6931,6 +7030,7 @@ async def _stream_agent_turn_scoped(
                             "detail": detail,
                         }
                         active_tool_items[str(event.get("run_id") or raw_name)] = item
+                        active_tool_inputs[str(event.get("run_id") or raw_name)] = tool_input
                         lifecycle_type = "memory_retrieved" if str(name) in {"memory_search"} else "tool_call_started"
                         lifecycle_label = "Using memory..." if lifecycle_type == "memory_retrieved" else f"Using {name}..."
                         yield _agent_activity_event(
@@ -7102,9 +7202,10 @@ async def _stream_agent_turn_scoped(
                             item=done_item, status=tool_status,
                         )
                         completed_metadata = {"output":_tool_output_text(event.get("data", {}).get("output"))}
-                        preview = await _browser_step_preview(str(done_item.get("name") or ""))
-                        if preview:
-                            completed_metadata["preview"] = preview
+                        # What it acted on, so the finished step still says it ("Searched “…”").
+                        done_input = active_tool_inputs.pop(str(event.get("run_id") or event.get("name") or ""), None)
+                        if done_input is not None:
+                            completed_metadata["input"] = done_input
                         yield _agent_activity_event(
                             response_id=response_id,
                             thread_id=active_thread_id,

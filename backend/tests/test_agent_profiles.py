@@ -87,7 +87,6 @@ def test_specialist_directory_describes_domains_in_user_language(tmp_path: Path)
     assert "what a person or account posted about a topic" in manifest["XAgent"]
     assert "what an author says" in manifest["BooksAgent"]
     assert "read a transcript" in manifest["YoutubeAgent"]
-    assert "what someone said" in manifest["DiscordAgent"]
     assert "scheduled today or tomorrow" in manifest["CalendarAgent"]
     assert "personal memory" in manifest["MemoryAgent"]
     assert "previously shared" in manifest["MemoryAgent"]
@@ -301,49 +300,6 @@ def test_profile_v2_declares_instructions_skills_and_delegation_policy() -> None
     assert profile.delegation.can_receive is True
     assert profile.delegation.can_delegate is False
     assert profile.delegation.max_depth == 1
-
-
-def test_default_agent_catalog_shares_tools_and_owns_builtin_profiles(tmp_path: Path) -> None:
-    catalog = AgentCatalog.default()
-
-    x_binding = catalog.resolve("XAgent")
-    youtube_binding = catalog.resolve("YoutubeAgent")
-    discord_binding = catalog.resolve("DiscordAgent")
-    calendar_binding = catalog.resolve("CalendarAgent")
-    memory_binding = catalog.resolve("MemoryAgent")
-    sports_binding = catalog.resolve("SportsAgent")
-    books_binding = catalog.resolve("BooksAgent")
-
-    assert x_binding.profile.version == 3
-    assert x_binding.profile.instructions.inline
-    assert {
-        x_binding.profile.id,
-        youtube_binding.profile.id,
-        discord_binding.profile.id,
-        calendar_binding.profile.id,
-        memory_binding.profile.id,
-        sports_binding.profile.id,
-        books_binding.profile.id,
-    } == {
-        "XAgent",
-        "YoutubeAgent",
-        "DiscordAgent",
-        "CalendarAgent",
-        "MemoryAgent",
-        "SportsAgent",
-        "BooksAgent",
-    }
-    assert x_binding.executor.tool_registry is youtube_binding.executor.tool_registry
-    assert x_binding.executor.tool_registry is memory_binding.executor.tool_registry
-    assert x_binding.executor.tool_registry is discord_binding.executor.tool_registry
-    assert x_binding.executor.tool_registry is calendar_binding.executor.tool_registry
-    assert x_binding.executor.tool_registry is sports_binding.executor.tool_registry
-    assert x_binding.executor.tool_registry is books_binding.executor.tool_registry
-    assert "youtube.search_videos" in x_binding.executor.tool_registry.names()
-    assert "discord.messages" in x_binding.executor.tool_registry.names()
-    assert "calendar.events" in x_binding.executor.tool_registry.names()
-    assert "sports.web_search" in x_binding.executor.tool_registry.names()
-    assert "books.knowledge_query" in x_binding.executor.tool_registry.names()
 
 
 def test_builtin_books_profile_uses_knowledge_core_and_explicit_delegation(tmp_path: Path) -> None:

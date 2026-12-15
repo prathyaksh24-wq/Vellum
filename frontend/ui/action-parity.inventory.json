@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1510,
-      "sha256": "3b5d2b841357ccb93debe0e4104201971da778266f774df55bed6a3138a969f9"
+      "count": 1519,
+      "sha256": "ec8842f65eb6a4aac7d73cba05cdad60b22c078cdfe6605f88ebe0203fc4d51f"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -234,8 +234,8 @@
       "sha256": "8a4cc4089ca492df5c5a7e19fa1598671ceb201649cefcad1c36cd74e9a6cbad"
     },
     "design/Velllum/uploads/components/agent-response.js": {
-      "count": 53,
-      "sha256": "e6a47151ab4632c90e62636456e9eee47648a3b59f034b8ccf6cfa0bc23b9bf5"
+      "count": 60,
+      "sha256": "bf5975c9c4f2833c38f2620ad2caa75fd4ab08acce41a3350d55f094ffe501a3"
     },
     "design/Velllum/uploads/components/streaming-text.js": {
       "count": 0,
@@ -270,8 +270,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/workspace-controller.jsx": {
-      "count": 38,
-      "sha256": "eeb4b76bf37c063f6fbb67e82e4d93386b1260b7dd8d3dc428585102b27feab1"
+      "count": 37,
+      "sha256": "29f3d560cf30c71ef21e4119a6b75f0cf4f92c17456ed7145c6cd3ad347b3c05"
     },
     "design/Velllum/uploads/components/workspace-content.jsx": {
       "count": 14,
@@ -412,10 +412,6 @@
     "design/Velllum/uploads/components/t3-settings.jsx": {
       "count": 104,
       "sha256": "501dc8a30f979f0bbd39fce3e884454343f231d20ba3892c2f4b74917c55d7f2"
-    },
-    "design/Velllum/uploads/components/activity-panel.jsx": {
-      "count": 51,
-      "sha256": "df4da92ec37e9748d9d10ed4c3983465a4041f818c6db8970dda299e70900862"
     },
     "design/Velllum/uploads/components/bots-apps.jsx": {
       "count": 28,
@@ -3179,51 +3175,6 @@
       "probe": {
         "path": "design/Velllum/uploads/components/github-details.jsx",
         "text": "github.changes.publish"
-      }
-    },
-    {
-      "surface": "Activity panel",
-      "name": "edit a memory",
-      "actionId": "memory.entry.update",
-      "probe": {
-        "path": "design/Velllum/uploads/components/activity-panel.jsx",
-        "text": "act('memory.entry.update'"
-      }
-    },
-    {
-      "surface": "Activity panel",
-      "name": "mark a memory private or shareable",
-      "actionId": "memory.entry.update",
-      "probe": {
-        "path": "design/Velllum/uploads/components/activity-panel.jsx",
-        "text": "act('memory.entry.update', {memory_id: item.id, sensitivity: id})"
-      }
-    },
-    {
-      "surface": "Activity panel",
-      "name": "delete a memory",
-      "actionId": "memory.entry.delete",
-      "probe": {
-        "path": "design/Velllum/uploads/components/activity-panel.jsx",
-        "text": "act('memory.entry.delete'"
-      }
-    },
-    {
-      "surface": "Activity panel",
-      "name": "save an instruction file (project, only me or personal)",
-      "actionId": "github.instructions.save",
-      "probe": {
-        "path": "design/Velllum/uploads/components/activity-panel.jsx",
-        "text": "run('github.instructions.save'"
-      }
-    },
-    {
-      "surface": "Activity panel",
-      "name": "commit, push and open a pull request from Changes",
-      "actionId": "github.changes.publish",
-      "probe": {
-        "path": "design/Velllum/uploads/components/activity-panel.jsx",
-        "text": "run('github.changes.publish'"
       }
     },
     {

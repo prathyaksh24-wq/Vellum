@@ -44,10 +44,8 @@ class AgentCatalog:
         from agent.agents.books import BooksAgent
         from agent.agents.books_synthesis import RoutedBooksSynthesizer
         from agent.agents.calendar import CalendarAgent
-        from agent.agents.discord import DiscordAgent, LocalDiscordSummarizer
         from agent.agents.memory_agent import MemoryAgent
         from agent.agents.music import MusicAgent
-        from agent.agents.browser import BrowserAgent
         from agent.agents.sports import SportsAgent
         from agent.agents.x_agent import XAgent
         from agent.agents.youtube import YoutubeAgent
@@ -61,12 +59,10 @@ class AgentCatalog:
         catalog.tool_registry = tools
         books_profile = catalog.get("BooksAgent")
         agents = [
-            BrowserAgent(tool_registry=tools),
             MusicAgent(tool_registry=tools),
             XAgent(tool_registry=tools),
             YoutubeAgent(tool_registry=tools, synthesizer=LocalYoutubeSynthesizer(), planner=LocalYoutubeAccountPlanner(), video_reader=YoutubeVideoReader()),
             MemoryAgent(tool_registry=tools, orchestrator_provider=_memory_orchestrator),
-            DiscordAgent(tool_registry=tools, discord_service=discord_runtime_service, summarizer=LocalDiscordSummarizer()),
             CalendarAgent(tool_registry=tools),
             SportsAgent(tool_registry=tools),
             BooksAgent(

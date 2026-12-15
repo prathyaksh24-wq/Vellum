@@ -35,7 +35,7 @@
     return <div className="eg-usage">
       {data.windows.map(w => <div key={w.label} className="eg-bar-row">
         <span className="eg-bar-label">{w.label}<small>{resetsIn(w.resets_at)}</small></span>
-        <span className={'eg-bar' + (w.used_percent >= 90 ? ' hot' : '')} role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.used_percent}>
+        <span className={'eg-bar' + (w.used_percent >= 90 ? ' hot' : w.used_percent >= 75 ? ' warm' : '')} role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.used_percent}>
           <span style={{width:w.used_percent + '%'}}/></span>
         <span className="eg-pct">{Math.round(w.used_percent)}% used</span>
       </div>)}

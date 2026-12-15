@@ -120,6 +120,6 @@ class RegistryView(BaseModel):
 
 class TurnEvent(BaseModel):
     """What an account's app reports during one reply."""
-    kind: Literal["text", "thought", "tool", "plan", "note", "notice", "error"]  # notice: background work the app reported finished
+    kind: Literal["text", "thought", "tool", "plan", "note", "notice", "usage", "status", "steer", "changes", "error"]  # steer: a message the user sent mid-reply, now read; status: what the app is doing before its first word; notice: background work the app reported finished; usage: its context window and fill
     text: str = ""
     tool: dict[str, Any] = Field(default_factory=dict)

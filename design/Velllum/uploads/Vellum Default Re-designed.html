@@ -19,10 +19,9 @@
 <script type="text/babel" data-presets="react" src="components/app-theme-settings.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/v-select.jsx"></script>
 <link rel="stylesheet" href="components/workspace-controller.css"/>
-<link rel="stylesheet" href="components/activity-panel.css?v=20261210-activity2"/>
 <link rel="stylesheet" href="components/workspace-views.css"/>
 <script src="components/workspace-resources.js"></script>
-<script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261209-activity1"></script>
+<script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261214-noactivity"></script>
 <script src="api/client.js?v=20260710-routing-actions"></script>
 <script src="api/accounts.js"></script>
 <script src="components/profile-sky.js"></script>
@@ -59,7 +58,6 @@
 <script src="components/github-diff.js"></script>
 <script type="text/babel" data-presets="react" src="components/github-workspace.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/github-details.jsx"></script>
-<script type="text/babel" data-presets="react" src="components/activity-panel.jsx?v=20261210-activity2"></script>
 <script type="text/babel" data-presets="react" src="components/slack.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/airtable.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/notion.jsx"></script>
@@ -102,7 +100,7 @@
 <link rel="stylesheet" href="components/youtube-page.css?v=20261208-yt14"/>
 <script type="text/babel" data-presets="react" src="components/youtube-page.jsx?v=20261208-yt14"></script>
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
-<script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261202-stream2"></script>
+<script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261214-ctx2"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
 <link rel="stylesheet" href="components/memory-page.css?v=20261210-handoff1"/>
 <script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261210-handoff1"></script>
@@ -112,17 +110,19 @@
 <link rel="stylesheet" href="components/notification-toasts.css?v=20261202-stream2"/>
 <script type="text/babel" data-presets="react" src="components/notification-toasts.jsx?v=20261202-stream2"></script>
 <script src="api/settings.js?v=20261117-mem1"></script>
-<script src="api/observability.js?v=20261119-av1"></script>
+<script src="api/observability.js?v=20261214-ctx1"></script>
 <script src="api/knowledge.js?v=20260710-wiki"></script>
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
 <script src="components/answer-markdown.js?v=20261021-streaming-v5"></script>
-<link rel="stylesheet" href="components/agent-response.css?v=20261210-handoff1"/>
-<script src="components/morphic-ui.js?v=20261030-morphic-3"></script>
+<link rel="stylesheet" href="components/agent-response.css?v=20261215-cc2"/>
+<link rel="stylesheet" href="components/browser-float.css?v=20261215-cc3"/>
+<script src="components/morphic-ui.js?v=20261214-tipbelow"></script>
 <script src="components/streaming-text.js?v=20261209-runs1"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
-<script src="components/response-progress.js?v=20261207-follow1"></script>
-<script src="components/agent-response.js?v=20261210-handoff1"></script>
+<script src="components/response-progress.js?v=20261215-cc5"></script>
+<script src="components/agent-response.js?v=20261215-cc4"></script>
+<script src="components/browser-float.js?v=20261215-cc4"></script>
 <script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
@@ -900,6 +900,9 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .act-src-title{font-size:13.5px;color:var(--txt2);font-weight:500;margin-top:4px;line-height:1.4}
 .act-src-snip{font-size:12px;color:var(--dim);line-height:1.5;margin-top:4px}
 .act-row{display:flex;gap:2px;margin-top:2px}
+.reply-strip{display:flex;align-items:center;gap:7px;margin:0 22px -1px;padding:7px 10px 8px 12px;border:1px solid color-mix(in srgb,currentColor 9%,transparent);border-bottom:0;border-radius:12px 12px 0 0;background:color-mix(in srgb,var(--bg2,#1d1d1d) 92%,currentColor 4%);font-size:12.5px;color:var(--dim)}
+.reply-strip-label{color:var(--t1,inherit);font-weight:600;flex:none}.reply-strip-text{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reply-strip-close{display:flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;border:0;border-radius:6px;background:none;color:var(--dim);cursor:pointer}.reply-strip-close:hover{background:color-mix(in srgb,currentColor 10%,transparent);color:var(--t1,inherit)}
 .act-btn{width:28px;height:26px;display:flex;align-items:center;justify-content:center;color:var(--dim);border-radius:6px;cursor:pointer;background:none;border:none}
 .act-btn:hover{background:var(--hover);color:var(--txt2)}
 .act-btn.on{color:var(--ember)}
@@ -1269,6 +1272,10 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .pj-usage th{text-align:left;color:var(--dim);font-weight:400;padding:6px 8px;border-bottom:1px solid var(--line)}
 .pj-usage td{padding:8px;border-bottom:1px solid var(--line);color:var(--txt)}
 .pj-usage td:first-child{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--txt2)}
+.handoff-divider{display:flex;align-items:center;justify-content:center;gap:8px;margin:14px 0 22px;color:var(--dim);font-size:12.5px;white-space:nowrap}
+.handoff-divider::before,.handoff-divider::after{content:"";flex:1;height:1px;background:color-mix(in srgb,currentColor 18%,transparent)}
+.handoff-label{display:inline-flex;align-items:center;gap:6px}.handoff-model{display:inline-flex;align-items:center;gap:5px;color:var(--t1,inherit);font-weight:500}
+.handoff-model .model-vendor-icon{width:14px;height:14px}.handoff-arrow{opacity:.7}.handoff-divider.is-pending{opacity:.8}
 .date-divider{display:flex;align-items:center;gap:14px;margin:6px 0 22px;color:var(--dim);font-size:12.5px;white-space:nowrap}
 .date-divider::before,.date-divider::after{content:'';flex:1;height:6px;opacity:.45;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 3q2.5-3 5 0t5 0' fill='none' stroke='%23999' stroke-width='1'/%3E%3C/svg%3E") repeat-x center}
 .ctx-sep{height:1px;background:var(--line);margin:4px 6px}
@@ -1298,12 +1305,12 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .pj-coord-inner{max-width:860px;margin:0 auto;padding:22px 32px 30px}
 .pj-welcome{color:var(--txt2);font-size:15px;line-height:1.6;margin-bottom:22px}
 .pj-welcome p+p{margin-top:12px}
-.pj-started{margin:-4px 0 22px}
-.pj-started-row{display:flex;align-items:center;gap:8px;border:0;background:none;color:var(--txt);font:inherit;font-size:13.5px;padding:3px 6px 3px 2px;border-radius:7px;cursor:pointer}
+.pj-started{display:flex;flex-direction:column;align-items:stretch;gap:2px;max-width:420px;margin:14px 0 28px;padding:6px;border:1px solid var(--line);border-radius:12px}
+.pj-started-head{color:var(--dim);font-size:12px;padding:4px 8px 6px}
+.pj-started-row{display:flex;align-items:center;gap:10px;border:0;background:none;color:var(--txt);font:inherit;font-size:13.5px;line-height:1.35;text-align:left;padding:7px 8px;border-radius:8px;cursor:pointer}
 .pj-started-row:hover{background:var(--hover);color:var(--txt2)}
-.pj-started-row .pj-ts{margin-top:0}
-.pj-elbow{width:12px;height:10px;border-left:1.5px solid var(--line2);border-bottom:1.5px solid var(--line2);border-bottom-left-radius:6px;margin:-8px 0 0 4px}
-.pj-started-note{color:var(--dim);font-size:12.5px;line-height:1.5;margin-top:12px}
+.pj-started-row .pj-ts{margin-top:0;flex:none}
+.pj-started-row>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-coord-dock{flex:none;max-width:900px;width:100%;margin:0 auto;padding:0 32px 18px}
 .pj-composer.off{opacity:.55;pointer-events:none}
 .pj-side{flex:none;width:min(560px,40%);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--bg)}
@@ -2374,9 +2381,9 @@ body{font-size:14px;font-family:var(--font-ui)}
 @media(max-width:760px){.sidebar .sb-row{min-height:44px}}
 </style>
 <link rel="stylesheet" href="components/agent-composer.css?v=20261030-morphic-3"/>
-<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-inset2"/>
+<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-railpush"/>
 <link rel="stylesheet" href="components/navigation-shell.css?v=20261208-drag"/>
-<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261214-reorder2"></script>
+<script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261214-reorder3"></script>
 <link rel="preload" href="assets/fonts/GeistSerifVF.woff2" as="font" type="font/woff2" crossorigin/>
 <link rel="stylesheet" href="components/typography.css"/>
 <style id="cc-sidebar-styles">
@@ -2410,7 +2417,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 .cc-group-chev{display:grid;opacity:0;transition:opacity .12s,transform .2s var(--cc-ease)}
 .cc-group-head:hover{background:var(--hover)}
 body.drag-reordering,body.drag-reordering *{cursor:grabbing!important;user-select:none}
-[data-reordering=true]{position:relative;z-index:30;border-radius:10px;background:var(--menu-solid,#242322);box-shadow:0 10px 28px rgba(0,0,0,.35),0 0 0 1px var(--line2,rgba(255,255,255,.08));will-change:transform}
+[data-reordering=true]{position:relative;z-index:30;border-radius:10px;background:rgba(255,255,255,.07);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 6px 18px rgba(0,0,0,.18),inset 0 0 0 1px rgba(255,255,255,.1);will-change:transform}
 .cc-reorder[data-reordering=true]{padding:2px 0}
 .app-rail-button[data-reordering=true]{color:var(--txt)}
 body.drag-reordering .cc-fly,body.drag-reordering [role=tooltip]{display:none!important}
@@ -2456,7 +2463,7 @@ body.drag-reordering .cc-fly,body.drag-reordering [role=tooltip]{display:none!im
 .cc-usage-ring circle{fill:none;stroke-width:2.4}
 .cc-usage-ring .track{stroke:var(--line2)}
 .cc-usage-ring .fill{stroke:#3b82f6;stroke-linecap:round;transition:stroke-dashoffset .3s var(--cc-ease)}
-.cc-usage-ring.hot .fill{stroke:#ef4444}
+.cc-usage-ring.warm .fill{stroke:#eab308}.cc-usage-ring.hot .fill{stroke:#ef4444}
 .cc-usage{padding:8px 10px 10px;display:grid;gap:12px}
 .cc-usage-head{display:flex;align-items:center;justify-content:space-between;color:var(--txt3);font-size:.8125rem}
 .cc-usage-head button{border:0;border-radius:7px;background:var(--hover);color:var(--txt2);font:inherit;font-size:.8125rem;padding:3px 8px;cursor:pointer}
@@ -2466,7 +2473,7 @@ body.drag-reordering .cc-fly,body.drag-reordering [role=tooltip]{display:none!im
 .cc-usage-line span{color:var(--txt3)}
 .cc-usage-line em{font-style:normal;margin-left:8px}
 .cc-usage-bar{display:block;height:5px;border-radius:5px;background:var(--line2);overflow:hidden}
-.cc-usage-bar i{display:block;height:100%;background:#3b82f6;border-radius:5px}
+.cc-usage-bar i{display:block;height:100%;background:#3b82f6;border-radius:5px}.cc-usage-bar.warm i{background:#eab308}.cc-usage-bar.hot i{background:#ef4444}
 .cc-menu-scroll{max-height:280px;overflow-y:auto;margin:0 -2px;padding:0 2px}
 .cc-menu-note{margin:0;padding:8px 10px;font-size:.8125rem;color:var(--txt3)}
 .cc-menu-trail{margin-left:auto;display:inline-flex;color:var(--txt3)}
@@ -2508,6 +2515,7 @@ body.drag-reordering .cc-fly,body.drag-reordering [role=tooltip]{display:none!im
 .cc-fly-row:hover{color:var(--txt2)}
 .cc-fly-ic{display:grid;color:var(--dim)}
 .cc-fly-title{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc-fly-age{flex:none;margin-left:8px;font-size:.75rem;opacity:.55;font-variant-numeric:tabular-nums}
 /* Bottom tray: icons in a row; the line above drags them into a list one at a time. */
 .cc-tray{position:relative;padding:4px 8px 8px}
 .cc-tray-line{position:absolute;left:8px;right:8px;top:-5px;height:10px;cursor:ns-resize;touch-action:none;outline:none;z-index:2}
@@ -2523,6 +2531,31 @@ body.drag-reordering .cc-fly,body.drag-reordering [role=tooltip]{display:none!im
 .cc-tray-ibtn[aria-current="page"]{background:var(--active);color:var(--txt2)}
 /* Dragging rows: the row follows the pointer; where it lands is marked. */
 html.cc-dragging,html.cc-dragging *{cursor:grabbing!important;user-select:none}
+.cc-split-drop{position:fixed;z-index:4980}
+.cc-split-zone{position:absolute;display:flex;align-items:center;justify-content:center;border:2px solid #3b82f6;border-radius:12px;background:color-mix(in srgb,#3b82f6 16%,transparent);transition:left .14s cubic-bezier(.22,1,.36,1),top .14s cubic-bezier(.22,1,.36,1),width .14s cubic-bezier(.22,1,.36,1),height .14s cubic-bezier(.22,1,.36,1);animation:cc-split-in .14s cubic-bezier(.22,1,.36,1)}
+.cc-split-pill{padding:6px 14px;border-radius:999px;background:#2563eb;color:#fff;font-size:.875rem;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+@keyframes cc-split-in{from{opacity:0}to{opacity:1}}
+.split-panes{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
+.split-panes[data-split=true]{display:grid;margin-top:44px}
+.split-panes[data-split=true] .msgs{padding-top:14px}
+.split-pane{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
+.split-panes[data-split=false]>.split-pane{flex:1}
+.split-panes[data-split=true]>.split-pane{box-shadow:inset 0 0 0 .5px var(--line2)}
+.split-panes[data-split=true]>.split-pane[data-focused=true]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--txt) 22%,transparent)}
+.split-pane-head{flex:none;display:flex;align-items:center;gap:6px;height:34px;padding:0 6px 0 14px;border-bottom:1px solid var(--line2);font-size:.8125rem;color:var(--txt2)}
+.split-pane[data-focused=true] .split-pane-head{color:var(--txt)}
+.split-pane-head>span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.split-pane-body{flex:1;min-height:0;min-width:0;display:flex;flex-direction:column}
+.split-pane-missing{margin:auto;color:var(--txt3,var(--txt2));font-size:.875rem}
+.split-divider{position:absolute;z-index:6;touch-action:none}
+.split-divider.v{width:6px;cursor:col-resize}.split-divider.h{height:6px;cursor:row-resize}
+.split-divider:hover,html.pane-resizing .split-divider{background:color-mix(in srgb,#3b82f6 45%,transparent)}
+html.pane-resizing,html.pane-resizing *{user-select:none!important}
+.cc-newsec{position:fixed;bottom:64px;z-index:4990;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;padding:9px 20px;border-radius:999px;background:var(--menu-solid);border:1px solid var(--line2);box-shadow:0 10px 28px rgba(0,0,0,.35);color:var(--txt);font-size:.875rem;white-space:nowrap;animation:cc-newsec-in .18s cubic-bezier(.22,1,.36,1);transition:border-radius .16s cubic-bezier(.22,1,.36,1),background .16s}
+.cc-newsec[data-open=true]{transform:none;align-items:stretch;padding:10px;border-radius:14px;background:color-mix(in srgb,#3b82f6 12%,var(--menu-solid));border-color:color-mix(in srgb,#3b82f6 45%,transparent)}
+.cc-newsec[data-open=true] .cc-newsec-label{color:#60a5fa;font-size:.8125rem;padding:0 4px}
+.cc-newsec-item{display:block;padding:7px 10px;border-radius:8px;background:color-mix(in srgb,#3b82f6 22%,transparent);color:#93c5fd;overflow:hidden;text-overflow:ellipsis}
+@keyframes cc-newsec-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
 .cc-ghost{position:fixed;z-index:5000;pointer-events:none;display:flex;align-items:center;height:var(--cc-row);padding:0 10px 0 4px;border-radius:var(--cc-radius);background:var(--menu-solid);border:1px solid var(--line2);box-shadow:0 12px 32px rgba(0,0,0,.4);color:var(--txt2);font-size:.9375rem;transform:scale(1.02);opacity:.96;animation:ccPop .12s var(--cc-ease) both}
 .cc-ghost:not(:has(.cc-row-ic)){padding-left:10px}
 .cc-ghost .cc-row-label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -3730,8 +3763,9 @@ const HarnessApprovals = () => {
   const [busy, setBusy] = useState('');
   // A bot's send shows in its own chat when that chat is open (bots-chat.jsx SendCard); this box takes the rest.
   const [, setShownTick] = useState(0);
-  useEffect(() => { const tick = () => setShownTick(n => n + 1); window.addEventListener('vellum-bot-sends-shown', tick); return () => window.removeEventListener('vellum-bot-sends-shown', tick); }, []);
-  const approvals = all.filter(a => !(window.VellumBotSends && window.VellumBotSends.shown(a.id)));
+  useEffect(() => { const tick = () => setShownTick(n => n + 1); window.addEventListener('vellum-bot-sends-shown', tick); window.addEventListener('vellum-questions-shown', tick); return () => { window.removeEventListener('vellum-bot-sends-shown', tick); window.removeEventListener('vellum-questions-shown', tick); }; }, []);
+  // A question the agent asked shows in its reply (agent-response.js QuestionPrompt); this box takes the rest.
+  const approvals = all.filter(a => !(window.VellumBotSends && window.VellumBotSends.shown(a.id)) && !(window.VellumQuestions && window.VellumQuestions.shown(a.id)));
   if (!approvals.length) return null;
   const item = approvals[0];
   const details = item.details || {};
@@ -3744,6 +3778,9 @@ const HarnessApprovals = () => {
     if (receipt?.status !== 'applied') throw new Error('Command approval could not be changed.');
     window.dispatchEvent(new CustomEvent('vellum:terminal-approval', {detail:{mode:'full'}}));
   });
+  if (details.kind === 'question' && window.VellumUI?.QuestionPrompt) return <AutomationDialog key={item.id} label={details.question || item.title} className="au-confirm-dialog" onCancel={() => window.VellumHarness.decide(item.id, false).catch(() => {})}>
+    <window.VellumUI.QuestionPrompt item={item} />
+  </AutomationDialog>;
   const allowAll = () => { setBusy(item.id); (terminal || provider ? allowAllCommands() : computer ? window.VellumApi.runtimes.setComputerUseFullAccess(true) : window.VellumHarness.setFullAccess(true)).then(() => decide(true)).catch(() => setBusy('')); };
   return <AutomationDialog key={item.id} label={item.title} className="au-confirm-dialog" onCancel={() => { if (busy !== item.id) decide(false); }}>
     <div className="au-confirm harness-approval">
@@ -4688,6 +4725,9 @@ const CcMenu = ({anchor, side='below', align='start', items:allItems, onClose, w
   const [pos, setPos] = useState(null);
   const [sub, setSub] = useState(null);
   const [grew, setGrew] = useState(0);
+  const fromSidebar = useRef(anchor?.closest ? !!anchor.closest('.main-sidebar-slot') : !!document.querySelector('.main-sidebar-slot:hover'));
+  const closeRef = useRef(onClose); closeRef.current = onClose;
+  useEffect(() => { const hidden = () => { if (fromSidebar.current) closeRef.current?.(); }; window.addEventListener('vellum:sidebar-hidden', hidden); return () => window.removeEventListener('vellum:sidebar-hidden', hidden); }, []);
   useEffect(() => {
     const el = ref.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -4883,9 +4923,132 @@ const CcDragGhost = () => {
     {d.item.icon && <span className="cc-row-ic">{d.item.icon}</span>}<span className="cc-row-label">{d.item.label}</span>
   </div>, document.body);
 };
-const CcFlyRow = ({chat, onOpen, plain}) => <button type="button" data-shared-row="" className="cc-fly-row" {...ccFlyDrag(chat)} onClick={() => onOpen(chat.id)}>
-  {!plain && <span className="cc-fly-ic"><CcIc.code size={15}/></span>}<span className="cc-fly-title">{chat.title || 'New session'}</span>{ccWaiting(chat) && <span className="cc-dot" aria-label="Waiting for you"/>}
+// Split view, as in Claude: up to four sessions in a 2x2 grid. Cells: {id, col, row, cs, rs}; 'main' is the open chat.
+const PANE_SOLO = {cols:1, rows:1, colAt:.5, rowAt:.5, cells:[{id:'main', col:0, row:0, cs:1, rs:1}]};
+const splitLayout = (L, target, dir, id) => {
+  const cells = L.cells.map(c => ({...c})), T = cells.find(c => c.id === target);
+  if (!T) return null;
+  let {cols, rows} = L;
+  const first = dir === 'left' || dir === 'top';
+  if (dir === 'left' || dir === 'right') {
+    if (cols === 1) { cols = 2; cells.forEach(c => { c.cs = 2; c.col = 0; }); }
+    else if (T.cs !== 2) return null;
+    T.cs = 1; T.col = first ? 1 : 0;
+    cells.push({id, col:first ? 0 : 1, row:T.row, cs:1, rs:T.rs});
+  } else {
+    if (rows === 1) { rows = 2; cells.forEach(c => { c.rs = 2; c.row = 0; }); }
+    else if (T.rs !== 2) return null;
+    T.rs = 1; T.row = first ? 1 : 0;
+    cells.push({id, col:T.col, row:first ? 0 : 1, cs:T.cs, rs:1});
+  }
+  return {...L, cols, rows, cells};
+};
+const closeLayout = (L, id) => {
+  const gone = L.cells.find(c => c.id === id); if (!gone) return L;
+  const cells = L.cells.filter(c => c.id !== id).map(c => ({...c}));
+  const sideBySide = c => c.col + c.cs === gone.col || gone.col + gone.cs === c.col;
+  const stacked = c => c.row + c.rs === gone.row || gone.row + gone.rs === c.row;
+  const across = cells.filter(c => sideBySide(c) && c.row >= gone.row && c.row + c.rs <= gone.row + gone.rs);
+  const down = cells.filter(c => stacked(c) && c.col >= gone.col && c.col + c.cs <= gone.col + gone.cs);
+  const covers = (list, key, span, start, size) => list.reduce((n, c) => n + c[span], 0) === size;
+  if (across.length && covers(across, 'row', 'rs', gone.row, gone.rs)) across.forEach(c => { c.col = Math.min(c.col, gone.col); c.cs += gone.cs; });
+  else if (down.length && covers(down, 'col', 'cs', gone.col, gone.cs)) down.forEach(c => { c.row = Math.min(c.row, gone.row); c.rs += gone.rs; });
+  let {cols, rows} = L;
+  if (cols === 2 && cells.every(c => c.cs === 2)) { cols = 1; cells.forEach(c => { c.cs = 1; c.col = 0; }); }
+  if (rows === 2 && cells.every(c => c.rs === 2)) { rows = 1; cells.forEach(c => { c.rs = 1; c.row = 0; }); }
+  return cells.length > 1 ? {...L, cols, rows, cells} : null;
+};
+// What the drop zone needs from the app: the layout and the sessions already open.
+const ccSplitState = {current:null};
+const ccSplitTarget = {current:null};
+const ccOpenSplit = (id, place) => window.dispatchEvent(new CustomEvent('vellum:open-split', {detail:{id, ...(place || {})}}));
+const SplitPanes = ({layout, main, renderPane, titleFor, focus, onFocus, onClose, onResize}) => {
+  const ref = useRef(null);
+  const L = layout || PANE_SOLO, split = !!layout;
+  const drag = axis => e => {
+    e.preventDefault();
+    const r = ref.current.getBoundingClientRect();
+    const move = ev => onResize(axis, Math.min(.8, Math.max(.2, axis === 'col' ? (ev.clientX - r.left) / r.width : (ev.clientY - r.top) / r.height)));
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); document.documentElement.classList.remove('pane-resizing'); };
+    document.documentElement.classList.add('pane-resizing');
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+  };
+  // A divider runs only where panes actually meet.
+  const span = (axis) => {
+    const half = L.cells.filter(c => axis === 'col' ? c.cs === 1 : c.rs === 1);
+    const lo = Math.min(...half.map(c => axis === 'col' ? c.row : c.col)), hi = Math.max(...half.map(c => axis === 'col' ? c.row + c.rs : c.col + c.cs));
+    const at = axis === 'col' ? L.rowAt : L.colAt, n = axis === 'col' ? L.rows : L.cols;
+    const edge = k => n === 1 ? (k ? 1 : 0) : k === 0 ? 0 : k === 1 ? at : 1;
+    return [edge(lo) * 100, (edge(hi) - edge(lo)) * 100];
+  };
+  const cells = [...L.cells].sort((a, b) => (a.id === 'main' ? -1 : b.id === 'main' ? 1 : 0));
+  return <div ref={ref} className="split-panes" data-split={split}
+    style={split ? {gridTemplateColumns:L.cols === 2 ? `minmax(0,${L.colAt}fr) minmax(0,${1 - L.colAt}fr)` : 'minmax(0,1fr)', gridTemplateRows:L.rows === 2 ? `minmax(0,${L.rowAt}fr) minmax(0,${1 - L.rowAt}fr)` : 'minmax(0,1fr)'} : undefined}>
+    {cells.map(c => <section key={c.id} className="split-pane" data-pane-id={c.id} data-focused={split && focus === c.id}
+      style={split ? {gridColumn:`${c.col + 1} / span ${c.cs}`, gridRow:`${c.row + 1} / span ${c.rs}`} : undefined} onPointerDownCapture={split ? () => onFocus(c.id) : undefined}>
+      {split && <header className="split-pane-head"><span>{titleFor(c.id)}</span><button type="button" className="tbtn" aria-label={'Close ' + titleFor(c.id)} data-tip="Close pane" onClick={() => onClose(c.id)}><CcIc.x size={14}/></button></header>}
+      <div className="split-pane-body">{c.id === 'main' ? main : renderPane(c.id)}</div>
+    </section>)}
+    {split && L.cols === 2 && (() => { const [t, h] = span('col'); return <div className="split-divider v" role="separator" aria-orientation="vertical" style={{left:`calc(${L.colAt * 100}% - 3px)`, top:t + '%', height:h + '%'}} onPointerDown={drag('col')}/>; })()}
+    {split && L.rows === 2 && (() => { const [l, w] = span('row'); return <div className="split-divider h" role="separator" aria-orientation="horizontal" style={{top:`calc(${L.rowAt * 100}% - 3px)`, left:l + '%', width:w + '%'}} onPointerDown={drag('row')}/>; })()}
+  </div>;
+};
+// While a session is dragged over the chat area: the half of the pane nearest the pointer lights up.
+const CcSplitDrop = () => {
+  const d = React.useSyncExternalStore(ccDragStore.watch, ccDragStore.get);
+  const [box, setBox] = useState(null);
+  const active = d?.item.kind === 'chat' && !!ccSplitState.current;
+  useLayoutEffect(() => { if (active) { const r = document.querySelector('.split-panes')?.getBoundingClientRect(); setBox(r && r.width > 200 ? {left:r.left, top:r.top, width:r.width, height:r.height} : null); } }, [active]);
+  ccSplitTarget.current = null;
+  if (!active || !box) return null;
+  let zone = null;
+  const S = ccSplitState.current;
+  if (d.over?.key === 'split' && !S.open.includes(d.item.id)) {
+    const pane = [...document.querySelectorAll('.split-pane')].find(p => { const r = p.getBoundingClientRect(); return d.x >= r.left && d.x <= r.right && d.y >= r.top && d.y <= r.bottom; });
+    if (pane) {
+      const r = pane.getBoundingClientRect(), fx = (d.x - r.left) / r.width, fy = (d.y - r.top) / r.height, target = pane.dataset.paneId;
+      const dir = [['left', fx], ['right', 1 - fx], ['top', fy], ['bottom', 1 - fy]].sort((a, b) => a[1] - b[1]).map(e => e[0]).find(dir => splitLayout(S.layout, target, dir, '?'));
+      if (dir) {
+        ccSplitTarget.current = {target, dir};
+        const h = {left:[0, 0, .5, 1], right:[.5, 0, .5, 1], top:[0, 0, 1, .5], bottom:[0, .5, 1, .5]}[dir];
+        zone = {left:r.left - box.left + h[0] * r.width + 6, top:r.top - box.top + h[1] * r.height + 6, width:h[2] * r.width - 12, height:h[3] * r.height - 12};
+      }
+    }
+  }
+  return ReactDOM.createPortal(<div className="cc-split-drop" data-cc-drop="split" data-cc-accept="chat" style={box}>
+    {zone && <div className="cc-split-zone" style={zone}><span className="cc-split-pill">Split view</span></div>}
+  </div>, document.body);
+};
+// Claude's "New section" pill: shown at the bottom of the sidebar while a session is dragged; dropping makes a section with it.
+const CcNewSectionDrop = () => {
+  const d = React.useSyncExternalStore(ccDragStore.watch, ccDragStore.get);
+  const [box, setBox] = useState(null);
+  const active = d?.item.kind === 'chat';
+  useLayoutEffect(() => { if (active) { const r = document.querySelector('.main-sidebar-slot .cc-nav')?.getBoundingClientRect() || document.querySelector('.main-sidebar-slot')?.getBoundingClientRect(); if (r) setBox({left:r.left, width:r.width}); } }, [active]);
+  if (!active || !box) return null;
+  const over = d.over?.key === 'new-section';
+  return ReactDOM.createPortal(<div className="cc-newsec" data-cc-drop="new-section" data-cc-accept="chat" data-open={over}
+    style={over ? {left:box.left + 10, width:box.width - 20} : {left:box.left + box.width / 2}}>
+    <span className="cc-newsec-label">New section</span>
+    {over && <span className="cc-newsec-item">{d.item.label}</span>}
+  </div>, document.body);
+};
+const CcFlyRow = ({chat, onOpen, plain, age}) => <button type="button" data-shared-row="" className="cc-fly-row" {...ccFlyDrag(chat)} onClick={() => onOpen(chat.id)}>
+  {!plain && <span className="cc-fly-ic"><CcIc.code size={15}/></span>}<span className="cc-fly-title">{chat.title || 'New session'}</span>{ccWaiting(chat) && <span className="cc-dot" aria-label="Waiting for you"/>}{age && <span className="cc-fly-age">{age}</span>}
 </button>;
+const ccShortAge = chat => ccAgo(chat.updated_at || chat.created_at || chat.created).replace(/ ago$/, '');
+const ccChatStamp = chat => Date.parse(chat.updated_at || chat.created_at || chat.created || '') || 0;
+
+// A pinned project: hovering shows a small card with its threads, as Claude's sidebar does.
+const CcPinnedProject = ({project, threads, onOpenProject, onOpenChat, onMenu}) => {
+  const fly = useCcHoverFly(threads.length > 0);
+  return <>
+    <CcRow icon={<ProjectIcon name={project.icon} size={17}/>} label={project.name} onClick={() => { fly.close(true); onOpenProject(project.id); }}
+      hoverBind={{...fly.bind, onContextMenu:e => { e.preventDefault(); fly.close(true); onMenu(project.id, e); }}}
+      actions={<CcIconBtn label={'Options for project ' + project.name} onClick={e => { fly.close(true); onMenu(project.id, e); }}><CcIc.dots size={16}/></CcIconBtn>}/>
+    <CcFly fly={fly} title={project.name} count={threads.length} noun="thread" strong>{threads.slice(0, 12).map(chat => <CcFlyRow key={chat.id} chat={chat} plain age={ccShortAge(chat)} onOpen={id => { fly.close(true); onOpenChat(id); }}/>)}</CcFly>
+  </>;
+};
 
 // One row in the sidebar: a session, a section or a folder.
 const CcRow = ({icon, label, sub, active, dot, badge, indent=0, onClick, onDoubleClick, actions, menuOpen, hoverBind, tip, className='', children, dragProps}) =>
@@ -5002,8 +5165,22 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   const onDrop = async (item, over) => {
     if (item.kind === 'chat') {
       const chat = live.find(c => c.id === item.id); if (!chat) return;
+      if (over.key === 'split') { if (ccSplitTarget.current) ccOpenSplit(chat.id, ccSplitTarget.current); return; }
       if (over.key === 'pinned') { if (!chat.pinned) await report(onAction('conversation.pin', {conversation_id:chat.id})); return; }
       if (chat.pinned) await report(onAction('conversation.unpin', {conversation_id:chat.id}));
+      if (over.key === 'new-section') {
+        const names = new Set(sidebar.sections.map(s => s.name.toLowerCase()));
+        let name = 'New section', n = 2;
+        while (names.has(name.toLowerCase())) name = 'New section ' + n++;
+        try {
+          const id = (await ccChange('sidebar.section.create', {name}))?.section?.id;
+          if (!id) return;
+          if (!groups.sections) toggleGroup('sections');
+          await report(onAction('conversation.section.set', {conversation_id:chat.id, section_id:id}));
+          setRenameSection(id);
+        } catch (e) { onToast(e.message); }
+        return;
+      }
       // On a folder: the session moves to work in that folder. On Recents: it leaves its folder.
       if (over.key.startsWith('folder:') || over.key === 'recents') {
         const target = over.key === 'recents' ? '' : (folders.find(f => f.path.toLowerCase() === over.key.slice(7))?.path || '');
@@ -5040,6 +5217,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     {label:'Rename', shortcut:'R', onClick:() => onChatAction?.(chat.id, 'rename')},
     {sep:true},
     {label:'Open in', subWidth:220, sub:[
+      {label:'Split view', shortcut:'1', onClick:() => ccOpenSplit(chat.id)},
       {label:'New window', shortcut:'2', onClick:() => onAction('conversation.window.open', {conversation_id:chat.id})},
       ccChatFolder(chat) && {sep:true},
       ccChatFolder(chat) && {label:'Explorer', shortcut:'3', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:ccChatFolder(chat), app:'explorer'})},
@@ -5174,8 +5352,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       peek={{noun:'item', items:[...pinnedProjects.map(p => ({key:'p' + p.id, icon:<ProjectIcon name={p.icon} size={15}/>, label:p.name, onClick:() => onOpenProject(p.id)})),
         ...pinnedChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))]}}
       actions={<CcIconBtn label="Pinned options" pressed={menu?.key === 'pinned'} onClick={e => setMenu({key:'pinned', anchor:e.currentTarget})}><CcIc.dots size={16}/></CcIconBtn>}>
-      {pinnedProjects.map(p => <CcRow key={'p' + p.id} icon={<ProjectIcon name={p.icon} size={17}/>} label={p.name} onClick={() => onOpenProject(p.id)} hoverBind={{onContextMenu:e => { e.preventDefault(); onProjectMenu(p.id, e); }}}
-        actions={<CcIconBtn label={'Options for project ' + p.name} onClick={e => onProjectMenu(p.id, e)}><CcIc.dots size={16}/></CcIconBtn>}/>)}
+      {pinnedProjects.map(p => <CcPinnedProject key={'p' + p.id} project={p} onOpenProject={onOpenProject} onOpenChat={onOpenChat} onMenu={onProjectMenu}
+        threads={chats.filter(chat => chat.projectId === p.id && !chat.archived).sort((a, b) => ccChatStamp(b) - ccChatStamp(a))}/>)}
       {pinnedChats.map(chat => chatRow(chat))}
     </CcGroup>,
     sections: <CcGroup reorder={order.handle('sections')} label="Sections" menuOpen={menu?.key === 'sections'} onMenu={anchor => setMenu({key:'sections', anchor})} open={groups.sections !== false} onToggle={() => toggleGroup('sections')}
@@ -5216,6 +5394,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   };
   return <div className={'cc-nav' + (dragKind ? ' dragging-' + dragKind : '')}>
     <CcDragGhost/>
+    <CcNewSectionDrop/>
+    <CcSplitDrop/>
     <CcReplyCard fly={replyFly} chat={replyChat && (live.find(c => c.id === replyChat.id) || replyChat)}/>
     {order.order.map(key => blocks[key] ? <div key={key} className="cc-reorder" {...order.item(key)}>{blocks[key]}</div> : null)}
     {menu?.key === 'pinned' && <CcMenu anchor={menu.anchor} onClose={() => setMenu(null)} items={[
@@ -5279,6 +5459,8 @@ const ccResets = iso => {
   const time = at.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
   return ms < 86400000 && at.getDate() === new Date().getDate() ? 'Resets at ' + time : 'Resets ' + at.toLocaleDateString(undefined, {weekday:'short'}) + ' ' + time;
 };
+// Plan usage turns yellow from 75% used and red from 90%, as in Claude.
+const usageLevel = percent => (Number(percent) || 0) >= 90 ? ' hot' : (Number(percent) || 0) >= 75 ? ' warm' : '';
 const CcUsageRing = ({engine, onSeeAll}) => {
   const [data, setData] = useState(null), [open, setOpen] = useState(null);
   useEffect(() => {
@@ -5292,7 +5474,7 @@ const CcUsageRing = ({engine, onSeeAll}) => {
   const top = Math.max(...windows.map(w => Number(w.used_percent) || 0));
   const r = 7, c = 2 * Math.PI * r;
   return <>
-    <button type="button" className={'cc-usage-ring' + (top >= 90 ? ' hot' : '')} aria-label={'Plan usage: ' + Math.round(top) + '% used'} aria-haspopup="dialog" aria-expanded={!!open}
+    <button type="button" className={'cc-usage-ring' + usageLevel(top)} aria-label={'Plan usage: ' + Math.round(top) + '% used'} aria-haspopup="dialog" aria-expanded={!!open}
       onClick={e => setOpen(open ? null : e.currentTarget)}>
       <svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r={r} className="track"/><circle cx="9" cy="9" r={r} className="fill" strokeDasharray={c} strokeDashoffset={c * (1 - top / 100)}/></svg>
     </button>
@@ -5300,7 +5482,7 @@ const CcUsageRing = ({engine, onSeeAll}) => {
       <div className="cc-usage-head"><span>Plan usage limits{data?.plan ? ' · ' + data.plan : ''}</span><button type="button" onClick={() => { setOpen(null); onSeeAll(); }}>See all <span aria-hidden="true">→</span></button></div>
       {windows.map(w => <div key={w.label} className="cc-usage-row">
         <div className="cc-usage-line"><b>{w.label}</b><span>{ccResets(w.resets_at)}<em>{Math.round(w.used_percent)}%</em></span></div>
-        <span className="cc-usage-bar" role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.used_percent}><i style={{width:w.used_percent + '%'}}/></span>
+        <span className={'cc-usage-bar' + usageLevel(w.used_percent)} role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.used_percent}><i style={{width:w.used_percent + '%'}}/></span>
       </div>)}
     </div>}]}/>}
   </>;
@@ -5571,6 +5753,7 @@ const CcLibrary = ({tab, onTab, chats, projects, onOpenChat, onOpenProject, onAc
   const pullOf = c => pulls[c.thread_id] || pulls[c.id] || null;
   const toggle = id => setSelected(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id]);
   const openIn = chat => [
+    {label:'Split view', shortcut:'1', onClick:() => ccOpenSplit(chat.id)},
     {label:'New window', shortcut:'2', onClick:() => onAction('conversation.window.open', {conversation_id:chat.id})},
     ccChatFolder(chat) && {sep:true},
     ccChatFolder(chat) && {label:'Explorer', shortcut:'3', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:ccChatFolder(chat), app:'explorer'})},
@@ -5786,7 +5969,6 @@ const ProjectMenu = ({pos, project, onAction, onNotify, onClose}) => {
     <div className="ctx-sep"/>
     {item('pin', <IcPin size={14}/>, project?.pinned ? 'Unpin' : 'Pin')}
     {item('rename', <IcPenLine size={14}/>, 'Rename')}
-    {item('icon', <ProjectIcon name={project?.icon} size={14}/>, 'Icon and color')}
     <div className="ctx-sep"/>
     <button type="button" className={'ctx-item pj-sub-trigger' + (sub ? ' open' : '')} aria-haspopup="menu" aria-expanded={!!sub} onMouseEnter={e => setSub(e.currentTarget.getBoundingClientRect())} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setSub(v => v ? false : r); }}>
       <span className="sb-ic"><IcBell size={14}/></span>Notifications<span className="ctx-hint-inline">{(PROJECT_NOTIFY_LEVELS.find(row => row[0] === level) || [0, 'Custom'])[1]}</span><IcChevR size={12}/></button>
@@ -5883,7 +6065,8 @@ const modelSources = data => Object.fromEntries([...MODEL_SOURCES, ...(data.acco
   const rows = data.sources?.[value] || (data.model_provider === value ? pickerModels(data) : []);
   return [value, rows.map(model => ({...model, label:model.label || model.id, route_provider:value}))];
 }));
-const ModelLogo = ({model}) => {
+window.VellumUI = window.VellumUI || {};
+const ModelLogo = window.VellumUI.ModelLogo = ({model}) => {
   const account=accountSource(model?.id), AccountLogo=window.VellumUI.ProvidersSettings?.Logo;
   if(account && AccountLogo)return <AccountLogo icon={account.icon} name={account.label} size={18}/>;
   const icon=modelVendorIcon(model || {});
@@ -6456,6 +6639,24 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
     if(item.kind==='project')onOpenProject?.(item.raw.id);
     if(item.kind==='agent')onOpenAgent?.(item.raw.id);
   };
+  const [replyTo, setReplyTo] = useState(null);
+  useEffect(() => {
+    const pick = event => { setReplyTo(event.detail); setTimeout(() => taRef.current?.focus(), 0); };
+    window.addEventListener('vellum:reply-to', pick);
+    return () => window.removeEventListener('vellum:reply-to', pick);
+  }, []);
+  // A next-step button under a reply sends its words from this box, when the reply is in this box's chat.
+  const sendText = useRef(null), wrapRef = useRef(null);
+  sendText.current = text => onSend(text, [], {forceWebSearch:false, searchScope, deliveryMode: busy ? 'queue' : 'send', invertFollowUp:false, reasoningMode});
+  useEffect(() => {
+    const take = event => {
+      const box = wrapRef.current; let node = event.detail?.from;
+      while (node && box && !node.contains(box)) node = node.parentElement;
+      if (node && node.querySelectorAll('.composer-wrap').length === 1 && event.detail?.text) sendText.current(String(event.detail.text));
+    };
+    window.addEventListener('vellum:send-text', take);
+    return () => window.removeEventListener('vellum:send-text', take);
+  }, []);
   const send = (submitOptions) => {
     const invertFollowUp = !!(submitOptions && submitOptions.invert === true);
     if (!['idle','error'].includes(voiceState) || dictationActive) return;
@@ -6465,7 +6666,9 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
     }
     if (!text.trim()) return;
     const refs=composerRuntime?.referenceAttachments(taRef.current?.getReferences() || [],library) || [];
-    onSend(text.trim(), [...attach,...refs], {forceWebSearch: searchMode, searchScope, deliveryMode: busy ? ((followUpMode === 'steer') !== invertFollowUp ? 'steer' : 'queue') : 'send', invertFollowUp: busy && invertFollowUp, reasoningMode});
+    const message = replyTo && !busy ? '> ' + replyExcerpt(replyTo.text) + '\n\n' + text.trim() : text.trim();
+    if (!busy) setReplyTo(null);
+    onSend(message, [...attach,...refs], {forceWebSearch: searchMode, searchScope, deliveryMode: busy ? ((followUpMode === 'steer') !== invertFollowUp ? 'steer' : 'queue') : 'send', invertFollowUp: busy && invertFollowUp, reasoningMode});
     setText(''); setAttach([]);
     setAttachError('');
     setSearchMode(false);
@@ -6491,9 +6694,13 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
 
             : <button ref={modelTriggerRef} className={'model-pill' + (modelOpen ? ' select-open' : '')} aria-haspopup="dialog" aria-expanded={modelOpen} data-command="model.open" data-tip="Model and effort" onClick={() => setModelOpen(true)}><ModelLogo model={models.find(item=>item.id===model) || {id:model}}/><span className="model-num">{modelLabel(model, models)}{isAccountModel(model) && reasoningMode ? ' ' + ((window.VellumUI.ProvidersSettings?.effortChoices(models.find(item=>item.id===model)) || []).find(([value])=>value===reasoningMode)?.[1] || '') : ''}</span><IcChevD size={12}/></button>;
   return (
-    <div className={'composer-wrap composer-size-' + composerSize + (dictationActive ? ' dictation-active' : '')} data-ui-reference="composer">
+    <div ref={wrapRef} className={'composer-wrap composer-size-' + composerSize + (dictationActive ? ' dictation-active' : '')} data-ui-reference="composer">
       <FollowUpTray items={followUps} mode={followUpMode} onSteer={onSteerFollowUp} onDelete={onDeleteFollowUp}
         onEdit={item => { onDeleteFollowUp?.(item.id); setText(item.text); setTimeout(() => taRef.current?.focus(), 0); }}/>
+      {replyTo && <div className="reply-strip" role="status">
+        <IcReply size={13}/><span className="reply-strip-label">Replying to</span><span className="reply-strip-text">{replyExcerpt(replyTo.text)}</span>
+        <button type="button" className="reply-strip-close" aria-label="Stop replying" onClick={() => setReplyTo(null)}><IcX size={13}/></button>
+      </div>}
       {voiceState !== 'idle' && <div className="voice-status">{voiceState === 'connecting' ? 'Connecting to voice' : 'Start talking'}</div>}
       <div className={'cpill' + (animated && glow?' glowing':'') + (voiceState !== 'idle' ? ' voicing' : '')} ref={cpillRef}
         onDragOver={event => { if (event.dataTransfer && event.dataTransfer.files.length) event.preventDefault(); }}
@@ -6725,6 +6932,10 @@ const UserMessage = ({msg, onViewImage, onEdit, busy=false}) => {
 
 // Good / Not right are saved on the answer and Vellum learns from them (agent.memory.signals).
 // Not right asks, optionally, what was wrong. The answer's time sits at the end of the row.
+// T3 Code's reply arrow: a bent arrow back to the left.
+const IcReply = ({size=14}) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>;
+// The quote a reply carries: the start of the response it answers, as a Markdown quote above the message.
+const replyExcerpt = text => { const flat=String(text || '').replace(/\s+/g,' ').trim(); return flat.length>220 ? flat.slice(0,220).replace(/\s+\S*$/,'')+'…' : flat; };
 const MsgActions = ({msg, onRegen, onFork, onShare, onRate}) => {
   const [copied, setCopied] = useState(false);
   const [vote, setVote] = useState(msg.feedback?.vote || null);
@@ -6756,9 +6967,8 @@ const MsgActions = ({msg, onRegen, onFork, onShare, onRate}) => {
       {copied && <span className="copied">copied</span>}
       <button className={'act-btn' + (vote === 'up' ? ' on' : '')} title="Good" aria-pressed={vote === 'up'} onClick={() => { setAsking(false); rate(vote === 'up' ? 'none' : 'up'); }}><IcThumbUp size={14}/></button>
       <button className={'act-btn' + (vote === 'down' ? ' on' : '')} title="Not right" aria-pressed={vote === 'down'} onClick={down}><IcThumbDown size={14}/></button>
-      {onShare && <button className="act-btn" title="Share chat" onClick={onShare}><IcShare size={14}/></button>}
       {onFork && <button className="act-btn" title="Fork chat from here" onClick={onFork}><IcBranch size={14}/></button>}
-      <button className="act-btn" title="Regenerate" onClick={onRegen}><IcRefresh size={14}/></button>
+      {msg.text && <button className="act-btn" title="Reply to this response" onClick={() => window.dispatchEvent(new CustomEvent('vellum:reply-to', {detail:{id:msg.id, text:String(msg.text).slice(Math.max(0, ...[...(msg.activity || []), ...(msg.steers || [])].map(item => Number(item?.textOffset) || 0).filter(offset => offset < String(msg.text).length)))}}))}><IcReply size={14}/></button>}
       {stamp && <time className="answer-time" dateTime={stamp.iso} title={stamp.full}>{stamp.label}</time>}
     </div>
     {asking && <form className="answer-feedback" onSubmit={sendReason}>
@@ -7781,13 +7991,13 @@ const noThreadPrefs = () => ({});
 const noLimitResume = () => {};
 // While a reply streams, Settings › Threads › Response streaming may hold back the paragraph still being written.
 const finishedParagraphs = text => { const value = String(text || ''), end = value.lastIndexOf('\n\n'); return end < 0 ? '' : value.slice(0, end); };
-const AssistantTurn = ({msg, onRegen, onAnswerNow, onOpenActivity, onFork, onShare, onRate}) => {
+const AssistantTurn = ({msg, onRegen, onAnswerNow, onOpenActivity, onFork, onShare, onRate, latest}) => {
   const streaming = (window.VellumUI.useThreadPrefs || noThreadPrefs)().streaming;
   if (msg.streaming && streaming === 'paragraphs') msg = {...msg, text:finishedParagraphs(msg.text)};
   if (msg.phase === 'queued') return <div className="turn"><div className="ref-line"><IcChat size={14}/>Queued — this message will run after the current response.</div></div>;
   const visibleMsg={...msg,text:cleanVisibleAnswer(msg.text,msg)};
   return <div className="turn"><window.VellumUI.StreamingResponse
-    msg={{...visibleMsg, sources:sourcesForMsg(msg)}} onOpenActivity={onOpenActivity}
+    msg={{...visibleMsg, sources:sourcesForMsg(msg)}} onOpenActivity={onOpenActivity} latest={latest}
     actions={<MsgActions msg={visibleMsg} onRegen={onRegen} onFork={onFork} onShare={onShare} onRate={onRate}/>}/></div>;
 };
 
@@ -7806,6 +8016,28 @@ const dateBreakBefore = (msgs, i) => { const t = Date.parse(messageTime(msgs[i])
 const dateLabel = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1); const day = d.toDateString() === now.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year: 'numeric'} : {})}); return day + ' at ' + d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };
 const DateDivider = ({at}) => { const label = dateLabel(at); return label ? <div className="date-divider" role="separator" aria-label={label}><span>{label}</span></div> : null; };
 
+// "Context handoff Opus 5.5 → 6 Luna": where a chat moved to another model, which reads the conversation so far.
+const replyModelId = m => (m && m.role === 'assistant' && (window.VellumUI?.responseModel?.(m).id || m.model)) || '';
+const HandoffDivider = ({from, to, models, pending}) => {
+  // A model from another source isn't in this picker's list: name it from its id ("claude-opus-5-5" → "Claude Opus 5.5").
+  const name = id => { const found = models.find(model => model.id === id); if (found?.label) return found.label;
+    const tail = String(id).split('/').pop().replace(/[-_](\d+)[-_.](\d+)(?=$|[-_])/g, ' $1.$2').replace(/[-_]+/g, ' ');
+    return tail.replace(/\b([a-z])/g, letter => letter.toUpperCase()).replace(/\bGpt\b/g, 'GPT'); };
+  const side = id => <span className="handoff-model"><ModelLogo model={{id}}/>{name(id)}</span>;
+  const line = useRef(null);
+  // Picking another model shows where the chat hands over, in view.
+  useEffect(() => { if (pending) line.current?.scrollIntoView?.({block:'nearest', behavior:'smooth'}); }, [pending, to]);
+  return <div ref={line} className={'handoff-divider' + (pending ? ' is-pending' : '')} role="separator" aria-label={'Context handoff from ' + name(from) + ' to ' + name(to) + (pending ? ', when you send' : '')}>
+    <span className="handoff-label"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>Context handoff{pending ? ' pending' : ''}</span>
+    {side(from)}<span aria-hidden="true" className="handoff-arrow">→</span>{side(to)}
+  </div>;
+};
+const handoffBefore = (msgs, i) => {
+  if (msgs[i].role !== 'user') return null;
+  const next = msgs.slice(i + 1).find(m => m.role === 'assistant'), before = msgs.slice(0, i).reverse().find(m => m.role === 'assistant');
+  const from = replyModelId(before), to = replyModelId(next);
+  return from && to && from !== to ? {from, to} : null;
+};
 const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, onRateMessage, sideChat=false, sideTitle='Side chat', ph, hidePreviewRail=false, githubBar=null}) => {
   const [text, setText] = useState('');
   const endRef = useRef(null);
@@ -7847,13 +8079,14 @@ const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false
       <div className="msgs">
         {sideChat && !msgs.length && <div className="side-chat-identity"><IcChat size={30}/><h1>{sideTitle}</h1></div>}
         <div className="msgs-inner">
-          {msgs.map((m, i) => <React.Fragment key={m.id}>{dateBreakBefore(msgs, i) && <DateDivider at={messageTime(m)}/>}{m.role === 'user' ? (
+          {msgs.map((m, i) => { const handoff = handoffBefore(msgs, i); return <React.Fragment key={m.id}>{dateBreakBefore(msgs, i) && <DateDivider at={messageTime(m)}/>}{handoff && <HandoffDivider {...handoff} models={models}/>}{m.role === 'user' ? (
             <UserMessage key={m.id} msg={m} onViewImage={onViewImage} onEdit={onEditMessage} busy={busy}/>
           ) : (
             <div key={m.id} id={'m-' + m.id}>
-              <AssistantTurn msg={m} onRegen={() => onRegen(m.id)} onFork={onFork ? () => onFork(m.id) : undefined} onShare={onShare} onRate={onRateMessage ? (vote, reason) => onRateMessage(m.id, vote, reason) : undefined} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
+              <AssistantTurn msg={m} latest={i === msgs.length - 1} onRegen={() => onRegen(m.id)} onFork={onFork ? () => onFork(m.id) : undefined} onShare={onShare} onRate={onRateMessage ? (vote, reason) => onRateMessage(m.id, vote, reason) : undefined} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
             </div>
-         )}</React.Fragment>)}
+         )}</React.Fragment>; })}
+          {(() => { const last = replyModelId([...msgs].reverse().find(m => m.role === 'assistant')); return !busy && last && model && last !== model ? <HandoffDivider from={last} to={model} models={models} pending/> : null; })()}
           <div ref={endRef}/>
         </div>
       </div>
@@ -8037,11 +8270,8 @@ const ProjectShape = ({shape, from, to, size = 18}) => {
       <radialGradient id={id + 'r'} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#fff" stopOpacity=".7"/><stop offset=".25" stopColor={from}/><stop offset="1" stopColor={to}/></radialGradient></defs>
     <rect x="1" y="1" width="22" height="22" rx="6" fill={`url(#${id})`} opacity=".22"/>{art}</svg>;
 };
-const ProjectIcon = ({name='Folder', size=18}) => {
-  const look = projectLook(name);
-  if (look.shape) return <ProjectShape {...look} size={size}/>;
-  return <span className="pj-glyph" style={look.color ? {color:look.color} : undefined}><I d={PROJECT_ICON_PATHS[look.name]} size={size}/></span>;
-};
+// Projects use one plain folder icon; the icon and color picker was removed.
+const ProjectIcon = ({size=18}) => <span className="pj-glyph"><I d={PROJECT_ICON_PATHS.Folder} size={size}/></span>;
 // "Pick for me": an icon from the project's name, and a color.
 const pjPickFor = name => {
   const n = String(name || '').toLowerCase();
@@ -8334,10 +8564,10 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
     const started = (m.actionReceipts || []).filter(r => r.action_id === 'project.thread.start' && r.status === 'applied' && r.result?.thread);
     return <div key={m.id} id={'m-' + m.id}>
       <AssistantTurn msg={m} onRegen={() => onRegen(m.id)} onRate={onRateMessage ? (vote, reason) => onRateMessage(m.id, vote, reason) : undefined} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
-      {started.length > 0 && <div className="pj-started">
+      {started.length > 0 && <div className="pj-started" role="group" aria-label="Started threads">
+        <div className="pj-started-head">{started.length === 1 ? 'Started 1 thread' : 'Started ' + started.length + ' threads'}</div>
         {started.map(r => { const t = threads.find(c => c.id === r.result.thread.id); return <button key={r.result.thread.id} type="button" className="pj-started-row" onClick={() => openThread(r.result.thread.id)}>
-          <span className="pj-elbow" aria-hidden="true"/>{t && <ProjectThreadIcon state={projectThreadState(t)}/>}<span>{t?.title || r.result.thread.title}</span></button>; })}
-        <p className="pj-started-note">Threads run on their own and show their progress in Threads. Keep typing to start more threads in parallel.</p>
+          {t && <ProjectThreadIcon state={projectThreadState(t)}/>}<span>{t?.title || r.result.thread.title}</span></button>; })}
       </div>}
     </div>;
   };
@@ -8345,8 +8575,7 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
   return <div className={'pj-shell' + (panel ? ' with-panel' : '') + (wide ? ' wide' : '')}>
     <section className="pj-coord" aria-label={project.name + ' main chat'}>
       <header className="pj-head">
-        <button type="button" className="pj-head-ic" aria-label="Icon and color" data-tip="Icon and color" onClick={e => setLook(e.currentTarget)}><ProjectIcon name={project.icon} size={17}/></button>
-        {look && <ProjectLookPicker anchor={look} value={project.icon} projectName={project.name} onPick={(icon, keep) => { onUpdate({icon}); if (!keep) setLook(null); }} onClose={() => setLook(null)}/>}
+        <span className="pj-head-ic" aria-hidden="true"><ProjectIcon size={17}/></span>
         <h1 className="pj-head-title">{project.name}</h1>
         <button type="button" className="tbtn" aria-label="Project options" onClick={onMenu}><IcDots size={16}/></button>
         <span className="pj-head-gap"/>
@@ -8505,8 +8734,7 @@ const ProjectSettingsModal = ({project, tab: initialTab = 'General', models = MO
         <div className="pj-settings-pane">
           <h3>{tab}</h3>
           {tab === 'General' && <React.Fragment>
-            <div className="pj-set-block"><b>Name and icon</b><div className="pj-name-field small">
-              <ProjectIconPicker value={project.icon} projectName={project.name} onChange={icon => save({icon})}/>
+            <div className="pj-set-block"><b>Name</b><div className="pj-name-field small">
               <input aria-label="Project name" maxLength={80} value={draft.name} onChange={e => setDraft(d => ({...d, name: e.target.value}))} onBlur={blurSave('name')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}/></div></div>
             <div className="pj-set-block"><b>Goal</b><p>What this project is working toward. Every thread sees it.</p>
               <textarea className="pj-textarea" rows={2} maxLength={2000} value={draft.goal} placeholder={PROJECT_GOAL_IDEAS[1]} onChange={e => setDraft(d => ({...d, goal: e.target.value}))} onBlur={blurSave('goal')}/></div>
@@ -11190,9 +11418,22 @@ const App = ({setupHandoff = null} = {}) => {
   const browserTabsSeen = useRef(new Set());
   const browserRequestEpoch = useRef(0);
   const [browserOpening, setBrowserOpening] = useState('');
+  // The agent's browser floats small over the chat instead of opening the side panel (T3 Code's preview).
+  const [browserFloat, setBrowserFloat] = useState(false);
+  const browserPanelShown = useRef(false);
+  // The browser belongs to the chat whose task opened it: other chats don't show its panel or preview.
+  // Every chat whose task used the browser has its own tabs there (the backend keeps them apart).
+  const [browserChats, setBrowserChats] = useState(() => new Set());
+  const setBrowserOwner = chat => { if (chat) setBrowserChats(chats => chats.has(chat) ? chats : new Set(chats).add(chat)); };
+  const browserTaskChat = useRef(null);
+  const activeChatRef = useRef(null);
+  const parkedBrowserPanels = useRef(new Set());
+  const browserChatBefore = useRef(null);
   const refreshBrowser = async () => {
     const status = await API.browser.status();
     setBrowserState(status);
+    // After a reload, learn again which chats have tabs open, so each chat shows only its own browser.
+    if (status.chats?.length) setBrowserChats(chats => status.chats.every(chat => chats.has(chat)) ? chats : new Set([...chats, ...status.chats]));
     const presentation = status.session_id + ':' + (status.presentation_revision || 0);
     if (browserSeenSession.current === null) {
       browserSeenSession.current = status.running && status.presentation_requested !== false ? presentation : '';
@@ -11200,8 +11441,10 @@ const App = ({setupHandoff = null} = {}) => {
     }
     if (status.running && status.presentation_requested !== false && presentation !== browserSeenSession.current) {
       browserSeenSession.current = presentation;
-      if (!browserSuppressed.current) dispatchSurfacePresentation('right-panel', {visible:true, properties:{content:'browser'}}, {notify:false,persistence:'session'});
+      setBrowserOwner(browserTaskChat.current || activeChatRef.current);
+      if (!browserSuppressed.current && !browserPanelShown.current) setBrowserFloat(true);
     }
+    if (!status.running) setBrowserFloat(false);
     return status;
   };
   useEffect(() => {
@@ -11318,17 +11561,40 @@ const App = ({setupHandoff = null} = {}) => {
     setRailPreview(kind);
   };
   useEffect(()=>{window.dispatchEvent(new CustomEvent('vellum:rail-preview',{detail:{kind:railPreview}}));window.dispatchEvent(new Event('vellum:shell-overlay'));},[railPreview]);
+  // As in Claude: a menu opened from the sidebar is part of its hover area.
+  const SIDEBAR_HOVER_REGION='.main-sidebar-slot,.rail-context-preview,[data-sidebar-preview="true"],[data-sidebar-overlay="true"],[data-rail-preview-trigger],.cc-menu,.ctx-menu,.cc-newsec,.cc-fly';
   const hideSidebarPeek=event=>{
+    if(document.documentElement.classList.contains('cc-dragging'))return;
     sidebarHoverSuppressed.current=false;
     clearTimeout(sidebarPeekTimer.current);
     // A portal profile menu is part of the temporary navigation hover region.
-    if(event?.relatedTarget?.closest?.('.main-sidebar-slot,.rail-context-preview,[data-sidebar-preview="true"],[data-sidebar-overlay="true"],[data-rail-preview-trigger]'))return;
+    if(event?.relatedTarget?.closest?.(SIDEBAR_HOVER_REGION))return;
     sidebarPeekTimer.current=setTimeout(()=>{
       setSidebarPeeking(false);setRailPreview(null);
       if(!sidebarPinned)setMenu(current=>current?.type==='profile' && current.fromHoverSidebar?null:current);
     },160);
   };
   const mainSidebarVisible=sidebarPinned || sidebarPeeking;
+  // Leaving a sidebar menu for the page closes the peeking sidebar, like leaving the sidebar itself.
+  useEffect(()=>{
+    if(!sidebarPeeking||sidebarPinned)return;
+    let leaving=false;
+    const over=event=>{
+      if(event.target?.closest?.(SIDEBAR_HOVER_REGION)){if(leaving){clearTimeout(sidebarPeekTimer.current);leaving=false;}return;}
+      if(!leaving){leaving=true;hideSidebarPeek({relatedTarget:event.target});}
+    };
+    document.addEventListener('mouseover',over,true);
+    return()=>document.removeEventListener('mouseover',over,true);
+  },[sidebarPeeking,sidebarPinned]);
+  // When the sidebar hides, menus opened from it close with it.
+  const sidebarWasShown=useRef(mainSidebarVisible);
+  useEffect(()=>{
+    const was=sidebarWasShown.current;sidebarWasShown.current=mainSidebarVisible;
+    if(!was||mainSidebarVisible)return;
+    setMenu(current=>current&&['chat','project','profile'].includes(current.type)?null:current);
+    ccFlyShared.current?.close?.(true);
+    window.dispatchEvent(new Event('vellum:sidebar-hidden'));
+  },[mainSidebarVisible]);
   useEffect(()=>{const enter=()=>clearTimeout(sidebarPeekTimer.current),leave=event=>hideSidebarPeek(event.detail);window.addEventListener('vellum:sidebar-preview-enter',enter);window.addEventListener('vellum:sidebar-preview-leave',leave);return()=>{window.removeEventListener('vellum:sidebar-preview-enter',enter);window.removeEventListener('vellum:sidebar-preview-leave',leave);};},[sidebarPinned]);
   useEffect(()=>{
     if(sidebarPinned){clearTimeout(sidebarPeekTimer.current);setSidebarPeeking(false);}
@@ -11406,6 +11672,8 @@ const App = ({setupHandoff = null} = {}) => {
   useEffect(()=>{dismissSidebarPreview();},[view,settingsOpen]);
 
   const browserPanelVisible = browserFeature && rightPanelVisible && workspaceLayout.surfaces['right-panel'].properties.content === 'browser' && !(desktopWorkspace && view === 'apps');
+  browserPanelShown.current = browserPanelVisible;
+  const dockBrowser = () => { setBrowserFloat(false); browserSuppressed.current = false; dispatchSurfacePresentation('right-panel', {visible:true, properties:{content:'browser'}}, {notify:false,persistence:'session'}); };
   useEffect(() => {
     const syncLocation = () => setView(current => appViewFromLocation() || (current === '404' ? 'chat' : current));
     window.addEventListener('popstate', syncLocation);
@@ -11417,6 +11685,25 @@ const App = ({setupHandoff = null} = {}) => {
   }, []);
 
   const [activeChatId, setActiveChatId] = useState(null);
+  activeChatRef.current = activeChatId;
+  if (window.VellumApi?.browser) window.VellumApi.browser.chat = activeChatId || '';
+  const browserHere = !browserChats.size || browserChats.has(activeChatId);
+  // Leaving a chat puts its browser panel away; coming back brings it out again, on that chat's own tab.
+  useEffect(() => {
+    const before = browserChatBefore.current;
+    browserChatBefore.current = activeChatId;
+    if (!browserChats.size) return;
+    const here = browserChats.has(activeChatId);
+    if (before !== activeChatId && before && browserPanelVisible) {
+      parkedBrowserPanels.current.add(before);
+      if (!here) dispatchSurfacePresentation('right-panel', {visible:false}, {notify:false,persistence:'session'});
+    }
+    if (here && parkedBrowserPanels.current.delete(activeChatId) && !browserPanelVisible) {
+      if (browserStateRef.current.running) dispatchSurfacePresentation('right-panel', {visible:true, properties:{content:'browser'}}, {notify:false,persistence:'session'});
+    }
+    // Reading the status for this chat brings one of its tabs to the front (the backend does it, without taking control).
+    if (here && browserStateRef.current.running) refreshBrowser().catch(() => {});
+  }, [activeChatId, browserChats]);
   const [activeProjectId, setActiveProjectId] = useState(null);
   // Vellum and Bots are two modes of one shell; the sidebar switcher moves between them.
   const [shellMode, setShellMode] = useState('vellum');
@@ -12765,7 +13052,6 @@ const [slashSkills, setSlashSkills] = useState([]);
     const project=projects.find(item=>item.id===id);
     if(!project)return;
     if(action==='newchat')return newProjectChat(id);
-    if(action==='icon')return setProjectLook({id, anchor:projectLookAt.current});
     if(action==='settings')return setProjectSettings({id,tab:'General'});
     if(action==='notifications')return setProjectSettings({id,tab:'Notifications'});
     if(action==='archive')return updateProject(id,{archived:!project.archived});
@@ -13376,14 +13662,19 @@ const [slashSkills, setSlashSkills] = useState([]);
   // handed to the running reply without stopping it. If the reply ends
   // before reading it, it goes out as the next message instead.
   const steersInFlightRef = useRef({});
+  // A steer shows inside the running reply, where it was sent (T3 Code's "Steer"): what came
+  // before it folds to "Worked for …", and the reply goes on below it.
+  const withSteer = (message, steer) => (message.steers || []).some(entry => entry.id === steer.id) ? message
+    : {...message, steers: [...(message.steers || []), {id: steer.id, text: steer.text, textOffset: String(message.text || '').length, at: new Date().toISOString()}]};
   const showSteerBubble = (chatId, item) => updateChat(chatId, chat => {
-    const bubble = {id: 'steer-' + item.id, role: 'user', steered: true, text: item.text, attachments: [], sent_at: new Date().toISOString()};
     let index = -1;
     for (let i = chat.messages.length - 1; i >= 0; i--) if (chat.messages[i].role === 'assistant' && chat.messages[i].streaming) { index = i; break; }
-    if (index < 0) return {...chat, messages: [...chat.messages, bubble]};
-    return {...chat, messages: [...chat.messages.slice(0, index), bubble, ...chat.messages.slice(index)]};
+    if (index < 0) return {...chat, messages: [...chat.messages, {id: 'steer-' + item.id, role: 'user', steered: true, text: item.text, attachments: [], sent_at: new Date().toISOString()}]};
+    return {...chat, messages: chat.messages.map((message, i) => i === index ? withSteer(message, item) : message)};
   }, true);
-  const dropSteerBubble = (chatId, id) => updateChat(chatId, chat => ({...chat, messages: chat.messages.filter(message => message.id !== 'steer-' + id)}), true);
+  const dropSteerBubble = (chatId, id) => updateChat(chatId, chat => ({...chat, messages: chat.messages
+    .filter(message => message.id !== 'steer-' + id)
+    .map(message => (message.steers || []).some(entry => entry.id === id) ? {...message, steers: message.steers.filter(entry => entry.id !== id)} : message)}), true);
   const steerFollowUp = (chatId, id) => {
     const item = (followUpsRef.current[chatId] || []).find(entry => entry.id === id);
     // Files go with a normal turn, so they wait for the reply to finish.
@@ -13417,13 +13708,12 @@ const [slashSkills, setSlashSkills] = useState([]);
       const index = chat.messages.findIndex(message => message.id === assistantId);
       if (index < 0) return chat;
       const shown = new Set(chat.messages.map(message => message.id));
-      const steered = steers.filter(steer => !shown.has('steer-' + steer.id)).map(steer => {
-        const item = pending.find(entry => entry.id === steer.id);
-        return {id: 'steer-' + steer.id, role: 'user', steered: true, text: item?.text || steer.text, attachments: [], sent_at: new Date().toISOString()};
-      });
-      if (!steered.length) return chat;
-      const messages = chat.messages.filter(message => message.id !== assistantId);
-      return {...chat, messages: [...messages, ...steered, chat.messages[index]]};
+      let reply = chat.messages[index];
+      for (const steer of steers) {
+        if (shown.has('steer-' + steer.id)) continue;
+        reply = withSteer(reply, {id: steer.id, text: pending.find(entry => entry.id === steer.id)?.text || steer.text});
+      }
+      return reply === chat.messages[index] ? chat : {...chat, messages: chat.messages.map((message, i) => i === index ? reply : message)};
     }, true);
   };
   const releaseFollowUps = async (chatId, {aborted = false} = {}) => {
@@ -13455,7 +13745,10 @@ const [slashSkills, setSlashSkills] = useState([]);
       return null;
     }
     if(!opts.background)navigationEpochRef.current += 1;
+    // A new task may use the browser again: its next page opens the panel even if you closed it during the last one.
+    if(!opts.background)browserSuppressed.current = false;
     let chatId = opts.forceNew ? null : (opts.conversationId || activeChatId);
+    if (!opts.background) browserTaskChat.current = chatId;
     const existingChat = chatId ? chats.find(c => c.id === chatId) : null;
     if (FEATURE_FLAGS.realChat && chatId && !opts.followUpRelease && !opts.background && activeRunsRef.current.has(chatId)) {
       const mode = opts.invertFollowUp ? (followUpMode === 'steer' ? 'queue' : 'steer') : followUpMode;
@@ -13485,6 +13778,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     }
     if (!chatId) {
       chatId = opts.newChatId || uid();
+      if (!opts.background) browserTaskChat.current = chatId;
       const title = opts.title || (text.length > 28 ? text.slice(0, 28).trimEnd() + '…' : text);
       if (!opts.title) autoTitleChats.current.add(chatId);
       const record = {id: chatId, thread_id: chatId, model: turnModel, reasoning_mode:turnReasoningMode, title, pinned: false, archived: false, projectId: opts.projectId === undefined ? draftProjectId : opts.projectId, created: 'Today', appIds: [...draftApps], messages: [userMsg, aMsg],
@@ -13701,6 +13995,25 @@ const [slashSkills, setSlashSkills] = useState([]);
   const menuChat = menu && menu.type === 'chat' ? chats.find(c => c.id === menu.id) : null;
   const menuChatProject = menuChat && menuChat.projectId ? projects.find(p => p.id === menuChat.projectId) : null;
   const activeChat = chats.find(c => c.id === activeChatId) || null;
+  // A reply that uses the browser makes it that chat's, and shows its preview there (T3 Code: on the task's first browser step).
+  const browserStepsSeen = useRef('');
+  const browserStepKey = (() => {
+    for (const chat of chats) {
+      const reply = (chat.messages || []).slice(-1)[0];
+      if (!reply || reply.role !== 'assistant' || !reply.streaming) continue;
+      const used = (reply.activity || []).filter(item => /(^|__)browser_(navigate|click|type|snapshot|tabs|select_option|scroll|back)/.test(String(item?.name || '') + ' ' + String(item?.metadata?.input?.name || item?.metadata?.input?.tool_name || ''))).length;
+      if (used) return chat.id + '|' + reply.id + '|' + used;
+    }
+    return '';
+  })();
+  useEffect(() => {
+    if (!browserStepKey || browserStepKey === browserStepsSeen.current) return;
+    const firstStep = browserStepKey.split('|').slice(0,2).join('|') !== browserStepsSeen.current.split('|').slice(0,2).join('|');
+    browserStepsSeen.current = browserStepKey;
+    const owner = browserStepKey.split('|')[0];
+    setBrowserOwner(owner);
+    if (firstStep && owner === activeChatRef.current && !browserSuppressed.current && !browserPanelShown.current) setBrowserFloat(true);
+  }, [browserStepKey]);
   const activeChatCardId = activeChat ? activeChat.thread_id || activeChat.id : '';
   if (window.VellumUI) window.VellumUI.activeChatCardId = activeChatCardId;
   // Read the chat's project and branch as it opens, so its details show at once.
@@ -13736,7 +14049,6 @@ const [slashSkills, setSlashSkills] = useState([]);
       {id:'triage', text:'Triage an issue', label:'Triage an issue', detail:'Pick an open issue; a new thread looks into it', icon:'GitHub', menu:'issues'},
       chat && {id:'thread-find', command:'find.open', label:'Find in current thread', icon:'Search', keys:'Ctrl+F', run:run('find.open')},
       chat && {id:'thread-copy', label:'Copy thread', detail:chat.title, icon:'Copy', run:() => copyThread(chat)},
-      chat && {id:'thread-activity', command:'workspace.activity', label:'Activity', icon:'Summary', run:run('workspace.activity')},
       chat && {id:'thread-details', command:'workspace.summary', label:'Thread details', icon:'Summary', keys:'Ctrl+Shift+S', run:run('workspace.summary')},
       chat && card?.folder && {id:'thread-diff', label:'Show diff', detail:card.branch || '', icon:'Diff', run:() => openGitHubPanel({kind:'changes', path:card.folder, branch:card.branch, base:card.compared, uncommitted:!card.compared})},
       chat && card?.pull && {id:'thread-pull', label:'Show pull request', detail:'#' + card.pull.number + ' ' + (card.pull.title || ''), icon:'PullRequest', run:() => openGitHubPanel({kind:'pull', repo:card.pull.repo, number:card.pull.number})},
@@ -14337,6 +14649,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     applyAppActionReceipt(receipt,{notify:false});await refreshBrowser();return receipt.status==='applied';
   };
   const openBrowser = async ({mode='split',newTab=false,initialUrl='',incognito=false,throwOnError=false}={}) => {
+    setBrowserOwner(activeChatRef.current);
     const desktopBrowser=window.VellumDesktop?.browser,live=browserStateRef.current;
     const views=(workspaceActionRuntimeRef.current.snapshot().surfaces['right-panel'].properties.items||[]);
     // Choosing something replaces the empty panel's list in the same step.
@@ -14420,6 +14733,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     browserRequestEpoch.current += 1;
     browserSuppressed.current = true;
     browserSeenSession.current = browserState.session_id + ':' + (browserState.presentation_revision || 0);
+    // Closing the panel while the page is still open floats it, like T3 Code.
+    if (browserState.running) setBrowserFloat(true);
     return workspaceActionRuntimeRef.current.dismissRightPanel({conversationId:activeChatId})
       .then(receipt => { showAppActionReceipt(receipt, {notify:false}); return receipt; })
       .catch(() => null);
@@ -14746,11 +15061,6 @@ const [slashSkills, setSlashSkills] = useState([]);
       }
     }else await setWorkspace({items,content:'workspace',active_item:item.id,layout:mode});
   });
-  async function openWorkspaceBrowser(mode,referenceId,incognito){
-    setWorkspaceError('');
-    try{return await openBrowser({mode,newTab:true,initialUrl:referenceId?API.browser.addressUrl(referenceId,browserState.preferences):'',...(incognito?{incognito}:{}),throwOnError:true});}
-    catch(error){setWorkspaceError(error.message||'This workspace view could not open.');return null;}
-  }
   const discardSideChat = async chat => {
     if (!isSideChat(chat) || closingSideChats.current.has(chat.id)) return;
     const {id} = chat;
@@ -14834,7 +15144,64 @@ const [slashSkills, setSlashSkills] = useState([]);
       closingWorkspaceIds.current.delete(item.id);setClosingWorkspaceTabs([...closingWorkspaceIds.current]);finishClose();
     });
   };
+  async function openWorkspaceBrowser(mode,referenceId,incognito){
+    setWorkspaceError('');
+    try{return await openBrowser({mode,newTab:true,initialUrl:referenceId?API.browser.addressUrl(referenceId,browserState.preferences):'',...(incognito?{incognito}:{}),throwOnError:true});}
+    catch(error){setWorkspaceError(error.message||'This workspace view could not open.');return null;}
+  }
   const workspaceResources=window.VellumUI.taskResources(workspaceConversation,{chats,automations,browser:browserState,environment:workspaceEnvironment,sideChatIds:workspaceItems.filter(item=>item.kind==='chat').map(item=>item.reference_id)});
+  // Split view: real panes, as in Claude. A session dropped on a pane edge (or sent with Open in -> Split view) opens beside it.
+  const [panes,setPanes]=useState(null),[paneFocus,setPaneFocus]=useState('main');
+  ccSplitState.current=view==='chat'?{layout:panes||PANE_SOLO,open:[activeChatId,...(panes?.cells||[]).map(c=>c.id)].filter(Boolean)}:null;
+  const loadPaneChat=id=>Promise.resolve(dispatchConversationAction('conversation.open',{conversation_id:id},{applyNavigation:false,notify:false})).then(receipt=>{
+    const conversation=receipt?.result?.conversation;if(!conversation)return;
+    setChats(previous=>previous.some(row=>row.id===conversation.id)?previous.map(row=>row.id===conversation.id?{...row,...conversation}:row):[conversation,...previous]);
+  }).catch(()=>{});
+  const openSplitRef=useRef(null);
+  openSplitRef.current=({id,target,dir})=>{
+    if(!id)return;
+    if(view!=='chat'){openChat(id);return;}
+    const layout=panes||PANE_SOLO;
+    if((activeChatId&&id===activeChatId)||layout.cells.some(c=>c.id===id)){pushToast('That session is already open.');return;}
+    let next=target&&dir?splitLayout(layout,target,dir,id):null;
+    if(!next)for(const cell of [layout.cells.find(c=>c.id===paneFocus)||layout.cells[0],...layout.cells])for(const side of ['right','bottom']){next=next||splitLayout(layout,cell.id,side,id);}
+    if(!next){pushToast('Split view holds up to four sessions.');return;}
+    setPanes(next);setPaneFocus(id);loadPaneChat(id);
+  };
+  useEffect(()=>{const open=event=>openSplitRef.current?.(event.detail||{});window.addEventListener('vellum:open-split',open);return()=>window.removeEventListener('vellum:open-split',open);},[]);
+  const closePane=id=>{
+    if(!panes)return;
+    let next=closeLayout(panes,id);
+    if(id==='main'){
+      const heir=(next||panes).cells.find(c=>c.id!=='main');
+      if(heir){if(next)next={...next,cells:next.cells.map(c=>c.id===heir.id?{...c,id:'main'}:c)};openChat(heir.id);}
+    }
+    setPanes(next);setPaneFocus('main');
+  };
+  const resizePane=(axis,value)=>setPanes(layout=>layout&&{...layout,[axis==='col'?'colAt':'rowAt']:value});
+  const paneTitle=id=>(id==='main'?activeChat?.title:chats.find(chat=>chat.id===id)?.title)||'New session';
+  // Opening a session that already sits in another pane swaps the two, so none shows twice.
+  const paneActiveBefore=useRef(activeChatId);
+  useEffect(()=>{
+    const before=paneActiveBefore.current;paneActiveBefore.current=activeChatId;
+    if(!panes||!activeChatId||!panes.cells.some(c=>c.id===activeChatId))return;
+    setPanes(layout=>before&&before!==activeChatId?{...layout,cells:layout.cells.map(c=>c.id===activeChatId?{...c,id:before}:c)}:closeLayout(layout,activeChatId));
+  },[activeChatId]);
+  const renderSplitPane=id=>{
+    const chat=chats.find(row=>row.id===id);
+    if(!chat)return <div className="split-pane-missing">This session is no longer available.</div>;
+    return <ChatView key={'pane:'+id} sideChat chat={chat} model={resolveModel(chat.model)} setModel={id=>updateSideSession(chat,{model:id},'model.select',{model_id:id})} models={sourceModels[modelSource(chat.id,resolveModel(chat.model))] || models}
+                onSend={async(text,attachments)=>{try{return await sendMessage(text,attachments,{conversationId:chat.id,background:true});}catch(error){pushToast(error.message||'That session could not send.');}}} onStop={()=>stopActiveTurn(chat.id)}
+                onRegen={messageId=>regenerate(messageId,chat.id)} onViewImage={setViewer}
+                onAnswerNow={messageId=>answerNow(messageId)} onOpenActivity={message=>{setActivityMsg(message);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
+                onEditVoiceTranscript={(messageId,value)=>updateTurn(chat.id,messageId,m=>({...m,text:value,transcriptEdited:true}),true)}
+                onEditMessage={(messageId,value)=>editUserMessage(chat.id,messageId,value)}
+                onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
+                composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
+                  onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
+                  voiceEnabled:deviceSettings.values.personalization.voice !== false,
+                  reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>;
+  };
   const openWorkspaceResource=(row,replaceId)=>{
     if(row.kind==='url')return openWorkspace('browser',workspaceMode,row.url,replaceId);
     if(row.kind==='file'){setWorkspaceFileFocus({chatId:activeChatId||'library',file:row.file});return openWorkspace('files',workspaceMode,activeChatId||'library',replaceId);}
@@ -14845,9 +15212,9 @@ const [slashSkills, setSlashSkills] = useState([]);
   };
   // The chat's changes and pull request open as the right panel's Diff and Pull request tabs.
   const openGitHubPanel=target=>{window.VellumUI.openGitHub({...target,panel:true});return openWorkspace('github','split',target?.kind==='changes'?'diff':'pull');};
-  // The Activity panel (the Claude app's): open or closed for every chat, as that app keeps it.
-  const [activityOpen,setActivityOpen]=useState(()=>{try{return localStorage.getItem('vellum-activity-open')==='1';}catch{return false;}});
-  const toggleActivity=next=>{const value=typeof next==='boolean'?next:!activityOpen;setActivityOpen(value);try{localStorage.setItem('vellum-activity-open',value?'1':'0');}catch{}};
+  // "View changes" under a reply: the Diff panel beside the chat, at that reply's turn.
+  const openGitHubPanelRef=useRef(openGitHubPanel);openGitHubPanelRef.current=openGitHubPanel;
+  useEffect(()=>{const show=event=>{void openGitHubPanelRef.current({kind:'changes',turn:Number(event.detail?.turn)||0});};window.addEventListener('vellum:open-changes',show);return()=>window.removeEventListener('vellum:open-changes',show);},[]);
   const closeWorkspaceSummary=()=>{setActivityMsg(null);configureChatDetails({visible:false},{notify:false,persistence:'session'});requestAnimationFrame(()=>document.querySelector('.workspace-summary-toggle')?.focus({preventScroll:true}));};
   // Starting the browser shows its first tab at once.
   const pendingBrowserTabs=Math.max(usePendingBrowserTabs(),workspaceBrowserVisible&&!browserState.tabs?.length?1:0);
@@ -14961,7 +15328,6 @@ const [slashSkills, setSlashSkills] = useState([]);
     'find.open':state=>{if(state.browser)return browserPanelRef.current?.openFind();if(settingsOpen){document.querySelector('input[placeholder="Search settings"]')?.focus();return;}if(commandScope||menu||searchOpen)return false;setSurfaceFindOpen(true);},
     'find.next':state=>state.browser?browserPanelRef.current?.findNext(true):rootFind(surfaceFindQuery.current,true,true),
     'find.previous':state=>state.browser?browserPanelRef.current?.findNext(false):rootFind(surfaceFindQuery.current,true,false),
-    'workspace.activity':()=>{if(workspaceConversation)toggleActivity();},
     'workspace.summary':()=>{if(workspaceConversation){setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}},
     'workspace.tabs':()=>{if(workspacePanelVisible&&workspaceTabs.length)window.dispatchEvent(new Event('vellum:new-tab-menu'));else openWorkspace('launcher','split');},
     'workspace.sideChat':()=>openWorkspace('chat','split'),
@@ -15040,7 +15406,6 @@ const [slashSkills, setSlashSkills] = useState([]);
             onRename={workspaceConversation && !(view==='chat' && activeScheduledTask) ? title=>renameChat(workspaceConversation.id,title) : undefined}
             conversation={workspaceConversation} sidebarVisible={contextualSidebarVisible} project={view==='chat'?activeChatProject:null} onNewChat={newChat} onOpenProject={openProject} detailsOpen={workspaceDetailsVisible}
             onDetails={()=>{setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}}
-            activityOpen={activityOpen && !!workspaceConversation} onActivity={workspaceConversation && window.VellumUI.ActivityPanel ? ()=>toggleActivity() : null}
             onShare={()=>activeChatId && dispatchConversationAction('conversation.share',{conversation_id:activeChatId})}
             onOptions={event=>setMenu({type:'chathead',x:event.currentTarget.getBoundingClientRect().right,y:event.currentTarget.getBoundingClientRect().bottom})}
             contextMeter={workspaceConversation && window.VellumUI.ContextMeter ? <window.VellumUI.ContextMeter threadId={workspaceConversation.thread_id || workspaceConversation.id || ''}
@@ -15089,7 +15454,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onOpenThread={thread => thread.botId ? openBotThread(thread.botId, thread.convoId) : null}
               onOpenChat={(id, botId) => botId ? openBotThread(botId, id) : null}
               onClose={() => setBotsInboxOpen(false)}/>}
-            {view === 'chat' && <ChatView chatBar={activeChat && shellMode !== 'bots' ? draftText => <CcChatBar chat={activeChat} draft={draftText} model={activeChat.model} onToast={pushToast}
+            {view === 'chat' && <SplitPanes layout={panes} focus={paneFocus} onFocus={setPaneFocus} onClose={closePane} onResize={resizePane} titleFor={paneTitle} renderPane={renderSplitPane} main={<ChatView chatBar={activeChat && shellMode !== 'bots' ? draftText => <CcChatBar chat={activeChat} draft={draftText} model={activeChat.model} onToast={pushToast}
               onNewSession={(environment, folder) => newSessionIn(folder ? {environment, folder} : {environment})} onAsk={ask => sendMessage(ask, [])}
               onProviders={() => { setSettingsTab('Providers'); dispatchSurfacePresentation('settings', {visible:true}); }}/> : null} firstRun={!activeChat && !chats.some(item => !item.archived)} sessionBar={!activeChat && !draftProjectId ? pill => <CcSessionBar place={draftPlace} onPlace={setDraftPlace} gitFolder={draftFolder} onGitFolder={chooseDraftRepo} checkout={draftCheckout} onCheckout={setDraftCheckout} modelSlot={pill} onToast={pushToast}/> : null} newThread={!activeChat && draftProjectId && projects.some(item => item.id === draftProjectId) ? {folder:{name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat ? sendInPlace : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
@@ -15104,7 +15469,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               activity={null}
               onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }}
               onHeadMenu={e => setMenu({type: 'chathead', x: e.clientX, y: e.clientY})}
-              composerExtras={{followUps: followUps[activeChatId] || [], followUpMode, onSteerFollowUp: id => steerFollowUp(activeChatId, id), onDeleteFollowUp: id => removeFollowUp(activeChatId, id), pluginDraft, onPluginDraftConsumed:consumePluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), memoryEnabled:!activeChat || activeChat.store_to_memory !== false, onMemoryChange:setConversationMemory, onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider, onOpenContext:workspaceHasHeader && workspaceConversation ? () => setContextSignal(n => n + 1) : undefined}}/>}
+              composerExtras={{followUps: followUps[activeChatId] || [], followUpMode, onSteerFollowUp: id => steerFollowUp(activeChatId, id), onDeleteFollowUp: id => removeFollowUp(activeChatId, id), pluginDraft, onPluginDraftConsumed:consumePluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), memoryEnabled:!activeChat || activeChat.store_to_memory !== false, onMemoryChange:setConversationMemory, onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider, onOpenContext:workspaceHasHeader && workspaceConversation ? () => setContextSignal(n => n + 1) : undefined}}/>}/>}
             {view === 'library' && librarySection === 'books' && window.VellumUI.BooksView && <section className="library-books" aria-label="Books"><window.VellumUI.BooksView libraryOnly title="Books" agentProps={{onKnowledgeAction:dispatchKnowledgeAction, onAppActionReceipt:applyAppActionReceipt, onTheme:nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}} onAddToChat={addBookToChat} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/></section>}
             {view === 'library' && librarySection !== 'books' && <LibraryView projects={projects} items={libraryProjection} section={librarySection} onSection={setLibrarySection} onUpdate={updateLibraryItems} onUpload={uploadLibraryFiles} onOpenChat={openChat}/>}
             {view === 'projects' && <ProjectsView projects={projects} chats={chats} onNewProject={newProject} onOpenProject={openProject}/>}
@@ -15146,6 +15511,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={composerModels} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
           </div>
 
+            {browserFloat && browserHere && browserState.running && !browserPanelVisible && <window.VellumUI.BrowserFloat state={browserState} onDock={dockBrowser} onClose={() => setBrowserFloat(false)}/>}
             {(workspaceItems.length>0 || browserState.running || browserPanelVisible) && <aside className="workspace-side" aria-label="Workspace content" data-side-chat={!workspaceBrowserSelected&&workspaceActiveItem?.kind==='chat'}>
             {workspaceMode!=='full'&&<window.VellumUI.WorkspacePaneTabs workspace={workspaceViews} controller={workspaceController}/>}
           {(browserPanelVisible || browserState.running) && <window.VellumUI.BrowserPanel state={browserState} onRefresh={refreshBrowser}
@@ -15176,12 +15542,6 @@ const [slashSkills, setSlashSkills] = useState([]);
                   reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>}/>
           </aside>}
           </window.VellumUI.BrowserSplitView>
-          {activityOpen && workspaceConversation && shellMode!=='bots' && window.VellumUI.ActivityPanel && <window.VellumUI.ActivityPanel key={'activity:'+workspaceConversation.id} Logo={ConnLogo} onMemoryAction={dispatchMemoryAction}
-            chat={workspaceConversation} model={workspaceConversation.model || selModel}
-            modelLabel={(allModels.find(entry=>entry.id===(workspaceConversation.model || selModel)) || {}).label || ''} workspace={workspaceViews}
-            onClose={()=>toggleActivity(false)} onOpenDetails={()=>{setActivityMsg(null);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
-            onOpenPull={pull=>openGitHubPanel({kind:'pull',repo:pull.repo,number:pull.number})} onOpenDiff={()=>openGitHubPanel({kind:'changes'})}
-            onOpenPlugins={()=>nav('apps')} onOpenMemorySettings={()=>nav('memory')}/>}
           {workspaceDetailsVisible && <window.VellumUI.WorkspaceDetails chat={workspaceConversation} activity={activityMsg} pinned={!!chatDetails.properties.pinned} resources={workspaceResources} onOpen={openWorkspaceResource} tabsVisible={workspacePanelVisible}
             onPin={()=>configureChatDetails({properties:{pinned:!chatDetails.properties.pinned}},{notify:false})}
             onClose={closeWorkspaceSummary} card={workspaceConversation&&<window.VellumUI.ChatDetails key={workspaceConversation.id} chat={workspaceConversation} host={githubHost} onClose={closeWorkspaceSummary} pinned={!!chatDetails.properties.pinned} onPin={()=>configureChatDetails({properties:{pinned:!chatDetails.properties.pinned}},{notify:false})} onOpen={target=>{if(!chatDetails.properties.pinned)closeWorkspaceSummary();return openGitHubPanel(target);}}/>}/>}
@@ -15224,8 +15584,6 @@ const [slashSkills, setSlashSkills] = useState([]);
           cfg={agentCfg[activeAgentId] || {model:DEFAULT_MODEL, autonomy:'ask', tone:'', enabled:true, memory:true}}
           onClose={() => setAgentSettingsOpen(false)}
           onSave={c => { setAgentCfg(m => ({...m, [activeAgentId]: c})); setAgentSettingsOpen(false); }}/>}
-        {projectLook && projects.find(p => p.id === projectLook.id) && <ProjectLookPicker anchor={projectLook.anchor} value={projects.find(p => p.id === projectLook.id).icon} projectName={projects.find(p => p.id === projectLook.id).name}
-          onPick={(icon, keep) => { updateProject(projectLook.id, {icon}); if (!keep) setProjectLook(null); }} onClose={() => setProjectLook(null)}/>}
         {menu && menu.type === 'project' && <ProjectMenu pos={menu} project={projects.find(project=>project.id===menu.id)} onAction={a => projectMenuAction(menu.id, a)} onNotify={value => updateProject(menu.id, {notifications:value})} onClose={() => setMenu(null)}/>}
         {searchOpen && <SearchOverlay chats={chats} initialPreset={searchPreset}
           onNewChat={() => { setSearchOpen(false); setSearchPreset(null); newChat(); }}

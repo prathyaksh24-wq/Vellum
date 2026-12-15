@@ -61,7 +61,7 @@ def execute_browser_settings(action_id: str, arguments: dict, context) -> dict:
 def execute_browser_control(arguments: dict, context) -> dict:
     # Model/NLP-originated actions cannot impersonate manual takeover or keyboard input.
     if context.source != "ui":
-        raise ValueError("Browser tasks must be delegated to BrowserAgent.")
+        raise ValueError("Use the browser_* tools to work in the browser.")
     try:
         control = BrowserControl.model_validate(arguments)
     except ValidationError:

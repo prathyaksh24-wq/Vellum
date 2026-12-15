@@ -139,7 +139,7 @@ class _BrowserClient:
                         return f"Browser action unavailable. {reason}"
                     # A session object can exist while closed: closed at the end of the last task, or made by a
                     # background read (YouTube history) that never opened it. Open it and take the agent's turn
-                    # either way, or the call fails with "BrowserAgent is paused".
+                    # either way, or the call fails with "the browser is paused".
                     browser = self._dedicated or DedicatedBrowser()
                     await browser.request_agent_control()
                     self._dedicated = browser
@@ -167,11 +167,15 @@ class _BrowserClient:
         if operation == "agent_open" and (self._dedicated is None or getattr(self._dedicated, "context", None) is None):
             self._agent_session, self._keep_open = True, False
 
-    async def finish_agent_turn(self) -> bool:
-        """Close the session the agent opened for this turn's task, unless it was asked to stay or the person took over."""
+    async def finish_agent_turn(self, owner: str = "") -> bool:
+        """Close the session the agent opened for this turn's task, unless it was asked to stay or the person took over.
+        For a chat (owner), only that chat's tabs from this reply close; other chats' tabs stay."""
         started, keep = self._agent_session, self._keep_open
         self._agent_session = self._keep_open = False
         browser = self._dedicated
+        if owner and browser is not None and getattr(browser, "context", None) is not None and hasattr(browser, "finish_owner_turn"):
+            async with self._lock_for_current_loop():
+                return await browser.finish_owner_turn(owner, keep=keep, close_browser=started)
         # Taking over or browsing in it already made it the person's (see _PERSON_BROWSES); the agent handing it back
         # when its task ends (release) does not.
         if not started or keep or browser is None or getattr(browser, "context", None) is None:
@@ -251,9 +255,9 @@ class _BrowserClient:
                     raise ValueError("Browsing this site requires explicit confirmation.")
                 url = navigation_url(payload.url)
                 if self._dedicated.control != "agent" or payload.snapshot_id != self._dedicated.snapshot_id or payload.session_id != self._dedicated.session_id:
-                    raise ValueError("The browser changed. Ask BrowserAgent to review this site again.")
+                    raise ValueError("The browser changed. Read the page again.")
                 if self._dedicated.agent_policy(url) == "block":
-                    raise ValueError("BrowserAgent is blocked for this site in Browser settings.")
+                    raise ValueError("Agents are blocked from this site in Browser settings.")
                 parsed = urlsplit(url)
                 self._dedicated._approved_origins.add(site_origin(parsed.scheme + "://" + parsed.netloc))
                 return await self._dedicated.tool({"action":"navigate", "url":url})
@@ -264,7 +268,8 @@ class _BrowserClient:
                 options = {"day_label":payload['day_label']} if payload.get('day_label') else {}
                 return await self._dedicated.youtube_history(url=payload.get("url"), **options)
             if operation == "status":
-                return await self._dedicated.status()
+                chat = str((arguments or {}).get("chat") or "")
+                return await self._dedicated.status(owner=chat, viewer=bool(chat)) if chat else await self._dedicated.status()
             if operation == "agent_status":
                 if self._dedicated._native is not None and self._dedicated.context is not None:
                     self._dedicated._take_agent_turn()
@@ -279,7 +284,7 @@ class _BrowserClient:
                     if operation == "routine":
                         from agent.mcp.dedicated_browser import BrowserTargetChanged
                         raise BrowserTargetChanged("The page changed. Read it again.")
-                    raise ValueError("The browser page changed since confirmation was prepared. Ask BrowserAgent to review it again.")
+                    raise ValueError("The browser page changed since confirmation was prepared. Read the page again.")
                 params = dict(payload.get("params") or {})
                 if params.get("action") not in {"click", "type", "press_key"}:
                     raise ValueError("Unsupported confirmed browser interaction.")
@@ -433,11 +438,13 @@ def shutdown() -> None:
     _worker.shutdown()
 
 
-def finish_agent_turn() -> bool:
-    """At the end of a turn: close the browser the agent opened for it (see _BrowserClient.finish_agent_turn)."""
-    if not _client._agent_session:
+def finish_agent_turn(owner: str = "") -> bool:
+    """At the end of a turn: close the browser the agent opened for it, or for a chat (owner) the tabs it opened
+    (see _BrowserClient.finish_agent_turn)."""
+    used = owner and owner in getattr(_client._dedicated, "_turn_tabs", {})
+    if not _client._agent_session and not used:
         return False
-    future = _worker.submit(_client.finish_agent_turn())
+    future = _worker.submit(_client.finish_agent_turn(owner))
     try:
         return bool(future.result(timeout=get_settings().mcp_timeout_seconds))
     except Exception as exc:  # noqa: BLE001 - tidying up never fails the turn

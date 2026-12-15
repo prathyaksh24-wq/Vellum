@@ -24,16 +24,14 @@ describe("conversation library frontend", () => {
     ]);
   });
 
-  test("projects include assigned chats while Recents can filter them separately", () => {
+  test("the sidebar keeps automation runs out of its lists; Projects and Recents open from the tray", () => {
     const sidebar=html.slice(html.indexOf('const Sidebar ='),html.indexOf('const RailFly ='));
     // Automation run chats live under Scheduled, not in Recents or Projects.
-    expect(sidebar.includes('filter(chat=>!chat.archived&&!isSideChat(chat)&&!isAutomationChatId(chat.id))')).toBe(true);
-    expect(sidebar.includes('sorted.filter(chat=>chat.projectId===id&&!chat.pinned)')).toBe(true);
-    expect(sidebar.includes('<SidebarSection id="projects"')).toBe(true);
-    expect(sidebar.includes('<SidebarSection id="recents"')).toBe(true);
-    expect(sidebar.includes('recentFilter')).toBe(true);
-    expect(sidebar.includes('onProjectNewChat(project.id)')).toBe(true);
-    expect(sidebar.includes('onMoveChat(chat,place)')).toBe(true);
+    expect(sidebar.includes('!chat.archived && !isSideChat(chat) && !isAutomationChatId(chat.id)')).toBe(true);
+    // Sessions are listed by the Claude Code-style body (Pinned, Sections, Folders, Recents).
+    expect(sidebar.includes('<CcSidebarBody chats={chats} projects={projects}')).toBe(true);
+    expect(sidebar.includes("onLibrary('projects')")).toBe(true);
+    expect(sidebar.includes("onLibrary('recents')")).toBe(true);
   });
 
   test("sections retain saved disclosure state and make collapsed controls inert", () => {

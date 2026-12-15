@@ -93,7 +93,9 @@
   }
   // What Vellum shows while it works follows Settings > Responses.
   function visibleSteps(items, prefs) {
-    return items.filter(item => isMemoryItem(item) ? prefs.memory_steps !== false : prefs.work_steps !== false);
+    // Memory lookups are Vellum's own housekeeping, not steps of the task: they never show. A save does, with its Undo.
+    return items.filter(item => !/^memory_(recall|retriev)/.test(item.type || '') && !/^(memory_orchestrator|memory_search)$/.test(item.name || '')
+      && (isMemoryItem(item) ? prefs.memory_steps !== false : prefs.work_steps !== false));
   }
   function recalledMemories(msg) {
     const seen = new Map();
@@ -246,15 +248,6 @@
           h('span',null,event.label || event.type || 'Activity'),h('span',null,event.status || ''),
           time(event.at) !== null && h('time',null,new Date(time(event.at)).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})))))));
   }
-  // Work grouped by where it happened in the answer text: each run is the work
-  // done after a stretch of text and before the next one.
-  function workRuns(msg) {
-    const items=window.VellumUI.workItems(msg);
-    if(!items.some(item=>(item.textOffset || 0)>0))return [];
-    const runs=new Map();
-    for(const item of items){const offset=item.textOffset || 0;if(!runs.has(offset))runs.set(offset,[]);runs.get(offset).push(item);}
-    return [...runs.entries()].sort((a,b)=>a[0]-b[0]).map(([offset,runItems])=>({offset,ids:new Set(runItems.map(item=>item.id)),items:runItems}));
-  }
   // --- Browser step previews ---------------------------------------------------
   // The backend saves a picture of the page after each agent browser step.
   function stepPreview(item) {
@@ -300,18 +293,73 @@
         h('img',{src:preview.src,alt:'',draggable:false}),
         h('div',null,h('span',null,preview.label),previews.length>1 && h('span',null,`${index+1} of ${previews.length}`)))));
   }
-  function BrowserPreviewCard({previews,onOpen}) {
-    const preview=previews.at(-1);
+  // The page as the agent left it after a run of browser steps, full width in the reply.
+  function PageShot({previews,index,onOpen}) {
+    const preview=previews[index];
     if(!preview)return null;
-    return h('div',{className:'agent-browser-card'},
-      h('button',{type:'button',className:'agent-browser-card-image','aria-label':'View page preview',onClick:()=>onOpen(previews.length-1)},h('img',{src:preview.src,alt:'',loading:'lazy',draggable:false})),
-      h('div',{className:'agent-browser-card-body'},
-        h('div',{className:'agent-browser-card-copy'},h('strong',null,preview.title),h('span',null,(preview.host ? preview.host+', ' : '')+'opened in Browser')),
-        preview.url && h('button',{type:'button',className:'agent-browser-card-open',onClick:()=>openPage(preview.url)},'Open')));
+    return h('figure',{className:'agent-shot'},
+      h('button',{type:'button',className:'agent-shot-image','aria-label':'View page: '+preview.title,onClick:()=>onOpen(index)},h('img',{src:preview.src,alt:preview.title,loading:'lazy',draggable:false})),
+      h('figcaption',null,h('span',null,preview.title+(preview.host && preview.title!==preview.host?' · '+preview.host:'')),
+        preview.url && h('button',{type:'button',onClick:()=>openPage(preview.url)},'Open')));
   }
+  // What the reply changed in files: one slim row, as Claude Code's "View changes"; it opens the Diff panel at this turn.
+  function ChangesRow({msg}) {
+    const found=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(item=>item?.type==='turn_changes' && item.metadata?.number).at(-1);
+    const [open,setOpen]=window.React.useState(false);
+    if(!found)return null;
+    const meta=found.metadata,files=meta.files || [],count=meta.count || files.length;
+    const region='changes-'+String(msg.id || '').replace(/[^\w-]/g,'-');
+    const show=()=>window.dispatchEvent(new CustomEvent('vellum:open-changes',{detail:{turn:meta.number}}));
+    const name=path=>String(path).split(/[\\/]/).pop();
+    return h('section',{className:'agent-changes'},
+      h('div',{className:'agent-changes-line'},
+        h('button',{type:'button',className:'agent-changes-open',onClick:show},'View changes'),
+        h('button',{type:'button',className:'agent-changes-sum','aria-expanded':open,'aria-controls':region,onClick:()=>setOpen(!open)},
+          plural(count,'file','files'),h('span',{className:'agent-changes-add'},'+'+(meta.additions || 0)),h('span',{className:'agent-changes-del'},'−'+(meta.deletions || 0)),
+          h('span',{className:'agent-steps-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:11})))),
+      open && h('ul',{id:region,className:'agent-changes-files'},files.map(file=>h('li',{key:file.path},
+        h('button',{type:'button',onClick:show,title:file.path},h('span',{className:'agent-changes-name'},name(file.path)),h('span',{className:'agent-changes-path'},file.path)),
+        file.status==='added' && h('span',{className:'agent-changes-tag'},'new'),
+        h('span',{className:'agent-changes-add'},'+'+(file.additions || 0)),h('span',{className:'agent-changes-del'},'−'+(file.deletions || 0))))));
+  }
+  // The one decision the finished work leaves you, under the reply: a question and one or two buttons.
+  // A click sends the button's words as your next message; it goes once you've answered or moved on.
+  function NextStep({msg,latest}) {
+    const found=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(item=>item?.type==='next_step' && item.metadata?.ask).at(-1);
+    const [chosen,setChosen]=window.React.useState('');
+    const root=window.React.useRef(null);
+    if(!found || latest===false && !chosen)return null;
+    const {ask,actions=[]}=found.metadata;
+    const pick=label=>{setChosen(label);window.dispatchEvent(new CustomEvent('vellum:send-text',{detail:{text:label,from:root.current}}));};
+    return h('div',{ref:root,className:'agent-next','data-chosen':chosen?'true':undefined},
+      h('span',{className:'agent-next-ask'},ask),
+      h('span',{className:'agent-next-actions'},actions.map((label,index)=>h('button',{key:label,type:'button',className:'agent-next-action'+(index===0?' is-primary':''),
+        disabled:!!chosen,'aria-pressed':chosen===label || undefined,onClick:()=>pick(label)},label))));
+  }
+
 
   // --- Terminal commands ---------------------------------------------------------
   // Each command the agent runs: output streams in while it runs, then it folds to one line.
+  // --- Copy what the agent ran ----------------------------------------------------
+  function CopyButton({text,label='Copy command'}) {
+    const [done,setDone]=window.React.useState(false);
+    const copy=event=>{
+      event.stopPropagation();
+      navigator.clipboard?.writeText(String(text)).then(()=>{setDone(true);setTimeout(()=>setDone(false),1400);}).catch(()=>{});
+    };
+    const svg=(...paths)=>h('svg',{width:13,height:13,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},...paths);
+    return h('button',{type:'button',className:'agent-copy'+(done?' is-done':''),onClick:copy,'aria-label':done?'Copied':label,title:done?'Copied':label},
+      done?svg(h('path',{key:'c',d:'M20 6 9 17l-5-5'})):svg(h('rect',{key:'a',x:9,y:9,width:12,height:12,rx:2}),h('path',{key:'b',d:'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'})));
+  }
+  // The command a step ran, as the agent wrote it (no shell wrapper), copyable.
+  function stepCommand(item) {
+    if(stepKind(item)!=='command')return '';
+    const input=item.metadata?.input ?? item.input;
+    let given=input;
+    if(typeof input==='string'){try{given=JSON.parse(input);}catch{given={command:input};}}
+    const command=given && typeof given==='object'?(given.command ?? given.cmd ?? given.arguments?.command):'';
+    return String(Array.isArray(command)?command.join(' '):command || '').trim();
+  }
   function TerminalCard({item,live}) {
     const meta=item.metadata || {}, running=live && !terminal(item.status);
     const [choice,setChoice]=window.React.useState(null);
@@ -330,16 +378,11 @@
         h('span',{className:'agent-terminal-status',role:'status'},status),
         h('span',{className:'agent-terminal-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:12}))),
       open && h('div',{id:region,className:'agent-terminal-body'},
-        h('div',{className:'agent-terminal-cwd'},meta.cwd || ''),
+        h('div',{className:'agent-terminal-cwd'},h('span',null,meta.cwd || ''),meta.command && h(CopyButton,{text:meta.command})),
         String(meta.command || '').includes('\n') && h('pre',{className:'agent-terminal-command'},meta.command),
         h('pre',{ref:screen,className:'agent-terminal-output',tabIndex:0,'aria-label':'Command output',
           onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
           output || (running?'':'No output'),running && h('span',{className:'agent-terminal-cursor','aria-hidden':true}))));
-  }
-  function TerminalCards({msg}) {
-    const items=window.VellumUI.workItems(msg).filter(item=>item.type==='terminal_command');
-    if(!items.length)return null;
-    return h('div',{className:'agent-terminals'},items.map(item=>h(TerminalCard,{key:item.id,item,live:!!msg.streaming})));
   }
 
   // The live phase line (Gathering context, Thinking, Reviewing results...) holds
@@ -356,108 +399,232 @@
     },[label,shown,active]);
     return active?shown:label;
   }
-  function ResponseProgress({msg,run,runs,latest=true,previews=[],onPreview}) {
-    const whole=window.VellumUI.responseProgress(msg),identity=window.VellumUI.responseModel(msg);
-    // An earlier run is finished even while the turn keeps working.
-    const progress=latest?whole:{...whole,active:false};
-    const prefs=window.VellumUI.useResponsePreferences();
-    const allItems=window.VellumUI.workItems(msg),items=run?allItems.filter(item=>run.ids.has(item.id)):allItems;
-    const notReasoning=item=>!['model_reasoning','reasoning_summary'].includes(item.type);
-    const steps=visibleSteps(items.filter(notReasoning),prefs);
-    // One ordered timeline: what Vellum said it would do, then the steps and
-    // thinking that followed, for every stretch of work in this reply.
-    const groups=runs?.length?runs.map(group=>({note:group.note,items:items.filter(item=>group.ids.has(item.id))})):[{note:'',items}];
-    const timeline=groups.flatMap((group,index)=>[...(group.note?[{kind:'note',text:group.note,key:'note-'+index}]:[]),
-      ...workTimeline(visibleSteps(group.items.filter(notReasoning),prefs),group.items,prefs)]);
-    const hasDetails=timeline.length>0;
-    const [expanded,setExpanded]=window.React.useState(null);
-    const region='response-work-'+window.React.useId().replace(/:/g,'');
-    const viewport=window.React.useRef(null),following=window.React.useRef(true);
-    // Collapsed by default: the live status line says what is happening now;
-    // the steps open smoothly on request (and on errors, so failures are visible).
-    const open=expanded ?? (latest && msg.responseStatus==='error');
-    const [now,setNow]=window.React.useState(Date.now());
-    window.React.useEffect(()=>{
-      if(!progress.active)return;
-      const timer=setInterval(()=>setNow(Date.now()),1000);
-      return()=>clearInterval(timer);
-    },[progress.active]);
-    // Follow live work only while the reader is at the bottom and not reading:
-    // hovering, touching or scrolling up pauses it so fast thinking can be read.
-    const reading=window.React.useRef(false);
-    window.React.useEffect(()=>{
-      if(open && progress.active && following.current && !reading.current && viewport.current)viewport.current.scrollTop=viewport.current.scrollHeight;
-    },[open,progress.active,msg.activity,msg.trace]);
-    const phaseLabel=useSteadyLabel(progress.label,!!progress.active);
-    if((!progress.active && !hasDetails) || msg.voice)return null;
-    const runStart=run?Math.min(...items.map(item=>time(item.at) ?? Infinity)):null;
-    const runEnd=run?Math.max(...items.map(item=>time(item.updatedAt ?? item.at) ?? 0)):null;
-    const started=run && Number.isFinite(runStart)?runStart:time(msg.trace?.startedAt);
-    const finished=run && !latest?runEnd:time(msg.trace?.completedAt);
-    const elapsed=started===null?0:((finished || now)-started)/1000;
-    const stopped=latest && ['cancelled','interrupted'].includes(msg.responseStatus || msg.trace?.status);
-    const stepCount=steps.length;
-    // When the model showed its thinking, the whole stretch reads as thinking.
-    const thought=timeline.some(entry=>entry.kind==='thought');
-    const verb=thought?'Thought':'Worked';
-    const doneLabel=(elapsed>=1?verb+' for '+duration(elapsed):verb)+(stepCount?` · ${stepCount} ${stepCount===1?'step':'steps'}`:'');
-    const label=progress.active?phaseLabel:stopped?'Stopped':latest && msg.responseStatus==='error'?'Response interrupted':doneLabel;
-    const failedState=progress.failed || (latest && msg.responseStatus==='error');
-    const Face=window.VellumUI.VellumFace;
-    const heading=[
-      h('span',{key:'avatar',className:'agent-work-avatar'+(progress.active?' is-active':'')+(failedState?' is-failed':'')},
-        Face?h(Face,{animated:!!progress.active,interactive:false,label:'Vellum'}):h(window.VellumUI.ThinkingOrb,{state:progress.state,size:22,className:'agent-thinking-orb'})),
-      h('span',{key:'label-slot',className:'agent-label-slot',role:'status','aria-live':'polite'},
-        // Keyed by text: each new phase slides in instead of the old one being rewritten.
-        h('span',{key:label,className:'agent-progress-label'+(progress.active?' agent-shimmer is-live':''),'data-text':progress.active?label:undefined},label)),
-      progress.active && elapsed>=1 && h('span',{key:'time',className:'agent-elapsed','aria-hidden':true},duration(elapsed)),
-      hasDetails && h('span',{key:'chevron',className:'agent-work-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:12}))
-    ];
-    return h('section',{className:'agent-work','data-state':open?'open':'closed','data-vendor':identity.vendor,'data-model':identity.id,'data-provider':identity.provider,'data-orb-state':progress.state},
-      hasDetails?h('button',{type:'button',className:'agent-progress agent-work-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setExpanded(!open)},...heading):h('div',{className:'agent-progress'},...heading),
-      hasDetails && h('div',{className:'agent-work-body','data-open':open?'true':'false','aria-hidden':!open,inert:open?undefined:''},h('div',{className:'agent-work-clip'},
-      h('div',{id:region,className:'agent-work-viewport',ref:viewport,
-        onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;},
-        onWheel:event=>{if(event.deltaY<0)following.current=false;},
-        onPointerEnter:()=>{reading.current=true;},onPointerLeave:()=>{reading.current=false;}},
-        h('ol',{className:'agent-work-steps','aria-label':'Work steps'},timeline.map((entry,index)=>{
-          if(entry.kind==='note')return h('li',{key:entry.key,className:'agent-work-step agent-work-note'},
-            h('span',{className:'agent-work-marker','aria-hidden':true},h('span',{className:'agent-note-dot'})),
-            h('div',{className:'agent-work-copy'},h(window.VellumUI.AnswerMarkdown,{text:entry.text})));
-          // Thinking is part of the work itself: its text sits in the timeline,
-          // not behind a second "Thinking" dropdown inside this one.
-          if(entry.kind==='thought')return h('li',{key:'thought-'+entry.items[0].id,className:'agent-work-step agent-work-thought','data-live':progress.active && entry.items.some(item=>!terminal(item.status))?'true':undefined},
-            h('span',{className:'agent-work-marker','aria-hidden':true},h(Icon,{kind:'reasoning',size:14})),
-            h('div',{className:'agent-work-copy agent-thought-inline'},entry.items.map(item=>h(window.VellumUI.AnswerMarkdown,{key:item.id,text:item.detail || ''}))));
-          const item=entry.item;
-          const failed=['failed','error','blocked'].includes(item.status),running=progress.active && !terminal(item.status);
-          const status=failed?'failed':running?'running':terminal(item.status)?item.status:'interrupted';
-          const input=item.metadata?.input;
-          const query=input && typeof input==='object' && (input.query || input.search_query);
-          const link=safeUrl(item.source?.url);
-          const current=running && !progress.failed && steps.filter(step=>!terminal(step.status)).at(-1)?.id===item.id;
-          return h('li',{key:item.id,className:'agent-work-step','data-status':status,'data-current':current,'data-retrospective':!!item.metadata?.reported_after_completion,style:progress.active?{'--work-enter-delay':Math.min(index*35,140)+'ms'}:undefined},
-            h('span',{className:'agent-work-marker','aria-hidden':true},h(Icon,{kind:failed?'error':itemKind(item),size:14})),
-            h('div',{className:'agent-work-copy'},link?h('a',{href:link,target:'_blank',rel:'noopener noreferrer',className:'agent-work-source'},window.VellumUI.workLabel(item),h(Icon,{kind:'external',size:11})):h('span',null,window.VellumUI.workLabel(item)),
-              typeof query==='string' && h('span',{className:'agent-work-query'},query)),
-            h('span',{className:'agent-work-step-status'},failed?'Failed':status==='cancelled'?'Stopped':status==='interrupted'?'Interrupted':''),
-            (()=>{const at=previews.findIndex(preview=>preview.id===item.id);return at>=0 && onPreview ? h(StepThumb,{previews,index:at,onOpen:onPreview}) : null;})());
-        }))))));
+  // --- The reply as a stream, like Claude Code and Codex -----------------------
+  // Text, thinking and work in the order they happened. Each run of tool steps
+  // between two stretches of text folds to one plain line ("Ran 3 commands,
+  // read 2 files") that opens on click; the text itself always stays in view.
+  const isReasoning=item=>['model_reasoning','reasoning_summary'].includes(item.type);
+  const failedStatus=status=>['failed','error','blocked'].includes(status);
+  const plural=(n,one,many)=>n+' '+(n===1?one:many);
+  function stepKind(item) {
+    const name=String(item.name==='tool_call'?(item.metadata?.input?.name || item.metadata?.input?.tool_name || ''):item.name || '');
+    if(item.type==='terminal_command' || /^(Bash|PowerShell|command|shell|run_command)$/.test(name))return 'command';
+    if(/^(Edit|MultiEdit|Write|NotebookEdit|file change|write_file|edit_file|apply_patch)$/.test(name))return 'edit';
+    if(/^(Read|read_file|WebFetch|web_extract_pages|list_files)$/.test(name) || /source_reading/.test(item.type || ''))return 'read';
+    if(/^(AskUserQuestion|ask_user)$/.test(name))return 'question';
+    const bare=window.VellumUI.bareTool?.(name) || name;
+    if(bare==='browser_navigate' || bare==='browser_tabs' && /new/.test(JSON.stringify(item.metadata?.input || '')))return 'page';
+    if(/^browser_/.test(bare))return 'browse';
+    if(bare==='vellum_chats' && /start_thread/.test(JSON.stringify(item.metadata?.input || '')))return 'thread';
+    if(/^(web_search|search_web|web_research)$/.test(bare))return 'search';
+    if(/^(web_extract|web_extract_pages|web_fetch)$/.test(bare))return 'webread';
+    if(window.VellumUI.appTool?.(name))return 'app';
+    if(isMemoryItem(item))return 'memory';
+    if(/^(Grep|Glob|WebSearch)$/.test(name) || /search|serpapi/i.test(name) || /source_discovered/.test(item.type || ''))return 'search';
+    return 'tool';
   }
-  // Tool steps and thinking in the order they happened. Thinking that happens
-  // between two tool calls stays between them instead of collecting at the end.
-  function workTimeline(steps,items,prefs) {
-    const reasoning=prefs.thinking?items.filter(item=>['model_reasoning','reasoning_summary'].includes(item.type) && String(item.detail || '').trim()):[];
-    const timeline=[...steps.map((item,order)=>({kind:'step',item,at:time(item.at) ?? 0,order})),
-      ...reasoning.map((item,order)=>({kind:'thought',item,at:time(item.at) ?? 0,order:steps.length+order}))]
-      .sort((a,b)=>a.at-b.at || a.order-b.order);
-    const entries=[];
-    for(const entry of timeline) {
-      const previous=entries.at(-1);
-      if(entry.kind==='thought' && previous?.kind==='thought')previous.items.push(entry.item);
-      else entries.push(entry.kind==='thought'?{kind:'thought',items:[entry.item]}:entry);
+  // "Ran 3 commands, read 2 files": what a run of steps did, in plain words.
+  function stepsSummary(items) {
+    if(items.length===1)return window.VellumUI.workLabel(items[0]);
+    const count={},apps=[];
+    for(const item of items){
+      const kind=stepKind(item);count[kind]=(count[kind] || 0)+1;
+      const app=kind==='app' && window.VellumUI.appTool(item.name==='tool_call'?(item.metadata?.input?.name || item.metadata?.input?.tool_name):item.name)?.app;
+      if(app && !apps.includes(app))apps.push(app);
     }
-    return entries;
+    const parts=[];
+    if(count.command)parts.push('ran '+plural(count.command,'command','commands'));
+    if(count.read)parts.push('read '+plural(count.read,'file','files'));
+    if(count.edit)parts.push('edited '+plural(count.edit,'file','files'));
+    if(count.search)parts.push(count.search===1?'searched once':'searched '+count.search+' times');
+    if(count.webread)parts.push('read '+plural(count.webread,'page','pages'));
+    if(count.page)parts.push('opened '+plural(count.page,'page','pages'));
+    if(count.browse && !count.page)parts.push('used the browser');
+    if(count.thread)parts.push('started '+plural(count.thread,'thread','threads'));
+    if(count.memory)parts.push('checked memory');
+    if(count.question)parts.push(count.question===1?'asked you a question':'asked you '+count.question+' questions');
+    if(apps.length)parts.push('used '+(apps.length===1?apps[0]:apps.slice(0,-1).join(', ')+' and '+apps.at(-1)));
+    if(count.tool)parts.push('used '+plural(count.tool,'tool','tools'));
+    const text=parts.join(', ');
+    return text.charAt(0).toUpperCase()+text.slice(1);
+  }
+  const sameText=(a,b)=>{const flat=value=>{if(value==null)return '';if(typeof value==='string'){try{return JSON.stringify(JSON.parse(value));}catch{return value.trim();}}return JSON.stringify(value);};return !!a && flat(a)===flat(b);};
+  const hasValue=value=>value!=null && value!=='' && !(typeof value==='object' && !Object.keys(value).length);
+  function StepRow({item,live,previews,onPreview}) {
+    const [open,setOpen]=window.React.useState(false);
+    const region='step-'+window.React.useId().replace(/:/g,'');
+    if(item.type==='terminal_command')return h('li',{className:'agent-step agent-step-terminal'},h(TerminalCard,{item,live}));
+    const meta=item.metadata || {}, failed=failedStatus(item.status), running=live && !terminal(item.status);
+    const link=safeUrl(item.source?.url);
+    const opens=[meta.input ?? item.input,item.detail,meta.output].some(hasValue) || !!item.source;
+    const command=stepCommand(item);
+    const at=previews.findIndex(preview=>preview.id===item.id);
+    return h('li',{className:'agent-step','data-status':failed?'failed':running?'running':'done'},
+      h('div',{className:'agent-step-line'},
+        h('button',{type:'button',className:'agent-step-trigger','aria-expanded':opens?open:undefined,'aria-controls':opens?region:undefined,disabled:!opens,onClick:()=>setOpen(!open)},
+          h('span',{className:'agent-step-label'},window.VellumUI.workLabel(item)),
+          failed && h('span',{className:'agent-step-flag'},'Failed'),
+          opens && h('span',{className:'agent-step-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:11}))),
+        link && h('a',{href:link,target:'_blank',rel:'noopener noreferrer',className:'agent-step-link','aria-label':'Open source'},h(Icon,{kind:'external',size:11})),
+        command && h(CopyButton,{text:command}),
+        at>=0 && onPreview && h(StepThumb,{previews,index:at,onOpen:onPreview})),
+      open && h('div',{id:region,className:'agent-step-detail'},
+        command ? h('div',{className:'agent-step-command'},h('pre',null,command),h(CopyButton,{text:command}))
+          : h(Preview,{label:'Input',value:meta.input ?? item.input}),
+        // The same text as the input again adds nothing.
+        !isMemoryItem(item) && !sameText(item.detail,meta.input ?? item.input) && !(command && String(item.detail || '').includes(command.slice(0,60))) && h(Preview,{label:'Details',value:item.detail}),
+        h(Preview,{label:'Result',value:meta.output}),
+        item.source && h(SourceDetails,{source:item.source})));
+  }
+  const commandFailed=item=>item.type==='terminal_command' && terminal(item.status) && (item.metadata?.timed_out || typeof item.metadata?.exit_code==='number' && item.metadata.exit_code!==0);
+  function StepGroup({items,live,previews,onPreview}) {
+    const [choice,setChoice]=window.React.useState(null);
+    const region='steps-'+window.React.useId().replace(/:/g,'');
+    const current=items.filter(item=>live && !terminal(item.status)).at(-1);
+    // A command waiting for the user's yes is the one thing worth opening unasked.
+    const waiting=items.some(item=>item.type==='terminal_command' && item.metadata?.phase==='approval' && !terminal(item.status));
+    const open=choice ?? waiting;
+    const failed=items.filter(item=>failedStatus(item.status) || commandFailed(item)).length;
+    const label=current?window.VellumUI.workLabel(current):stepsSummary(items);
+    const started=time(items[0].at), ended=Math.max(...items.map(item=>time(item.updatedAt ?? item.at) ?? 0));
+    const seconds=!current && started!==null && ended>started?(ended-started)/1000:0;
+    return h('section',{className:'agent-steps','data-running':current?'true':undefined},
+      h('button',{type:'button',className:'agent-steps-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setChoice(!open)},
+        current && h('span',{className:'agent-steps-dot','aria-hidden':true}),
+        h('span',{key:label,className:'agent-steps-label'+(current?' agent-shimmer':''),'data-text':current?label:undefined},label),
+        current && items.length>1 && h('span',{className:'agent-steps-meta'},plural(items.length,'step','steps')),
+        !current && seconds>=1 && h('span',{className:'agent-steps-meta'},duration(seconds)),
+        !current && failed>0 && h('span',{className:'agent-steps-meta agent-steps-failed'},failed+' failed'),
+        h('span',{className:'agent-steps-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:12}))),
+      open && h('ol',{id:region,className:'agent-steps-list'},items.map(item=>h(StepRow,{key:item.id,item,live,previews,onPreview}))));
+  }
+  // The pieces of one reply in order: text, thinking, runs of steps, and the
+  // task list where it first appeared.
+  function replySegments(msg,prefs) {
+    const text=String(msg.text || '');
+    const all=window.VellumUI.workItems(msg);
+    const steps=msg.voice?[]:visibleSteps(all.filter(item=>!isReasoning(item)),prefs);
+    const thoughts=prefs.thinking?all.filter(item=>isReasoning(item) && String(item.detail || '').trim()):[];
+    const plans=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(item=>item?.type==='task_plan');
+    const firstPlan=plans.length && window.VellumUI.taskPlan(msg)?plans.reduce((first,item)=>(item.textOffset || 0)<(first.textOffset || 0)?item:first):null;
+    const steers=(msg.steers || []).map(item=>({kind:'steer',item}));
+    const events=[...steps.map(item=>({kind:'steps',item})),...thoughts.map(item=>({kind:'thought',item})),...(firstPlan?[{kind:'plan',item:firstPlan}]:[]),...steers]
+      .map((event,order)=>({...event,offset:Math.min(text.length,Math.max(0,event.item.textOffset || 0)),at:time(event.item.at) ?? 0,order}))
+      .sort((a,b)=>a.offset-b.offset || a.at-b.at || a.order-b.order);
+    const segments=[];
+    let position=0;
+    for(const event of events) {
+      if(event.offset>position){segments.push({kind:'text',from:position,to:event.offset});position=event.offset;}
+      const last=segments.at(-1);
+      if(last && last.kind===event.kind && event.kind!=='plan' && event.kind!=='steer')last.items.push(event.item);
+      else segments.push({kind:event.kind,items:[event.item]});
+    }
+    if(text.length>position || !segments.length)segments.push({kind:'text',from:position,to:Infinity});
+    return segments;
+  }
+  // What this task is doing right now, in its own words: the step that is running,
+  // else the item on its task list it is working on, else the heading of its latest
+  // thinking. Never a generic phase ("Starting", "Preparing reply"): with nothing
+  // specific to say, the line is only a quiet dot.
+  const thoughtHeading=items=>{
+    const found=String(items.filter(isReasoning).at(-1)?.detail || '').match(/\*\*([^*\n]{3,80})\*\*/g);
+    return found?found.at(-1).replace(/\*\*/g,'').trim():'';
+  };
+  function taskFocus(msg) {
+    const items=window.VellumUI.workItems(msg);
+    const running=items.filter(item=>!isReasoning(item) && !terminal(item.status)).at(-1);
+    if(running)return window.VellumUI.workLabel(running);
+    const step=window.VellumUI.taskPlan(msg)?.steps.find(item=>item.status==='in_progress');
+    if(step)return String(step.content);
+    return thoughtHeading(items);
+  }
+  // --- Finished work, folded -------------------------------------------------------
+  // Once a reply is done, the notes and steps that led to the answer fold into one
+  // line ("Worked for 1m 21s", or "Continued for 41s" after a steer), as T3 Code and Codex do.
+  function workedSeconds(msg) {
+    const trace=msg.trace || {};
+    if(Number(trace.elapsedSeconds)>0)return Number(trace.elapsedSeconds);
+    const start=time(trace.startedAt),end=time(trace.completedAt);
+    if(start!==null && end!==null && end>start)return (end-start)/1000;
+    const stamps=window.VellumUI.workItems(msg).flatMap(item=>[time(item.startedAt || item.at),time(item.completedAt || item.at)]).filter(value=>value!==null);
+    return stamps.length>1?(Math.max(...stamps)-Math.min(...stamps))/1000:0;
+  }
+  function WorkedFor({msg,children,seconds:given,continued}) {
+    const [open,setOpen]=window.React.useState(false);
+    const region=window.React.useId();
+    const seconds=given ?? workedSeconds(msg);
+    const verb=continued?'Continued':'Worked';
+    return h('section',{className:'agent-worked'+(open?' is-open':'')},
+      h('button',{type:'button',className:'agent-worked-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setOpen(!open)},
+        h('span',null,seconds>=1?verb+' for '+duration(seconds):verb),h(Icon,{kind:'chevron',size:12})),
+      open && h('div',{id:region,className:'agent-worked-body'},children));
+  }
+  function LiveLine({msg}) {
+    const [now,setNow]=window.React.useState(Date.now());
+    window.React.useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[]);
+    // Holds each label long enough to read, but fills an empty line at once.
+    // Before its first word, the app says what it is doing ("Starting Claude", "Resuming Claude session").
+    const opening=!taskFocus(msg) && !String(msg.content || '').trim() && window.VellumUI.workItems(msg).length===0
+      ? (msg.activity || []).filter(item=>item && item.type==='engine_status').at(-1) : null;
+    const focus=taskFocus(msg) || opening?.label || '',label=useSteadyLabel(focus,true) || focus;
+    const started=time(msg.trace?.startedAt), elapsed=started===null?0:(now-started)/1000;
+    const Logo=window.VellumUI.ModelLogo;
+    return h('div',{className:'agent-live-line'+(opening?' is-opening':''),role:'status','aria-live':'polite','aria-label':label || 'Working'},
+      opening && Logo ? h('span',{className:'agent-live-logo','aria-hidden':true},h(Logo,{model:{id:opening.metadata?.model || ''}})) : h('span',{className:'agent-steps-dot','aria-hidden':true}),
+      label && h('span',{key:label,className:'agent-steps-label agent-shimmer','data-text':label},label),
+      label && elapsed>=1 && h('span',{className:'agent-steps-meta'},duration(elapsed)));
+  }
+  // --- Questions the agent asks ------------------------------------------------
+  // Its choices as buttons, answered right in the reply. The window-wide approval
+  // box leaves alone any question a reply is already showing.
+  const shownQuestions=new Map();
+  window.VellumQuestions={
+    shown:id=>(shownQuestions.get(id) || 0)>0,
+    show(ids){for(const id of ids)shownQuestions.set(id,(shownQuestions.get(id) || 0)+1);window.dispatchEvent(new CustomEvent('vellum-questions-shown'));},
+    hide(ids){for(const id of ids){const n=(shownQuestions.get(id) || 0)-1;if(n>0)shownQuestions.set(id,n);else shownQuestions.delete(id);}window.dispatchEvent(new CustomEvent('vellum-questions-shown'));},
+  };
+  function questionOptions(details) {
+    return (Array.isArray(details.options)?details.options:[]).map(option=>typeof option==='string'?{label:option}:option)
+      .filter(option=>option && String(option.label || '').trim()).slice(0,8);
+  }
+  function QuestionPrompt({item}) {
+    const details=item.details || {};
+    const [busy,setBusy]=window.React.useState(false),[other,setOther]=window.React.useState(''),[error,setError]=window.React.useState('');
+    const options=questionOptions(details);
+    const send=(approved,answer)=>{
+      setBusy(true);setError('');
+      window.VellumHarness.decide(item.id,approved,answer).catch(()=>{setBusy(false);setError('That did not reach the agent. Try again.');});
+    };
+    return h('div',{className:'agent-question',role:'group','aria-label':details.question || item.title,'data-question-id':item.id},
+      details.header && h('span',{className:'agent-question-header'},details.header),
+      // At the end of a stage: what it finished and what the next step would do.
+      [['Done',details.done],['Next',details.next]].map(([title,rows])=>Array.isArray(rows) && rows.length>0 && h('section',{key:title,className:'agent-question-section'},
+        h('h4',null,title),
+        h('ul',null,rows.map((row,index)=>h('li',{key:index},String(row)))))),
+      h('p',{className:'agent-question-text'},details.question || item.title),
+      options.length>0 && h('div',{className:'agent-question-options'},options.map((option,index)=>
+        h('button',{key:index,type:'button',className:'agent-question-option'+(index===0?' is-first':''),disabled:busy,onClick:()=>send(true,String(option.label))},
+          h('span',{className:'agent-question-label'},String(option.label)),
+          option.description && h('span',{className:'agent-question-desc'},String(option.description))))),
+      h('form',{className:'agent-question-other',onSubmit:event=>{event.preventDefault();if(other.trim())send(true,other.trim());}},
+        h('input',{type:'text',value:other,disabled:busy,placeholder:options.length?'Or type your own answer':'Type your answer','aria-label':'Your answer',onChange:event=>setOther(event.target.value)}),
+        h('button',{type:'submit',className:'agent-question-send',disabled:busy || !other.trim()},'Send'),
+        h('button',{type:'button',className:'agent-question-skip',disabled:busy,onClick:()=>send(false)},'Skip')),
+      error && h('p',{className:'agent-question-error',role:'alert'},error));
+  }
+  function QuestionCards({msg}) {
+    const harness=window.VellumHarness;
+    const all=harness?.useApprovals?harness.useApprovals():[];
+    const thread=String(msg.thread_id || msg.threadId || '');
+    const asked=msg.streaming?all.filter(item=>item.details?.kind==='question' && (!thread || !item.details.thread_id || item.details.thread_id===thread)):[];
+    const ids=asked.map(item=>item.id).join(' ');
+    window.React.useEffect(()=>{
+      const list=ids?ids.split(' '):[];
+      window.VellumQuestions.show(list);
+      return()=>window.VellumQuestions.hide(list);
+    },[ids]);
+    if(!asked.length)return null;
+    return h('div',{className:'agent-questions'},asked.map(item=>h(QuestionPrompt,{key:item.id,item})));
   }
   function AgentActivity({msg,defaultOpen=false}) {
     const prefs=window.VellumUI.useResponsePreferences();
@@ -513,13 +680,15 @@
   }
   function ThoughtProcess({msg,items:segment}) {
     const prefs=window.VellumUI.useResponsePreferences();
-    const [open,setOpen]=window.React.useState(false);
+    const [choice,setOpen]=window.React.useState(null);
     const [now,setNow]=window.React.useState(Date.now());
     const region='thought-'+window.React.useId().replace(/:/g,'');
     const textRef=window.React.useRef(null);
     // One segment of thinking when the work list interleaves it with tool steps.
     const items=segment || activityItems(msg).filter(item=>['model_reasoning','reasoning_summary'].includes(item.type) && String(item.detail || '').trim());
     const thinking=!!msg.streaming && items.some(item=>item.status!=='completed');
+    // Open while it thinks, so the thinking can be read live; folded once it is done.
+    const open=choice ?? thinking;
     const first=items.reduce((min,item)=>Math.min(min,time(item.at) ?? Infinity),Infinity);
     const last=items.reduce((max,item)=>Math.max(max,time(item.completedAt ?? item.at) ?? 0),0);
     window.React.useEffect(()=>{if(!thinking)return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[thinking]);
@@ -530,7 +699,7 @@
     if(!items.length || !prefs.thinking)return null;
     const seconds=Number.isFinite(first)?Math.max(1,Math.round(((thinking?now:(last||now))-first)/1000)):0;
     const summaryOnly=!items.some(item=>item.type==='model_reasoning');
-    const label=thinking?(summaryOnly?'Summarizing its reasoning':'Thinking')
+    const label=thinking?(thoughtHeading(items) || 'Thinking')
       :summaryOnly?'Reasoning summary':seconds?`Thought for ${seconds}s`:'Thought process';
     return h('section',{className:'agent-thought-process'+(thinking?' is-thinking':'')},
       h('button',{type:'button',className:'agent-thought-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setOpen(!open)},
@@ -580,18 +749,16 @@
     const open=folded===null?live || done<plan.steps.length || plan.steps.length<=8:!folded;
     const mark=status=>status==='completed'?h('svg',{viewBox:'0 0 16 16',className:'task-mark'},h('circle',{cx:8,cy:8,r:6.4}),h('path',{d:'m5.2 8.2 2 2 3.7-4.2'}))
       :h('svg',{viewBox:'0 0 16 16',className:'task-mark'},h('circle',{cx:8,cy:8,r:6.4}));
-    return h('section',{className:'task-plan','aria-label':'Task list'},
+    return h('section',{className:'task-plan'+(live?' is-live':''),'aria-label':'Task list'},
       h('button',{type:'button',className:'task-plan-head','aria-expanded':open,onClick:()=>setFolded(open)},h('strong',null,plan.intro || (done===plan.steps.length?'Done':'Working through it')),
         h('span',{className:'task-plan-count'},done+' of '+plan.steps.length)),
       open && h('ol',null,plan.steps.map((step,index)=>{
         const status=index===current?(live?'in_progress':'stopped'):step.status==='in_progress'?'pending':step.status;
-        return h('li',{key:index,'data-status':status,'aria-current':status==='in_progress'?'step':undefined},mark(status),h('span',null,step.content),
+        return h('li',{key:index,style:{'--i':index},'data-status':status,'aria-current':status==='in_progress'?'step':undefined},mark(status),h('span',null,step.content),
           h('span',{className:'agent-sr-only'},status==='completed'?' (done)':status==='in_progress'?' (working on it)':''));
       })));
   }
-  // Text between steps at least this long is an answer, not a remark about the work.
-  const ANSWER_LENGTH=240;
-  function StreamingResponse({msg,actions,onOpenActivity}) {
+  function StreamingResponse({msg,actions,onOpenActivity,latest}) {
     const prefs=window.VellumUI.useResponsePreferences();
     const reveal=window.VellumUI.useStreamingText(msg.text || '',!!msg.streaming,prefs.speed);
     const responseRef=window.React.useRef(null);
@@ -608,34 +775,56 @@
     const status=msg.responseStatus || msg.trace?.status || (msg.streaming ? 'answering':'done');
     const textBlock=(raw,key,animate)=>{const text=cleanText(raw);return text.trim() && h('div',{key,className:'agent-response-content agent-text-'+prefs.style,'aria-busy':!!msg.streaming || reveal.pending},
       h(window.VellumUI.AnswerMarkdown,{text,sources,idPrefix:prefix+'-'+key,onCitation:id=>setActiveId(id),animate,pencil:prefs.pencil}));};
-    // Text and work in the order they happened: narration, then the work it led
-    // to, then more text. Older replies without positions keep work on top.
     const previews=responsePreviews(msg);
     const [viewer,setViewer]=window.React.useState(null);
-    const runs=workRuns(msg);
-    const body=[];
-    if(!runs.length || (runs.length===1 && runs[0].offset===0)) {
-      body.push(h(ResponseProgress,{key:'work',msg,previews,onPreview:setViewer}));
-      if(msg.text)body.push(textBlock(reveal.text,'text',reveal.animated));
-    } else {
-      // Narration between steps ("Calculator's open, typing the sum now") belongs
-      // to the work, so it joins the timeline once newer text replaces it. What was
-      // last said stays in view until then, and a real answer stays for good: more
-      // work, or a failed step, must never make a reply disappear.
-      const full=String(msg.text || '');
-      let position=0;
-      const notes=runs.map(run=>{const note=cleanText(full.slice(position,run.offset)).trim();position=Math.max(position,run.offset);return {...run,note};});
-      const ending=reveal.text.length>position?reveal.text.slice(position):'';
-      const latest=cleanText(ending).trim()?-1:notes.findLastIndex(run=>run.note);
-      const kept=notes.map((run,index)=>!!run.note && (index===latest || run.note.length>=ANSWER_LENGTH));
-      body.push(h(ResponseProgress,{key:'work',msg,runs:notes.map((run,index)=>kept[index]?{...run,note:''}:run),previews,onPreview:setViewer}));
-      notes.forEach((run,index)=>{if(kept[index])body.push(textBlock(reveal.text.slice(index?runs[index-1].offset:0,run.offset),'text-'+run.offset,reveal.animated && index===latest));});
-      body.push(textBlock(ending,'text-end',reveal.animated));
+    const live=!!msg.streaming;
+    // Everything in the order it happened: what the agent said, what it thought,
+    // and the steps it took in between, each run of steps folded to one line.
+    const segments=replySegments(msg,prefs);
+    const lastText=segments.findLastIndex(segment=>segment.kind==='text');
+    let body=segments.map((segment,index)=>{
+      if(segment.kind==='text')return textBlock(reveal.text.slice(segment.from,segment.to),'text-'+segment.from,reveal.animated && index===lastText);
+      const key=segment.kind+'-'+segment.items[0].id;
+      if(segment.kind==='thought')return h(ThoughtProcess,{key,msg,items:segment.items});
+      if(segment.kind==='plan')return h(TaskPlan,{key,msg});
+      if(segment.kind==='steer')return h('div',{key,className:'agent-steer'},
+        h('span',{className:'agent-steer-label'},h('svg',{width:12,height:12,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:'M15 14l5-5-5-5'}),h('path',{d:'M20 9H9.5A5.5 5.5 0 0 0 4 14.5V20'})),'Steer'),
+        h('div',{className:'agent-steer-bubble'},segment.items[0].text));
+      // The page itself shows in the floating browser preview, so the steps stay text, as in T3 Code.
+      return h(StepGroup,{key,items:segment.items,live,previews:[],onPreview:setViewer});
+    });
+    // Done: the work folds, as in T3 Code. Each stretch before a message you sent mid-reply
+    // folds whole under "Worked for …"; the last folds up to its answer, "Continued for …" after a steer.
+    if(!live){
+      const cuts=segments.map((segment,index)=>segment.kind==='steer'?index:-1).filter(index=>index>=0);
+      const steerAt=index=>time(segments[index].items[0].at);
+      const spans=[],folded=[];
+      let from=0;
+      for(const cut of [...cuts,segments.length]){spans.push([from,cut]);from=cut+1;}
+      spans.forEach(([start,end],n)=>{
+        const final=n===spans.length-1;
+        const kinds=segments.slice(start,end);
+        const lastWords=kinds.findLastIndex(segment=>segment.kind==='text');
+        const answer=final?(lastWords<0?kinds.length:kinds.slice(0,lastWords+1).findLastIndex(segment=>segment.kind!=='text')+1):kinds.length;
+        const began=n===0?time(msg.trace?.startedAt):steerAt(cuts[n-1]);
+        const ended=final?time(msg.trace?.completedAt):steerAt(cuts[n]);
+        const seconds=n===0 && final?undefined:(began!==null && ended!==null && ended>began?(ended-began)/1000:0);
+        if(answer>0 && kinds.slice(0,answer).some(segment=>segment.kind!=='text'))
+          folded.push(h(WorkedFor,{key:'worked-'+n,msg,seconds,continued:n>0},body.slice(start,start+answer)),...body.slice(start+answer,end));
+        else folded.push(...body.slice(start,end));
+        if(!final)folded.push(body[end]);
+      });
+      body=folded;
     }
-    const workAt=body.findIndex(node=>node && node.key==='work');
-    if(window.VellumUI.taskPlan?.(msg))body.splice(workAt,0,h(TaskPlan,{key:'plan',msg}));
-    body.splice(body.findIndex(node=>node && node.key==='work')+1,0,h(TerminalCards,{key:'terminals',msg}));
-    body.push(h(BrowserPreviewCard,{key:'browser-card',previews,onOpen:setViewer}));
+    // The live line shows only when nothing else on screen is visibly moving.
+    const last=segments.at(-1);
+    const moving=live && last && (last.kind==='steps' && last.items.some(item=>!terminal(item.status))
+      || last.kind==='thought' && last.items.some(item=>item.status!=='completed')
+);
+    const ended=['done','completed','cancelled','interrupted','error','failed'].includes(msg.responseStatus || msg.trace?.status);
+    if(live && !ended && !moving && !msg.voice)body.push(h(LiveLine,{key:'live',msg}));
+    body.push(h(QuestionCards,{key:'questions',msg}));
+    if(!live){body.push(h(ChangesRow,{key:'changes',msg}));body.push(h(NextStep,{key:'next',msg,latest}));}
     if(viewer!==null)body.push(h(PreviewViewer,{key:'viewer',previews,index:Math.min(viewer,previews.length-1),onIndex:setViewer,onClose:()=>setViewer(null)}));
     return h('div',{className:'agent-response',ref:responseRef,'data-status':status},
       ...body,
@@ -648,7 +837,7 @@
         h('span',null,'Still running in the background: '+msg.backgroundWork.slice(0,3).join(', ')+(msg.backgroundWork.length>3?' and '+(msg.backgroundWork.length-3)+' more':'')+'. It answers here when done.')),
       !msg.streaming && h(HandoffChips,{msg}),
       h(SkillUseChips,{msg}),
-      !msg.streaming && h(MemoryRecall,{msg}),
+
       h(Citations,{sources:shownSources,idPrefix:prefix,activeId,onActivate:setActiveId}),
       !msg.streaming && !reveal.pending && h('div',{className:'agent-response-actions'},actions));
   }
@@ -658,5 +847,5 @@
     return h('div',{className:'agent-response'},h(AgentActivity,{msg,defaultOpen:true}),
       h(Citations,{sources:msg.sources || msg.trace?.sources || [],idPrefix:prefix,activeId,onActivate:setActiveId}));
   }
-  window.VellumUI={...window.VellumUI,TaskPlan,AgentActivity,StreamingResponse,Citations,ActivityInspector,MemoryRecall,HandoffChips,SkillUseChips,activityItems,responseSources,recalledMemories,responsePreviews};
+  window.VellumUI={...window.VellumUI,QuestionPrompt,stepsSummary,TaskPlan,AgentActivity,StreamingResponse,Citations,ActivityInspector,MemoryRecall,HandoffChips,SkillUseChips,activityItems,responseSources,recalledMemories,responsePreviews};
 })();
