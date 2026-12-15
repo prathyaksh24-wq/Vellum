@@ -115,12 +115,14 @@
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
 <script src="components/answer-markdown.js?v=20261021-streaming-v5"></script>
-<link rel="stylesheet" href="components/agent-response.css?v=20261215-cc1"/>
+<link rel="stylesheet" href="components/agent-response.css?v=20261215-cc2"/>
+<link rel="stylesheet" href="components/browser-float.css?v=20261215-cc3"/>
 <script src="components/morphic-ui.js?v=20261214-tipbelow"></script>
 <script src="components/streaming-text.js?v=20261209-runs1"></script>
 <script type="text/babel" data-presets="react" src="components/thinking-orbs.jsx"></script>
-<script src="components/response-progress.js?v=20261215-cc1"></script>
-<script src="components/agent-response.js?v=20261215-cc1"></script>
+<script src="components/response-progress.js?v=20261215-cc5"></script>
+<script src="components/agent-response.js?v=20261215-cc4"></script>
+<script src="components/browser-float.js?v=20261215-cc4"></script>
 <script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
@@ -1303,12 +1305,12 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .pj-coord-inner{max-width:860px;margin:0 auto;padding:22px 32px 30px}
 .pj-welcome{color:var(--txt2);font-size:15px;line-height:1.6;margin-bottom:22px}
 .pj-welcome p+p{margin-top:12px}
-.pj-started{margin:-4px 0 22px}
-.pj-started-row{display:flex;align-items:center;gap:8px;border:0;background:none;color:var(--txt);font:inherit;font-size:13.5px;padding:3px 6px 3px 2px;border-radius:7px;cursor:pointer}
+.pj-started{display:flex;flex-direction:column;align-items:stretch;gap:2px;max-width:420px;margin:14px 0 28px;padding:6px;border:1px solid var(--line);border-radius:12px}
+.pj-started-head{color:var(--dim);font-size:12px;padding:4px 8px 6px}
+.pj-started-row{display:flex;align-items:center;gap:10px;border:0;background:none;color:var(--txt);font:inherit;font-size:13.5px;line-height:1.35;text-align:left;padding:7px 8px;border-radius:8px;cursor:pointer}
 .pj-started-row:hover{background:var(--hover);color:var(--txt2)}
-.pj-started-row .pj-ts{margin-top:0}
-.pj-elbow{width:12px;height:10px;border-left:1.5px solid var(--line2);border-bottom:1.5px solid var(--line2);border-bottom-left-radius:6px;margin:-8px 0 0 4px}
-.pj-started-note{color:var(--dim);font-size:12.5px;line-height:1.5;margin-top:12px}
+.pj-started-row .pj-ts{margin-top:0;flex:none}
+.pj-started-row>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pj-coord-dock{flex:none;max-width:900px;width:100%;margin:0 auto;padding:0 32px 18px}
 .pj-composer.off{opacity:.55;pointer-events:none}
 .pj-side{flex:none;width:min(560px,40%);display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line);background:var(--bg)}
@@ -8562,10 +8564,10 @@ const ProjectPage = ({project, coordinator, threads = [], profileName = '', mode
     const started = (m.actionReceipts || []).filter(r => r.action_id === 'project.thread.start' && r.status === 'applied' && r.result?.thread);
     return <div key={m.id} id={'m-' + m.id}>
       <AssistantTurn msg={m} onRegen={() => onRegen(m.id)} onRate={onRateMessage ? (vote, reason) => onRateMessage(m.id, vote, reason) : undefined} onAnswerNow={() => onAnswerNow(m.id)} onOpenActivity={onOpenActivity}/>
-      {started.length > 0 && <div className="pj-started">
+      {started.length > 0 && <div className="pj-started" role="group" aria-label="Started threads">
+        <div className="pj-started-head">{started.length === 1 ? 'Started 1 thread' : 'Started ' + started.length + ' threads'}</div>
         {started.map(r => { const t = threads.find(c => c.id === r.result.thread.id); return <button key={r.result.thread.id} type="button" className="pj-started-row" onClick={() => openThread(r.result.thread.id)}>
-          <span className="pj-elbow" aria-hidden="true"/>{t && <ProjectThreadIcon state={projectThreadState(t)}/>}<span>{t?.title || r.result.thread.title}</span></button>; })}
-        <p className="pj-started-note">Threads run on their own and show their progress in Threads. Keep typing to start more threads in parallel.</p>
+          {t && <ProjectThreadIcon state={projectThreadState(t)}/>}<span>{t?.title || r.result.thread.title}</span></button>; })}
       </div>}
     </div>;
   };
@@ -11416,6 +11418,17 @@ const App = ({setupHandoff = null} = {}) => {
   const browserTabsSeen = useRef(new Set());
   const browserRequestEpoch = useRef(0);
   const [browserOpening, setBrowserOpening] = useState('');
+  // The agent's browser floats small over the chat instead of opening the side panel (T3 Code's preview).
+  const [browserFloat, setBrowserFloat] = useState(false);
+  const browserPanelShown = useRef(false);
+  // The browser belongs to the chat whose task opened it: other chats don't show its panel or preview.
+  // Every chat whose task used the browser has its own tabs there (the backend keeps them apart).
+  const [browserChats, setBrowserChats] = useState(() => new Set());
+  const setBrowserOwner = chat => { if (chat) setBrowserChats(chats => chats.has(chat) ? chats : new Set(chats).add(chat)); };
+  const browserTaskChat = useRef(null);
+  const activeChatRef = useRef(null);
+  const parkedBrowserPanels = useRef(new Set());
+  const browserChatBefore = useRef(null);
   const refreshBrowser = async () => {
     const status = await API.browser.status();
     setBrowserState(status);
@@ -11426,8 +11439,10 @@ const App = ({setupHandoff = null} = {}) => {
     }
     if (status.running && status.presentation_requested !== false && presentation !== browserSeenSession.current) {
       browserSeenSession.current = presentation;
-      if (!browserSuppressed.current) dispatchSurfacePresentation('right-panel', {visible:true, properties:{content:'browser'}}, {notify:false,persistence:'session'});
+      setBrowserOwner(browserTaskChat.current || activeChatRef.current);
+      if (!browserSuppressed.current && !browserPanelShown.current) setBrowserFloat(true);
     }
+    if (!status.running) setBrowserFloat(false);
     return status;
   };
   useEffect(() => {
@@ -11655,6 +11670,8 @@ const App = ({setupHandoff = null} = {}) => {
   useEffect(()=>{dismissSidebarPreview();},[view,settingsOpen]);
 
   const browserPanelVisible = browserFeature && rightPanelVisible && workspaceLayout.surfaces['right-panel'].properties.content === 'browser' && !(desktopWorkspace && view === 'apps');
+  browserPanelShown.current = browserPanelVisible;
+  const dockBrowser = () => { setBrowserFloat(false); browserSuppressed.current = false; dispatchSurfacePresentation('right-panel', {visible:true, properties:{content:'browser'}}, {notify:false,persistence:'session'}); };
   useEffect(() => {
     const syncLocation = () => setView(current => appViewFromLocation() || (current === '404' ? 'chat' : current));
     window.addEventListener('popstate', syncLocation);
@@ -11666,6 +11683,25 @@ const App = ({setupHandoff = null} = {}) => {
   }, []);
 
   const [activeChatId, setActiveChatId] = useState(null);
+  activeChatRef.current = activeChatId;
+  if (window.VellumApi?.browser) window.VellumApi.browser.chat = activeChatId || '';
+  const browserHere = !browserChats.size || browserChats.has(activeChatId);
+  // Leaving a chat puts its browser panel away; coming back brings it out again, on that chat's own tab.
+  useEffect(() => {
+    const before = browserChatBefore.current;
+    browserChatBefore.current = activeChatId;
+    if (!browserChats.size) return;
+    const here = browserChats.has(activeChatId);
+    if (before !== activeChatId && before && browserPanelVisible) {
+      parkedBrowserPanels.current.add(before);
+      if (!here) dispatchSurfacePresentation('right-panel', {visible:false}, {notify:false,persistence:'session'});
+    }
+    if (here && parkedBrowserPanels.current.delete(activeChatId) && !browserPanelVisible) {
+      if (browserStateRef.current.running) dispatchSurfacePresentation('right-panel', {visible:true, properties:{content:'browser'}}, {notify:false,persistence:'session'});
+    }
+    // Reading the status for this chat brings one of its tabs to the front (the backend does it, without taking control).
+    if (here && browserStateRef.current.running) refreshBrowser().catch(() => {});
+  }, [activeChatId, browserChats]);
   const [activeProjectId, setActiveProjectId] = useState(null);
   // Vellum and Bots are two modes of one shell; the sidebar switcher moves between them.
   const [shellMode, setShellMode] = useState('vellum');
@@ -13710,6 +13746,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     // A new task may use the browser again: its next page opens the panel even if you closed it during the last one.
     if(!opts.background)browserSuppressed.current = false;
     let chatId = opts.forceNew ? null : (opts.conversationId || activeChatId);
+    if (!opts.background) browserTaskChat.current = chatId;
     const existingChat = chatId ? chats.find(c => c.id === chatId) : null;
     if (FEATURE_FLAGS.realChat && chatId && !opts.followUpRelease && !opts.background && activeRunsRef.current.has(chatId)) {
       const mode = opts.invertFollowUp ? (followUpMode === 'steer' ? 'queue' : 'steer') : followUpMode;
@@ -13739,6 +13776,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     }
     if (!chatId) {
       chatId = opts.newChatId || uid();
+      if (!opts.background) browserTaskChat.current = chatId;
       const title = opts.title || (text.length > 28 ? text.slice(0, 28).trimEnd() + '…' : text);
       if (!opts.title) autoTitleChats.current.add(chatId);
       const record = {id: chatId, thread_id: chatId, model: turnModel, reasoning_mode:turnReasoningMode, title, pinned: false, archived: false, projectId: opts.projectId === undefined ? draftProjectId : opts.projectId, created: 'Today', appIds: [...draftApps], messages: [userMsg, aMsg],
@@ -13955,6 +13993,25 @@ const [slashSkills, setSlashSkills] = useState([]);
   const menuChat = menu && menu.type === 'chat' ? chats.find(c => c.id === menu.id) : null;
   const menuChatProject = menuChat && menuChat.projectId ? projects.find(p => p.id === menuChat.projectId) : null;
   const activeChat = chats.find(c => c.id === activeChatId) || null;
+  // A reply that uses the browser makes it that chat's, and shows its preview there (T3 Code: on the task's first browser step).
+  const browserStepsSeen = useRef('');
+  const browserStepKey = (() => {
+    for (const chat of chats) {
+      const reply = (chat.messages || []).slice(-1)[0];
+      if (!reply || reply.role !== 'assistant' || !reply.streaming) continue;
+      const used = (reply.activity || []).filter(item => /(^|__)browser_(navigate|click|type|snapshot|tabs|select_option|scroll|back)/.test(String(item?.name || '') + ' ' + String(item?.metadata?.input?.name || item?.metadata?.input?.tool_name || ''))).length;
+      if (used) return chat.id + '|' + reply.id + '|' + used;
+    }
+    return '';
+  })();
+  useEffect(() => {
+    if (!browserStepKey || browserStepKey === browserStepsSeen.current) return;
+    const firstStep = browserStepKey.split('|').slice(0,2).join('|') !== browserStepsSeen.current.split('|').slice(0,2).join('|');
+    browserStepsSeen.current = browserStepKey;
+    const owner = browserStepKey.split('|')[0];
+    setBrowserOwner(owner);
+    if (firstStep && owner === activeChatRef.current && !browserSuppressed.current && !browserPanelShown.current) setBrowserFloat(true);
+  }, [browserStepKey]);
   const activeChatCardId = activeChat ? activeChat.thread_id || activeChat.id : '';
   if (window.VellumUI) window.VellumUI.activeChatCardId = activeChatCardId;
   // Read the chat's project and branch as it opens, so its details show at once.
@@ -14590,6 +14647,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     applyAppActionReceipt(receipt,{notify:false});await refreshBrowser();return receipt.status==='applied';
   };
   const openBrowser = async ({mode='split',newTab=false,initialUrl='',incognito=false,throwOnError=false}={}) => {
+    setBrowserOwner(activeChatRef.current);
     const desktopBrowser=window.VellumDesktop?.browser,live=browserStateRef.current;
     const views=(workspaceActionRuntimeRef.current.snapshot().surfaces['right-panel'].properties.items||[]);
     // Choosing something replaces the empty panel's list in the same step.
@@ -14673,6 +14731,8 @@ const [slashSkills, setSlashSkills] = useState([]);
     browserRequestEpoch.current += 1;
     browserSuppressed.current = true;
     browserSeenSession.current = browserState.session_id + ':' + (browserState.presentation_revision || 0);
+    // Closing the panel while the page is still open floats it, like T3 Code.
+    if (browserState.running) setBrowserFloat(true);
     return workspaceActionRuntimeRef.current.dismissRightPanel({conversationId:activeChatId})
       .then(receipt => { showAppActionReceipt(receipt, {notify:false}); return receipt; })
       .catch(() => null);
@@ -15449,6 +15509,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {view === 'agent' && activeAgentId && <AgentView bookDraft={activeAgentId === 'books' ? booksDraft : null} onBookDraftConsumed={() => setBooksDraft(null)} agent={activeAgent} convos={agentConvos[activeAgentId] || []} activeConvoId={activeConvo[activeAgentId] || null} enabled={!agentCfg[activeAgentId] || agentCfg[activeAgentId].enabled} onToggleEnabled={() => setAgentCfg(m => ({...m, [activeAgentId]: {...m[activeAgentId], enabled: !(m[activeAgentId] && m[activeAgentId].enabled)}}))} onNewConvo={agentNewConvo} onOpenConvo={openAgentConvo} model={selModel} setModel={selectModel} models={composerModels} onSend={sendToAgent} onStop={() => stopActiveAgentTurn(activeAgentId)} onRegen={regenAgent} onViewImage={setViewer} onSettings={() => setAgentSettingsOpen(true)} onKnowledgeAction={dispatchKnowledgeAction} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} onAppActionReceipt={applyAppActionReceipt} onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails( {visible:true}, {notify:false,persistence:'session'}); }} activity={null} onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }} xConnected={xConn.connected} xHandle={xConn.handle} onConnectX={() => setXConnectOpen(true)} onDisconnectX={() => setXConnectOpen(true)} ytConnected={ytConn.connected} ytHandle={ytConn.channel_title || 'YouTube'} onConnectYT={() => setYtConnectOpen(true)} onDisconnectYT={disconnectYouTube} composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: draftApps, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider}}/>}
           </div>
 
+            {browserFloat && browserHere && browserState.running && !browserPanelVisible && <window.VellumUI.BrowserFloat state={browserState} onDock={dockBrowser} onClose={() => setBrowserFloat(false)}/>}
             {(workspaceItems.length>0 || browserState.running || browserPanelVisible) && <aside className="workspace-side" aria-label="Workspace content" data-side-chat={!workspaceBrowserSelected&&workspaceActiveItem?.kind==='chat'}>
             {workspaceMode!=='full'&&<window.VellumUI.WorkspacePaneTabs workspace={workspaceViews} controller={workspaceController}/>}
           {(browserPanelVisible || browserState.running) && <window.VellumUI.BrowserPanel state={browserState} onRefresh={refreshBrowser}

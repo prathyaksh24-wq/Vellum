@@ -30,8 +30,12 @@
     const entries=new Map();
     for(const item of [...(msg.trace?.steps || []),...(msg.activity || [])]) {
       if(!item || internal.test(item.type || '') || item.id==='thinking' || isPlan(item))continue;
+      // Memory lookups are Vellum's own housekeeping, not steps of the task.
+      if(/^memory_(recall|retriev)/.test(item.type || '') || /^(memory_orchestrator|memory_search)$/.test(item.name || ''))continue;
       const id=item.id || item.type+'-'+(item.name || '');
-      entries.set(id,{...entries.get(id),...item});
+      // A step's finish keeps what its start said it acted on ("Searched “…”"), when the finish leaves it out.
+      const before=entries.get(id);
+      entries.set(id,{...before,...item,...(before?.metadata || item.metadata?{metadata:{...before?.metadata,...item.metadata}}:{})});
     }
     const rows=[];
     for(const item of entries.values()) {
@@ -105,6 +109,70 @@
     const action=parts.slice(at+1).filter(part=>!APPS[part.toLowerCase()] && !/^(mcp|api|tool|read|write)$/i.test(part)).join(' ').toLowerCase();
     return {app,action};
   }
+  // Vellum's own tools by what each call did, so three searches read as three different steps.
+  const bareTool=name=>String(name || '').split('__').at(-1);
+  function inputOf(input) {
+    if(typeof input==='string')try{input=JSON.parse(input);}catch{return {};}
+    return input && typeof input==='object' && !Array.isArray(input)?(input.arguments && typeof input.arguments==='object'?input.arguments:input):{};
+  }
+  function siteOf(url) {
+    try{const at=new URL(/^[a-z]+:/i.test(url)?url:'https://'+url);return (at.hostname.replace(/^www\./,'')+(at.pathname.length>1?at.pathname:'')).slice(0,60);}catch{return String(url || '').slice(0,60);}
+  }
+  function stepLabel(name,input,done) {
+    const given=inputOf(input), quote=value=>{const text=String(value || '').replace(/\s+/g,' ').trim();return text?'“'+(text.length>60?text.slice(0,59)+'…':text)+'”':'';};
+    const verb=(past,now)=>done?past:now;
+    switch(bareTool(name).trim().toLowerCase().replace(/[\s-]+/g,'_')) {
+      case 'web_search': case 'search_web': case 'web_research': case 'websearch': {
+        const query=given.query || given.q || given.search_query || (Array.isArray(given.queries)?given.queries[0]:'');
+        return verb('Searched ','Searching ')+(quote(query) || 'the web');
+      }
+      case 'web_extract': case 'web_extract_pages': case 'web_fetch': {
+        const url=given.url || (Array.isArray(given.urls)?given.urls[0]:'');
+        return verb('Read ','Reading ')+(url?siteOf(url):'a page')+(Array.isArray(given.urls) && given.urls.length>1?' and '+(given.urls.length-1)+' more':'');
+      }
+      case 'browser_navigate': return verb('Opened ','Opening ')+(given.url?siteOf(given.url):'a page');
+      case 'browser_snapshot': return verb('Read the page','Reading the page');
+      case 'browser_click': return verb('Clicked ','Clicking ')+(quote(given.element) || 'on the page');
+      case 'browser_type': return verb('Typed ','Typing ')+(quote(given.text) || 'on the page');
+      case 'browser_scroll': return verb('Scrolled ','Scrolling ')+(given.direction || 'down');
+      case 'browser_press': case 'browser_press_key': return verb('Pressed ','Pressing ')+(given.key || 'a key');
+      case 'browser_back': return verb('Went back','Going back');
+      case 'browser_forward': return verb('Went forward','Going forward');
+      case 'browser_reload': return verb('Reloaded the page','Reloading the page');
+      case 'browser_hover': return verb('Pointed at ','Pointing at ')+(quote(given.element) || 'an element');
+      case 'browser_select_option': return verb('Chose ','Choosing ')+(quote(given.value) || 'an option');
+      case 'browser_vision': case 'browser_get_images': return verb('Looked at the page','Looking at the page');
+      case 'browser_wait': return verb('Waited for the page','Waiting for the page');
+      case 'browser_close': return verb('Closed the browser','Closing the browser');
+      case 'browser_console': return verb('Read the page console','Reading the page console');
+      case 'browser_tabs': {
+        const act=given.tab_action || given.action || 'list';
+        return act==='new'?verb('Opened a tab','Opening a tab')+(given.url?' · '+siteOf(given.url):''):act==='close'?verb('Closed a tab','Closing a tab'):act==='select'?verb('Switched tabs','Switching tabs'):verb('Listed tabs','Listing tabs');
+      }
+      case 'vellum_chats': {
+        const named=given.name?' · '+String(given.name).slice(0,60):'';
+        switch(given.action || 'list') {
+          case 'start_thread': return verb('Started thread','Starting thread')+named;
+          case 'create_project': return verb('Created project','Creating project')+named;
+          case 'move_to_project': return verb('Moved a chat to a project','Moving a chat to a project')+named;
+          case 'project_memory': return verb('Updated project memory','Updating project memory');
+          case 'archive': return verb('Archived chats','Archiving chats');
+          case 'delete': return verb('Deleted chats','Deleting chats');
+          default: return verb('Listed chats','Listing chats');
+        }
+      }
+      default: return '';
+    }
+  }
+  // "Used Notes · meeting.md": a tool without its own wording still says what it acted on.
+  function namedTarget(input) {
+    const given=inputOf(input);
+    for(const key of ['query','title','name','url','path','file_path','text','prompt','task','command']) {
+      const value=given[key];
+      if(typeof value==='string' && value.trim())return ' · '+(key==='url'?siteOf(value):value.replace(/\s+/g,' ').trim().slice(0,60));
+    }
+    return '';
+  }
   function workLabel(item) {
     const failed=['failed','error','blocked'].includes(item.status), done=ended(item.status);
     const type=item.type || '', name=item.name || '';
@@ -140,11 +208,14 @@
       const command=item.metadata?.input?.command;
       return (done?'Used the computer':'Using the computer')+(command?' · '+command:'');
     }
+    const said=stepLabel(name,item.metadata?.input,done);
+    if(said)return said;
     const connected=appTool(name);
     if(connected)return connected.app+(connected.action?' · '+connected.action:'');
     if(/sub.?agent/.test(type))return human(name) || item.label || 'Agent';
     if(/model_reasoning|reasoning_summary/.test(type))return 'Thinking';
-    return item.label && !/^(Agent activity|Activity)$/.test(item.label) ? item.label.replace(/\.{3}$/, '') : (done?'Used ':'Using ')+human(name || 'tool');
+    const label=item.label && !/^(Agent activity|Activity)$/.test(item.label) ? item.label.replace(/\.{3}$/, '') : (done?'Used ':'Using ')+human(name || 'tool');
+    return /^(Used|Using) /.test(label)?label+namedTarget(item.metadata?.input):label;
   }
   function responseProgress(msg) {
     const status=msg.responseStatus || msg.trace?.status;
@@ -237,5 +308,5 @@
     followers.set(box,follower);
     return follower;
   }
-  window.VellumUI={...window.VellumUI,appTool,chatFollower,responseProgress,responseModel,workItems,workLabel,taskPlan};
+  window.VellumUI={...window.VellumUI,appTool,bareTool,chatFollower,responseProgress,responseModel,workItems,workLabel,taskPlan};
 })();

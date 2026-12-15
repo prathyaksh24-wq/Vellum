@@ -93,7 +93,9 @@
   }
   // What Vellum shows while it works follows Settings > Responses.
   function visibleSteps(items, prefs) {
-    return items.filter(item => isMemoryItem(item) ? prefs.memory_steps !== false : prefs.work_steps !== false);
+    // Memory lookups are Vellum's own housekeeping, not steps of the task: they never show. A save does, with its Undo.
+    return items.filter(item => !/^memory_(recall|retriev)/.test(item.type || '') && !/^(memory_orchestrator|memory_search)$/.test(item.name || '')
+      && (isMemoryItem(item) ? prefs.memory_steps !== false : prefs.work_steps !== false));
   }
   function recalledMemories(msg) {
     const seen = new Map();
@@ -410,6 +412,12 @@
     if(/^(Edit|MultiEdit|Write|NotebookEdit|file change|write_file|edit_file|apply_patch)$/.test(name))return 'edit';
     if(/^(Read|read_file|WebFetch|web_extract_pages|list_files)$/.test(name) || /source_reading/.test(item.type || ''))return 'read';
     if(/^(AskUserQuestion|ask_user)$/.test(name))return 'question';
+    const bare=window.VellumUI.bareTool?.(name) || name;
+    if(bare==='browser_navigate' || bare==='browser_tabs' && /new/.test(JSON.stringify(item.metadata?.input || '')))return 'page';
+    if(/^browser_/.test(bare))return 'browse';
+    if(bare==='vellum_chats' && /start_thread/.test(JSON.stringify(item.metadata?.input || '')))return 'thread';
+    if(/^(web_search|search_web|web_research)$/.test(bare))return 'search';
+    if(/^(web_extract|web_extract_pages|web_fetch)$/.test(bare))return 'webread';
     if(window.VellumUI.appTool?.(name))return 'app';
     if(isMemoryItem(item))return 'memory';
     if(/^(Grep|Glob|WebSearch)$/.test(name) || /search|serpapi/i.test(name) || /source_discovered/.test(item.type || ''))return 'search';
@@ -429,6 +437,10 @@
     if(count.read)parts.push('read '+plural(count.read,'file','files'));
     if(count.edit)parts.push('edited '+plural(count.edit,'file','files'));
     if(count.search)parts.push(count.search===1?'searched once':'searched '+count.search+' times');
+    if(count.webread)parts.push('read '+plural(count.webread,'page','pages'));
+    if(count.page)parts.push('opened '+plural(count.page,'page','pages'));
+    if(count.browse && !count.page)parts.push('used the browser');
+    if(count.thread)parts.push('started '+plural(count.thread,'thread','threads'));
     if(count.memory)parts.push('checked memory');
     if(count.question)parts.push(count.question===1?'asked you a question':'asked you '+count.question+' questions');
     if(apps.length)parts.push('used '+(apps.length===1?apps[0]:apps.slice(0,-1).join(', ')+' and '+apps.at(-1)));
@@ -778,9 +790,8 @@
       if(segment.kind==='steer')return h('div',{key,className:'agent-steer'},
         h('span',{className:'agent-steer-label'},h('svg',{width:12,height:12,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:'M15 14l5-5-5-5'}),h('path',{d:'M20 9H9.5A5.5 5.5 0 0 0 4 14.5V20'})),'Steer'),
         h('div',{className:'agent-steer-bubble'},segment.items[0].text));
-      const shot=previews.findLastIndex(preview=>segment.items.some(item=>item.id===preview.id));
-      const group=h(StepGroup,{key,items:segment.items,live,previews,onPreview:setViewer});
-      return shot<0?group:h(window.React.Fragment,{key},group,h(PageShot,{previews,index:shot,onOpen:setViewer}));
+      // The page itself shows in the floating browser preview, so the steps stay text, as in T3 Code.
+      return h(StepGroup,{key,items:segment.items,live,previews:[],onPreview:setViewer});
     });
     // Done: the work folds, as in T3 Code. Each stretch before a message you sent mid-reply
     // folds whole under "Worked for …"; the last folds up to its answer, "Continued for …" after a steer.
@@ -813,8 +824,6 @@
     const ended=['done','completed','cancelled','interrupted','error','failed'].includes(msg.responseStatus || msg.trace?.status);
     if(live && !ended && !moving && !msg.voice)body.push(h(LiveLine,{key:'live',msg}));
     body.push(h(QuestionCards,{key:'questions',msg}));
-    // Done: the last page it saw stays in view under the folded work.
-    if(!live && previews.length)body.push(h(PageShot,{key:'last-page',previews,index:previews.length-1,onOpen:setViewer}));
     if(!live){body.push(h(ChangesRow,{key:'changes',msg}));body.push(h(NextStep,{key:'next',msg,latest}));}
     if(viewer!==null)body.push(h(PreviewViewer,{key:'viewer',previews,index:Math.min(viewer,previews.length-1),onIndex:setViewer,onClose:()=>setViewer(null)}));
     return h('div',{className:'agent-response',ref:responseRef,'data-status':status},
@@ -828,7 +837,7 @@
         h('span',null,'Still running in the background: '+msg.backgroundWork.slice(0,3).join(', ')+(msg.backgroundWork.length>3?' and '+(msg.backgroundWork.length-3)+' more':'')+'. It answers here when done.')),
       !msg.streaming && h(HandoffChips,{msg}),
       h(SkillUseChips,{msg}),
-      !msg.streaming && h(MemoryRecall,{msg}),
+
       h(Citations,{sources:shownSources,idPrefix:prefix,activeId,onActivate:setActiveId}),
       !msg.streaming && !reveal.pending && h('div',{className:'agent-response-actions'},actions));
   }

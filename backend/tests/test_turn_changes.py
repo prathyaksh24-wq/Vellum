@@ -181,3 +181,24 @@ def test_a_terminal_only_starts_in_a_folder_vellum_knows(made, tmp_path):
     assert made.trees.known_folder(str(tmp_path)) == ""
     assert made.trees.known_folder(str(made.home) + "-other") == ""
     assert made.trees.known_folder(str(inside / ".." / ".." )) == ""
+
+
+def test_files_a_command_wrote_count_as_the_replys_changes(tmp_path):
+    from agent.cli_engines import turn_changes
+
+    (tmp_path / "kept.txt").write_text("same\n", encoding="utf-8")
+    (tmp_path / "edited.txt").write_text("one\n", encoding="utf-8")
+    (tmp_path / "gone.txt").write_text("bye\n", encoding="utf-8")
+    (tmp_path / "node_modules").mkdir()
+    recorder = turn_changes.Recorder(str(tmp_path))
+    recorder.watch()
+    # A shell command, not the app's file tool: nothing is reported.
+    (tmp_path / "links.md").write_text("# Links\n- a\n", encoding="utf-8")
+    (tmp_path / "edited.txt").write_text("one\ntwo\n", encoding="utf-8")
+    (tmp_path / "gone.txt").unlink()
+    (tmp_path / "node_modules" / "dep.js").write_text("x", encoding="utf-8")
+    files = {f.path: f for f in recorder.files()}
+    assert set(files) == {"links.md", "edited.txt", "gone.txt"}
+    assert files["links.md"].status == "added" and files["links.md"].additions == 2
+    assert files["edited.txt"].status == "modified" and (files["edited.txt"].additions, files["edited.txt"].deletions) == (1, 0)
+    assert files["gone.txt"].status == "removed"

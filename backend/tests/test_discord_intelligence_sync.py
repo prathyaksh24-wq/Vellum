@@ -29,8 +29,8 @@ def test_sync_reads_only_allowlisted_channels_through_observed_registry(monkeypa
 
     assert result == {"channels": 2, "messages": 4}
     assert calls == [
-        ("discord.messages", {"channel_id": "channel-1", "limit": 100}, "DiscordAgent"),
-        ("discord.messages", {"channel_id": "channel-2", "limit": 100}, "DiscordAgent"),
+        ("discord.messages", {"channel_id": "channel-1", "limit": 100}, "VellumAgent"),
+        ("discord.messages", {"channel_id": "channel-2", "limit": 100}, "VellumAgent"),
     ]
 
 

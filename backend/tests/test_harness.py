@@ -305,16 +305,6 @@ def test_skill_named_tool_call_is_repaired_into_skill_view(monkeypatch):
     assert repaired.tool_calls[1]["name"] == "web_search"
 
 
-def test_a_vellum_tab_is_not_a_browser_request():
-    from agent.agents.browser import BrowserAgent
-
-    agent = BrowserAgent.__new__(BrowserAgent)
-    assert not agent.can_handle("Bring the Analytics tab out of Settings and put it in the main sidebar.")
-    assert agent.can_handle("close this tab")
-    assert agent.can_handle("show me my browser tabs")
-    assert agent.can_handle("open a new tab")
-
-
 def test_full_access_applies_without_an_approval(live_harness):
     from agent.tools.harness import plugin_manager
 

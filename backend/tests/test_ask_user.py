@@ -248,30 +248,14 @@ def test_any_agent_ends_finished_work_with_a_next_step_not_a_step(monkeypatch):
     assert api._is_next_step_tool("vellum.next_step") and not api._is_next_step_tool("next_steps")
 
 
-def test_a_browser_step_by_any_agent_shows_the_page_after_it(monkeypatch):
-    import asyncio
-    from agent import api
-    from agent.contracts.ai_providers import TurnEvent
+def test_every_agent_drives_the_browser_itself_and_asks_before_sensitive_steps(monkeypatch):
+    from agent.cli_engines import vellum_tools
+    from agent.tools import browser
 
-    seen = []
-
-    async def preview(name):
-        seen.append(name)
-        return {"id": "x", "url": "https://example.com", "title": "Example", "image": "/api/browser/step-previews/" + "a" * 32 + ".jpg"}
-
-    monkeypatch.setattr(api, "_browser_step_preview", preview)
-
-    async def events():
-        yield TurnEvent(kind="tool", tool={"id": "b1", "name": "tool_call", "input": {"name": "browser_action", "arguments": {"action": "click"}}})
-        yield TurnEvent(kind="tool", tool={"id": "b1", "status": "completed", "output": "ok"})
-        yield TurnEvent(kind="text", text="Clicked.")
-
-    async def collect():
-        return [frame async for frame in api._account_reply_frames(events(), api._AccountReply([]), response_id="r", item_id="i", item={}, thread_id="t")]
-
-    frames = "".join(asyncio.run(collect()))
-    assert seen == ["browser_action"] and "step-previews" in frames
-    assert api._vellum_tool_name("mcp__vellum__browser_navigate", {}) == "browser_navigate"
-    assert api._browser_step_name("tool_call", {"name": "agent_desktop", "arguments": {}}) == "browser_action"
-    assert api._browser_step_name("delegate_to_agent", {"agent": "BrowserAgent"}) == "browser_action"
-    assert api._browser_step_name("web_search", {}) == "web_search"
+    listed = vellum_tools._toolset().listed
+    assert {"browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_tabs"} <= set(listed)
+    sent = []
+    monkeypatch.setattr(browser, "_run_browser", lambda params: sent.append(params) or "ok")
+    browser.browser_click.invoke({"ref": "@e3", "element": "Pay now"})
+    browser.browser_click.invoke({"ref": "@e3", "element": "Pay now", "confirm": True})
+    assert [params.get("confirm", False) for params in sent] == [False, True]

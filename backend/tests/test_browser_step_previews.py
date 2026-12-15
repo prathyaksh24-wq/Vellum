@@ -86,13 +86,3 @@ def test_step_preview_route_serves_only_saved_pictures(tmp_path, monkeypatch):
     assert response.content == JPEG
     for bad in ["b" * 32 + ".jpg", "..%2Fsecret.jpg", "a" * 31 + ".jpg", "a" * 32 + ".png"]:
         assert client.get(f"/api/browser/step-previews/{bad}").status_code == 404
-
-
-def test_only_browser_tools_capture_a_step_preview(monkeypatch):
-    from agent import api
-    import agent.mcp.browser_runtime as tools
-    calls = []
-    monkeypatch.setattr(tools, "browser_session", lambda operation: calls.append(operation) or {"image": "/x.jpg"})
-    assert asyncio.run(api._browser_step_preview("web_search")) is None
-    assert asyncio.run(api._browser_step_preview("browser_navigate")) == {"image": "/x.jpg"}
-    assert calls == ["step_preview"]

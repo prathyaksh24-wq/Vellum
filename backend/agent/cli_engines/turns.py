@@ -143,6 +143,10 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     saved = get_session(instance_id, thread_id)
     session, access, stop = str(saved.get("session") or ""), get_mode(), threading.Event()
     changes = turn_changes.Recorder(folder)
+    try:
+        await asyncio.to_thread(changes.watch)
+    except OSError:
+        pass
     if history and int(saved.get("seen") or 0) > len(history):
         session = ""  # the chat was cut back since: begin again from what it says now
 
@@ -210,6 +214,16 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
         stop.set()
         if not kept:
             await _keep_changes(thread_id, asked or message, changes)
+        await _close_task_browser(thread_id)
+
+
+async def _close_task_browser(thread_id: str = "") -> None:
+    """A browser the reply opened for its task closes with it, unless asked to stay open (like Vellum's own turns)."""
+    try:
+        from agent.mcp.browser_runtime import finish_agent_turn
+        await asyncio.to_thread(finish_agent_turn, thread_id)
+    except Exception:  # noqa: BLE001 - tidying up never fails the reply
+        _LOG.debug("Couldn't close the task browser.", exc_info=True)
 
 
 async def _keep_changes(thread_id: str, prompt: str, changes: turn_changes.Recorder) -> dict[str, Any] | None:

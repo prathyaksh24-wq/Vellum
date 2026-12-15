@@ -111,6 +111,9 @@ def _claude_argv(app: App, *extra: str) -> list[str]:
             "--permission-prompt-tool", "stdio", *extra, *app.launch_args]
 
 
+
+CODEX_OWN_BROWSERS = ("browser@openai-bundled", "unified-computer-use@openai-bundled")
+
 async def claude_probe(app: App) -> Probe:
     process = LineProcess(_claude_argv(app), cwd=app.cwd, env=app.env)
     try:
@@ -754,6 +757,11 @@ async def codex_turn(turn: Turn) -> AsyncIterator[Event]:
                                                              "http_headers": {"Authorization": f"Bearer {turn.mcp['token']}"}}}}
             if turn.folders:
                 setup.setdefault("config", {})["sandbox_workspace_write"] = {"writable_roots": list(turn.folders)}
+            if turn.mcp:
+                # In Vellum's chats the browser is Vellum's (the vellum browser_* tools, shown beside the chat).
+                # Codex's own browser and computer-use plugins would open a second one Vellum can't show; this
+                # thread leaves them off, the user's Codex app keeps them.
+                setup.setdefault("config", {})["plugins"] = {name: {"enabled": False} for name in CODEX_OWN_BROWSERS}
             resumed, started = False, {}
             if turn.session:
                 try:

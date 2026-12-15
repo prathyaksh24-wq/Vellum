@@ -170,23 +170,6 @@ def test_user_model_refresh_is_coalesced_after_idle(monkeypatch):
     scheduled[-1].callback(*scheduled[-1].args)
     assert calls[0]['session_id'] == 'two'
 
-def test_discord_summary_uses_fetched_messages_and_keeps_sources(monkeypatch):
-    from agent.agents.discord import DiscordAgent
-    items=[{'id':'1','author':{'username':'Ana'},'content':'Ship on Friday','timestamp':'2026-09-30'}]
-    captured=[]
-    tools=SimpleNamespace(invoke=lambda *a, **k: {'items':items})
-    summarizer=lambda query, messages: captured.append(messages) or 'Ana proposed shipping on Friday.'
-    agent=DiscordAgent(tool_registry=tools, discord_service=object(), summarizer=summarizer)
-    monkeypatch.setattr(agent, '_resolve_channel_id', lambda query: ('123456789012345',None))
-    result=agent.answer('Summarize recent Discord messages')
-    assert captured == [items] and result.summary == 'Ana proposed shipping on Friday.'
-    assert len(result.sources) == 1 and result.sources[0].snippet == 'Ship on Friday'
-
-def test_private_discord_summary_cannot_use_cloud():
-    from agent.agents.discord import LocalDiscordSummarizer
-    summarizer=LocalDiscordSummarizer(model_resolver=lambda: 'openai/gpt-4.1', model_factory=lambda *a: pytest.fail('cloud invoked'))
-    with pytest.raises(ValueError, match='LOCAL_MODEL'):
-        summarizer('Summarize', [])
 
 @pytest.mark.parametrize('message', ['Cancel that.', 'please cancel the post', "don't post it", 'do not send that'])
 def test_natural_pending_action_cancellation_never_confirms(message):

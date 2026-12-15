@@ -23,6 +23,11 @@ MAX_PATCH = 120_000
 MAX_LOG = 200_000_000
 _lock = threading.Lock()
 _GONE = None  # the file didn't exist
+# The folder snapshot a reply starts with, so files a command wrote (a shell redirect, a script) count too.
+SCAN_FILES = 4000
+SCAN_KEEP = 256_000      # a file's text is kept only up to this size...
+SCAN_BUDGET = 24_000_000  # ...and only this much in all
+_SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".next", "dist", "build", ".cache", ".tox", "target"}
 _WRAPPERS = re.compile(r"<(about_the_user|conversation_so_far|instructions)>.*?</\1>", re.S)
 
 
@@ -93,6 +98,64 @@ class Recorder:
         self.after: dict[str, Any] = {}
         self.reported: dict[str, tuple[str, str, int, int]] = {}
         self.source = ""  # the app's own id for this reply, when it has one
+        self.seen: dict[str, tuple[float, int]] | None = None  # the folder at the start: path -> (mtime, size)
+        self.texts: dict[str, str | None] = {}  # small text files' contents at the start
+
+    def _walk(self) -> Iterable[Path]:
+        from agent.cli_engines import acp_registry
+        own = os.path.normcase(os.path.abspath(acp_registry.data_dir()))  # Vellum's own records, not the reply's work
+        count = 0
+        for root, dirs, names in os.walk(self.cwd):
+            dirs[:] = [d for d in dirs if d not in _SKIP_DIRS and not d.startswith(".")
+                       and os.path.normcase(os.path.abspath(os.path.join(root, d))) != own]
+            for name in names:
+                count += 1
+                if count > SCAN_FILES:
+                    return
+                yield Path(root) / name
+
+    def watch(self) -> None:
+        """Remember the folder as the reply starts (sizes and times, and small text files' contents)."""
+        if not self.cwd.is_dir():
+            return
+        seen, budget = {}, SCAN_BUDGET
+        for path in self._walk():
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            seen[str(path)] = (stat.st_mtime, stat.st_size)
+            if stat.st_size <= SCAN_KEEP and budget >= stat.st_size:
+                text = _read(path)
+                if isinstance(text, str):
+                    self.texts[str(path)] = text
+                    budget -= stat.st_size
+        self.seen = seen
+
+    def _scanned(self) -> dict[str, tuple[Any, Any]]:
+        """Files the reply created or changed without saying so: {path: (before, after)}."""
+        if self.seen is None:
+            return {}
+        out = {}
+        for path in self._walk():
+            key = str(path)
+            if key in self.after or key in self.reported:
+                continue
+            try:
+                stat = path.stat()
+            except OSError:
+                continue
+            was = self.seen.get(key)
+            if was == (stat.st_mtime, stat.st_size):
+                continue
+            if was is None:
+                out[key] = (_GONE, _read(path))
+            elif key in self.texts:
+                out[key] = (self.texts[key], _read(path))
+        for key, text in self.texts.items():  # deleted by a command
+            if key not in out and key not in self.after and key not in self.reported and not Path(key).exists():
+                out[key] = (text, _GONE)
+        return out
 
     def _path(self, name: str) -> Path:
         path = Path(os.path.expanduser(str(name)))
@@ -127,8 +190,9 @@ class Recorder:
 
     def files(self) -> list[c.GitHubFile]:
         out: list[c.GitHubFile] = []
-        for key, new in self.after.items():
-            old = self.before.get(key)
+        scanned = self._scanned()
+        pairs = [(key, self.before.get(key), new) for key, new in self.after.items()] + [(key, old, new) for key, (old, new) in scanned.items()]
+        for key, old, new in pairs:
             if old == new:
                 continue
             name = shown_path(Path(key), self.cwd)

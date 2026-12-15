@@ -103,12 +103,13 @@ def test_agent_desktop_tool_is_mounted_and_old_router_is_gone():
     assert "computer_use_route" not in names
 
 
-def test_main_agent_delegates_browser_tasks_and_keeps_general_web_search():
+def test_main_agent_drives_the_browser_itself_and_keeps_general_web_search():
     names = {tool.name for tool in agent_graph.core_tools()}
-    assert "delegate_to_agent" in names
-    assert not any(name.startswith(("browser_", "browser.")) for name in names)
+    assert {"browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_tabs"} <= names
+    assert not {"browser_action", "browser_press_key"} & names
     assert "web_search" in names
-    assert "Delegate websites, tabs and downloads to BrowserAgent" in agent_graph.VELLUM_SYSTEM_PROMPT
+    assert "BrowserAgent" not in agent_graph.VELLUM_SYSTEM_PROMPT
+    assert "browser_* tools" in agent_graph.VELLUM_SYSTEM_PROMPT
 
 
 def test_agent_prompt_checks_permissions_before_asking_again():
@@ -179,8 +180,8 @@ def test_prompt_describes_main_agent_as_router_with_specialists():
     assert "SportsAgent" in block
     assert "XAgent" in block
     assert "YoutubeAgent" in block
-    assert "DiscordAgent" in block
-    assert "BrowserAgent" in block
+    assert "DiscordAgent" not in block
+    assert "BrowserAgent" not in block
     manifest = agent_graph.get_agent_catalog().delegation_manifest()
     assert all(set(entry) == {"id", "description"} for entry in manifest)
     assert not any(name in block for name in ("browser_navigate", "browser_click", "browser.confirmed_action"))

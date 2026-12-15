@@ -170,7 +170,7 @@
       {error && <p className="bs-error" role="alert">{error}</p>}<p className="bs-status" role="status">{note}</p>
       {page==='main' && <React.Fragment>
         <div className="bs-group">
-          <Row title="Browser control" description="Let Vellum use the built-in browser when you ask. You can still browse with this off."><Toggle label="Enable BrowserAgent" value={prefs.agent_enabled} disabled={disabled} onChange={value => patch({agent_enabled:value})}/></Row>
+          <Row title="Browser control" description="Let Vellum use the built-in browser when you ask. You can still browse with this off."><Toggle label="Enable browser control" value={prefs.agent_enabled} disabled={disabled} onChange={value => patch({agent_enabled:value})}/></Row>
         </div>
         <Section title="General" actions={<React.Fragment><button className="btn" disabled={disabled} onClick={() => fileRef.current.click()}>Import…</button><button className="btn" onClick={exportFile}>Export</button><input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile}/></React.Fragment>}>
           {importDraft && <div className="bs-inline"><p>Import {Object.keys(importDraft).length} browser preferences? Sign-ins, history and profiles are not part of the file.</p><div className="bs-actions"><button className="btn" onClick={() => setImportDraft(null)}>Cancel</button><button className="btn" disabled={disabled} onClick={async () => {const result=await patch(importDraft);if(result?.status==='applied')setImportDraft(null);}}>Apply preferences</button></div></div>}

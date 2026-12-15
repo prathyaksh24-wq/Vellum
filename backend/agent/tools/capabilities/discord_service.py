@@ -63,7 +63,7 @@ class DiscordCapabilityService:
 
     def build_registry(self) -> ToolRegistry:
         registry = ToolRegistry()
-        read_agents = frozenset({"DiscordAgent", "VellumAgent", "MemoryAgent"})
+        read_agents = frozenset({"VellumAgent", "MemoryAgent"})
         registry.register(
             CapabilityRecord(
                 name="discord.account",
@@ -119,7 +119,7 @@ class DiscordCapabilityService:
                 name="discord.send_message",
                 namespace="discord",
                 access=CapabilityAccess.EXTERNAL_WRITE,
-                allowed_agents=frozenset({"DiscordAgent"}),
+                allowed_agents=frozenset({"VellumAgent"}),
                 stream_label="Sent Discord message",
                 adapter=self.send_message,
                 requires_confirmation=True,
@@ -139,7 +139,7 @@ class DiscordCapabilityService:
                     name=name,
                     namespace="discord",
                     access=CapabilityAccess.EXTERNAL_WRITE,
-                    allowed_agents=frozenset({"DiscordAgent"}),
+                    allowed_agents=frozenset({"VellumAgent"}),
                     stream_label=label,
                     adapter=adapter,
                     requires_confirmation=True,

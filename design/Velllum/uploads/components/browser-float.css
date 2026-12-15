@@ -1,0 +1,14 @@
+/* T3 Code's mini player: the page alone, rounded, with its controls on hover. */
+.browser-float{position:fixed;z-index:40;border-radius:12px;overflow:hidden;background:var(--bg2,#1b1b1b);box-shadow:0 14px 36px rgba(0,0,0,.35),inset 0 0 0 1px var(--line,rgba(255,255,255,.12));transition:left .18s ease,top .18s ease,width .18s ease,height .18s ease;animation:browser-float-in .18s ease-out}
+@keyframes browser-float-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.browser-float{animation:none;transition:none}}
+.browser-float-view{display:block;width:100%;height:100%;padding:0;border:0;background:#fff;cursor:pointer}
+.browser-float-view img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}
+.browser-float-empty{display:grid;place-items:center;height:100%;background:var(--bg2,#1b1b1b);color:var(--dim);font-size:12px}
+.browser-float-pill{position:absolute;top:8px;right:8px;left:8px;display:flex;align-items:center;gap:4px;padding:3px 3px 3px 8px;border-radius:9px;background:color-mix(in srgb,var(--bg2,#1b1b1b) 90%,transparent);backdrop-filter:blur(12px);box-shadow:inset 0 0 0 1px var(--line,rgba(255,255,255,.12));opacity:0;transform:translateY(-2px);transition:opacity .14s ease,transform .14s ease}
+.browser-float:hover .browser-float-pill,.browser-float:focus-within .browser-float-pill{opacity:1;transform:none}
+.browser-float-live{flex:none;width:7px;height:7px;border-radius:50%;background:var(--txt,#ddd);opacity:.85}
+.browser-float-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--txt2,var(--txt))}
+.browser-float-btn{flex:none;display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:6px;background:none;color:var(--dim);cursor:pointer}
+.browser-float-btn:hover{background:var(--hover);color:var(--txt)}
+.browser-float-btn:focus-visible,.browser-float-view:focus-visible{outline:2px solid var(--focus,#8ab4f8);outline-offset:-2px}

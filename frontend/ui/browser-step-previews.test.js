@@ -33,42 +33,41 @@ afterEach(async()=>{await act(async()=>root.unmount());host.remove();document.bo
 
 const button=label=>document.querySelector(`[aria-label="${label}"]`);
 
-test('a finished reply shows the last page full width, and it opens in the browser',async()=>{
-  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:message,actions:null})));
-  const card=[...host.querySelectorAll('.agent-shot')].at(-1);
-  expect(card.querySelector('figcaption').textContent).toContain('A video - YouTube · youtube.com');
-  expect(card.querySelector('img').getAttribute('src')).toBe('http://127.0.0.1:8000'+image('b'));
-  const opened=vi.fn();window.addEventListener('vellum:open-browser-page',event=>opened(event.detail.url));
-  await act(async()=>[...card.querySelectorAll('button')].find(node=>node.textContent==='Open').click());
-  expect(opened).toHaveBeenCalledWith('https://www.youtube.com/watch?v=x');
+test('browser steps read as what they did, and the page shows only in the floating preview',async()=>{
+  for(const msg of [message,{...message,streaming:true,responseStatus:'answering',text:''}]) {
+    await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg,actions:null})));
+    host.querySelector('.agent-worked-heading')?.click();
+    await act(async()=>{});
+    await act(async()=>[...host.querySelectorAll('.agent-steps-heading')].forEach(node=>node.getAttribute('aria-expanded')==='false' && node.click()));
+    expect(host.querySelector('.agent-shot, .agent-step-thumb')).toBeNull();
+    expect([...host.querySelectorAll('.agent-step-label')].map(node=>node.textContent)).toEqual(
+      expect.arrayContaining(['Opened youtube.com','Opened youtube.com/watch']));
+    expect(document.body.innerHTML).not.toContain('evil.test');
+  }
 });
 
-test('browser steps carry thumbnails that peek on hover and open a full view with paging',async()=>{
-  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:message,actions:null})));
-  await act(async()=>host.querySelector('.agent-worked-heading').click()); // the finished reply's work, folded
-  await act(async()=>host.querySelector('.agent-steps-heading').click());
-  const thumbs=[...host.querySelectorAll('.agent-step-thumb')];
-  expect(thumbs).toHaveLength(2);
-  expect(document.body.innerHTML).not.toContain('evil.test');
-  await act(async()=>thumbs[0].dispatchEvent(new MouseEvent('mouseover',{bubbles:true})));
-  expect(document.querySelector('.agent-step-peek').textContent).toContain('1 of 2');
-  await act(async()=>thumbs[0].click());
-  const viewer=()=>document.querySelector('.agent-preview-viewer');
-  expect(viewer().textContent).toContain('1 of 2');
-  expect(viewer().querySelector('img').getAttribute('src')).toBe('http://127.0.0.1:8000'+image('a'));
-  await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true})));
-  expect(viewer().textContent).toContain('2 of 2');
-  expect(button('Next preview').disabled).toBe(true);
-  await act(async()=>document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true})));
-  expect(viewer()).toBeNull();
+test('repeated searches and started threads say what each one was',()=>{
+  const label=(name,input)=>window.VellumUI.workLabel({name,status:'completed',metadata:{input}});
+  expect(label('web_search',{query:'Daytona sandboxes'})).toBe('Searched “Daytona sandboxes”');
+  expect(label('mcp__vellum__web_search',JSON.stringify({query:'OpenHands'}))).toBe('Searched “OpenHands”');
+  expect(label('vellum_chats',{action:'start_thread',name:'Messaging app research'})).toBe('Started thread · Messaging app research');
+  expect(label('browser_click',{ref:'@e2',element:'Learn more'})).toBe('Clicked “Learn more”');
+  expect(label('some_tool',{title:'Weekly notes'})).toBe('Used Some Tool · Weekly notes');
 });
 
-test('while it works, each run of browser steps shows the page it left full width',async()=>{
-  const live={...message,streaming:true,responseStatus:'answering',text:''};
-  await act(async()=>root.render(React.createElement(window.VellumUI.StreamingResponse,{msg:live,actions:null})));
-  const shots=[...host.querySelectorAll('.agent-shot img')];
-  expect(shots).toHaveLength(1); // one run of steps: the last page it saw
-  expect(shots[0].getAttribute('src')).toBe('http://127.0.0.1:8000'+image('b'));
+test('the floating preview sits beside the input box, or above it when the column is narrow',()=>{
+  load('browser-float.js');
+  const frame=window.VellumUI.browserFloatFrame;
+  const rect=(left,top,right,bottom)=>({left,top,right,bottom,width:right-left,height:bottom-top});
+  // A wide column: room right of the input box, so the float takes the corner at full size.
+  const wide=frame(rect(0,0,1600,900),rect(460,760,1140,860),16/10);
+  expect(wide).toEqual({left:1268,top:688,width:320,height:200});
+  expect(wide.left).toBeGreaterThan(1140);
+  // A narrow column: the input box spans it, so the float goes just above, never over it.
+  const narrow=frame(rect(0,0,800,900),rect(60,760,740,860),16/10);
+  expect(narrow.top+narrow.height).toBeLessThanOrEqual(760-12);
+  expect(narrow.left+narrow.width).toBe(788);
+  expect(narrow.width).toBeGreaterThanOrEqual(240);
 });
 
 test('a finished reply offers its next step as a slim line whose buttons send your answer',async()=>{

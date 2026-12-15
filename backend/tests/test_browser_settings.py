@@ -130,8 +130,8 @@ def test_unused_device_grants_expire_without_changing_agent_blocks(owner):
 def test_agent_disable_and_screenshot_policy_are_enforced_at_tool_boundary(owner):
     manage(owner,operation='preferences',patch={'agent_enabled':False})
     owner.control = 'agent'
-    with pytest.raises(ValueError,match='disabled'): asyncio.run(owner.tool({'action':'snapshot'}))
-    with pytest.raises(ValueError,match='Enable BrowserAgent'): asyncio.run(owner.ui_control(BrowserControl(operation='resume')))
+    with pytest.raises(ValueError,match='Browser control is off'): asyncio.run(owner.tool({'action':'snapshot'}))
+    with pytest.raises(ValueError,match='Browser control'): asyncio.run(owner.ui_control(BrowserControl(operation='resume')))
     manage(owner,operation='preferences',patch={'agent_enabled':True,'agent_screenshots':'block'})
     owner.control = 'agent'
     with pytest.raises(ValueError,match='screenshots'): asyncio.run(owner.tool({'action':'vision'}))
@@ -195,26 +195,6 @@ def test_data_action_cannot_skip_confirmation_or_change_profile_binding(owner,mo
     bad=AppActionRequest(action_id='browser.settings.manage',action_version='1',arguments=request.arguments)
     assert runtime.dispatch(bad,context).status=='failed'
     assert runtime.dispatch(request,AppActionContext(source='nlp')).status=='failed'
-
-
-def test_browser_profile_policy_allows_permission_reads_but_still_requires_navigation_confirmation(monkeypatch):
-    from agent.profiles.models import builtin_profiles
-    from agent.profiles import profile_policy
-    from agent.tools.capabilities import browser_service
-    from agent.tools.registry import ToolPermissionError
-    profile = builtin_profiles()['BrowserAgent']
-    registry = browser_service.BrowserCapabilityService().build_registry()
-    calls = []
-    def session(operation, arguments=None):
-        calls.append(operation)
-        return {'permission':'ask'} if operation=='permission' else 'Observed navigation'
-    monkeypatch.setattr(browser_service,'browser_session',session)
-    with profile_policy(profile_id='BrowserAgent',allowed_tools=frozenset(profile.tools.allow)):
-        assert registry.invoke('browser.session.permission',{'url':'https://example.org'},agent_name='BrowserAgent')=={'permission':'ask'}
-        with pytest.raises(ToolPermissionError):
-            registry.invoke('browser.confirmed_navigation',{'url':'https://example.org'},agent_name='BrowserAgent')
-        assert registry.invoke('browser.confirmed_navigation',{'url':'https://example.org','confirm':True},agent_name='BrowserAgent')=='Observed navigation'
-    assert calls==['permission','confirmed_navigation']
 
 
 def test_navigation_approval_is_bound_to_the_current_session_and_denies_blocked_sites(owner):

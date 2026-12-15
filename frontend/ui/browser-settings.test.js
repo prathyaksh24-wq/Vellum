@@ -54,9 +54,9 @@ test('settings load does not open a session and creating a profile uses the cano
   expect(host.textContent).toContain('Work');expect(view.preferences.active_profile_id).toBe('default');
 });
 test('browser agent switch persists its actual preference',async () => {
-  await click(host.querySelector('[aria-label="Enable BrowserAgent"]'));
+  await click(host.querySelector('[aria-label="Enable browser control"]'));
   expect(onAction).toHaveBeenCalledWith('browser.settings.manage',{operation:'preferences',patch:{agent_enabled:false},profile_id:'default'});
-  expect(host.querySelector('[aria-label="Enable BrowserAgent"]').getAttribute('aria-checked')).toBe('false');
+  expect(host.querySelector('[aria-label="Enable browser control"]').getAttribute('aria-checked')).toBe('false');
 });
 
 test('cursor style and routine permissions save through the canonical settings action',async()=>{
@@ -95,8 +95,8 @@ test('another surface opens a settings page directly',async () => {
 });
 test('failed preference save retains the old value and gives a recovery error',async () => {
   onAction.mockResolvedValue({status:'failed',message:'Storage is unavailable. Try again.'});
-  await click(host.querySelector('[aria-label="Enable BrowserAgent"]'));
-  expect(host.querySelector('[aria-label="Enable BrowserAgent"]').getAttribute('aria-checked')).toBe('true');
+  await click(host.querySelector('[aria-label="Enable browser control"]'));
+  expect(host.querySelector('[aria-label="Enable browser control"]').getAttribute('aria-checked')).toBe('true');
   expect(host.querySelector('[role="alert"]').textContent).toContain('Storage is unavailable');
 });
 test('site permissions are staged until Save and WebMCP is labelled unavailable',async () => {

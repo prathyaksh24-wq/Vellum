@@ -14,12 +14,18 @@ from agent.mcp.browser_runtime import run_tool as browser_run
 
 
 def _run_browser(params: dict) -> str:
-    return browser_run(params)
+    # The chat this step is for: its tabs are its own, apart from other chats'.
+    try:
+        from langchain_core.runnables.config import ensure_config
+        owner = str((ensure_config().get("configurable") or {}).get("thread_id") or "")
+    except Exception:  # noqa: BLE001 - outside a run there is no chat
+        owner = ""
+    return browser_run({**params, "owner": owner} if owner else params)
 
 
 @tool
-def browser_navigate(url: str, keep_open: bool = False) -> str:
-    """Navigate the persistent browser's current tab to a URL.
+def browser_navigate(url: str, keep_open: bool = False, confirm: bool = False) -> str:
+    """Open a URL in Vellum's browser, which the user watches beside the chat.
 
     Must be called before any other browser tool on a fresh session. Use for
     interacting with pages (clicking, filling forms, dynamic content); prefer
@@ -28,7 +34,7 @@ def browser_navigate(url: str, keep_open: bool = False) -> str:
     keep_open=True when the user asked to open, show or keep the page.
     """
 
-    return _run_browser({"action": "navigate", "url": url, **({"keep_open": True} if keep_open else {})})
+    return _run_browser({"action": "navigate", "url": url, **({"keep_open": True} if keep_open else {}), **({"confirm": True} if confirm else {})})
 
 
 @tool
@@ -47,20 +53,24 @@ def browser_snapshot(full: bool = False) -> str:
 
 
 @tool
-def browser_click(ref: str, element: str = "") -> str:
-    """Click an element identified by its ref ID (like "@e5") from browser_snapshot."""
+def browser_click(ref: str, element: str = "", confirm: bool = False) -> str:
+    """Click an element identified by its ref ID (like "@e5") from browser_snapshot.
 
-    return _run_browser({"action": "click", "ref": ref, "element": element})
+    Sign-in, payment, send, post and delete controls are refused until the user
+    has said yes in chat; then call again with confirm=True.
+    """
+
+    return _run_browser({"action": "click", "ref": ref, "element": element, **({"confirm": True} if confirm else {})})
 
 
 @tool
-def browser_type(ref: str, text: str, element: str = "", submit: bool = False) -> str:
+def browser_type(ref: str, text: str, element: str = "", submit: bool = False, confirm: bool = False) -> str:
     """Type text into an input field identified by its ref ID from browser_snapshot.
 
     Clears the field first, then types the new text.
     """
 
-    return _run_browser({"action": "type", "ref": ref, "element": element, "text": text, "submit": submit, "clear": True})
+    return _run_browser({"action": "type", "ref": ref, "element": element, "text": text, "submit": submit, "clear": True, **({"confirm": True} if confirm else {})})
 
 
 @tool
@@ -153,7 +163,7 @@ def browser_dialog(action: str = "accept", prompt_text: str = "") -> str:
 
 
 @tool
-def browser_tabs(action: str = "list", index: str = "", url: str = "") -> str:
+def browser_tabs(action: str = "list", index: int | str = "", url: str = "") -> str:
     """List, open, select, or close tabs in the persistent browser.
 
     action must be one of: list, new, select, close. For select/close, pass the
