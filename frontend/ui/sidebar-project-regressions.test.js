@@ -5,9 +5,10 @@ const html=readFileSync('../design/Velllum/uploads/Vellum Default Re-designed.ht
 const createSource=html.slice(html.indexOf('  const createProject = async'),html.indexOf('  const projectMenuAction'));
 
 function creationHandler(dispatch){
+  // A new project opens its page (newChat is the page's openProject).
   const ref={current:null},newChat=vi.fn(),close=vi.fn(),move=vi.fn();
-  const handler=new Function('projectCreationRef','dispatchConversationAction','setExpandedProj','setSecOpen','setCreateOpen','pendingMoveRef','moveToProject','newProjectChat',createSource+';return createProject;')(
-    ref,dispatch,vi.fn(),vi.fn(),close,{current:null},move,newChat);
+  const handler=new Function('projectCreationRef','dispatchConversationAction','setExpandedProj','setSecOpen','setCreateOpen','pendingMoveRef','moveToProject','openProject','addProjectContext',createSource+';return createProject;')(
+    ref,dispatch,vi.fn(),vi.fn(),close,{current:null},move,newChat,vi.fn());
   return {handler,ref,newChat,close};
 }
 
