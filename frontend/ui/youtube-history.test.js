@@ -22,6 +22,9 @@ async function mount(dispatch) {
   return {container, cleanup:async()=> {await act(async()=>root.unmount());container.remove();}};
 }
 
+// The page's browser code also tracks which chat owns the browser; these tests run it outside any chat.
+const chatless = 'const browserPanelShown={current:false},setBrowserOwner=()=>{},browserTaskChat={current:null},activeChatRef={current:null};';
+
 test('refresh dispatches the typed action and displays receipt-backed fresh coverage', async()=> {
   const dispatch = vi.fn(async()=>({status:'applied', result:{history:{total:18, account_id:'a', refreshed_at:'2026-10-07T10:00:00Z'}}}));
   const ui = await mount(dispatch);
@@ -50,15 +53,15 @@ test.each([false, true])('browser presentation is requested only for foreground 
   const body = html.match(/const refreshBrowser = async \(\) => \{([\s\S]*?)\n  \};/)[1];
   const present = vi.fn();
   const seen = {current:''};
-  const refresh = Function('API','setBrowserState','browserSeenSession','dispatchSurfacePresentation','browserSuppressed',
-    'return async()=>{' + body + '}')({browser:{status:async()=>({running:true, session_id:'same-session',
+  const refresh = Function('API','setBrowserState','browserSeenSession','setBrowserFloat','browserSuppressed',
+    'return async()=>{' + chatless + body + '}')({browser:{status:async()=>({running:true, session_id:'same-session',
       presentation_requested:foreground})}}, vi.fn(), seen, present, {current:false});
   await refresh();
   expect(present).toHaveBeenCalledTimes(foreground ? 1 : 0);
   if (!foreground) {
     // Explicitly opening that same background session remains available.
-    const open = Function('API','setBrowserState','browserSeenSession','dispatchSurfacePresentation','browserSuppressed',
-      'return async()=>{' + body + '}')({browser:{status:async()=>({running:true,session_id:'same-session',
+    const open = Function('API','setBrowserState','browserSeenSession','setBrowserFloat','browserSuppressed',
+      'return async()=>{' + chatless + body + '}')({browser:{status:async()=>({running:true,session_id:'same-session',
         presentation_requested:true})}}, vi.fn(), seen, present, {current:false});
     await open();
     expect(present).toHaveBeenCalledTimes(1);
@@ -70,8 +73,8 @@ test('a startup receipt cannot reopen a dismissed browser, and a later session c
   const body = html.match(/const refreshBrowser = async \(\) => \{([\s\S]*?)\n  \};/)[1];
   const seen = {current:''}, suppressed = {current:true}, present = vi.fn();
   let session = 'startup';
-  const refresh = Function('API','setBrowserState','browserSeenSession','dispatchSurfacePresentation','browserSuppressed',
-    'return async()=>{' + body + '}')({browser:{status:async()=>({running:true,session_id:session,presentation_requested:true})}},
+  const refresh = Function('API','setBrowserState','browserSeenSession','setBrowserFloat','browserSuppressed',
+    'return async()=>{' + chatless + body + '}')({browser:{status:async()=>({running:true,session_id:session,presentation_requested:true})}},
       vi.fn(),seen,present,suppressed);
   await refresh();
   suppressed.current = false;
@@ -87,8 +90,8 @@ test('the first status ignores an existing browser but a new foreground chat ses
   const body = html.match(/const refreshBrowser = async \(\) => \{([\s\S]*?)\n  \};/)[1];
   const seen = {current:null}, present = vi.fn();
   let session = 'previous-window';
-  const refresh = Function('API','setBrowserState','browserSeenSession','dispatchSurfacePresentation','browserSuppressed',
-    'return async()=>{' + body + '}')({browser:{status:async()=>({running:true,session_id:session,presentation_requested:true})}},
+  const refresh = Function('API','setBrowserState','browserSeenSession','setBrowserFloat','browserSuppressed',
+    'return async()=>{' + chatless + body + '}')({browser:{status:async()=>({running:true,session_id:session,presentation_requested:true})}},
       vi.fn(),seen,present,{current:false});
   await refresh(); await refresh();
   expect(present).not.toHaveBeenCalled();
@@ -102,8 +105,8 @@ test('a fresh chat open request can reveal an existing session after a reload', 
   const body = html.match(/const refreshBrowser = async \(\) => \{([\s\S]*?)\n  \};/)[1];
   const seen = {current:null}, present = vi.fn();
   let revision = 1;
-  const refresh = Function('API','setBrowserState','browserSeenSession','dispatchSurfacePresentation','browserSuppressed',
-    'return async()=>{' + body + '}')({browser:{status:async()=>({running:true,session_id:'existing',presentation_requested:true,presentation_revision:revision})}},
+  const refresh = Function('API','setBrowserState','browserSeenSession','setBrowserFloat','browserSuppressed',
+    'return async()=>{' + chatless + body + '}')({browser:{status:async()=>({running:true,session_id:'existing',presentation_requested:true,presentation_revision:revision})}},
       vi.fn(),seen,present,{current:false});
   await refresh(); await refresh();
   expect(present).not.toHaveBeenCalled();
@@ -119,7 +122,7 @@ test.each([false,true])('sidebar opens explicitly and a dismissal cancels a pend
   const refresh = vi.fn().mockImplementationOnce(()=>new Promise(resolve=>{resolveStatus=resolve;})).mockResolvedValue({running:true});
   const control = vi.fn(async()=>({status:'applied'})), present = vi.fn(async()=>({status:'applied'})), epoch = {current:0};
   const open = Function('API','browserSuppressed','browserRequestEpoch','dispatchSurfacePresentation','refreshBrowser','activeChatId','pushToast','applyAppActionReceipt','commandWorkspaceBrowser','desktopWorkspace','view','nav','browserStateRef','workspaceActionRuntimeRef','browserPanelRef',
-    "return async ({incognito=false,mode='split',newTab=false,initialUrl='',throwOnError=false}={})=>{" + body + '}')({browser:{control}}, {current:false},epoch,present,refresh,'chat',vi.fn(),vi.fn(),vi.fn(),false,'chat',vi.fn(),{current:{running:false,tabs:[]}},{current:{snapshot:()=>({surfaces:{'right-panel':{properties:{items:[]}}}})}},{current:null});
+    "return async ({incognito=false,mode='split',newTab=false,initialUrl='',throwOnError=false}={})=>{" + chatless + body + '}')({browser:{control}}, {current:false},epoch,present,refresh,'chat',vi.fn(),vi.fn(),vi.fn(),false,'chat',vi.fn(),{current:{running:false,tabs:[]}},{current:{snapshot:()=>({surfaces:{'right-panel':{properties:{items:[]}}}})}},{current:null});
   const pending = open();
   // The pane is shown while the browser owner finishes setup.
   expect(present).toHaveBeenCalledExactlyOnceWith('right-panel',{visible:true,properties:{content:'browser',layout:'split',active_item:''}},{notify:false,persistence:'session'});

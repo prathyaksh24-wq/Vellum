@@ -146,7 +146,7 @@ def test_a_tab_the_person_opens_in_a_chat_is_that_chats_but_outlives_its_replies
         await browser.finish_owner_turn("A", keep=False, close_browser=False)
 
     asyncio.run(run())
-    assert "https://person.example" in [page.url for page in browser._pages.values()]
+    assert [page.url for page in browser._pages.values()] == ["https://person.example"]
     assert [browser._pages[k].url for k in browser._visible_keys("B") if browser._owners.get(k)] == []
 
 

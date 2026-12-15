@@ -15059,63 +15059,6 @@ const [slashSkills, setSlashSkills] = useState([]);
       }
     }else await setWorkspace({items,content:'workspace',active_item:item.id,layout:mode});
   });
-  // Split view: real panes, as in Claude. A session dropped on a pane edge (or sent with Open in -> Split view) opens beside it.
-  const [panes,setPanes]=useState(null),[paneFocus,setPaneFocus]=useState('main');
-  ccSplitState.current=view==='chat'?{layout:panes||PANE_SOLO,open:[activeChatId,...(panes?.cells||[]).map(c=>c.id)].filter(Boolean)}:null;
-  const loadPaneChat=id=>Promise.resolve(dispatchConversationAction('conversation.open',{conversation_id:id},{applyNavigation:false,notify:false})).then(receipt=>{
-    const conversation=receipt?.result?.conversation;if(!conversation)return;
-    setChats(previous=>previous.some(row=>row.id===conversation.id)?previous.map(row=>row.id===conversation.id?{...row,...conversation}:row):[conversation,...previous]);
-  }).catch(()=>{});
-  const openSplitRef=useRef(null);
-  openSplitRef.current=({id,target,dir})=>{
-    if(!id)return;
-    if(view!=='chat'){openChat(id);return;}
-    const layout=panes||PANE_SOLO;
-    if((activeChatId&&id===activeChatId)||layout.cells.some(c=>c.id===id)){pushToast('That session is already open.');return;}
-    let next=target&&dir?splitLayout(layout,target,dir,id):null;
-    if(!next)for(const cell of [layout.cells.find(c=>c.id===paneFocus)||layout.cells[0],...layout.cells])for(const side of ['right','bottom']){next=next||splitLayout(layout,cell.id,side,id);}
-    if(!next){pushToast('Split view holds up to four sessions.');return;}
-    setPanes(next);setPaneFocus(id);loadPaneChat(id);
-  };
-  useEffect(()=>{const open=event=>openSplitRef.current?.(event.detail||{});window.addEventListener('vellum:open-split',open);return()=>window.removeEventListener('vellum:open-split',open);},[]);
-  const closePane=id=>{
-    if(!panes)return;
-    let next=closeLayout(panes,id);
-    if(id==='main'){
-      const heir=(next||panes).cells.find(c=>c.id!=='main');
-      if(heir){if(next)next={...next,cells:next.cells.map(c=>c.id===heir.id?{...c,id:'main'}:c)};openChat(heir.id);}
-    }
-    setPanes(next);setPaneFocus('main');
-  };
-  const resizePane=(axis,value)=>setPanes(layout=>layout&&{...layout,[axis==='col'?'colAt':'rowAt']:value});
-  const paneTitle=id=>(id==='main'?activeChat?.title:chats.find(chat=>chat.id===id)?.title)||'New session';
-  // Opening a session that already sits in another pane swaps the two, so none shows twice.
-  const paneActiveBefore=useRef(activeChatId);
-  useEffect(()=>{
-    const before=paneActiveBefore.current;paneActiveBefore.current=activeChatId;
-    if(!panes||!activeChatId||!panes.cells.some(c=>c.id===activeChatId))return;
-    setPanes(layout=>before&&before!==activeChatId?{...layout,cells:layout.cells.map(c=>c.id===activeChatId?{...c,id:before}:c)}:closeLayout(layout,activeChatId));
-  },[activeChatId]);
-  const renderSplitPane=id=>{
-    const chat=chats.find(row=>row.id===id);
-    if(!chat)return <div className="split-pane-missing">This session is no longer available.</div>;
-    return <ChatView key={'pane:'+id} sideChat chat={chat} model={resolveModel(chat.model)} setModel={id=>updateSideSession(chat,{model:id},'model.select',{model_id:id})} models={sourceModels[modelSource(chat.id,resolveModel(chat.model))] || models}
-                onSend={async(text,attachments)=>{try{return await sendMessage(text,attachments,{conversationId:chat.id,background:true});}catch(error){pushToast(error.message||'That session could not send.');}}} onStop={()=>stopActiveTurn(chat.id)}
-                onRegen={messageId=>regenerate(messageId,chat.id)} onViewImage={setViewer}
-                onAnswerNow={messageId=>answerNow(messageId)} onOpenActivity={message=>{setActivityMsg(message);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
-                onEditVoiceTranscript={(messageId,value)=>updateTurn(chat.id,messageId,m=>({...m,text:value,transcriptEdited:true}),true)}
-                onEditMessage={(messageId,value)=>editUserMessage(chat.id,messageId,value)}
-                onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
-                composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
-                  onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
-                  voiceEnabled:deviceSettings.values.personalization.voice !== false,
-                  reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>;
-  };
-  async function openWorkspaceBrowser(mode,referenceId,incognito){
-    setWorkspaceError('');
-    try{return await openBrowser({mode,newTab:true,initialUrl:referenceId?API.browser.addressUrl(referenceId,browserState.preferences):'',...(incognito?{incognito}:{}),throwOnError:true});}
-    catch(error){setWorkspaceError(error.message||'This workspace view could not open.');return null;}
-  }
   const discardSideChat = async chat => {
     if (!isSideChat(chat) || closingSideChats.current.has(chat.id)) return;
     const {id} = chat;
@@ -15199,7 +15142,64 @@ const [slashSkills, setSlashSkills] = useState([]);
       closingWorkspaceIds.current.delete(item.id);setClosingWorkspaceTabs([...closingWorkspaceIds.current]);finishClose();
     });
   };
+  async function openWorkspaceBrowser(mode,referenceId,incognito){
+    setWorkspaceError('');
+    try{return await openBrowser({mode,newTab:true,initialUrl:referenceId?API.browser.addressUrl(referenceId,browserState.preferences):'',...(incognito?{incognito}:{}),throwOnError:true});}
+    catch(error){setWorkspaceError(error.message||'This workspace view could not open.');return null;}
+  }
   const workspaceResources=window.VellumUI.taskResources(workspaceConversation,{chats,automations,browser:browserState,environment:workspaceEnvironment,sideChatIds:workspaceItems.filter(item=>item.kind==='chat').map(item=>item.reference_id)});
+  // Split view: real panes, as in Claude. A session dropped on a pane edge (or sent with Open in -> Split view) opens beside it.
+  const [panes,setPanes]=useState(null),[paneFocus,setPaneFocus]=useState('main');
+  ccSplitState.current=view==='chat'?{layout:panes||PANE_SOLO,open:[activeChatId,...(panes?.cells||[]).map(c=>c.id)].filter(Boolean)}:null;
+  const loadPaneChat=id=>Promise.resolve(dispatchConversationAction('conversation.open',{conversation_id:id},{applyNavigation:false,notify:false})).then(receipt=>{
+    const conversation=receipt?.result?.conversation;if(!conversation)return;
+    setChats(previous=>previous.some(row=>row.id===conversation.id)?previous.map(row=>row.id===conversation.id?{...row,...conversation}:row):[conversation,...previous]);
+  }).catch(()=>{});
+  const openSplitRef=useRef(null);
+  openSplitRef.current=({id,target,dir})=>{
+    if(!id)return;
+    if(view!=='chat'){openChat(id);return;}
+    const layout=panes||PANE_SOLO;
+    if((activeChatId&&id===activeChatId)||layout.cells.some(c=>c.id===id)){pushToast('That session is already open.');return;}
+    let next=target&&dir?splitLayout(layout,target,dir,id):null;
+    if(!next)for(const cell of [layout.cells.find(c=>c.id===paneFocus)||layout.cells[0],...layout.cells])for(const side of ['right','bottom']){next=next||splitLayout(layout,cell.id,side,id);}
+    if(!next){pushToast('Split view holds up to four sessions.');return;}
+    setPanes(next);setPaneFocus(id);loadPaneChat(id);
+  };
+  useEffect(()=>{const open=event=>openSplitRef.current?.(event.detail||{});window.addEventListener('vellum:open-split',open);return()=>window.removeEventListener('vellum:open-split',open);},[]);
+  const closePane=id=>{
+    if(!panes)return;
+    let next=closeLayout(panes,id);
+    if(id==='main'){
+      const heir=(next||panes).cells.find(c=>c.id!=='main');
+      if(heir){if(next)next={...next,cells:next.cells.map(c=>c.id===heir.id?{...c,id:'main'}:c)};openChat(heir.id);}
+    }
+    setPanes(next);setPaneFocus('main');
+  };
+  const resizePane=(axis,value)=>setPanes(layout=>layout&&{...layout,[axis==='col'?'colAt':'rowAt']:value});
+  const paneTitle=id=>(id==='main'?activeChat?.title:chats.find(chat=>chat.id===id)?.title)||'New session';
+  // Opening a session that already sits in another pane swaps the two, so none shows twice.
+  const paneActiveBefore=useRef(activeChatId);
+  useEffect(()=>{
+    const before=paneActiveBefore.current;paneActiveBefore.current=activeChatId;
+    if(!panes||!activeChatId||!panes.cells.some(c=>c.id===activeChatId))return;
+    setPanes(layout=>before&&before!==activeChatId?{...layout,cells:layout.cells.map(c=>c.id===activeChatId?{...c,id:before}:c)}:closeLayout(layout,activeChatId));
+  },[activeChatId]);
+  const renderSplitPane=id=>{
+    const chat=chats.find(row=>row.id===id);
+    if(!chat)return <div className="split-pane-missing">This session is no longer available.</div>;
+    return <ChatView key={'pane:'+id} sideChat chat={chat} model={resolveModel(chat.model)} setModel={id=>updateSideSession(chat,{model:id},'model.select',{model_id:id})} models={sourceModels[modelSource(chat.id,resolveModel(chat.model))] || models}
+                onSend={async(text,attachments)=>{try{return await sendMessage(text,attachments,{conversationId:chat.id,background:true});}catch(error){pushToast(error.message||'That session could not send.');}}} onStop={()=>stopActiveTurn(chat.id)}
+                onRegen={messageId=>regenerate(messageId,chat.id)} onViewImage={setViewer}
+                onAnswerNow={messageId=>answerNow(messageId)} onOpenActivity={message=>{setActivityMsg(message);configureChatDetails({visible:true},{notify:false,persistence:'session'});}}
+                onEditVoiceTranscript={(messageId,value)=>updateTurn(chat.id,messageId,m=>({...m,text:value,transcriptEdited:true}),true)}
+                onEditMessage={(messageId,value)=>editUserMessage(chat.id,messageId,value)}
+                onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
+                composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
+                  onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
+                  voiceEnabled:deviceSettings.values.personalization.voice !== false,
+                  reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>;
+  };
   const openWorkspaceResource=(row,replaceId)=>{
     if(row.kind==='url')return openWorkspace('browser',workspaceMode,row.url,replaceId);
     if(row.kind==='file'){setWorkspaceFileFocus({chatId:activeChatId||'library',file:row.file});return openWorkspace('files',workspaceMode,activeChatId||'library',replaceId);}
