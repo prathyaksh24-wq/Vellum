@@ -175,3 +175,45 @@ The immutable acquisition evidence for an automatically installed Book asset: pr
 ### Library availability
 The user's current access state for a Library entry: Ready, Reading available, Knowledge available, or Processing.
 It determines whether Vellum can read the asset, answer through a Book skill, or is still compiling one.
+
+## Projects, folders and source control
+
+### Project
+A home the user makes for related chats, sharing one goal, instructions, context files and memory. A project may include folders, and need not have any.
+_Avoid_: workspace, space; never use "project" for a directory on disk.
+
+### Folder
+A directory in an environment where a chat's commands run and its files change. Chats are started in, grouped under and listed by folder.
+_Avoid_: project, workspace, repo (for a folder with no GitHub remote).
+
+### Repository
+The GitHub identity of a folder, written `owner/repo`. Pull requests and issues belong to repositories; a folder without one is still a folder.
+_Avoid_: project, repo for a local-only folder.
+
+### Environment
+The machine a chat runs on: this computer, a saved SSH machine, or the cloud. Every folder lives in one environment.
+_Avoid_: runtime, host (for the choice).
+
+### Checkout
+A folder's own working copy, which chats in that folder share unless one gets a worktree.
+_Avoid_: main folder, home folder.
+
+### Worktree
+A chat's own copy of a folder on its own branch, so its edits leave the checkout alone.
+_Avoid_: sandbox; "branch" for the copy itself.
+
+### Scratch folder
+The private folder a chat with no folder works in. It belongs to that chat and is never offered as a folder.
+_Avoid_: New folder.
+
+### Changes
+What a chat changed in files, in one of four kinds: **turn changes** (one reply's edits), **uncommitted changes** (the folder's unsaved work), **branch changes** (the branch compared with its base) and a **commit**. Only turn changes exist for a chat with no folder.
+_Avoid_: "diff" on its own, project diff.
+
+### Linked pull request
+The one pull request a chat is working on. It is what the chat's sidebar icon, its pull-request bar and Auto-fix follow.
+_Avoid_: mentioned pull request, chat's PR (when it was only talked about).
+
+### Auto-fix
+A chat setting that wakes the chat when its linked pull request's checks fail, its branch conflicts, or someone trusted comments.
+_Avoid_: babysit, watch.
