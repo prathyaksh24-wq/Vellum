@@ -4580,7 +4580,7 @@ const ProjectScopeMenu = ({anchor, projects, scope, scopePins, onScope, onAdd, o
   const text=query.trim().toLowerCase();
   const items=[{id:'none',name:'No project',pinned:scopePins.includes('none')},...projects.map(project=>({id:project.id,name:project.name,pinned:!!project.pinned}))]
     .filter(item=>!text||item.name.toLowerCase().includes(text)).sort((a,b)=>Number(b.pinned)-Number(a.pinned));
-  const rows=[...(text?[]:[{id:'add',name:'Add project',run:onAdd},{id:'all',name:'All projects',run:()=>onScope('all')}]),...items.map(item=>({...item,run:()=>onScope(item.id),scoped:true}))];
+  const rows=[...(text?[]:[{id:'add',name:'Add folder',run:onAdd},{id:'all',name:'All projects',run:()=>onScope('all')}]),...items.map(item=>({...item,run:()=>onScope(item.id),scoped:true}))];
   const pick=row=>{if(!row)return;onClose();row.run();};
   return ReactDOM.createPortal(<div ref={box} className="scope-menu" role="dialog" aria-label="Projects" style={{left:Math.max(8,Math.min(rect.left,window.innerWidth-330)),top:rect.bottom+6}} onKeyDown={event=>{
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();onClose();}
@@ -4684,27 +4684,25 @@ const ccAgo = value => { const t = Date.parse(value || ''); if (!t) return ''; c
 const ccEnvLabel = (env, machines) => !env || env === 'local' ? 'Local' : (machines.find(m => 'machine:' + m.id === env)?.name || 'Other machine');
 const ccPref = (key, fallback) => { try { const v = localStorage.getItem('vellum-cc-' + key); return v === null ? fallback : JSON.parse(v); } catch { return fallback; } };
 const ccSavePref = (key, value) => { try { localStorage.setItem('vellum-cc-' + key, JSON.stringify(value)); } catch {} };
-// "Save as environment": a folder and where it runs, saved under a name for new sessions.
 // Thread reminders, kept on this computer: {conversation id: time}.
 const ccSetReminder = (id, at) => { const all = {...ccPref('thread-reminders', {})}; if (at) all[id] = at; else delete all[id]; ccSavePref('thread-reminders', all); };
 const ccWhen = at => { const d = new Date(at), days = Math.round((new Date(d).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 86400000);
   const time = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
   return days < 7 ? d.toLocaleDateString([], {weekday:'short'}) + ' ' + time : d.toLocaleDateString([], {month:'short', day:'numeric'}) + ', ' + time; };
-const ccEnvStore = (() => {
-  const listeners = new Set();
-  let list = ccPref('saved-environments', []);
-  return {
-    get:() => list,
-    watch:fn => { listeners.add(fn); return () => listeners.delete(fn); },
-    save:entry => {
-      const same = e => e.folder.toLowerCase() === entry.folder.toLowerCase() && e.environment === entry.environment;
-      list = [...list.filter(e => !same(e)), {id:'env_' + Date.now().toString(36), ...entry}];
-      ccSavePref('saved-environments', list); listeners.forEach(fn => fn());
-    },
-    remove:id => { list = list.filter(e => e.id !== id); ccSavePref('saved-environments', list); listeners.forEach(fn => fn()); },
-  };
-})();
-const useCcSavedEnvs = () => React.useSyncExternalStore(ccEnvStore.watch, ccEnvStore.get);
+// Saved environments were a second list of folders. Once, each saved folder goes onto the one folder list (ADR 0012), after
+// what is there; where a session runs is chosen with the environment button. One the list cannot take stays saved for next time.
+const ccMoveSavedEnvironments = async () => {
+  const saved = ccPref('saved-environments', []);
+  if (!Array.isArray(saved) || !saved.length) return;
+  const kept = [];
+  for (const entry of saved) {
+    const path = String(entry?.folder || '').trim();
+    if (!path) continue;
+    try { await ccChange('sidebar.folder.add', {path, append:true}); }
+    catch (error) { if (!/does not exist/i.test(String(error?.message || ''))) kept.push(entry); }
+  }
+  ccSavePref('saved-environments', kept);
+};
 
 // A menu that grows in beside or below what opened it. items: [{label, icon, hint, check, danger, disabled, onClick, sub:[...], sep, head, shortcut}]
 // A confirm dialog like Claude Code's ("Remove section?", "Delete chat?"). Resolves true when confirmed.
@@ -5328,7 +5326,6 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       {label:'New session', onClick:() => onNewIn({folder:f.path})},
       {label:'New section', onClick:createSection},
       {sep:true},
-      {label:'Save as environment', onClick:() => { ccEnvStore.save({name:f.name, folder:f.path, environment:'local'}); onToast('Saved \u201c' + f.name + '\u201d as an environment. Pick it from Environments when you start a session.'); }},
       {label:'Move up', onClick:() => i > 0 ? moveFolder(f, -1) : onToast('\u201c' + f.name + '\u201d is already at the top.')},
       {label:'Move down', onClick:() => i >= 0 && i < folders.length - 1 ? moveFolder(f, 1) : onToast('\u201c' + f.name + '\u201d is already at the bottom.')},
       {label:'Sort A to Z', onClick:() => folderSettings('folder-sort', 'name', setFolderSort)},
@@ -5340,6 +5337,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
       {label:'Open in Explorer', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'explorer'}).catch?.(e => onToast(e.message))},
       {label:'Open in terminal', onClick:() => window.VellumDesktop?.invoke?.('open_folder', {path:f.path, app:'terminal'}).catch?.(e => onToast(e.message))},
       {sep:true},
+      // Off the one folder list (ADR 0012); nothing on disk changes. A folder with sessions stays while they live there.
+      {label:'Remove from list', disabled:n > 0, hint:n > 0 ? 'Archive or move its sessions first' : '', onClick:() => ccChange('sidebar.folder.remove', {path:f.path}).then(() => onToast('Removed \u201c' + f.name + '\u201d from your folders. Nothing on disk changed.'), e => onToast(e.message))},
       {label:'Archive all' + (n ? ' (' + n + ')' : ''), onClick:!n ? () => onToast('No sessions in \u201c' + f.name + '\u201d to archive.') :() => onAction('conversation.bulk.archive', {conversation_ids:f.chats.map(c => c.id)})},
       {label:'Delete all sessions' + (n ? ' (' + n + ')' : ''), danger:true, onClick:!n ? () => onToast('No sessions in \u201c' + f.name + '\u201d to delete.') :async () => { const ids = f.chats.map(c => c.id); onAction('conversation.bulk.delete', {conversation_ids:ids}); }},
     ];
@@ -5500,7 +5499,6 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
   const card = window.VellumUI.useChatCard ? window.VellumUI.useChatCard(chat.id) : null;
   const [menu, setMenu] = useState(null), [branches, setBranches] = useState(null), [branchQ, setBranchQ] = useState('');
   const folder = ccChatFolder(chat), env = chat.environment || 'local';
-  const savedEnvs = useCcSavedEnvs();
   const [addedNow, setAddedNow] = useState(null);
   useEffect(() => setAddedNow(null), [chat.id, (chat.folders || []).join('|')]);
   const added = addedNow || chat.folders || [];
@@ -5559,8 +5557,7 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
     {label:'New session', icon:<CcIc.plus size={16}/>, onClick:() => onNewSession(env)},
     {label:'New session in', icon:<CcIc.cube size={16}/>, sub:[
       {label:'This computer', icon:<CcIc.laptop size={16}/>, onClick:() => onNewSession('local')},
-      ...sidebar.machines.map(m => ({label:m.name, icon:<CcIc.machine size={16}/>, onClick:() => onNewSession('machine:' + m.id)})),
-      ...(savedEnvs.length ? [{sep:true}, {head:'Saved'}, ...savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), icon:<CcIc.cube size={16}/>, onClick:() => onNewSession(e.environment, e.folder)}))] : [])]},
+      ...sidebar.machines.map(m => ({label:m.name, icon:<CcIc.machine size={16}/>, onClick:() => onNewSession('machine:' + m.id)}))]},
   ];
   // Branches load with the bar so the menu opens with them; opening it refreshes the list quietly.
   useEffect(() => {
@@ -5619,7 +5616,6 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
   const machines = sidebar.machines;
   const env = place.environment || 'local';
   const repoOf = path => repos.find(r => r.path.toLowerCase() === String(path).toLowerCase());
-  const savedEnvs = useCcSavedEnvs();
   const choose = path => { const repo = repoOf(path); if (repo) { onGitFolder({path:repo.path, name:repo.name}); onPlace({...place, folder:'', newFolder:false}); } else { onGitFolder(null); onPlace({...place, folder:path, newFolder:false}); } setMenu(null); };
   useEffect(() => {
     // Whatever Add folder made or cloned is a git folder, even before the list has reloaded with it.
@@ -5671,12 +5667,15 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     {label:'Local', icon:<CcIc.laptop size={16}/>, check:env === 'local', onClick:() => onPlace({...place, environment:'local'})},
     {label:'Cloud', icon:<CcIc.cloud size={16}/>, disabled:true, hint:'Coming later'},
     {label:'Other machines', icon:<CcIc.machine size={16}/>, subWidth:300, sub:machineItems},
-    ...(savedEnvs.length ? [{sep:true}, {head:'Saved'}, ...savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), tip:e.folder, icon:<CcIc.cube size={16}/>,
-      check:env === e.environment && folderPath.toLowerCase() === e.folder.toLowerCase(), onClick:() => { const saved = repoOf(e.folder); onGitFolder(saved ? {path:saved.path, name:saved.name} : null); onPlace({...place, folder:saved ? '' : e.folder, newFolder:false, environment:e.environment}); setMenu(null); }})),
-      {label:'Remove a saved environment', subWidth:260, sub:savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), onClick:() => ccEnvStore.remove(e.id)}))}] : []),
+  ];
+  // One control per choice (ADR 0012): the folder, where it runs, and, for a repository, which checkout the chat works in.
+  const worktree = checkout.startsWith('worktree');
+  const checkoutMenu = [
+    {head:'Where this chat works'},
+    {label:'Current checkout', icon:<CcIc.folder size={16}/>, hint:'The folder itself', check:!worktree, onClick:() => { onCheckout('current'); setMenu(null); }},
+    {label:'New worktree', icon:<CcIc.worktree size={16}/>, hint:'Its own folder and branch', check:worktree, onClick:() => { onCheckout('worktree'); setMenu(null); }},
     {sep:true},
-    {label:'Branch', icon:<CcIc.branch size={16}/>, value:repo?.branch || (gitFolder ? '…' : 'No branch'), disabled:true},
-    {label:'Worktree', icon:<CcIc.worktree size={16}/>, toggle:checkout.startsWith('worktree'), disabled:!gitFolder, keepOpen:true, hint:gitFolder ? undefined : 'Choose a repository first', onClick:() => onCheckout(checkout.startsWith('worktree') ? 'current' : 'worktree')},
+    {label:worktree ? 'Starts from' : 'Branch', icon:<CcIc.branch size={16}/>, value:(worktree && checkout.slice(9)) || repo?.branch || '…', disabled:true},
   ];
   const saveSsh = async () => {
     try { const result = await ccChange('sidebar.machine.add', {name:ssh.name || ssh.host, host:ssh.host.trim(), user:ssh.user.trim(), port:Number(ssh.port) || 22}); onPlace({...place, environment:'machine:' + result.machine.id}); setSsh(null); }
@@ -5687,10 +5686,13 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
       {gitFolder ? <CcIc.repo size={16}/> : <CcIc.folder size={16}/>}<span>{folderLabel}</span><CcIc.caret size={14}/></button>
     <button type="button" className={'cc-bar-btn' + (menu?.key === 'env' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'env'} onClick={e => setMenu(menu?.key === 'env' ? null : {key:'env', anchor:e.currentTarget})}>
       {env === 'local' ? <CcIc.laptop size={16}/> : <CcIc.machine size={16}/>}<span>{ccEnvLabel(env, machines)}</span><CcIc.caret size={14}/></button>
+    {gitFolder && <button type="button" className={'cc-bar-btn' + (menu?.key === 'checkout' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'checkout'} aria-label="Where this chat works" onClick={e => setMenu(menu?.key === 'checkout' ? null : {key:'checkout', anchor:e.currentTarget})}>
+      {worktree ? <CcIc.worktree size={16}/> : <CcIc.branch size={16}/>}<span>{worktree ? 'New worktree' : (repo?.branch || 'Current checkout')}</span><CcIc.caret size={14}/></button>}
     <span className="cc-bar-grow"/>
     {modelSlot}
     {menu?.key === 'folder' && <CcMenu anchor={menu.anchor} width={300} items={folderMenu} onClose={() => setMenu(null)}/>}
     {menu?.key === 'env' && <CcMenu anchor={menu.anchor} width={300} items={envMenu} onClose={() => setMenu(null)}/>}
+    {menu?.key === 'checkout' && <CcMenu anchor={menu.anchor} width={280} items={checkoutMenu} onClose={() => setMenu(null)}/>}
     {ssh && ReactDOM.createPortal(<div className="cc-dialog-scrim" onMouseDown={e => { if (e.target === e.currentTarget) setSsh(null); }}><div className="cc-dialog" role="dialog" aria-label="Add SSH connection">
       <h2>Add SSH connection</h2><p>Save a machine you reach over SSH, then choose it as where a session runs.</p>
       <label>Name<input value={ssh.name} placeholder="vellum-computers" onChange={e => setSsh({...ssh, name:e.target.value})}/></label>
@@ -12276,6 +12278,8 @@ const [slashSkills, setSlashSkills] = useState([]);
       Promise.resolve(dispatchConversationAction('project.update', {project_id:project.id, target_revision:project.revision, patch:{name:folder.name}}, {notify:false})).catch(() => {});
     }
   }, [projects, githubProjectsTick]);
+  // Once: saved environments become folders on the one list.
+  useEffect(() => { ccMoveSavedEnvironments().catch(() => {}); }, []);
   // Once: a project and a folder that were paired only by having the same name get a real link, so they stay together.
   useEffect(() => {
     try { if (localStorage.getItem('vellum-project-links-by-name') === 'done') return; } catch { return; }
@@ -14022,7 +14026,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       {id:'thread-none', command:folder ? 'chat.newNoProject' : 'chat.new', label:'New thread without a project', icon:'NoProject', keys:folder ? 'Ctrl+Alt+N' : 'Ctrl+N', run:() => newThreadIn(null)},
       {id:'first-screen', text:'Show the first screen what should we work on empty start', label:'Show the first screen', icon:'Home', run:() => {try {sessionStorage.setItem('vellum-show-start', '1');} catch {} location.reload();}},
       {id:'welcome', text:'Show the welcome screen first run onboarding agents', label:'Show the welcome screen', icon:'Sparkle', run:() => {try {sessionStorage.setItem('vellum-show-welcome', '1');} catch {} location.reload();}},
-      {id:'project-add', text:'Add project new folder clone', label:'Add project', detail:'New folder, local folder, Git URL or GitHub repository', icon:'FolderPlus', menu:'sources'},
+      {id:'project-add', text:'Add folder project new clone', label:'Add folder', detail:'New folder, local folder, Git URL or GitHub repository', icon:'FolderPlus', menu:'sources'},
       {id:'triage', text:'Triage an issue', label:'Triage an issue', detail:'Pick an open issue; a new thread looks into it', icon:'GitHub', menu:'issues'},
       chat && {id:'thread-find', command:'find.open', label:'Find in current thread', icon:'Search', keys:'Ctrl+F', run:run('find.open')},
       chat && {id:'thread-copy', label:'Copy thread', detail:chat.title, icon:'Copy', run:() => copyThread(chat)},

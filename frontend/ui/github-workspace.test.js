@@ -45,19 +45,19 @@ const sent=()=>actions.dispatch.mock.calls.map(call=>call[0]);
 
 test('with no projects the page is empty and offers the four ways to add one',async()=>{
   github.projects.mockResolvedValue({projects:[],machine:'Laptop',new_root:'C:/Vellum Projects'});
-  await page('pull');expect(host.textContent).toContain('No projects yet');expect(github.items).not.toHaveBeenCalled();
-  await click(button('Add project'));
-  expect([...document.querySelectorAll('.gh-palette-rows span')].map(node=>node.firstChild.textContent)).toEqual(['New project','Local folder','Git URL','GitHub repository']);
+  await page('pull');expect(host.textContent).toContain('No repositories yet');expect(github.items).not.toHaveBeenCalled();
+  await click(button('Add folder'));
+  expect([...document.querySelectorAll('.gh-palette-rows span')].map(node=>node.firstChild.textContent)).toEqual(['New folder','Local folder','Git URL','GitHub repository']);
 });
 test('a new project is made from its name and joins the folder list, without a Vellum Project',async()=>{
   github.projects.mockResolvedValue({projects:[],machine:'Laptop',new_root:'C:/Vellum Projects'});actions.dispatch.mockResolvedValue({status:'applied',message:'',result:{path:'C:/Vellum Projects/demo'}});
   const folders=vi.fn();window.addEventListener('vellum:folders-changed',folders);
-  await page('pull');await click(button('Add project'));await click(document.querySelector('.gh-palette-rows button'));
+  await page('pull');await click(button('Add folder'));await click(document.querySelector('.gh-palette-rows button'));
   await type(document.querySelector('.gh-palette input'),'demo');await click(button('Create'));
   expect(sent()[0]).toMatchObject({action_id:'github.repository.add',arguments:{name:'demo'}});expect(chats.makeProject).not.toHaveBeenCalled();expect(folders).toHaveBeenCalled();expect(document.querySelector('.gh-palette')).toBeNull();
 });
 test("the whole home folder can't be added, a folder inside it can",async()=>{
-  await page('pull');await click(named('Projects'));await click(option('Add project'));await click([...document.querySelectorAll('.gh-palette-rows button')][1]);await settle();
+  await page('pull');await click(named('Repositories'));await click(option('Add folder'));await click([...document.querySelectorAll('.gh-palette-rows button')][1]);await settle();
   await type(document.querySelector('.gh-palette input'),'C:/Users/me/app');expect(button('Use folder').disabled).toBe(false);
   github.folders.mockResolvedValue({path:'C:/Users/me',parent:'C:/Users',exists:true,broad:true,git:false,folders:[]});
   await type(document.querySelector('.gh-palette input'),'C:/Users/me');expect(button('Use folder').disabled).toBe(true);
@@ -107,7 +107,7 @@ test('the branch menu holds the worktrees: switch, make or remove one',async()=>
 });
 test('a chat without a folder only asks for a project',async()=>{
   github.details.mockResolvedValue({...card,folder:'',home:''});await details();
-  expect(host.textContent).toContain('Choose a project');expect(named('Branch')).toBeNull();await click(named('Choose a project'));await click(option('app'));
+  expect(host.textContent).toContain('Choose a folder');expect(named('Branch')).toBeNull();await click(named('Choose a folder'));await click(option('app'));
   expect(sent()[0]).toMatchObject({action_id:'github.worktree.attach',arguments:{path:'C:/code/app',conversation_id:'c',main:true}});
 });
 test('a saved script runs in the folder',async()=>{

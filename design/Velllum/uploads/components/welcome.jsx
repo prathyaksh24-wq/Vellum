@@ -114,10 +114,7 @@
       setBusy('add'); onError('');
       try {
         for (const path of paths) {
-          const made = (await act('github.repository.add', {path}))?.result || {};
-          const row = found.projects.find(p => p.path === path);
-          const project = (await act('project.create', {name:row?.name || path.split(/[\\/]/).at(-1), memory:'default'}))?.result?.project;
-          if (project?.id) await act('github.project.link', {project_id:project.id, path:made.path || path});
+          await act('github.repository.add', {path});  // a folder on the list, not a Vellum Project (ADR 0012)
         }
         setAdded(paths.length); setFound({...found, projects:found.projects.map(p => paths.includes(p.path) ? {...p, added:true} : p)}); setPicked({});
       } catch (err) { onError(errorText(err)); } finally { setBusy(''); }
@@ -126,16 +123,16 @@
     return <>
       <div className="wl-agent">
         <span className="wl-icon"><Ic n="folder" s={20}/></span>
-        <div className="wl-agent-t"><b>Bring in your projects</b><small>Vellum can read your Claude Code and Codex session history to find the folders you worked in, and their git remotes.</small></div>
-        {!found && <button type="button" className="wl-btn strong" disabled={!!busy} onClick={find}>{busy === 'find' ? 'Looking…' : 'Find my projects'}</button>}
+        <div className="wl-agent-t"><b>Bring in your folders</b><small>Vellum can read your Claude Code and Codex session history to find the folders you worked in, and their git remotes.</small></div>
+        {!found && <button type="button" className="wl-btn strong" disabled={!!busy} onClick={find}>{busy === 'find' ? 'Looking…' : 'Find my folders'}</button>}
       </div>
       {found && (found.projects.length ? <div className="wl-found">
         {found.projects.map(p => <label key={p.path} className={'wl-found-row' + (p.added ? ' added' : '')}>
           <input type="checkbox" disabled={p.added} checked={p.added || !!picked[p.path]} onChange={event => setPicked({...picked, [p.path]:event.target.checked})}/>
           <span><b>{p.name}</b><small>{p.repo || 'No remote'} · {p.path}</small></span><em>{p.added ? 'Added' : p.sources.join(', ')}</em></label>)}
-        <div className="wl-found-foot">{added > 0 && <span className="wl-ok"><Ic n="check" s={13}/>Added {added} {added === 1 ? 'project' : 'projects'}</span>}<span className="wl-sp"/>
-          <button type="button" className="wl-btn primary" disabled={!count || !!busy} onClick={add}>{busy === 'add' ? 'Adding…' : count ? `Add ${count} ${count === 1 ? 'project' : 'projects'}` : 'Add projects'}</button></div>
-      </div> : <p className="wl-note">{found.searched.length ? 'No git projects turned up in your Claude Code or Codex history. You can add one from the sidebar.' : 'Claude Code and Codex history wasn’t found on this computer.'}</p>)}
+        <div className="wl-found-foot">{added > 0 && <span className="wl-ok"><Ic n="check" s={13}/>Added {added} {added === 1 ? 'folder' : 'folders'}</span>}<span className="wl-sp"/>
+          <button type="button" className="wl-btn primary" disabled={!count || !!busy} onClick={add}>{busy === 'add' ? 'Adding…' : count ? `Add ${count} ${count === 1 ? 'folder' : 'folders'}` : 'Add folders'}</button></div>
+      </div> : <p className="wl-note">{found.searched.length ? 'No git folders turned up in your Claude Code or Codex history. You can add one from the sidebar.' : 'Claude Code and Codex history wasn’t found on this computer.'}</p>)}
     </>;
   }
 
@@ -167,7 +164,7 @@
       <main className="wl-page">
         <h1>{!view ? 'Looking for your agents…' : count ? <>You’re set. <span>{count} {count === 1 ? 'agent' : 'agents'} ready.</span></> : <>Welcome to Vellum. <span>Set up an agent to start.</span></>}</h1>
         <section className="wl-sec" aria-label="Agents"><h2>Agents</h2><div className="wl-body">{view ? <Agents view={view} reload={reload} onVellum={() => setOpen(!open)} vellumOpen={open || !!choice} vellumDone={choice?.label} onError={setError}><VellumSetup api={api} model={model} setModel={setModel} onError={setError}/></Agents> : <p className="wl-note">Checking this computer…</p>}</div></section>
-        <section className="wl-sec" aria-label="Projects"><h2>Projects</h2><div className="wl-body"><Projects onError={setError}/></div></section>
+        <section className="wl-sec" aria-label="Folders"><h2>Folders</h2><div className="wl-body"><Projects onError={setError}/></div></section>
         <section className="wl-sec" aria-label="Phone"><h2>Phone</h2><div className="wl-body"><Phone/></div></section>
         <footer className="wl-foot">{error && <p className="wl-error" role="alert">{error}</p>}<span className="wl-sp"/><button type="button" className="wl-btn primary big" disabled={busy} onClick={start}>{busy ? 'Starting…' : 'Start'}</button></footer>
         <p className="wl-legal">Vellum keeps your chats, projects and memory on this computer. Everything here can be changed later in Settings.</p>
