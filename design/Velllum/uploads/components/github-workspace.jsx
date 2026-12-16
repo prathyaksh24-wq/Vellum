@@ -119,6 +119,7 @@
           receipt=await window.VellumApi.appActions.confirm(receipt.confirmation.token,request,{source:'ui'});
         }
         if(receipt.status!=='applied')throw new Error(receipt.message||'GitHub did not do that.');
+        if(FOLDER_ACTIONS.has(action_id))foldersChanged();
         return {...receipt.result,message:receipt.message};
       }finally{setWorking('');}
     },[]);
@@ -392,6 +393,11 @@
     if(JSON.stringify(next)!==JSON.stringify(projectData)){projectData=next;projectWatchers.forEach(tell=>tell());window.dispatchEvent(new Event('vellum:github-projects'));}
     return next;
   }
+  // One list of folders (ADR 0012): the sidebar's Folders and this list are the same, so a change on either side
+  // reloads both. The sidebar listens for the same event.
+  const FOLDER_ACTIONS=new Set(['github.repository.add','github.repository.forget','github.repository.publish','github.worktree.create']);
+  const foldersChanged=()=>window.dispatchEvent(new Event('vellum:folders-changed'));
+  window.addEventListener('vellum:folders-changed',()=>{loadProjects().catch(()=>{});});
   function useProjects(){
     const data=React.useSyncExternalStore(tell=>{projectWatchers.add(tell);return()=>projectWatchers.delete(tell);},()=>projectData);
     const [error,setError]=useState('');
@@ -451,8 +457,8 @@
     const add=async(args,doing)=>{
       setBusy(doing);setError('');
       try{
+        // A folder, not a Vellum Project (ADR 0012): it joins the sidebar's Folders; a project links it only when asked.
         const made=await run('github.repository.add',args);
-        await host.makeProject(made.path).catch(()=>{});
         await loadProjects().catch(()=>{});
         onClose(made.path);
       }catch(failure){setError(problem(failure));}finally{setBusy('');}

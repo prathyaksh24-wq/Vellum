@@ -1,5 +1,6 @@
 """GitHub page, worktrees, chat pull requests and Auto-fix."""
 import json
+from pathlib import Path
 import shutil
 import subprocess
 from types import SimpleNamespace
@@ -319,3 +320,159 @@ def test_triage_prompt_reads_the_issue_and_changes_nothing():
     assert text.startswith("Triage o/r#12 (Crash on")
     assert "gh issue view 12 --repo o/r --comments" in text
     assert "Don't change any files" in text and "<b>" not in text
+
+
+# ---- the agent links its own chat's pull request (ADR 0012) ----
+
+def _actions():
+    from agent.plugins.github_controls import _workspace_actions
+    return {entry.definition.id: entry for entry in _workspace_actions()}
+
+
+def test_the_agent_may_link_and_open_its_chats_pull_request_but_not_merge():
+    actions = _actions()
+    for allowed in ("github.chat.link", "github.changes.publish", "github.worktree.create"):
+        assert "VellumAgent" in actions[allowed].allowed_agents
+    for kept in ("github.pull.merge", "github.item.update", "github.repository.publish"):
+        assert "VellumAgent" not in actions[kept].allowed_agents
+    assert actions["github.changes.publish"].definition.confirmation_rule == "operation_bound"
+    assert "link" in actions["github.chat.link"].definition.description.casefold()
+
+
+def test_an_agent_links_only_its_own_chat_and_leaves_auto_fix_to_the_user(tmp_path, monkeypatch):
+    from agent.app_actions.models import AppActionContext
+    from agent.plugins.contributions import PluginContributionActionError
+    trees = Worktrees(tmp_path)
+    monkeypatch.setattr(git_worktrees, "worktrees", lambda: trees)
+    link = _actions()["github.chat.link"].adapter
+    agent = AppActionContext(source="nlp", invocation_conversation_id="chat")
+    link({"arguments": {"conversation_id": "other", "repo": "o/r", "number": 5}, "context": agent})
+    assert trees.link("chat")["number"] == 5 and not trees.link("other")
+    link({"arguments": {"repo": "o/r", "number": 6}, "context": agent})
+    assert trees.link("chat")["number"] == 6
+    with pytest.raises(PluginContributionActionError):
+        link({"arguments": {"conversation_id": "chat", "auto_fix": True}, "context": agent})
+    with pytest.raises(PluginContributionActionError):
+        link({"arguments": {"repo": "o/r", "number": 6}, "context": AppActionContext(source="nlp")})
+    # The user, in the app, may still choose any chat and turn Auto-fix on.
+    link({"arguments": {"conversation_id": "other", "repo": "o/r", "number": 8, "auto_fix": True}, "context": AppActionContext(source="ui")})
+    assert trees.link("other")["auto_fix"] is True
+
+
+def test_an_agent_opens_a_pull_request_for_its_own_chat(monkeypatch):
+    from agent.app_actions.models import AppActionContext
+    from agent.plugins import git_projects
+    seen = []
+    monkeypatch.setattr(git_projects, "projects", lambda: SimpleNamespace(publish=lambda args: seen.append(args) or {"changed": True}))
+    publish = _actions()["github.changes.publish"].adapter
+    publish({"arguments": {"path": "/x", "push": True, "pull_request": True, "conversation_id": "other"},
+             "context": AppActionContext(source="nlp", invocation_conversation_id="chat")})
+    assert seen[0].conversation_id == "chat"
+
+
+@pytest.mark.parametrize("command,output,found", [
+    ("gh pr create --fill", "Creating pull request for x into main\n\nhttps://github.com/o/r/pull/12\n", ("o/r", 12)),
+    ("cd app && gh pr create --title T --body B", "https://github.com/some-org/a.b/pull/3", ("some-org/a.b", 3)),
+    ("gh pr view 12", "https://github.com/o/r/pull/12", None),
+    ("echo gh-pr-create", "https://github.com/o/r/pull/12", None),
+    ("gh pr create --fill", "https://github.com/o/r/issues/12", None),
+    ("gh pr create --fill", "a pull request for x already exists:\nhttps://github.com/o/r/pull/9", ("o/r", 9)),
+])
+def test_a_pull_request_the_agent_opened_with_gh(command, output, found):
+    from agent.plugins.github_autofix import opened_pull
+    assert opened_pull(command, output) == found
+
+
+def test_turn_tool_events_link_the_pull_request_they_opened():
+    from agent.plugins.github_autofix import OpenedPulls
+    pulls = OpenedPulls()
+    assert pulls.see({"id": "1", "name": "Bash", "status": "in_progress", "input": json.dumps({"command": "gh pr create --fill"})}) is None
+    assert pulls.see({"id": "2", "name": "Bash", "status": "in_progress", "input": {"command": "ls"}}) is None
+    assert pulls.see({"id": "2", "status": "completed", "output": "https://github.com/o/r/pull/1"}) is None
+    assert pulls.see({"id": "1", "status": "failed", "output": "No commits between main and x"}) is None
+    assert pulls.see({"id": "1", "status": "completed", "output": "https://github.com/o/r/pull/4"}) is None  # already finished
+    pulls.see({"id": "3", "name": "Bash", "status": "in_progress", "input": {"command": "gh pr create --fill"}})
+    assert pulls.see({"id": "3", "status": "completed", "output": "https://github.com/o/r/pull/4"}) == ("o/r", 4)
+
+
+def test_a_pull_request_opened_in_a_reply_becomes_the_chats(tmp_path, monkeypatch):
+    from agent.plugins.github_autofix import link_opened
+    trees = Worktrees(tmp_path)
+    monkeypatch.setattr(git_worktrees, "worktrees", lambda: trees)
+    trees.set_link("chat", path="/tree", branch="vellum/x", auto_fix=True)
+    link_opened("chat", "o/r", 4)
+    assert trees.link("chat")["number"] == 4 and trees.link("chat")["repo"] == "o/r"
+    assert trees.link("chat")["path"] == "/tree" and trees.link("chat")["auto_fix"] is True
+    link_opened("", "o/r", 5)  # no chat: nothing to follow it
+    assert set(trees.links()) == {"chat"}
+
+
+# ---- one list of folders (ADR 0012) ----
+
+class ListedFolders:
+    """The user's folder list, as the sidebar keeps it."""
+
+    def __init__(self, *paths):
+        self.rows = list(paths)
+
+    def paths(self):
+        return list(self.rows)
+
+    def add(self, path, *, append=False):
+        self.rows = [row for row in self.rows if row.casefold() != str(path).casefold()]
+        self.rows.insert(len(self.rows) if append else 0, str(path))
+
+    def remove(self, path):
+        self.rows = [row for row in self.rows if row.casefold() != str(path).casefold()]
+
+
+def test_a_project_added_any_way_is_a_folder_on_the_one_list(repo, tmp_path):
+    plain = tmp_path / "notes"
+    plain.mkdir()
+    listed = ListedFolders(str(plain))
+    trees = Worktrees(tmp_path / "one", folders=listed)
+    trees.add(c.RepositoryAdd(path=str(repo.home)))
+    assert listed.rows[0] == str(repo.home) and str(plain) in listed.rows
+    # Repositories are the git folders on that list; a plain folder is a folder, not a repository.
+    assert trees.repositories() == [str(repo.home)]
+    listed.remove(str(repo.home))
+    assert trees.repositories() == []
+    listed.add(str(repo.home))
+    trees.forget(c.RepositoryForget(path=str(repo.home)))
+    assert listed.rows == [str(plain)]
+
+
+def test_repositories_vellum_knew_before_move_to_the_folder_list_once(repo, tmp_path):
+    gone = tmp_path / "gone"
+    old = Worktrees(tmp_path / "state2")
+    old.add(c.RepositoryAdd(path=str(repo.home)))
+    state = json.loads((tmp_path / "state2" / "workspace.json").read_text())
+    state["repositories"].append(str(gone))
+    (tmp_path / "state2" / "workspace.json").write_text(json.dumps(state))
+    listed = ListedFolders("/first")
+    trees = Worktrees(tmp_path / "state2", folders=listed)
+    assert trees.repositories() == [str(repo.home)]
+    assert listed.rows == ["/first", str(repo.home)]  # kept after what the user had, and a missing folder is dropped
+    assert json.loads((tmp_path / "state2" / "workspace.json").read_text())["repositories"] == []
+    listed.remove(str(repo.home))
+    assert trees.repositories() == []  # moved once: taking it off the list later keeps it off
+
+
+def test_the_sidebar_can_add_a_folder_after_the_others():
+    from agent.conversations import sidebar
+    state, _ = sidebar.apply(sidebar.empty(), "folder.add", {"path": str(Path.home())})
+    assert sidebar.MAX_FOLDERS >= 500
+    other = Path(__file__).resolve().parent
+    state, _ = sidebar.apply(state, "folder.add", {"path": str(other), "append": True})
+    assert [row["path"] for row in state["folders"]] == [str(Path.home()), str(other)]
+
+
+def test_nothing_moves_while_the_folder_list_cannot_be_read(repo, tmp_path):
+    class Unready(ListedFolders):
+        def paths(self):
+            raise ValueError("Conversation actions are unavailable.")
+    old = Worktrees(tmp_path / "state3")
+    old.add(c.RepositoryAdd(path=str(repo.home)))
+    trees = Worktrees(tmp_path / "state3", folders=Unready())
+    assert trees.repositories() == [str(repo.home)]
+    assert json.loads((tmp_path / "state3" / "workspace.json").read_text())["repositories"] == [str(repo.home)]

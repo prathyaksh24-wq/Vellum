@@ -4659,8 +4659,14 @@ const ccChange = async (actionId, args) => {
   const receipt = await window.VellumApi.appActions.dispatch({request_id:'sb_' + uid() + uid(), action_id:actionId, arguments:args}, {source:'ui'});
   if (receipt.status !== 'applied') throw new Error(receipt.message || 'That change did not save.');
   if (receipt.result?.sidebar) { ccStore.changedAt = Date.now(); ccStore.set(receipt.result.sidebar); }
+  if (actionId === 'sidebar.folder.add' || actionId === 'sidebar.folder.remove') window.dispatchEvent(new Event('vellum:folders-changed'));
   return receipt.result;
 };
+// One list of folders (ADR 0012): a project added or removed anywhere (Add project, the GitHub page, the folder
+// menu) is a folder on the sidebar's list, so the sidebar reads that list again.
+window.addEventListener('vellum:folders-changed', () => {
+  window.VellumApi?.conversations?.library?.({includeMessages:false}).then(next => { if (next?.sidebar) { ccStore.changedAt = Date.now(); ccStore.set(next.sidebar); } }).catch(() => {});
+});
 // Open or close a section at once; the server catches up.
 const ccSetCollapsed = (section, collapsed) => {
   const before = ccStore.get();
@@ -4670,7 +4676,7 @@ const ccSetCollapsed = (section, collapsed) => {
 };
 // Where a chat works: its own folder field, else the folder its GitHub card knows.
 const ccChatFolder = chat => { if (chat.folder) return chat.folder; const card = window.VellumUI.chatCard?.(chat.id); return card?.folder ? card.home || card.path || '' : ''; };
-const ccAppFolders = {paths:[]};
+const ccAppFolders = {paths:[], recent:[]};
 const ccFolderName = path => String(path || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || path;
 const ccShortPath = path => { const parts = String(path || '').split(/[\\/]/).filter(Boolean); return parts.length > 3 ? parts[0] + '\\…\\' + parts.slice(-2).join('\\') : path; };
 const ccWaiting = chat => !!(chat.unread || window.VellumUI.chatStatus?.(chat));
@@ -5151,6 +5157,8 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     folderMap.get(key).chats.push(chat);
   }
   ccAppFolders.paths = [...folderMap.values()].map(f => f.path);
+  // Most recently worked in first: the folder menu's short list.
+  ccAppFolders.recent = [...folderMap.values()].filter(f => f.chats.length).map(f => ({path:f.path, at:Math.max(...f.chats.map(c => Date.parse(c.updated_at || c.created_at) || 0))})).sort((a, b) => b.at - a.at).map(f => f.path);
   let folders = [...folderMap.values()].map(f => ({...f, chats:f.chats.sort(byRecent)}));
   if (folderShow === 'attention') folders = folders.filter(f => f.chats.some(ccWaiting));
   if (folderSort === 'custom' && folderOrder.length) { const at = f => { const i = folderOrder.indexOf(f.path.toLowerCase()); return i < 0 ? 1e6 : i; }; folders.sort((a, b) => at(a) - at(b)); }
@@ -5605,31 +5613,19 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
   const [menu, setMenu] = useState(null);
   const [query, setQuery] = useState('');
   const [ssh, setSsh] = useState(null);
-  const [folderQ, setFolderQ] = useState(''), [repoQ, setRepoQ] = useState('');
-  const [ghRepos, setGhRepos] = useState(null), [ghError, setGhError] = useState(''), [cloning, setCloning] = useState('');
   const repos = (git.data?.projects || []).filter(p => !p.error && p.path);
   const folderPath = place.newFolder ? '' : gitFolder?.path || place.folder || '';
-  const folderLabel = place.newFolder ? 'New folder' : cloning ? 'Copying ' + cloning.split('/').pop() + '…' : folderPath ? ccFolderName(folderPath) : 'No folder';
-  // Your GitHub repositories (Claude's Repositories list): loaded when the menu opens, searched as you type.
-  const loadRepos = (text = '') => { setGhError(''); return window.VellumApi?.github?.repositories ? window.VellumApi.github.repositories(text.trim()).then(v => setGhRepos(v.repositories || []), e => { setGhRepos([]); setGhError(e.message || 'Couldn’t load your repositories.'); }) : Promise.resolve(setGhRepos([])); };
-  useEffect(() => { if (menu?.key !== 'folder') return; const t = setTimeout(() => loadRepos(repoQ), repoQ ? 280 : 0); return () => clearTimeout(t); }, [menu?.key, repoQ]);
+  const folderLabel = place.newFolder ? 'New folder' : folderPath ? ccFolderName(folderPath) : 'No folder';
   const machines = sidebar.machines;
   const env = place.environment || 'local';
   const repoOf = path => repos.find(r => r.path.toLowerCase() === String(path).toLowerCase());
   const savedEnvs = useCcSavedEnvs();
   const choose = path => { const repo = repoOf(path); if (repo) { onGitFolder({path:repo.path, name:repo.name}); onPlace({...place, folder:'', newFolder:false}); } else { onGitFolder(null); onPlace({...place, folder:path, newFolder:false}); } setMenu(null); };
-  // A GitHub repository: use it here, copying it to this computer the first time.
-  const chooseRepo = async fullName => {
-    setMenu(null); setCloning(fullName);
-    try {
-      const receipt = await window.VellumApi.appActions.dispatch({request_id:'repo_' + crypto.randomUUID(), action_id:'github.repository.add', arguments:{repo:fullName}}, {source:'ui'});
-      if (receipt.status !== 'applied') throw new Error(receipt.message || 'That repository could not be copied.');
-      const path = receipt.result?.path;
-      git.load?.();
-      onGitFolder({path, name:fullName.split('/').pop()}); onPlace({...place, folder:'', newFolder:false});
-    } catch (error) { onToast(error.message || 'That repository could not be copied.'); }
-    finally { setCloning(''); }
-  };
+  useEffect(() => {
+    // Whatever Add folder made or cloned is a git folder, even before the list has reloaded with it.
+    const added = event => { const path = event.detail?.path; if (path) { onGitFolder({path, name:ccFolderName(path)}); onPlace({...place, folder:'', newFolder:false}); } };
+    window.addEventListener('vellum:folder-added', added); return () => window.removeEventListener('vellum:folder-added', added);
+  });
   const pick = async create => {
     setMenu(null);
     if (create) { onGitFolder(null); onPlace({...place, folder:'', newFolder:true}); return; }
@@ -5642,34 +5638,14 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     } catch (error) { onToast(error.message || 'That folder could not be added.'); }
   };
   const q = query.trim().toLowerCase();
+  // One list of folders (ADR 0012): the folders chats ran in most recently, then the rest of the list.
   const recent = [];
   const seen = new Set();
-  const allFolders = [];
-  for (const f of [...sidebar.folders.map(f => f.path), ...ccAppFolders.paths]) { const k = f.toLowerCase(); if (!allFolders.some(x => x.toLowerCase() === k)) allFolders.push(f); }
-  for (const f of [...allFolders, ...repos.map(r => r.path)]) { const k = f.toLowerCase(); if (!seen.has(k)) { seen.add(k); recent.push(f); } }
-  const matches = recent.filter(p => !q || p.toLowerCase().includes(q));
+  for (const f of [...ccAppFolders.recent, ...sidebar.folders.map(f => f.path), ...ccAppFolders.paths]) { const k = f.toLowerCase(); if (!seen.has(k)) { seen.add(k); recent.push(f); } }
+  const matches = recent.filter(p => !q || p.toLowerCase().includes(q) || ccFolderName(p).toLowerCase().includes(q));
   // As in Claude: a folder's path shows under its name only when two share a name; hovering a row shows the full path.
   const twins = list => path => list.filter(x => ccFolderName(x).toLowerCase() === ccFolderName(path).toLowerCase()).length > 1;
   const folderItem = (path, showPath = false) => ({label:ccFolderName(path), hint:showPath ? ccShortPath(path) : undefined, tip:path, icon:repoOf(path) ? <CcIc.repo size={16}/> : <CcIc.folder size={16}/>, check:folderPath.toLowerCase() === path.toLowerCase(), onClick:() => choose(path)});
-  const fq = folderQ.trim().toLowerCase();
-  const folderSub = [
-    {render:() => <div className="cc-menu-search"><input placeholder="Search folders" value={folderQ} onChange={e => setFolderQ(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
-    ...allFolders.filter(p => !fq || p.toLowerCase().includes(fq)).map(p => folderItem(p, true)),
-    !allFolders.length && {label:'No folders yet', disabled:true},
-    {sep:true},
-    {label:'Open a folder', shortcutIcon:<CcIc.plus size={15}/>, onClick:() => pick(false)},
-  ];
-  const repoRows = ghRepos === null ? null : ghRepos;
-  const repoSub = [
-    {render:() => <div className="cc-menu-search"><input placeholder="Search repositories" value={repoQ} onChange={e => setRepoQ(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
-    {render:() => <window.VellumUI.SharedRowBackground className="cc-menu-scroll" activeSelector=".cc-menu-item.checked" revealActive={false}>
-      {ghError ? <p className="cc-menu-note">{ghError}</p> : repoRows === null ? <p className="cc-menu-note">Loading…</p> : !repoRows.length ? <p className="cc-menu-note">{repoQ ? 'No repositories match' : 'No repositories found'}</p>
-        : repoRows.map(name => <button key={name} type="button" role="menuitem" data-shared-row="" data-tip={name} data-tooltip-side="right" className="cc-menu-item" onClick={() => chooseRepo(name)}><span className="cc-menu-text"><span>{name.split('/').pop()}</span></span></button>)}
-    </window.VellumUI.SharedRowBackground>},
-    {sep:true},
-    {label:'Refresh list', keepOpen:true, onClick:() => { setGhRepos(null); loadRepos(repoQ); }},
-    {label:'Manage GitHub access', shortcutIcon:<CcIc.external size={14}/>, onClick:() => window.open('https://github.com/settings/connections/applications', '_blank')},
-  ];
   const machineItems = [
     ...machines.map(m => ({label:m.name, hint:(m.user ? m.user + '@' : '') + m.host + (m.port !== 22 ? ':' + m.port : ''), icon:<CcIc.machine size={16}/>, check:env === 'machine:' + m.id, onClick:() => onPlace({...place, environment:'machine:' + m.id})})),
     {label:'Add SSH connection', icon:<CcIc.plus size={16}/>, onClick:() => setSsh({name:'', host:'', user:'', port:'22'})},
@@ -5678,23 +5654,16 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     {label:'Add a computer', icon:<CcIc.plus size={16}/>, disabled:true, hint:'Coming later'},
   ];
   const madeNew = p => /[\\/]Vellum Projects[\\/](\d+[\\/])?New folder( \d+)?$/i.test(p);
-  const shown = matches.filter(p => !madeNew(p)).slice(0, 4);
+  const shown = matches.filter(p => !madeNew(p) || p.toLowerCase() === folderPath.toLowerCase()).slice(0, q ? 20 : 5);
+  // As in Claude Code: search, the folders used most recently, then ways to add one. Environments have their own menu.
   const folderMenu = [
-    {render:() => <div className="cc-menu-search"><input autoFocus placeholder="Search" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
-    {label:'New folder', icon:<CcIc.plus size={16}/>, check:!!place.newFolder, onClick:() => pick(true)},
-    {label:'Open a folder', icon:<CcIc.folderOpen size={16}/>, onClick:() => pick(false)},
-    ...shown.map(p => folderItem(p, twins(shown)(p))),
+    {render:() => <div className="cc-menu-search"><input autoFocus placeholder="Search folders" value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => e.stopPropagation()}/></div>},
+    ...(shown.length ? [{head:q ? 'Folders' : 'Recent'}, ...shown.map(p => folderItem(p, twins(shown)(p)))] : [{label:q ? 'No folder matches' : 'No folders yet', disabled:true}]),
     {sep:true},
-    {label:'Folders', icon:<CcIc.folder size={16}/>, subWidth:340, sub:folderSub},
-    {label:'Repositories', icon:<CcIc.repo size={16}/>, subWidth:340, sub:repoSub},
-    {label:'Environments', icon:<CcIc.cube size={16}/>, subWidth:300, sub:[
-      {label:'This computer', icon:<CcIc.laptop size={16}/>, check:env === 'local', onClick:() => onPlace({...place, environment:'local'})},
-      ...(savedEnvs.length ? [{head:'Saved'}, ...savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), tip:e.folder, icon:<CcIc.cube size={16}/>,
-        check:env === e.environment && folderPath.toLowerCase() === e.folder.toLowerCase(), onClick:() => { const repo = repoOf(e.folder); onGitFolder(repo ? {path:repo.path, name:repo.name} : null); onPlace({...place, folder:repo ? '' : e.folder, newFolder:false, environment:e.environment}); setMenu(null); }})),
-        {label:'Remove a saved environment', subWidth:260, sub:savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), onClick:() => ccEnvStore.remove(e.id)}))}] : []),
-      {head:'Other machines'}, ...machineItems]},
-    folderPath && {sep:true},
-    (folderPath || place.newFolder) && {label:'No folder', hint:'Work without a folder', onClick:() => { onGitFolder(null); onPlace({...place, folder:'', newFolder:false}); }},
+    {label:'Add folder…', hint:'New, local, Git URL or GitHub', icon:<CcIc.plus size={16}/>, onClick:() => { setMenu(null); window.dispatchEvent(new Event('vellum:add-project')); }},
+    {label:'Open a folder…', icon:<CcIc.folderOpen size={16}/>, onClick:() => pick(false)},
+    (folderPath || place.newFolder) && {sep:true},
+    (folderPath || place.newFolder) && {label:'No folder', hint:'Work without a folder', onClick:() => { onGitFolder(null); onPlace({...place, folder:'', newFolder:false}); setMenu(null); }},
   ];
   const repo = gitFolder ? repoOf(gitFolder.path) : null;
   const envMenu = [
@@ -5702,6 +5671,9 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     {label:'Local', icon:<CcIc.laptop size={16}/>, check:env === 'local', onClick:() => onPlace({...place, environment:'local'})},
     {label:'Cloud', icon:<CcIc.cloud size={16}/>, disabled:true, hint:'Coming later'},
     {label:'Other machines', icon:<CcIc.machine size={16}/>, subWidth:300, sub:machineItems},
+    ...(savedEnvs.length ? [{sep:true}, {head:'Saved'}, ...savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), tip:e.folder, icon:<CcIc.cube size={16}/>,
+      check:env === e.environment && folderPath.toLowerCase() === e.folder.toLowerCase(), onClick:() => { const saved = repoOf(e.folder); onGitFolder(saved ? {path:saved.path, name:saved.name} : null); onPlace({...place, folder:saved ? '' : e.folder, newFolder:false, environment:e.environment}); setMenu(null); }})),
+      {label:'Remove a saved environment', subWidth:260, sub:savedEnvs.map(e => ({label:e.name, hint:ccShortPath(e.folder), onClick:() => ccEnvStore.remove(e.id)}))}] : []),
     {sep:true},
     {label:'Branch', icon:<CcIc.branch size={16}/>, value:repo?.branch || (gitFolder ? '…' : 'No branch'), disabled:true},
     {label:'Worktree', icon:<CcIc.worktree size={16}/>, toggle:checkout.startsWith('worktree'), disabled:!gitFolder, keepOpen:true, hint:gitFolder ? undefined : 'Choose a repository first', onClick:() => onCheckout(checkout.startsWith('worktree') ? 'current' : 'worktree')},
@@ -5711,7 +5683,7 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     catch (error) { setSsh(s => ({...s, error:error.message})); }
   };
   return <div className="cc-sessionbar">
-    <button type="button" className={'cc-bar-btn' + (menu?.key === 'folder' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'folder'} onClick={e => { setQuery(''); setFolderQ(''); setRepoQ(''); setMenu(menu?.key === 'folder' ? null : {key:'folder', anchor:e.currentTarget}); }}>
+    <button type="button" className={'cc-bar-btn' + (menu?.key === 'folder' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'folder'} onClick={e => { setQuery(''); setMenu(menu?.key === 'folder' ? null : {key:'folder', anchor:e.currentTarget}); }}>
       {gitFolder ? <CcIc.repo size={16}/> : <CcIc.folder size={16}/>}<span>{folderLabel}</span><CcIc.caret size={14}/></button>
     <button type="button" className={'cc-bar-btn' + (menu?.key === 'env' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'env'} onClick={e => setMenu(menu?.key === 'env' ? null : {key:'env', anchor:e.currentTarget})}>
       {env === 'local' ? <CcIc.laptop size={16}/> : <CcIc.machine size={16}/>}<span>{ccEnvLabel(env, machines)}</span><CcIc.caret size={14}/></button>
@@ -12290,12 +12262,9 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (FEATURE_FLAGS.realConversations) return dispatchConversationAction('conversation.new', {}, {applyNavigation:false});
     return null;
   };
-  // A sidebar project and its folder go together: linked by the folder, or by the same name.
+  // A sidebar project and its folder go together only by an explicit link (ADR 0012); names are never matched.
   const sameName = (a, b) => String(a || '').trim().toLocaleLowerCase() === String(b || '').trim().toLocaleLowerCase();
-  const folderForProject = projectId => {
-    const project = projects.find(entry => entry.id === projectId), folders = (window.VellumUI.githubParts?.projectFolders?.() || []).filter(entry => !entry.error);
-    return folders.find(entry => (entry.project_ids || []).includes(projectId)) || (project && folders.find(entry => sameName(entry.name, project.name))) || null;
-  };
+  const folderForProject = projectId => (window.VellumUI.githubParts?.projectFolders?.() || []).filter(entry => !entry.error).find(entry => (entry.project_ids || []).includes(projectId)) || null;
   const [githubProjectsTick, setGithubProjectsTick] = useState(0);
   useEffect(() => {const tick = () => setGithubProjectsTick(n => n + 1); window.addEventListener('vellum:github-projects', tick); return () => window.removeEventListener('vellum:github-projects', tick);}, []);
   // Projects added before names dropped the owner ("owner--repo") take the repository's name, once.
@@ -12307,7 +12276,22 @@ const [slashSkills, setSlashSkills] = useState([]);
       Promise.resolve(dispatchConversationAction('project.update', {project_id:project.id, target_revision:project.revision, patch:{name:folder.name}}, {notify:false})).catch(() => {});
     }
   }, [projects, githubProjectsTick]);
-  const projectForFolder = folder => folder ? (projects.find(entry => (folder.project_ids || []).includes(entry.id)) || projects.find(entry => sameName(entry.name, folder.name)))?.id || null : null;
+  // Once: a project and a folder that were paired only by having the same name get a real link, so they stay together.
+  useEffect(() => {
+    try { if (localStorage.getItem('vellum-project-links-by-name') === 'done') return; } catch { return; }
+    const folders = (window.VellumUI.githubParts?.projectFolders?.() || []).filter(entry => !entry.error);
+    if (!folders.length || !projects.length) return;
+    const linked = new Set(folders.flatMap(entry => entry.project_ids || []));
+    for (const project of projects) {
+      if (linked.has(project.id) || project.archived) continue;
+      const named = folders.filter(entry => sameName(entry.name, project.name) && !(entry.project_ids || []).length);
+      if (named.length !== 1) continue;
+      API.appActions.dispatch({request_id:'github_' + crypto.randomUUID(), action_id:'github.project.link', arguments:{project_id:project.id, path:named[0].path}}, {source:'ui'}).catch(() => {});
+    }
+    try { localStorage.setItem('vellum-project-links-by-name', 'done'); } catch {}
+    setTimeout(() => window.dispatchEvent(new Event('vellum:folders-changed')), 500);
+  }, [projects, githubProjectsTick]);
+  const projectForFolder = folder => folder ? projects.find(entry => (folder.project_ids || []).includes(entry.id))?.id || null : null;
   // A new chat in a project folder (null: without a project), filed under its sidebar project when there is one.
   const newThreadIn = folder => {
     setDraftFolder(folder ? {path:folder.path, name:folder.name, project_ids:folder.project_ids || []} : null); setDraftCheckout(window.VellumUI.threadPrefs?.().checkout || 'current');
@@ -13844,13 +13828,6 @@ const [slashSkills, setSlashSkills] = useState([]);
     expect: id => githubExpected(ids => [...ids, id]),
     toast: message => pushToast(message),
     openPlugins: () => appNavRef.current?.('apps'),
-    // A folder the user adds is a project in the sidebar too, so its chats work in it.
-    makeProject: async path => {
-      const name = path.split(/[\\/]/).filter(Boolean).at(-1).replace(/^[^-]+(?:-[^-]+)*?--(?=.)/, '').slice(0, 80);
-      let id = projects.find(project => project.name.toLowerCase() === name.toLowerCase())?.id;
-      if (!id) id = (await dispatchConversationAction('project.create', {name, memory:'default'}, {notify:false}))?.result?.project?.id;
-      if (id) await API.appActions.dispatch({request_id:'github_' + crypto.randomUUID(), action_id:'github.project.link', arguments:{project_id:id, path}}, {source:'ui'});
-    },
     runScript: script => {
       const id = crypto.randomUUID();
       (window.VellumUI.terminalStarts ||= new Map()).set(id, script);
@@ -15631,7 +15608,7 @@ const [slashSkills, setSlashSkills] = useState([]);
         )}
         {viewer && <div className="lightbox" onClick={() => setViewer(null)}><img src={viewer} alt="attachment"/></div>}
 
-        {addProjectStep&&window.VellumUI.githubParts&&<window.VellumUI.githubParts.AddProject host={githubHost} start={addProjectStep} onBack={()=>setCommandScope('add')} onClose={()=>setAddProjectStep('')}/>}
+        {addProjectStep&&window.VellumUI.githubParts&&<window.VellumUI.githubParts.AddProject host={githubHost} start={addProjectStep} onBack={()=>setCommandScope('add')} onClose={path=>{setAddProjectStep('');if(typeof path==='string'&&path)window.dispatchEvent(new CustomEvent('vellum:folder-added',{detail:{path}}));}}/>}
         {commandScope&&<window.VellumUI.CommandMenu runtime={commandsRuntime} chats={chats} projects={projects} scope={commandScope} actions={paletteActions()} onTriage={issue=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});triageIssue(issue);}} onLinkPull={linkPullToThread} onNewIn={folder=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});newThreadIn(folder);}} onAddProject={setAddProjectStep} onClose={()=>setCommandScope('')} onChat={id=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});openChat(id);}} onProject={id=>{if(settingsOpen)dispatchSurfacePresentation('settings',{visible:false},{notify:false});openProject(id);}} onCommand={id=>requestAnimationFrame(()=>commandRuntimeRef.current?.execute(id,{overlay:false,browser:workspaceBrowserVisible}))}/>}
         {surfaceFindOpen&&<window.VellumUI.SurfaceFind onFind={rootFind} onClose={()=>setSurfaceFindOpen(false)}/>}
         {shortcutsOpen && <ShortcutsModal numberPrimary={deviceSettings.values.number_shortcuts||'tabs'} onNumberPrimary={number_shortcuts=>dispatchDeviceSettings({number_shortcuts})} dictationShortcuts={dictationShortcuts} onClose={() => setShortcutsOpen(false)}/>}

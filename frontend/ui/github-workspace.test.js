@@ -49,11 +49,12 @@ test('with no projects the page is empty and offers the four ways to add one',as
   await click(button('Add project'));
   expect([...document.querySelectorAll('.gh-palette-rows span')].map(node=>node.firstChild.textContent)).toEqual(['New project','Local folder','Git URL','GitHub repository']);
 });
-test('a new project is made from its name and becomes one in the sidebar too',async()=>{
+test('a new project is made from its name and joins the folder list, without a Vellum Project',async()=>{
   github.projects.mockResolvedValue({projects:[],machine:'Laptop',new_root:'C:/Vellum Projects'});actions.dispatch.mockResolvedValue({status:'applied',message:'',result:{path:'C:/Vellum Projects/demo'}});
+  const folders=vi.fn();window.addEventListener('vellum:folders-changed',folders);
   await page('pull');await click(button('Add project'));await click(document.querySelector('.gh-palette-rows button'));
   await type(document.querySelector('.gh-palette input'),'demo');await click(button('Create'));
-  expect(sent()[0]).toMatchObject({action_id:'github.repository.add',arguments:{name:'demo'}});expect(chats.makeProject).toHaveBeenCalledWith('C:/Vellum Projects/demo');expect(document.querySelector('.gh-palette')).toBeNull();
+  expect(sent()[0]).toMatchObject({action_id:'github.repository.add',arguments:{name:'demo'}});expect(chats.makeProject).not.toHaveBeenCalled();expect(folders).toHaveBeenCalled();expect(document.querySelector('.gh-palette')).toBeNull();
 });
 test("the whole home folder can't be added, a folder inside it can",async()=>{
   await page('pull');await click(named('Projects'));await click(option('Add project'));await click([...document.querySelectorAll('.gh-palette-rows button')][1]);await settle();

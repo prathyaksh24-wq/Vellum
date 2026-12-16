@@ -56,9 +56,40 @@ def same(left: str | Path, right: str | Path) -> bool:
     return os.path.normcase(os.path.realpath(left)) == os.path.normcase(os.path.realpath(right))
 
 
+class SidebarFolders:
+    """The user's one list of folders (ADR 0012), as the sidebar keeps it beside the chats. Every way of adding a
+    project puts its folder here; the repositories Vellum works with are the git folders on it."""
+
+    @staticmethod
+    def _owner():
+        from agent.app_actions.runtime import get_app_action_runtime
+
+        return get_app_action_runtime()._conversation_service()
+
+    def paths(self) -> list[str]:
+        return [row["path"] for row in self._owner().sidebar()["folders"]]
+
+    def add(self, path: str, *, append: bool = False) -> None:
+        self._owner().change_sidebar("folder.add", {"path": path, "append": append})
+
+    def remove(self, path: str) -> None:
+        try:
+            self._owner().change_sidebar("folder.remove", {"path": path})
+        except ValueError:
+            pass  # already off the list
+
+
+def _is_repository(path: str) -> bool:
+    """A folder that is a git checkout's top: its .git is a folder, or a file in a worktree."""
+    return bool(path) and os.path.exists(os.path.join(path, ".git"))
+
+
 class Worktrees:
-    def __init__(self, folder: Path | None = None):
+    def __init__(self, folder: Path | None = None, folders: Any = None):
+        """folders: the user's folder list (SidebarFolders in the app). Without one, as in tests, the repositories
+        are kept in this store's own file."""
         self._folder = folder
+        self._folders = folders
         self._lock = threading.RLock()
         self._making = threading.Lock()
 
@@ -202,7 +233,7 @@ class Worktrees:
         """Vellum's own path of the project or worktree folder this names, or empty. The asked-for text is only compared,
         never used as a path, so nothing outside the folders Vellum knows is touched."""
         state = self._state()
-        roots = [*state["repositories"], *state["projects"].values(), *(str(link.get("path") or "") for link in state["links"].values())]
+        roots = [*self.repositories(), *state["projects"].values(), *(str(link.get("path") or "") for link in state["links"].values())]
         for name in self.trees_of(roots):
             roots.append(name)
         wanted = os.path.normcase(os.path.normpath(str(path))).rstrip("\\/")
@@ -222,10 +253,40 @@ class Worktrees:
         return found
 
     def repositories(self) -> list[str]:
+        if self._folders is None:
+            with self._lock:
+                return self._state()["repositories"]
+        try:
+            listed = self._folders.paths()
+        except Exception:  # noqa: BLE001 - the chats are not loaded yet: what this store still keeps, if anything
+            with self._lock:
+                return self._state()["repositories"]
+        if self._move_known():
+            listed = self._folders.paths()
+        return [path for path in listed if _is_repository(path)]
+
+    def _move_known(self) -> bool:
+        """Once: the repositories this store kept before there was one list go onto the user's folder list, after what
+        is there. A folder no longer on this computer is dropped. Called only once that list can be read."""
         with self._lock:
-            return self._state()["repositories"]
+            state = self._state()
+            if not state["repositories"]:
+                return False
+            for path in state["repositories"]:
+                if Path(path).is_dir():
+                    try:
+                        self._folders.add(path, append=True)
+                    except ValueError:
+                        continue  # the list is full; the user can add it again
+            state["repositories"] = []
+            self._save(state)
+            return True
 
     def _remember(self, path: str) -> None:
+        if self._folders is not None:
+            self.repositories()  # moves what this store kept first, so the new folder goes on top
+            self._folders.add(path)
+            return
         with self._lock:
             state = self._state()
             if not any(same(path, known) for known in state["repositories"]):
@@ -247,10 +308,15 @@ class Worktrees:
         return {"changed": True, "path": path, "_message": f"Added {Path(path).name}."}
 
     def forget(self, args: c.RepositoryForget) -> dict[str, Any]:
+        if self._folders is not None:
+            changed = any(same(path, args.path) for path in self.repositories())
+            for path in self._folders.paths():
+                if same(path, args.path):
+                    self._folders.remove(path)
         with self._lock:
             state = self._state()
             kept = [path for path in state["repositories"] if not same(path, args.path)]
-            changed = len(kept) != len(state["repositories"])
+            changed = changed if self._folders is not None else len(kept) != len(state["repositories"])
             state["repositories"] = kept
             state["projects"] = {key: path for key, path in state["projects"].items() if not same(path, args.path)}
             self._save(state)
@@ -632,7 +698,7 @@ def public(conversation_id: str, record: dict[str, Any]) -> c.ChatLink:
 
 @lru_cache(maxsize=1)
 def worktrees() -> Worktrees:
-    return Worktrees()
+    return Worktrees(folders=SidebarFolders())
 
 
 def chat_folder(conversation_id: str) -> str:

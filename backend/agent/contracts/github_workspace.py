@@ -399,7 +399,7 @@ class RepositoryForget(Strict):
 
 
 class LinkChange(Strict):
-    conversation_id: str = Field(min_length=1, max_length=200)
+    conversation_id: str = Field(default="", max_length=200, description="The chat; an agent always links the chat it answers in.")
     repo: str = Field(default="", max_length=140)
     number: int = Field(default=0, ge=0)
     auto_fix: bool | None = None

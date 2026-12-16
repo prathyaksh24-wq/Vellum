@@ -143,6 +143,9 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     saved = get_session(instance_id, thread_id)
     session, access, stop = str(saved.get("session") or ""), get_mode(), threading.Event()
     changes = turn_changes.Recorder(folder)
+    from agent.plugins.github_autofix import OpenedPulls, link_opened
+
+    opened = OpenedPulls()  # a `gh pr create` in this reply: its pull request becomes the chat's
     try:
         await asyncio.to_thread(changes.watch)
     except OSError:
@@ -179,6 +182,8 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
                         problem = value
                     else:
                         said = True
+                        if kind == "tool" and isinstance(value, dict) and (pull := opened.see(value)):
+                            await asyncio.to_thread(link_opened, thread_id, *pull)
                         yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan", "usage", "steer") else TurnEvent(kind=kind, text=value)
             except TimeoutError:
                 problem = "It stopped answering."

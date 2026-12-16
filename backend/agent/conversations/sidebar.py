@@ -13,7 +13,7 @@ from typing import Any
 from uuid import uuid4
 
 MAX_SECTIONS = 50
-MAX_FOLDERS = 100
+MAX_FOLDERS = 500  # the user's one list of folders, repositories included (ADR 0012)
 MAX_MACHINES = 50
 _SSH_HOST = re.compile(r"^[A-Za-z0-9._-]{1,253}$")
 _SSH_USER = re.compile(r"^[A-Za-z0-9._-]{0,64}$")
@@ -117,10 +117,14 @@ def apply(state: dict[str, Any], operation: str, arguments: dict[str, Any]) -> t
         elif not Path(path).is_dir():
             raise ValueError("That folder does not exist on this computer.")
         state["folders"] = [row for row in state["folders"] if row["path"].casefold() != path.casefold()]
+        append = bool(arguments.get("append"))
         if len(state["folders"]) >= MAX_FOLDERS:
+            if append:
+                raise ValueError("You have the most folders Vellum keeps; remove one first.")
             state["folders"] = state["folders"][:MAX_FOLDERS - 1]
         folder = {"path": path, "name": folder_name(path), "pinned": False}
-        state["folders"].insert(0, folder)
+        # Newest first; "append" keeps it after the others (folders moved onto the list, not just chosen).
+        state["folders"].insert(len(state["folders"]) if append else 0, folder)
         return state, {"folder": folder, "message": f"Folder {folder['name']} added."}
     if operation == "folder.remove":
         path = str(arguments.get("path") or "")
