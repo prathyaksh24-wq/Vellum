@@ -339,6 +339,13 @@ def test_the_agent_may_link_and_open_its_chats_pull_request_but_not_merge():
     assert "link" in actions["github.chat.link"].definition.description.casefold()
 
 
+def test_a_coding_agent_is_told_to_link_a_pull_request_it_opens_another_way():
+    from agent.cli_engines.turns import PULL_REQUEST_NOTE
+    actions = _actions()
+    assert "github.chat.link" in PULL_REQUEST_NOTE and "app_action" in PULL_REQUEST_NOTE
+    assert "VellumAgent" in actions["github.chat.link"].allowed_agents  # the action it is told to use is one it may run
+
+
 def test_an_agent_links_only_its_own_chat_and_leaves_auto_fix_to_the_user(tmp_path, monkeypatch):
     from agent.app_actions.models import AppActionContext
     from agent.plugins.contributions import PluginContributionActionError

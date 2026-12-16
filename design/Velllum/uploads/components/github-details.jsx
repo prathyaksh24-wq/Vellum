@@ -203,6 +203,29 @@
       {dialog}
     </div>;
   }
+  // The new-chat bar's checkout and branch buttons (ADR 0012: one control per choice), for a repository folder:
+  // where the chat works (its folder's checkout or a new worktree) and its branch. On the folder's own checkout, picking a
+  // branch switches the folder to it, after the user confirms; for a new worktree it is the branch the worktree starts from.
+  function CheckoutControls({folder,checkout,onCheckout,className='cc-bar-btn'}){
+    const {data}=useProjects(),{run,dialog}=useActions(),[problemText,setProblem]=useState('');
+    const project=folder?.path?data?.projects.find(entry=>!entry.error&&entry.path.toLowerCase()===folder.path.toLowerCase()):null;
+    if(!project)return null;
+    const worktree=checkout.startsWith('worktree'),base=worktree?checkout.slice(9):'';
+    const switchTo=async(branch,create=false)=>{
+      setProblem('');
+      if(worktree)return onCheckout(branch?'worktree:'+branch:'worktree');
+      try{if(await run('github.branch.switch',{path:project.path,branch,create},'switch'))window.dispatchEvent(new Event('vellum:folders-changed'));}
+      catch(failure){setProblem(problem(failure));}
+    };
+    return <>
+      <Popover name="Where this chat works" className={className} align="start" width={280} label={<><Icon name={worktree?'branch':'folder'} size={14}/><span>{worktree?'New worktree':'Current checkout'}</span><Icon name="down" size={12}/></>}>{close=><>
+        <Option icon="folder" label="Current checkout" hint="Work in the folder itself." on={!worktree} onClick={()=>{onCheckout('current');close();}}/>
+        <Option icon="branch" label="New worktree" hint="Its own folder and branch, so your checkout is left alone." on={worktree} onClick={()=>{onCheckout('worktree');close();}}/></>}</Popover>
+      <Popover name="Branch" className={className} align="start" width={284} title={worktree?'The branch the new worktree starts from':'Switch the folder to another branch'} label={<><Icon name="branch" size={14}/><span>{worktree?(base?'From '+base:'From default branch'):project.branch||'No branch'}</span><Icon name="down" size={12}/></>}>{close=><BranchPicker path={project.path} current={worktree?base:project.branch||''} worktree={worktree} onPick={(branch,create)=>{close();switchTo(branch,create);}}/>}</Popover>
+      {problemText&&<span className="gh-newbar-problem" role="alert" title={problemText}>{problemText}</span>}
+      {dialog}
+    </>;
+  }
   function BranchPicker({path,current,worktree,onPick}){
     const [data,setData]=useState(null),[error,setError]=useState(''),[text,setText]=useState('');
     useEffect(()=>{api().branchMenu(path).then(setData,failure=>setError(problem(failure)));},[path]);
@@ -479,5 +502,5 @@
     const snoozes=useSnoozes();
     return new Set(chats.filter(chat=>chat.id!==activeId&&(chat.id in snoozes||window.VellumUI.settledChat(chat,prefs,pulls[chat.thread_id]||pulls[chat.id]))).map(chat=>chat.id));
   }
-  window.VellumUI=Object.assign(window.VellumUI||{},{SnoozeItems,snoozeChat,unsnoozeChat,modelForNewThread,EmptyStart,ThreadSettings,LimitResumeNote,useLimitResume,SettledChats,useSettled,ThreadCrumb,NewThreadHero,NewThreadBar,NewThreadButton,startThreadIn,ChatDetails,gitSteps,useChatCard,loadChatCard:loadCard,chatCard:id=>cards.get(id)||null});
+  window.VellumUI=Object.assign(window.VellumUI||{},{SnoozeItems,snoozeChat,unsnoozeChat,modelForNewThread,EmptyStart,ThreadSettings,LimitResumeNote,useLimitResume,SettledChats,useSettled,ThreadCrumb,NewThreadHero,NewThreadBar,CheckoutControls,NewThreadButton,startThreadIn,ChatDetails,gitSteps,useChatCard,loadChatCard:loadCard,chatCard:id=>cards.get(id)||null});
 })();

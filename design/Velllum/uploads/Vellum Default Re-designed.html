@@ -5668,15 +5668,6 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
     {label:'Cloud', icon:<CcIc.cloud size={16}/>, disabled:true, hint:'Coming later'},
     {label:'Other machines', icon:<CcIc.machine size={16}/>, subWidth:300, sub:machineItems},
   ];
-  // One control per choice (ADR 0012): the folder, where it runs, and, for a repository, which checkout the chat works in.
-  const worktree = checkout.startsWith('worktree');
-  const checkoutMenu = [
-    {head:'Where this chat works'},
-    {label:'Current checkout', icon:<CcIc.folder size={16}/>, hint:'The folder itself', check:!worktree, onClick:() => { onCheckout('current'); setMenu(null); }},
-    {label:'New worktree', icon:<CcIc.worktree size={16}/>, hint:'Its own folder and branch', check:worktree, onClick:() => { onCheckout('worktree'); setMenu(null); }},
-    {sep:true},
-    {label:worktree ? 'Starts from' : 'Branch', icon:<CcIc.branch size={16}/>, value:(worktree && checkout.slice(9)) || repo?.branch || '…', disabled:true},
-  ];
   const saveSsh = async () => {
     try { const result = await ccChange('sidebar.machine.add', {name:ssh.name || ssh.host, host:ssh.host.trim(), user:ssh.user.trim(), port:Number(ssh.port) || 22}); onPlace({...place, environment:'machine:' + result.machine.id}); setSsh(null); }
     catch (error) { setSsh(s => ({...s, error:error.message})); }
@@ -5686,13 +5677,12 @@ const CcSessionBar = ({place, onPlace, gitFolder, onGitFolder, checkout, onCheck
       {gitFolder ? <CcIc.repo size={16}/> : <CcIc.folder size={16}/>}<span>{folderLabel}</span><CcIc.caret size={14}/></button>
     <button type="button" className={'cc-bar-btn' + (menu?.key === 'env' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'env'} onClick={e => setMenu(menu?.key === 'env' ? null : {key:'env', anchor:e.currentTarget})}>
       {env === 'local' ? <CcIc.laptop size={16}/> : <CcIc.machine size={16}/>}<span>{ccEnvLabel(env, machines)}</span><CcIc.caret size={14}/></button>
-    {gitFolder && <button type="button" className={'cc-bar-btn' + (menu?.key === 'checkout' ? ' open' : '')} aria-haspopup="menu" aria-expanded={menu?.key === 'checkout'} aria-label="Where this chat works" onClick={e => setMenu(menu?.key === 'checkout' ? null : {key:'checkout', anchor:e.currentTarget})}>
-      {worktree ? <CcIc.worktree size={16}/> : <CcIc.branch size={16}/>}<span>{worktree ? 'New worktree' : (repo?.branch || 'Current checkout')}</span><CcIc.caret size={14}/></button>}
+    {/* One control per choice (ADR 0012): the folder, where it runs, then for a repository its checkout and branch. */}
+    {gitFolder && window.VellumUI.CheckoutControls && <window.VellumUI.CheckoutControls folder={gitFolder} checkout={checkout} onCheckout={onCheckout}/>}
     <span className="cc-bar-grow"/>
     {modelSlot}
     {menu?.key === 'folder' && <CcMenu anchor={menu.anchor} width={300} items={folderMenu} onClose={() => setMenu(null)}/>}
     {menu?.key === 'env' && <CcMenu anchor={menu.anchor} width={300} items={envMenu} onClose={() => setMenu(null)}/>}
-    {menu?.key === 'checkout' && <CcMenu anchor={menu.anchor} width={280} items={checkoutMenu} onClose={() => setMenu(null)}/>}
     {ssh && ReactDOM.createPortal(<div className="cc-dialog-scrim" onMouseDown={e => { if (e.target === e.currentTarget) setSsh(null); }}><div className="cc-dialog" role="dialog" aria-label="Add SSH connection">
       <h2>Add SSH connection</h2><p>Save a machine you reach over SSH, then choose it as where a session runs.</p>
       <label>Name<input value={ssh.name} placeholder="vellum-computers" onChange={e => setSsh({...ssh, name:e.target.value})}/></label>
@@ -15437,7 +15427,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               onClose={() => setBotsInboxOpen(false)}/>}
             {view === 'chat' && <SplitPanes layout={panes} focus={paneFocus} onFocus={setPaneFocus} onClose={closePane} onResize={resizePane} titleFor={paneTitle} renderPane={renderSplitPane} main={<ChatView chatBar={activeChat && shellMode !== 'bots' ? draftText => <CcChatBar chat={activeChat} draft={draftText} model={activeChat.model} onToast={pushToast}
               onNewSession={(environment, folder) => newSessionIn(folder ? {environment, folder} : {environment})} onAsk={ask => sendMessage(ask, [])}
-              onProviders={() => { setSettingsTab('Providers'); dispatchSurfacePresentation('settings', {visible:true}); }}/> : null} firstRun={!activeChat && !chats.some(item => !item.archived)} sessionBar={!activeChat && !draftProjectId ? pill => <CcSessionBar place={draftPlace} onPlace={setDraftPlace} gitFolder={draftFolder} onGitFolder={chooseDraftRepo} checkout={draftCheckout} onCheckout={setDraftCheckout} modelSlot={pill} onToast={pushToast}/> : null} newThread={!activeChat && draftProjectId && projects.some(item => item.id === draftProjectId) ? {folder:{name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat ? sendInPlace : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
+              onProviders={() => { setSettingsTab('Providers'); dispatchSurfacePresentation('settings', {visible:true}); }}/> : null} firstRun={!activeChat && !chats.some(item => !item.archived)} sessionBar={!activeChat && draftProjectId && draftFolder?.path && window.VellumUI.CheckoutControls ? () => <div className="cc-sessionbar"><window.VellumUI.CheckoutControls folder={draftFolder} checkout={draftCheckout} onCheckout={setDraftCheckout}/></div> : !activeChat && !draftProjectId ? pill => <CcSessionBar place={draftPlace} onPlace={setDraftPlace} gitFolder={draftFolder} onGitFolder={chooseDraftRepo} checkout={draftCheckout} onCheckout={setDraftCheckout} modelSlot={pill} onToast={pushToast}/> : null} newThread={!activeChat && draftProjectId && projects.some(item => item.id === draftProjectId) ? {folder:{name:projects.find(item => item.id === draftProjectId).name}, checkout:draftCheckout, onCheckout:setDraftCheckout, onLeave:()=>{setDraftFolder(null);setDraftProjectId(null);}} : null} githubBar={activeChat && <>{window.VellumUI.LimitResumeNote && <window.VellumUI.LimitResumeNote chatId={activeChat.id}/>}<window.VellumUI.GitHubChatBar key={activeChat.id} chat={activeChat} host={githubHost} onOpen={openGitHubPanel}/></>} hidePreviewRail={workspacePanelVisible} chat={activeChat} project={activeChatProject} model={selModel} setModel={selectModel} models={composerModels} onSend={!activeChat ? sendInPlace : sendMessage} onStop={() => stopActiveTurn(activeChatId)} onRegen={regenerate}
               onEditVoiceTranscript={(messageId, value) => updateTurn(activeChatId, messageId, m => ({...m, text:value, transcriptEdited:true}), true)}
               onEditMessage={(messageId,value) => editUserMessage(activeChatId,messageId,value)}
               onRateMessage={(messageId,vote,reason) => rateAnswer(activeChatId,messageId,vote,reason)}

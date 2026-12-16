@@ -143,6 +143,8 @@ export default defineConfig({
     root: here,
     include: ['ui/**/*.test.js'],
     exclude: ['node_modules/**', 'ui-dist/**', '.pytest_cache/**'],
+    // Node 25+ has its own localStorage, which hides jsdom's (no clear(), nothing kept): tests run with jsdom's.
+    execArgv: Number(process.versions.node.split('.')[0]) >= 25 ? ['--no-experimental-webstorage'] : [],
   },
   build: {
     outDir: resolve(here, 'ui-dist'),

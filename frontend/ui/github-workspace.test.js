@@ -232,3 +232,21 @@ test('the checklist has its own card, so it is not also a step of the work',asyn
   expect(taskPlan(message)).toEqual({intro:'On it',steps:[{content:'Read',status:'completed'}]});
   const rows=workItems(message);expect(rows.map(row=>row.name)).toEqual(['Bash']);expect(workLabel(rows[0])).toBe('Ran git diff');
 });
+test('the new-chat checkout buttons: a branch on the folder itself is switched after confirming, a worktree only starts from it',async()=>{
+  github.branchMenu=vi.fn(async()=>({branches:['main','fix-sum']}));
+  github.projects.mockResolvedValue({projects:[{...project,branch:'main'}],machine:'Laptop',new_root:'C:/Vellum Projects'});
+  const onCheckout=vi.fn();
+  await show(React.createElement(window.VellumUI.CheckoutControls,{folder:{path:'c:/code/app',name:'app'},checkout:'current',onCheckout}));
+  expect(named('Where this chat works').textContent).toBe('Current checkout');expect(named('Branch').textContent).toBe('main');
+  await click(named('Branch'));await click(option('fix-sum'));
+  expect(sent().at(-1)).toMatchObject({action_id:'github.branch.switch',arguments:{path:'C:/code/app',branch:'fix-sum',create:false}});expect(onCheckout).not.toHaveBeenCalled();
+  await show(React.createElement(window.VellumUI.CheckoutControls,{folder:{path:'C:/code/app',name:'app'},checkout:'worktree',onCheckout}));
+  const switches=sent().length;
+  await click(named('Branch'));await click(option('fix-sum'));
+  expect(onCheckout).toHaveBeenCalledWith('worktree:fix-sum');expect(sent().length).toBe(switches);
+  await click(named('Where this chat works'));await click(option('Current checkout'));expect(onCheckout).toHaveBeenLastCalledWith('current');
+});
+test('the checkout buttons stay away for a folder that is not a repository',async()=>{
+  await show(React.createElement(window.VellumUI.CheckoutControls,{folder:{path:'C:/notes',name:'notes'},checkout:'current',onCheckout(){}}));
+  expect(host.textContent).toBe('');
+});
