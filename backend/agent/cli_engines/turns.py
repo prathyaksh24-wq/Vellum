@@ -117,6 +117,13 @@ async def _question(stop: threading.Event, thread_id: str, details: dict[str, An
                                    thread_id=thread_id, stop=stop)
 
 
+# ADR 0012: a chat follows the pull request its agent opens. `gh pr create` is noticed on its own; any other way needs a word.
+PULL_REQUEST_NOTE = ("When you open a pull request for this chat's work in any way other than `gh pr create` (the GitHub tools, the web, "
+                     "another command), link it to this chat right after: Vellum's app_action tool, action github.chat.link, with repo "
+                     "(owner/name) and number. Do the same when the user asks this chat to work on an existing pull request. The chat's "
+                     "sidebar icon, pull-request bar and Auto-fix then follow it.")
+
+
 async def stream_turn(model: str, message: str, thread_id: str, *, history: list[tuple[str, str]], persona: str = "", effort: str | None = None,
                       images: list[tuple[str, str]] | None = None, mcp: dict[str, str] | None = None, asked: str = "") -> AsyncIterator[TurnEvent]:
     from agent.terminal.approval import get_mode
@@ -138,11 +145,16 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
     if added:
         persona = (persona + "\n\nBesides " + folder + ", the user added these folders to this chat; you can read and work in them too:\n"
                    + "\n".join("- " + path for path in added)).strip()
+    if mcp and rec.get("vellum_tools", True) and os.path.exists(os.path.join(folder, ".git")):
+        persona = (persona + "\n\n" + PULL_REQUEST_NOTE).strip()
     driver, shown = accounts.driver_for(rec), accounts.public(instance_id, rec)
     offered = next(([e.id for e in m.efforts] for m in shown.models if m.slug == slug), [])
     saved = get_session(instance_id, thread_id)
     session, access, stop = str(saved.get("session") or ""), get_mode(), threading.Event()
     changes = turn_changes.Recorder(folder)
+    from agent.plugins.github_autofix import OpenedPulls, link_opened
+
+    opened = OpenedPulls()  # a `gh pr create` in this reply: its pull request becomes the chat's
     try:
         await asyncio.to_thread(changes.watch)
     except OSError:
@@ -179,6 +191,8 @@ async def stream_turn(model: str, message: str, thread_id: str, *, history: list
                         problem = value
                     else:
                         said = True
+                        if kind == "tool" and isinstance(value, dict) and (pull := opened.see(value)):
+                            await asyncio.to_thread(link_opened, thread_id, *pull)
                         yield TurnEvent(kind=kind, tool=value) if kind in ("tool", "plan", "usage", "steer") else TurnEvent(kind=kind, text=value)
             except TimeoutError:
                 problem = "It stopped answering."

@@ -104,6 +104,24 @@ def _workspace_actions():
         except OSError:
             raise GitHubWorkspaceError("Couldn't save the instructions.") from None
 
+    def own_chat(args, payload):
+        """An agent acts for the chat it is answering in, whichever it names. The user, in the app, may name any chat."""
+        context = payload.get("context")
+        if getattr(context, "source", "ui") != "nlp":
+            return args
+        chat = str(getattr(context, "invocation_conversation_id", "") or "")
+        if not chat:
+            raise GitHubWorkspaceError("Only a chat can follow a pull request.")
+        return args.model_copy(update={"conversation_id": chat})
+
+    def link(args, payload):
+        if args.auto_fix is not None and getattr(payload.get("context"), "source", "ui") == "nlp":
+            raise GitHubWorkspaceError("Only the user turns Auto-fix on or off, in the chat's pull-request bar.")
+        args = own_chat(args, payload)
+        if not args.conversation_id:
+            raise GitHubWorkspaceError("Choose a chat.")
+        return worktrees().change_link(args)
+
     both, ui = frozenset({"VellumAgent", "VellumUI"}), frozenset({"VellumUI"})
     table = (
         ("github.pull.merge", "Merge a pull request", "external_write", "operation_bound", ui, c.PullMerge, lambda args, _: github_workspace().merge(args)),
@@ -119,12 +137,19 @@ def _workspace_actions():
         ("github.instructions.save", "Save a chat's instruction file", "write", "none", ui, c.InstructionsSave, save_instructions),
         ("github.branch.switch", "Switch branch", "write", "none", ui, c.BranchSwitch, lambda args, _: projects().switch(args)),
         ("github.changes.pull", "Pull a branch", "write", "none", ui, c.FolderTarget, lambda args, _: projects().update(args)),
-        ("github.changes.publish", "Commit, push and open a pull request", "external_write", "operation_bound", ui, c.ChangesPublish, lambda args, _: projects().publish(args)),
+        ("github.changes.publish", "Commit, push and open a pull request", "external_write", "operation_bound", both, c.ChangesPublish,
+         lambda args, payload: projects().publish(own_chat(args, payload))),
         ("github.repository.forget", "Take a project off the list", "write", "none", ui, c.RepositoryForget, lambda args, _: worktrees().forget(args)),
-        ("github.chat.link", "Follow a pull request in a chat", "write", "none", ui, c.LinkChange, lambda args, _: worktrees().change_link(args)),
+        ("github.chat.link", "Follow a pull request in a chat", "write", "none", both, c.LinkChange, link),
     )
     described = {"github.worktree.create": "Give this chat its own git worktree: a separate folder and branch of one of the user's repositories, for a pull request or new work. "
-                 "Commands then run there by default. Use it when the user asks to work in a worktree or on a branch without touching their own folder."}
+                 "Commands then run there by default. Use it when the user asks to work in a worktree or on a branch without touching their own folder.",
+                 "github.chat.link": "Link a pull request to this chat, so its sidebar icon, pull-request bar and Auto-fix follow it: "
+                 "repo (owner/name) and number. Call it right after you open a pull request for this chat's work in any way other than "
+                 "github.changes.publish, or when the user asks this chat to work on an existing one. unlink: true stops following it.",
+                 "github.changes.publish": "Commit this chat's folder (path), push its branch and open a pull request, any of the three in that "
+                 "order; the pull request is linked to this chat. The user reviews it before it runs. new_branch: true when the folder "
+                 "is on its default branch. Vellum writes the commit message and pull-request title when they are empty."}
 
     def adapter(model, run):
         def call(payload):

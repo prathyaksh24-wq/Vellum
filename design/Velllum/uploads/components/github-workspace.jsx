@@ -4,7 +4,7 @@
   const {useCallback,useEffect,useMemo,useRef,useState}=React;
   const api=()=>window.VellumApi.github;
   const uid=()=>Math.random().toString(36).slice(2,10)+Math.random().toString(36).slice(2,6);
-  const plural=(count,word)=>count+' '+word+(count===1?'':'s');
+  const plural=(count,word,many=word+'s')=>count+' '+(count===1?word:many);
 
   // ---- icons (16px, drawn for Vellum) ----
   const SHAPES={
@@ -119,6 +119,7 @@
           receipt=await window.VellumApi.appActions.confirm(receipt.confirmation.token,request,{source:'ui'});
         }
         if(receipt.status!=='applied')throw new Error(receipt.message||'GitHub did not do that.');
+        if(FOLDER_ACTIONS.has(action_id))foldersChanged();
         return {...receipt.result,message:receipt.message};
       }finally{setWorking('');}
     },[]);
@@ -392,6 +393,11 @@
     if(JSON.stringify(next)!==JSON.stringify(projectData)){projectData=next;projectWatchers.forEach(tell=>tell());window.dispatchEvent(new Event('vellum:github-projects'));}
     return next;
   }
+  // One list of folders (ADR 0012): the sidebar's Folders and this list are the same, so a change on either side
+  // reloads both. The sidebar listens for the same event.
+  const FOLDER_ACTIONS=new Set(['github.repository.add','github.repository.forget','github.repository.publish','github.worktree.create']);
+  const foldersChanged=()=>window.dispatchEvent(new Event('vellum:folders-changed'));
+  window.addEventListener('vellum:folders-changed',()=>{loadProjects().catch(()=>{});});
   function useProjects(){
     const data=React.useSyncExternalStore(tell=>{projectWatchers.add(tell);return()=>projectWatchers.delete(tell);},()=>projectData);
     const [error,setError]=useState('');
@@ -399,8 +405,8 @@
     useEffect(()=>{load();},[load]);
     return{data,error,load};
   }
-  const WAYS=[['name','plus','New project','Start a new Git repository from a name'],['folder','folder','Local folder','Browse a folder on disk'],['url','globe','Git URL','Clone from a remote URL'],['repo','mark','GitHub repository','Clone GitHub owner/repo']];
-  const STEPS={menu:'Add a project',name:'Project name',folder:'Folder on this computer',url:'https://github.com/owner/repo.git',repo:'Search repositories, or owner/repo',branch:'Branch to check out',destination:'Folder to put it in'};
+  const WAYS=[['name','plus','New folder','Start a new folder with Git, from a name'],['folder','folder','Local folder','Browse a folder on disk'],['url','globe','Git URL','Clone from a remote URL'],['repo','mark','GitHub repository','Clone GitHub owner/repo']];
+  const STEPS={menu:'Add a folder',name:'Folder name',folder:'Folder on this computer',url:'https://github.com/owner/repo.git',repo:'Search repositories, or owner/repo',branch:'Branch to check out',destination:'Folder to put it in'};
   // The user's GitHub repositories, kept between openings (and across restarts) so the list shows at once.
   let repoCache=(()=>{try{return JSON.parse(localStorage.getItem('vellum-gh-repos')||'null');}catch{return null;}})(),repoLoading=null;
   function loadRepos(){
@@ -451,8 +457,8 @@
     const add=async(args,doing)=>{
       setBusy(doing);setError('');
       try{
+        // A folder, not a Vellum Project (ADR 0012): it joins the sidebar's Folders; a project links it only when asked.
         const made=await run('github.repository.add',args);
-        await host.makeProject(made.path).catch(()=>{});
         await loadProjects().catch(()=>{});
         onClose(made.path);
       }catch(failure){setError(problem(failure));}finally{setBusy('');}
@@ -466,11 +472,11 @@
       if(step==='folder'&&listing&&!listing.error&&!tooBroad)return listing.exists?add({path:place||text.trim(),init:true},'Adding it'):add({name:leaf,parent},'Making it');
       if(step==='destination'&&place)return add({...source,parent:place},'Copying it to this computer');
     };
-    const hint=busy?'':step==='name'?(text.trim()?'Press Enter to make '+root+slash+text.trim():'Press Enter to make the project.')
+    const hint=busy?'':step==='name'?(text.trim()?'Press Enter to make '+root+slash+text.trim():'Press Enter to make the folder.')
       :step==='url'?'Enter a Git clone URL and press Enter to continue.':step==='repo'?(repos?'Choose a repository, or enter its path and press Enter.':'Looking up your repositories…')
       :step==='branch'?(branches?.error||(branches?'Choose the branch '+source.repo+' checks out.':'Looking up the branches of '+source.repo+'…'))
       :step==='destination'?'Choose a destination and press Enter to clone '+(source.repo||source.url)+(source.branch?' on '+source.branch:'')+'.'
-      :step==='folder'?(!listing||listing.error?'':tooBroad?'Choose a folder, or type its path.':!listing.exists?'Press Enter to create this folder and add it as a project.':listing.git?'Press Enter to add this folder.':'Press Enter to add this folder. Vellum sets up Git in it.'):'';
+      :step==='folder'?(!listing||listing.error?'':tooBroad?'Choose a folder, or type its path.':!listing.exists?'Press Enter to create this folder and add it.':listing.git?'Press Enter to add this folder.':'Press Enter to add this folder. Vellum sets up Git in it.'):'';
     const key=event=>{
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();if(busy)return;step==='menu'?onClose():goBack();}
       else if(event.key==='Backspace'&&!text&&(step!=='menu'||onBack)){event.preventDefault();goBack();}
@@ -478,7 +484,7 @@
       else if(event.key==='Enter'&&event.target===input.current){event.preventDefault();const row=rows[at];if(row&&!busy&&(step!=='url'&&step!=='name'))row.run();else finish();}
     };
     return ReactDOM.createPortal(<div className="gh-scrim gh-scrim-top" data-card-popup="" data-shell-overlay="true" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)onClose();}}>
-      <section className="gh-palette" role="dialog" aria-modal="true" aria-label="Add a project" onKeyDown={key}>
+      <section className="gh-palette" role="dialog" aria-modal="true" aria-label="Add a folder" onKeyDown={key}>
         <div className="gh-palette-line">{step==='menu'&&!onBack?<Icon name="search"/>:<button type="button" className="gh-ghost" aria-label="Back" disabled={!!busy} onClick={goBack}><Icon name="back"/></button>}
           <input ref={input} value={text} disabled={!!busy} placeholder={STEPS[step]} aria-label={STEPS[step]} spellCheck={false} onChange={event=>{setText(event.target.value);setAt(inFolder?-1:0);setError('');}}/>
           {['name','folder','destination'].includes(step)&&<button type="button" className="gh-button primary" disabled={!!busy||!text.trim()||tooBroad} onClick={finish}>{step==='name'?'Create':step==='destination'?'Clone':'Use folder'}</button>}</div>
@@ -516,7 +522,7 @@
       ['scope','Involvement','stack',[['all','All'],['mine','Authored'],['assigned','Assigned'],['mentioned','Mentioned']]],
       ['author','Author','person',null],['label','Labels','tag',null]]};
   const filterRows=(kind,seen,projects)=>[...FILTERS[kind].map(([key,label,icon,options])=>[key,label,icon,options||(key==='author'?[['','Anyone'],['@me','Me'],...seen.authors.map(name=>[name,name])]:[['','Any'],...seen.labels.map(name=>[name,name])])]),
-    ['repo','Project','stack',[['','All projects'],...projects.filter(entry=>entry.repo).map(entry=>[entry.repo,entry.name])]]];
+    ['repo','Repository','stack',[['','All repositories'],...projects.filter(entry=>entry.repo).map(entry=>[entry.repo,entry.name])]]];
   // Search words for the filters GitHub only takes as text.
   const filterWords=filters=>[filters.author&&'author:'+filters.author,filters.label&&'label:"'+filters.label.replace(/"/g,'')+'"'].filter(Boolean).join(' ');
   function FilterMenu({kind,filters,set,seen,projects,onClear}){
@@ -557,9 +563,9 @@
       <Popover name="Filters" align="end" width={232} panelClass="gh-pop-cascade" label={<><Icon name="filter" size={15}/><span>Filters</span>{changed>0&&<b className="gh-count">{changed}</b>}</>}>{()=><FilterMenu kind={kind} filters={filters} set={set} seen={seen} projects={projects} onClear={()=>setFilters({...ANY,repo:filters.repo,sort:filters.sort})}/>}</Popover>
       <Popover name="Views" align="start" width={270} label={<><Icon name="bookmark" size={14}/><span>Views</span><Icon name="down" size={13}/></>}>{close=><>{views.map(view=><Option key={view.name} label={view.name} onClick={()=>{setText(view.q||'');setFilters({...ANY,...view.filters});close();}} end={<button type="button" className="gh-ghost" aria-label={'Delete '+view.name} onClick={()=>setViews(views.filter(entry=>entry!==view))}><Icon name="cross" size={12}/></button>}/>)}
         {naming?<SaveView onSave={name=>{setViews([...views.filter(view=>view.name!==name),{name,q:text,filters}]);setNaming(false);}}/>:<Option icon="plus" label="Save current view…" hint="Keeps your search, filters and sort order on this device." onClick={()=>setNaming(true)}/>}</>}</Popover>
-      <Popover name="Projects" width={290} label={<><Icon name="plug" size={15}/><span>{project?project.name:'All'}</span></>}>{close=><><Option label="All projects" on={!project} onClick={()=>{set('repo','');close();}}/>
+      <Popover name="Repositories" width={290} label={<><Icon name="plug" size={15}/><span>{project?project.name:'All'}</span></>}>{close=><><Option label="All repositories" on={!project} onClick={()=>{set('repo','');close();}}/>
         {projects.map(entry=><Option key={entry.path} icon={entry.repo?'mark':'folder'} label={entry.name} hint={entry.error||entry.repo||'Not on GitHub yet'} title={entry.path} on={!!project&&project===entry} disabled={!entry.repo} onClick={()=>{set('repo',entry.repo);close();}} end={<button type="button" className="gh-ghost" aria-label={'Take '+entry.name+' off this list'} title="Take off this list. Its files stay." onClick={()=>onForget(entry)}><Icon name="cross" size={12}/></button>}/>)}
-        <hr/><Option icon="plus" label="Add project" onClick={()=>{close();onAdd();}}/></>}</Popover>
+        <hr/><Option icon="plus" label="Add folder" onClick={()=>{close();onAdd();}}/></>}</Popover>
       <button type="button" className="gh-tool gh-tool-icon" aria-label="Refresh" onClick={onRefresh}><Icon name="refresh" size={15} spin={loading}/></button></div>;
   }
   function Items({kind,selected,onSelect,revision,projects,onAdd,onForget}){
@@ -583,11 +589,11 @@
     const narrowed=query||FILTERS[kind].some(([key])=>(filters[key]||'')!==ANY[key])||repo;
     return <><Tools kind={kind} text={text} setText={setText} filters={{...ANY,...filters,repo}} setFilters={setFilters} projects={projects} seen={seen} loading={loading} onAdd={onAdd} onForget={onForget} onRefresh={()=>load()}/>
       <div className="gh-items">{error?<div className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={()=>load()}>Try again</button></div>
-        :!repos.length?<Empty icon={kind} title="Nothing on GitHub yet" text={'Publish a project to GitHub and its '+(kind==='pull'?'pull requests':'issues')+' appear here.'}/>
+        :!repos.length?<Empty icon={kind} title="Nothing on GitHub yet" text={'Publish a folder to GitHub and its '+(kind==='pull'?'pull requests':'issues')+' appear here.'}/>
         :!page?<Loading/>
-        :!items.length?<Empty icon={kind} title={narrowed?'Nothing under these filters':kind==='pull'?'No pull requests':'No issues'} text={narrowed?'Widen the filters or the search to see more.':kind==='pull'?'Open pull requests from your projects appear here.':'Open issues from your projects appear here.'}/>
+        :!items.length?<Empty icon={kind} title={narrowed?'Nothing under these filters':kind==='pull'?'No pull requests':'No issues'} text={narrowed?'Widen the filters or the search to see more.':kind==='pull'?'Open pull requests from your repositories appear here.':'Open issues from your repositories appear here.'}/>
         :<>{kind==='pull'?GROUPS.map(([id,label,icon])=>{const list=items.filter(item=>item.group===id);return list.length>0&&<section key={id} className="gh-group"><h2><Icon name={icon} size={13}/>{label}<span>{list.length}</span></h2><ul>{list.map(row)}</ul></section>;})
-          :<section className="gh-group"><h2><Icon name="mark" size={13}/>GitHub<span>github.com · {plural(repo?1:repos.length,'project')}</span></h2><ul>{items.map(row)}</ul></section>}
+          :<section className="gh-group"><h2><Icon name="mark" size={13}/>GitHub<span>github.com · {plural(repo?1:repos.length,'repository','repositories')}</span></h2><ul>{items.map(row)}</ul></section>}
           {page.next_cursor&&<button type="button" className="gh-more" disabled={loading} onClick={()=>load(page.next_cursor)}>{loading?'Loading…':'Show more of '+page.total}</button>}</>}</div></>;
   }
   const Empty=({icon,title,text,children})=><div className="gh-empty-page"><Icon name={icon} size={34}/><h2>{title}</h2><p>{text}</p>{children}</div>;
@@ -669,7 +675,7 @@
         {!compact&&data?.projects.length>0&&<button type="button" className="gh-ghost" aria-label={shown?'Hide '+noun:'Show '+noun} aria-pressed={shown} disabled={!target} title={target?'Toggle panel':'Select '+noun+' first'} onClick={()=>setPanel(!panel)}><window.VellumUI.AppIcon name="SidebarRight" size={17}/></button>}</header>}
       <div className="gh-columns" data-open={shown}>
         <div className="gh-list">{!data?(error?<p className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={load}>Try again</button></p>:<Loading/>)
-          :!data.projects.length?<Empty icon={kind} title="No projects yet" text={'Add a project, and the '+(kind==='pull'?'pull requests':'issues')+' from its repository appear here.'}><button type="button" className="gh-button primary" onClick={()=>setAdding(true)}><Icon name="plus" size={14}/>Add project</button></Empty>
+          :!data.projects.length?<Empty icon={kind} title="No repositories yet" text={'Add a folder, and the '+(kind==='pull'?'pull requests':'issues')+' from its repository appear here.'}><button type="button" className="gh-button primary" onClick={()=>setAdding(true)}><Icon name="plus" size={14}/>Add folder</button></Empty>
           :<Items key={kind} kind={kind} selected={shown?target:null} revision={revision} projects={data.projects} onSelect={choose} onAdd={()=>setAdding(true)} onForget={forget}/>}</div>
         {shown&&<div className="gh-pane">{target.changes?<Changes key={target.path} target={target} onBack={close}/>:<Detail key={kind+target.repo+target.number} target={target} host={host} onBack={close} onChanged={()=>setRevision(value=>value+1)}/>}</div>}
       </div>
@@ -694,7 +700,7 @@
       :target?(which==='diff'?<Changes key={target.path+target.uncommitted} target={target}/>:<Detail key={target.repo+target.number} target={target} host={host} onChanged={refreshPulls}/>)
       :!chatId?<Empty icon={which==='diff'?'file':'pull'} title="No chat open" text={'Open a chat to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
       :!card?<Loading/>
-      :!card.folder?<Empty icon="folder" title="No project" text={'This chat has no project. Choose one in its details to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
+      :!card.folder?<Empty icon="folder" title="No folder" text={'This chat has no folder. Choose one in its details to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
       :<Empty icon="pull" title="No pull request" text={'Nothing open for '+(card.branch||'this branch')+' yet. Use Commit, push & PR in this chat’s details.'}/>;
     return <section className="gh-page gh-compact gh-surface" aria-label={which==='diff'?'Diff':'Pull request'}>{body}</section>;
   }

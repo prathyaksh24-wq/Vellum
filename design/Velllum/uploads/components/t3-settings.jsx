@@ -185,8 +185,8 @@
         <Row title="Navigation entries" note="Choose which links appear in the sidebar. Settings always stays visible. Saved on this device." reset="Reset navigation entries to default" onReset={reset('navEntries')}>
           <CheckMenu label="Navigation entries" items={NAV_ENTRIES} value={prefs.navEntries||[]} onChange={list=>set({navEntries:list})}/>
         </Row>
-        {choose('projectGrouping','Project grouping','Group sidebar threads by the repository they work in, by folder, or not at all.',[['repository','By repository'],['folder','By folder'],['none','Don’t group']],200)}
-        {choose('projectOrder','Project order','Order of projects in the sidebar project picker and command palette.',[['recent','Last user message'],['created','Recently added'],['name','Name'],['manual','Manual']],200)}
+        {choose('projectGrouping','Sidebar grouping','Group sidebar threads by the repository they work in, by folder, or not at all.',[['repository','By repository'],['folder','By folder'],['none','Don’t group']],200)}
+        {choose('projectOrder','Folder order','Order of folders in the sidebar folder picker and command palette.',[['recent','Last user message'],['created','Recently added'],['name','Name'],['manual','Manual']],200)}
         {toggle('workingSection','Working section','Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you.')}
       </Section>
       <Section title="Confirmations" onReset={sectionReset(['confirmUnpin','confirmArchive','confirmDelete','confirmTerminalClose','quitShortcut'])}>
@@ -419,7 +419,7 @@
   function ScopeBar({project,projects=[],onProject,children}){
     const [prefs,set]=usePrefs();
     return <div className="t3s-scope"><span>Applying settings for</span>
-      <Select label="Applying settings for" value={projects.some(item=>item.path===project)?project:''} width={300} options={[{value:'',label:'All projects'},...projects.map(item=>({value:item.path,label:item.name,sub:item.path}))]} onChange={onProject}/>
+      <Select label="Applying settings for" value={projects.some(item=>item.path===project)?project:''} width={300} options={[{value:'',label:'All folders'},...projects.map(item=>({value:item.path,label:item.name,sub:item.path}))]} onChange={onProject}/>
       <span>across</span>
       <Select label="Across environments" value={prefs.environmentScope||''} width={200} options={ENVIRONMENTS} onChange={environmentScope=>set({environmentScope})}/>
       {children}</div>;
@@ -442,7 +442,7 @@
     return <div className="t3s-page">
       <Scope/>
       <Section title="Actions">
-        <Row title="Actions" note="Commands that run in this project’s checkout or its worktree, with optional shortcuts."><Button icon="plus" kind="small" disabled={actions.length>=8} onClick={()=>set({projectActions:[...actions,{name:'',command:''}]})}>Add action</Button></Row>
+        <Row title="Actions" note="Commands that run in this folder’s checkout or its worktree, with optional shortcuts."><Button icon="plus" kind="small" disabled={actions.length>=8} onClick={()=>set({projectActions:[...actions,{name:'',command:''}]})}>Add action</Button></Row>
         {!actions.length&&<div className="t3s-row t3s-plain">No actions configured.</div>}
         {actions.map((action,index)=><div className="t3s-row t3s-action" key={index}>
           <span className="t3s-item-icon"><Ic n="play" s={12}/></span>
@@ -451,12 +451,12 @@
           <button type="button" className="t3s-reset" aria-label="Remove this action" onClick={()=>set({projectActions:actions.filter((_,i)=>i!==index)})}><Ic n="x" s={13}/></button>
         </div>)}
       </Section>
-      <section className="t3s-section" aria-label="Projects">
-        <p className="t3s-section-note t3s-lead">Choose a project to manage its name, icon, checkouts and actions.</p>
+      <section className="t3s-section" aria-label="Folders">
+        <p className="t3s-section-note t3s-lead">Choose a folder to manage its name, icon, checkouts and actions.</p>
         <div className="t3s-card">
-          {!data&&!error&&<div className="t3s-row t3s-plain">Loading projects…</div>}
-          {error&&<div className="t3s-row t3s-plain">Projects could not be loaded. {error}</div>}
-          {data&&!projects.length&&<div className="t3s-row t3s-plain">No projects yet. Add one from the sidebar.</div>}
+          {!data&&!error&&<div className="t3s-row t3s-plain">Loading folders…</div>}
+          {error&&<div className="t3s-row t3s-plain">Folders could not be loaded. {error}</div>}
+          {data&&!projects.length&&<div className="t3s-row t3s-plain">No folders yet. Add one from the sidebar.</div>}
           {projects.map(project=>{const pinned=pins.includes(project.path);return <div className="t3s-row t3s-item t3s-project" key={project.path}>
             <span className="t3s-glyph"><Ic n={project.repo?'git':'folder'} s={15}/></span>
             <div className="t3s-row-t"><b>{project.name}</b><p className="t3s-clip">{project.path}</p></div>
@@ -469,7 +469,7 @@
 
   // ---- Source control & issues ----
   const HOSTS=[
-    {id:'github',name:'GitHub',tile:['GH','#24292f'],note:'Pull requests, issues, and branches for your projects.',ready:true},
+    {id:'github',name:'GitHub',tile:['GH','#24292f'],note:'Pull requests, issues, and branches for your repositories.',ready:true},
     {id:'gitlab',name:'GitLab',tile:['GL','#e24329'],note:'Not available on this computer: install the GitLab command-line tool (glab), then run glab auth login.'},
     {id:'bitbucket',name:'Bitbucket',tile:['B','#2684ff'],note:'Available. Add a Bitbucket token to list pull requests.',badge:'Not authenticated'},
     {id:'azure',name:'Azure DevOps',tile:['A','#0078d4'],note:'Not available on this computer: install the Azure command-line tools (az), then add the azure-devops extension.'},
@@ -483,7 +483,7 @@
     return <div className="t3s-page">
       <Scope/>
       <Section title="Repositories">
-        {toggle('autoPull','Automatically pull','Keeps the default branch current when the checkout has no local changes or commits. Projects can override it.')}
+        {toggle('autoPull','Automatically pull','Keeps the default branch current when the checkout has no local changes or commits. Folders can override it.')}
         {toggle('removeCredits','Remove agent credits when merging','Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge.')}
         {choose('mergeMethod','Default merge method','Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.',[['last','Last selected'],['squash','Squash and merge'],['merge','Create a merge commit'],['rebase','Rebase and merge']],200)}
       </Section>
@@ -502,7 +502,7 @@
           <div className="t3s-row-c"><span className="t3s-chev down"><window.VellumUI.AppIcon name="ChevronDown" size={13}/></span></div></div>)}
       </Section>
       <Section title="Commits & pull requests">
-        {choose('prTemplates','Commit and pull request writing','Commit messages and pull request titles and descriptions match each project’s history.',[[true,'Repository conventions'],[false,'Plain defaults']],220)}
+        {choose('prTemplates','Commit and pull request writing','Commit messages and pull request titles and descriptions match each repository’s history.',[[true,'Repository conventions'],[false,'Plain defaults']],220)}
         {toggle('reviewGuides','Review guides (beta)','Add a Guide tab to pull requests. An agent explains the changes and points out decisions that need review.')}
         {prefs.reviewGuides&&<Row stack title="Review guide instructions" note="What to show first, dwell on, or skip. The guide’s format stays the same." reset="Reset review guide instructions to default" onReset={reset('reviewInstructions')}>
           <Input area label="Review guide instructions" value={prefs.reviewInstructions} maxLength={600} placeholder="Show service interfaces before implementations. Skip test files unless they change behavior." onSave={reviewInstructions=>set({reviewInstructions})}/>

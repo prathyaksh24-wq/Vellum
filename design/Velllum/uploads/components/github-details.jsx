@@ -80,7 +80,7 @@
     const old=card.scripts[at],[name,setName]=useState(old?.name||''),[command,setCommand]=useState(old?.command||''),[busy,setBusy]=useState(false),[error,setError]=useState('');
     const save=async scripts=>{setBusy(true);try{await run('github.scripts.save',{path:card.home,scripts},'scripts');onDone();}catch(failure){setError(problem(failure));setBusy(false);}};
     const next={name:name.trim(),command:command.trim()};
-    return <Dialog label={old?'Edit project script':'Add project script'} onClose={onClose} busy={busy}><form onSubmit={event=>{event.preventDefault();save(old?card.scripts.map((entry,index)=>index===at?next:entry):[...card.scripts,next]);}}>
+    return <Dialog label={old?'Edit folder script':'Add folder script'} onClose={onClose} busy={busy}><form onSubmit={event=>{event.preventDefault();save(old?card.scripts.map((entry,index)=>index===at?next:entry):[...card.scripts,next]);}}>
       <p className="gh-quiet">A command for {card.name} that you can run from here.</p>
       <label className="gh-field">Name<input value={name} maxLength={60} placeholder="Dev server" onChange={event=>setName(event.target.value)}/></label>
       <label className="gh-field">Command<input value={command} maxLength={1000} placeholder="npm run dev" className="gh-mono" spellCheck={false} onChange={event=>setCommand(event.target.value)}/></label>
@@ -137,7 +137,7 @@
     };
     const choose=path=>act('attach',{path,main:true});
     const open=which=>{setApp(which);try{localStorage.setItem('vellum-github-open-in',which);}catch{}attempt(()=>run('github.folder.open',{path:card.folder,app:which}).then(()=>({})));};
-    const projectMenu=close=><>{(projects?.projects||[]).filter(entry=>!entry.error).map(entry=><Option key={entry.path} icon="folder" label={entry.name} hint={entry.repo||entry.path} title={entry.path} on={card?.home===entry.path} onClick={()=>{close();choose(entry.path);}}/>)}{projects?.projects.length>0&&<hr/>}<Option icon="plus" label="Add project" onClick={()=>{close();setAdding(true);}}/></>;
+    const projectMenu=close=><>{(projects?.projects||[]).filter(entry=>!entry.error).map(entry=><Option key={entry.path} icon="folder" label={entry.name} hint={entry.repo||entry.path} title={entry.path} on={card?.home===entry.path} onClick={()=>{close();choose(entry.path);}}/>)}{projects?.projects.length>0&&<hr/>}<Option icon="plus" label="Add folder" onClick={()=>{close();setAdding(true);}}/></>;
     const busy=!!working,git=card?.folder?gitSteps(card):null,editors=card?.editors||[],editor=editors.find(entry=>entry.id===app)||editors[0];
     const tone=card?.pull?stateOf({...card.pull,kind:'pull'}):null;
     return <section className="gh-card" aria-label="Chat details" aria-busy={busy}>{asking}{adding&&<AddProject host={host} onClose={path=>{setAdding(false);if(path)choose(path);}}/>}
@@ -146,13 +146,13 @@
       {dialog?.what==='script'&&<ScriptDialog card={card} at={dialog.at} run={run} onClose={()=>setDialog(null)} onDone={()=>done()}/>}
       <div className="gh-card-row gh-card-top"><Icon name="laptop"/><span title={card?.folder||''}>{card?.machine||projects?.machine||'This computer'}</span>
         <button type="button" className="gh-ghost" aria-label={pinned?'Unpin details':'Pin details'} aria-pressed={pinned} title={pinned?'Unpin':'Keep open'} onClick={onPin}><window.VellumUI.AppIcon name="Pin" size={15}/></button>
-        {card?.folder&&<Popover name="Change project" className="gh-ghost" width={270} title={card.name} label={<Icon name="folder"/>}>{projectMenu}</Popover>}</div>
-      {!card?!error&&<div className="gh-card-wait" role="status" aria-label="Reading the project"><i/><i/><i/></div>:!card.folder?<Popover name="Choose a project" className="gh-card-row" align="start" width={270} label={<><Icon name="folder"/><span>Choose a project</span><Icon name="down" size={13}/></>}>{projectMenu}</Popover>
+        {card?.folder&&<Popover name="Change folder" className="gh-ghost" width={270} title={card.name} label={<Icon name="folder"/>}>{projectMenu}</Popover>}</div>
+      {!card?!error&&<div className="gh-card-wait" role="status" aria-label="Reading the folder"><i/><i/><i/></div>:!card.folder?<Popover name="Choose a folder" className="gh-card-row" align="start" width={270} label={<><Icon name="folder"/><span>Choose a folder</span><Icon name="down" size={13}/></>}>{projectMenu}</Popover>
       :<>
         <div className="gh-card-pair"><button type="button" className="gh-card-row" onClick={()=>open(editor.id)}><Icon name="out"/><span>Open in {editor.name}</span></button>
           <Popover name="Open in" className="gh-card-more" width={200} label={<Icon name="down" size={13}/>}>{close=>editors.map(entry=><Option key={entry.id} label={entry.name} on={entry===editor} onClick={()=>{close();open(entry.id);}}/>)}</Popover></div>
         {card.scripts.map((script,index)=><div className="gh-card-pair" key={index}><button type="button" className="gh-card-row" title={script.command} onClick={()=>{if(!pinned)onClose();host.runScript({...script,cwd:card.folder});}}><Icon name="play"/><span>{script.name}</span></button><button type="button" className="gh-card-more" aria-label={'Edit '+script.name} onClick={()=>setDialog({what:'script',at:index})}><Icon name="pencil" size={13}/></button></div>)}
-        <button type="button" className="gh-card-row" onClick={()=>setDialog({what:'script',at:-1})}><Icon name="plus"/><span>Add project script</span></button>
+        <button type="button" className="gh-card-row" onClick={()=>setDialog({what:'script',at:-1})}><Icon name="plus"/><span>Add folder script</span></button>
         <hr/>
         <Popover name="Branch" className="gh-card-row" align="end" width={284} title={card.folder} disabled={busy} label={<><Icon name="branch"/><span>{card.branch||'No branch'}</span><Icon name="down" size={13}/></>}>{close=><BranchMenu card={card} act={act} host={host} close={close}/>}</Popover>
         {tone&&<button type="button" className="gh-card-row" title={card.pull.title} onClick={()=>onOpen({kind:'pull',repo:card.pull.repo,number:card.pull.number})}><Icon name={tone[0]} className={'gh-'+tone[2]}/><span>#{card.pull.number} {card.pull.title}</span></button>}
@@ -169,13 +169,13 @@
     const {data}=useProjects(),[skipped,setSkipped]=useState(()=>sessionStorage.getItem('vellum-start-without')==='1'),[forced,setForced]=useState(()=>sessionStorage.getItem('vellum-show-start')==='1');
     if(!(forced&&allow)&&(!empty||skipped||!data||data.projects.length))return children;
     const skip=()=>{try{sessionStorage.setItem('vellum-start-without','1');sessionStorage.removeItem('vellum-show-start');}catch{}setSkipped(true);setForced(false);};
-    return <div className="gh-empty-start"><h1>What should we work on?</h1><p>Add a project, or start without one.</p>
-      <div className="gh-empty-start-actions"><button type="button" className="gh-empty-primary" onClick={()=>{try{sessionStorage.removeItem('vellum-show-start');}catch{}setForced(false);window.dispatchEvent(new Event('vellum:add-project'));}}><Icon name="plus" size={15}/>Add project</button>
-        <button type="button" className="gh-empty-secondary" onClick={skip}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.6" strokeDasharray="2.2 1.8"/></svg>Start without a project</button></div></div>;
+    return <div className="gh-empty-start"><h1>What should we work on?</h1><p>Add a folder, or start without one.</p>
+      <div className="gh-empty-start-actions"><button type="button" className="gh-empty-primary" onClick={()=>{try{sessionStorage.removeItem('vellum-show-start');}catch{}setForced(false);window.dispatchEvent(new Event('vellum:add-project'));}}><Icon name="plus" size={15}/>Add folder</button>
+        <button type="button" className="gh-empty-secondary" onClick={skip}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.6" strokeDasharray="2.2 1.8"/></svg>Start without a folder</button></div></div>;
   }
     // ---- a new chat in a project (T3 Code's new thread) ----
   function NewThreadHero({folder,onLeave}){
-    return <div className="gh-hero"><h1>What should we build in <b>{folder.name}</b>?</h1><button type="button" className="gh-hero-skip" onClick={onLeave}>or start without a project</button></div>;
+    return <div className="gh-hero"><h1>What should we build in <b>{folder.name}</b>?</h1><button type="button" className="gh-hero-skip" onClick={onLeave}>or start without a folder</button></div>;
   }
   // Under the composer: where the chat will work, and on which branch. It spans the composer's width.
   // checkout: 'current', or 'worktree' / 'worktree:<base branch>' for a new worktree.
@@ -195,13 +195,36 @@
     const branchLabel=worktree?(base?'From '+base:'New branch'):project?.branch||'No branch';
     return <div className="gh-newbar" ref={bar}>
       <Popover name="Where this chat works" className="gh-newbar-item" align="start" width={280} label={<><Icon name={worktree?'branch':'folder'} size={14}/><span>{worktree?'New worktree':'Current checkout'}</span><Icon name="down" size={12}/></>}>{close=><>
-        <Option icon="folder" label="Current checkout" hint="Work in the project's own folder." on={!worktree} onClick={()=>{onCheckout('current');close();}}/>
+        <Option icon="folder" label="Current checkout" hint="Work in the folder's own checkout." on={!worktree} onClick={()=>{onCheckout('current');close();}}/>
         <Option icon="branch" label="New worktree" hint="A separate folder and branch, so your checkout is left alone." on={worktree} onClick={()=>{onCheckout('worktree');close();}}/></>}</Popover>
       <span className="gh-grow"/>
       {problemText&&<span className="gh-newbar-problem" role="alert" title={problemText}>{problemText}</span>}
-      <Popover name="Branch" className="gh-newbar-item gh-newbar-branch" align="end" width={284} title={worktree?'The branch the new worktree starts from':'Switch the project to another branch'} label={<><Icon name="branch" size={14}/><span>{branchLabel}</span><Icon name="down" size={12}/></>}>{close=><BranchPicker path={folder.path} current={worktree?base:project?.branch||''} worktree={worktree} onPick={(branch,create)=>{close();switchTo(branch,create);}}/>}</Popover>
+      <Popover name="Branch" className="gh-newbar-item gh-newbar-branch" align="end" width={284} title={worktree?'The branch the new worktree starts from':'Switch the folder to another branch'} label={<><Icon name="branch" size={14}/><span>{branchLabel}</span><Icon name="down" size={12}/></>}>{close=><BranchPicker path={folder.path} current={worktree?base:project?.branch||''} worktree={worktree} onPick={(branch,create)=>{close();switchTo(branch,create);}}/>}</Popover>
       {dialog}
     </div>;
+  }
+  // The new-chat bar's checkout and branch buttons (ADR 0012: one control per choice), for a repository folder:
+  // where the chat works (its folder's checkout or a new worktree) and its branch. On the folder's own checkout, picking a
+  // branch switches the folder to it, after the user confirms; for a new worktree it is the branch the worktree starts from.
+  function CheckoutControls({folder,checkout,onCheckout,className='cc-bar-btn'}){
+    const {data}=useProjects(),{run,dialog}=useActions(),[problemText,setProblem]=useState('');
+    const project=folder?.path?data?.projects.find(entry=>!entry.error&&entry.path.toLowerCase()===folder.path.toLowerCase()):null;
+    if(!project)return null;
+    const worktree=checkout.startsWith('worktree'),base=worktree?checkout.slice(9):'';
+    const switchTo=async(branch,create=false)=>{
+      setProblem('');
+      if(worktree)return onCheckout(branch?'worktree:'+branch:'worktree');
+      try{if(await run('github.branch.switch',{path:project.path,branch,create},'switch'))window.dispatchEvent(new Event('vellum:folders-changed'));}
+      catch(failure){setProblem(problem(failure));}
+    };
+    return <>
+      <Popover name="Where this chat works" className={className} align="start" width={280} label={<><Icon name={worktree?'branch':'folder'} size={14}/><span>{worktree?'New worktree':'Current checkout'}</span><Icon name="down" size={12}/></>}>{close=><>
+        <Option icon="folder" label="Current checkout" hint="Work in the folder itself." on={!worktree} onClick={()=>{onCheckout('current');close();}}/>
+        <Option icon="branch" label="New worktree" hint="Its own folder and branch, so your checkout is left alone." on={worktree} onClick={()=>{onCheckout('worktree');close();}}/></>}</Popover>
+      <Popover name="Branch" className={className} align="start" width={284} title={worktree?'The branch the new worktree starts from':'Switch the folder to another branch'} label={<><Icon name="branch" size={14}/><span>{worktree?(base?'From '+base:'From default branch'):project.branch||'No branch'}</span><Icon name="down" size={12}/></>}>{close=><BranchPicker path={project.path} current={worktree?base:project.branch||''} worktree={worktree} onPick={(branch,create)=>{close();switchTo(branch,create);}}/>}</Popover>
+      {problemText&&<span className="gh-newbar-problem" role="alert" title={problemText}>{problemText}</span>}
+      {dialog}
+    </>;
   }
   function BranchPicker({path,current,worktree,onPick}){
     const [data,setData]=useState(null),[error,setError]=useState(''),[text,setText]=useState('');
@@ -238,7 +261,7 @@
     // A chat in a plain (non-git) folder shows that folder's name, as the sidebar's Folders section does.
     const card=useChatCard(chatId),folderName=chatId?(card?.folder?card.name:card?'':null):draft?.name,name=folderName||(chatId&&card?(projectName||plainFolder):folderName);
     if(name===null||(chatId&&!card))return null;
-    return <><button type="button" className="gh-crumb" title={name?'Project: '+name:'This chat has no project'} onClick={!folderName&&projectName&&onOpenProject?onOpenProject:onOpen} disabled={!chatId}><Icon name={name?'folder':'none'} size={14}/><span>{name||'No project'}</span></button><span className="gh-crumb-slash" aria-hidden="true">/</span></>;
+    return <><button type="button" className="gh-crumb" title={folderName?'Folder: '+name:name?'Project: '+name:'This chat has no folder'} onClick={!folderName&&projectName&&onOpenProject?onOpenProject:onOpen} disabled={!chatId}><Icon name={name?'folder':'none'} size={14}/><span>{name||'No folder'}</span></button><span className="gh-crumb-slash" aria-hidden="true">/</span></>;
   }
   // ---- Resume after usage limits (T3 Code): a reply a usage limit stopped runs again once the limit resets ----
   const limitHit=message=>message?.role==='assistant'&&message.responseStatus==='error'&&/usage limit|plan_exhausted/i.test(String(message.error||'')+' '+String(message.text||''));
@@ -405,12 +428,12 @@
     const toggle=(key,label)=><SetSwitch on={prefs[key]} label={label} onChange={on=>set({[key]:on})}/>;
     return <div className="t3s-page thread-settings">
       <window.VellumUI.T3Set.ScopeBar project={prefs.scope} projects={projects} onProject={value=>set({scope:value})}>
-        {scope&&<p>Overrides for {scope.name}. Anything you leave alone follows All projects.</p>}
+        {scope&&<p>Overrides for {scope.name}. Anything you leave alone follows All folders.</p>}
       </window.VellumUI.T3Set.ScopeBar>
-      <SetSection title="New projects" onReset={resetSection(['baseDirectory','hostFolders'])}>
-        <SetRow title="Add project base directory" note={(data?.new_root?'Leave empty to use '+data.new_root:'Leave empty to use Vellum Projects in Documents')+' when Add project makes or clones a project.'}
-          reset="Reset add project base directory" onReset={prefs.baseDirectory?()=>set({baseDirectory:''}):null}>
-          <input className="t3s-input" value={folder} placeholder={data?.new_root||'Folder on this computer'} aria-label="Add project base directory" spellCheck={false} onChange={event=>setFolder(event.target.value)} onBlur={()=>set({baseDirectory:folder.trim()})} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>
+      <SetSection title="New folders" onReset={resetSection(['baseDirectory','hostFolders'])}>
+        <SetRow title="Base directory for new folders" note={(data?.new_root?'Leave empty to use '+data.new_root:'Leave empty to use Vellum Projects in Documents')+' when Add folder makes or clones one.'}
+          reset="Reset base directory for new folders" onReset={prefs.baseDirectory?()=>set({baseDirectory:''}):null}>
+          <input className="t3s-input" value={folder} placeholder={data?.new_root||'Folder on this computer'} aria-label="Base directory for new folders" spellCheck={false} onChange={event=>setFolder(event.target.value)} onBlur={()=>set({baseDirectory:folder.trim()})} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>
         </SetRow>
         <SetRow title="Clone into host folders" note="Clones go to github.com/owner/repo under the folder above, like ghq.">{toggle('hostFolders','Clone into host folders')}</SetRow>
       </SetSection>
@@ -426,7 +449,7 @@
         <SetRow title="Permissions" note={approvalError||'Whether threads ask before running commands on this computer.'}>
           <SetSelect label="Permissions" value={approval} width={220} options={APPROVALS} onChange={chooseApproval}/>
         </SetRow>
-        <SetRow title="Workspace" note="Where new threads in a project start. You can change it under the message box before sending.">
+        <SetRow title="Workspace" note="Where new threads in a folder start. You can change it under the message box before sending.">
           <SetSelect label="Workspace" value={prefs.checkout} width={200} options={[{value:'current',label:'Current checkout'},{value:'worktree',label:'New worktree'}]} onChange={value=>set({checkout:value})}/>
         </SetRow>
         {prefs.checkout==='worktree'&&<SetRow title="New worktrees start from remote" note="Start from the latest commit of the base branch on its remote, so new work doesn't begin from a stale local branch.">
@@ -479,5 +502,5 @@
     const snoozes=useSnoozes();
     return new Set(chats.filter(chat=>chat.id!==activeId&&(chat.id in snoozes||window.VellumUI.settledChat(chat,prefs,pulls[chat.thread_id]||pulls[chat.id]))).map(chat=>chat.id));
   }
-  window.VellumUI=Object.assign(window.VellumUI||{},{SnoozeItems,snoozeChat,unsnoozeChat,modelForNewThread,EmptyStart,ThreadSettings,LimitResumeNote,useLimitResume,SettledChats,useSettled,ThreadCrumb,NewThreadHero,NewThreadBar,NewThreadButton,startThreadIn,ChatDetails,gitSteps,useChatCard,loadChatCard:loadCard,chatCard:id=>cards.get(id)||null});
+  window.VellumUI=Object.assign(window.VellumUI||{},{SnoozeItems,snoozeChat,unsnoozeChat,modelForNewThread,EmptyStart,ThreadSettings,LimitResumeNote,useLimitResume,SettledChats,useSettled,ThreadCrumb,NewThreadHero,NewThreadBar,CheckoutControls,NewThreadButton,startThreadIn,ChatDetails,gitSteps,useChatCard,loadChatCard:loadCard,chatCard:id=>cards.get(id)||null});
 })();
