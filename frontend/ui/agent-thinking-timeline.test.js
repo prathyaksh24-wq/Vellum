@@ -198,3 +198,20 @@ test('a message sent mid-reply shows where it joined, and the work on each side 
   expect([...host.querySelectorAll('.agent-worked-heading')].map(node=>node.textContent)).toEqual(['Worked for 40s','Continued for 20s']);
   expect([...host.querySelectorAll('.agent-response-content')].map(node=>node.textContent)).toEqual(['It is by David.']);
 });
+
+test('the final answer stays outside Continued when later work or empty text follows it',async()=>{
+  const first='Looking at the repo.';
+  const answer='It is by David.';
+  const msg={...reply,text:first+'Checked it.'+answer,streaming:true,responseStatus:'done',
+    trace:{startedAt:Date.parse(at(0)),completedAt:Date.parse(at(60)),status:'done'},
+    steers:[{id:'s1',text:"it's by david ondrej",textOffset:first.length,at:at(40)}],
+    activity:[
+      {...reply.activity[1],id:'a',textOffset:first.length,at:at(10)},
+      {...reply.activity[1],id:'b',name:'Read',textOffset:first.length+'Checked it.'.length,at:at(45)},
+      {...reply.activity[1],id:'c',name:'Read',textOffset:first.length+'Checked it.'.length+answer.length,at:at(50)},
+    ]};
+  await show(msg);
+  expect([...host.querySelectorAll('.agent-worked-heading')].map(node=>node.textContent)).toEqual(['Worked for 40s','Continued for 20s']);
+  expect([...host.querySelectorAll('.agent-response-content')].map(node=>node.textContent)).toEqual([answer]);
+  expect(host.querySelector('.agent-response-content').closest('.agent-worked')).toBeNull();
+});

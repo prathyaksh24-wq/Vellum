@@ -55,6 +55,17 @@ test('repeated searches and started threads say what each one was',()=>{
   expect(label('some_tool',{title:'Weekly notes'})).toBe('Used Some Tool · Weekly notes');
 });
 
+test('opening a finished thread does not keep the leftover browser preview',()=>{
+  load('browser-float.js');
+  const visible=window.VellumUI.browserFloatVisible;
+  expect(visible({float:true,here:true,running:true,panelVisible:false,live:false,personHidPanel:false})).toBe(false);
+  expect(visible({float:true,here:true,running:true,panelVisible:false,live:true,personHidPanel:false})).toBe(true);
+  expect(visible({float:true,here:true,running:true,panelVisible:false,live:false,personHidPanel:true})).toBe(true);
+  const html=readFileSync(resolve(dirname(fileURLToPath(import.meta.url)),'../../design/Velllum/uploads/Vellum Default Re-designed.html'),'utf8');
+  expect(html).toContain('browserFloatVisible');
+  expect(html).toContain('if (before !== activeChatId) setBrowserFloat(false);');
+});
+
 test('the floating preview sits beside the input box, or above it when the column is narrow',()=>{
   load('browser-float.js');
   const frame=window.VellumUI.browserFloatFrame;

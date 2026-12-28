@@ -221,7 +221,13 @@
     }
     function delta(value) {
       if (!value) return;
-      text += value; emitTrace('answering');
+      // Some free OpenRouter models resend the whole answer so far on every
+      // chunk. Treat that as a snapshot, not another increment, or the reply
+      // grows in a loop until the turn finally stops.
+      if (text && value.startsWith(text)) text = value;
+      else if (text && text.startsWith(value)) return;
+      else text += value;
+      emitTrace('answering');
       if (handlers.delta) handlers.delta(text, value);
     }
     function settle(status, message) {

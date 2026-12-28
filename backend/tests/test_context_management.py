@@ -166,18 +166,67 @@ def test_manual_compaction_persists_and_reopens_without_model_call(tmp_path, mon
     asyncio.run(run())
 
 
+def test_manual_compaction_finishes_pending_tidy_up(tmp_path, monkeypatch):
+    from agent.graph import agent as graph
+    from agent.llm import context
+    from langchain_core.tools import StructuredTool
+    from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+    import aiosqlite
+    entry = SimpleNamespace(id='ollama/test', context=32768, tool_calling_compatibility='compatible', provider='cloud')
+    monkeypatch.setattr(graph, 'get_provider_registry', lambda: SimpleNamespace(resolve=lambda _: entry, current_model=lambda: entry))
+    monkeypatch.setattr(context, 'context_budget', lambda *a, **kw: policy(32768))
+    monkeypatch.setattr(graph, 'vellum_prompt', lambda state, config, **kw: [SystemMessage(content='rules'), *state['messages']])
+    class NoInference:
+        max_tokens = 512
+        reasoning_mode = None
+        def invoke(self, *args): raise AssertionError('manual compaction must not run agent inference')
+        def bind_tools(self, tools): return self
+    async def run():
+        conn = await aiosqlite.connect(tmp_path / 'checkpoint.db')
+        saver = AsyncSqliteSaver(conn)
+        tools = [StructuredTool.from_function(lambda: 'ok', name='noop', description='No-op')]
+        runtime = graph._build_agent_runtime(llm=NoInference(), tools=tools, checkpointer=saver, runtime_model='ollama/test')
+        lazy = graph.LazyAgent()
+        lazy._async_agents[('ollama/test', None)] = runtime
+        config = {'configurable': {'thread_id': 'tidy'}}
+        await runtime.aupdate_state(config, {'messages': history(7)[1:]}, as_node='final_answer')
+        pending = await runtime.aget_state(config)
+        assert pending.next == ('tidy_up',)
+        result = await lazy.acompact(config, model='ollama/test', focus='ORBIT')
+        assert result['compacted']
+        state = await runtime.aget_state(config)
+        assert not state.next
+        await conn.close()
+    asyncio.run(run())
+
+
+def test_stream_increment_treats_cumulative_snapshots_as_replacements():
+    from agent.api import _stream_increment
+    held, piece = _stream_increment('', 'Hello')
+    assert (held, piece) == ('Hello', 'Hello')
+    held, piece = _stream_increment(held, 'Hello there')
+    assert (held, piece) == ('Hello there', ' there')
+    held, piece = _stream_increment(held, 'Hello there')
+    assert (held, piece) == ('Hello there', '')
+    held, piece = _stream_increment(held, '!')
+    assert (held, piece) == ('Hello there!', '!')
+
+
 def test_manual_command_stream_exposes_receipt_not_internal_summary(monkeypatch):
     from agent import api
     from test_api import _parse_sse
     async def compact(*args):
-        return 'Compacted working context.', {'compacted': True, 'estimated_input_tokens': 2000}
+        return 'Compacted working context.', {'compacted': True, 'estimated_input_tokens': 2000,
+            'context_window': 32768, 'input_limit': 27000, 'output_reserved': 3400, 'safety_margin': 1600, 'layers': {}}
     monkeypatch.setattr(api, '_compact_conversation', compact)
     async def run():
         return ''.join([e async for e in api._compact_conversation_stream(api.ChatRequest(message='/compact'), 'current')])
     events = _parse_sse(asyncio.run(run()))
     completed = [data for name, data in events if name == 'response.completed'][0]
     assert completed['response']['output_text'] == 'Compacted working context.'
-    assert any(name == 'agent.activity' and data['activity']['type'] == 'context_compacted' for name, data in events)
+    compacted = [data['activity'] for name, data in events if name == 'agent.activity' and data['activity']['type'] == 'context_compacted']
+    assert compacted and compacted[0]['metadata']['context']['used'] == 2000
+    assert compacted[0]['metadata']['context']['window'] == 32768
 
 
 def test_existing_checkpoint_does_not_reparse_the_full_canonical_archive(monkeypatch):
