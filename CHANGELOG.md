@@ -6,6 +6,7 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 
 ## [Unreleased]
 
+- Fixed: with the side panel open, Toggle chat details opened over the side panel. The chat details dropdown now stays in the chat column, as in ChatGPT.
 - Fixed: a finished reply stayed inside “Continued for …” or “Worked for …”; some free OpenRouter models resent the whole answer on every chunk and the reply looped; `/compact` refused a chat whose last reply had only leftover end-of-turn cleanup; the context meter reused an older fill against a smaller model window and stayed at 100%; switching chats carried or dropped the unsent draft; opening a finished thread that had used the browser showed the corner preview again.
 - The main chat sidebar no longer shows a bright scrollbar; the chat and project list still scrolls normally.
 - The Diff tab works like T3 Code's: pick Latest turn or any earlier turn to see what that reply changed, even in a chat with no project or after the work was committed and pushed, or pick Uncommitted changes or Commits (each commit's own diff) for a chat's folder. Codex replies made before this, or any Vellum missed, are read from Codex's own log of the chat, so an earlier chat's turns show too.

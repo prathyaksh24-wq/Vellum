@@ -81,6 +81,7 @@
 .workspace-new-tab{position:relative}.workspace-tab-count{position:absolute;inset:8px 0 auto;text-align:center;font-size:8px;line-height:12px;font-weight:600;pointer-events:none}
 .workspace-task-summary{width:300px;flex:0 0 300px;max-width:calc(100% - 16px);max-height:calc(100% - 16px);border:0;border-radius:14px;background:var(--menu-solid,var(--bg));box-shadow:0 12px 32px #0003;overflow:hidden;isolation:isolate}
 .workspace-task-summary[data-mode=overlay]{position:absolute;inset:44px 8px auto auto;max-height:calc(100% - 52px)}
+.workspace-content[data-panel-open=true][data-layout=split]:has(.workspace-split[data-split-mode=split])>.workspace-panels>.workspace-task-summary[data-mode=overlay]{inset:44px calc(100% - var(--workspace-chat-width,50%) + 8px) auto auto;max-width:min(300px,calc(var(--workspace-chat-width,50%) - 16px))}
 .workspace-task-summary[data-mode=shift],.workspace-task-summary[data-mode=gutter]{position:relative;inset:auto;margin:8px 8px 8px 0;max-height:calc(100% - 16px);box-shadow:none;border:1px solid var(--line)}
 .workspace-task-summary .workspace-details-heading{min-height:42px;padding:0 10px;border:0;flex-shrink:0}
 .workspace-task-summary .workspace-details-heading .tbtn{width:28px;height:28px;padding:0}

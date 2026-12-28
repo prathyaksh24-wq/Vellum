@@ -10,6 +10,10 @@
 
 - date: 2026-12-28
   area: chat
+  summary: "With the side panel open, Toggle chat details opens in the chat column instead of covering the side panel."
+  where: Chat header > Toggle chat details, while a workspace side panel is open
+- date: 2026-12-28
+  area: chat
   summary: "Chat replies keep the final answer outside Worked for and Continued for. The context meter no longer shows a stale fill after a model switch or compact. Each chat keeps its own unsent draft. Opening a finished thread no longer brings back the leftover browser preview."
   where: Chat thread, composer, context meter, browser preview
 - date: 2026-12-13

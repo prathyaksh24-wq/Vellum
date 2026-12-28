@@ -3,7 +3,10 @@ import {createRoot} from 'react-dom/client';
 import {createPortal} from 'react-dom';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {dirname,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {afterEach,expect,test,vi} from 'vitest';
+const here=dirname(fileURLToPath(import.meta.url));
 const require=createRequire(import.meta.url),original=globalThis.Uint8Array;
 function load(file){let code;try{globalThis.Uint8Array=new TextEncoder().encode('').constructor;code=createRequire(require.resolve('vite'))('esbuild').transformSync(readFileSync('../design/Velllum/uploads/components/'+file,'utf8'),{loader:'jsx'}).code;}finally{globalThis.Uint8Array=original;}Function('React','ReactDOM',code)(React,{createPortal});}
 let root,host;
@@ -74,4 +77,9 @@ test('side-chat draft renders the real input immediately and keeps its view iden
   await act(async()=>root.render(React.createElement(window.VellumUI.WorkspaceContent,{...properties,items:[{...item,reference_id:'saved'}],chats:[{id:'saved',temporary_side_chat:true,messages:[]}]})));
   expect(host.querySelector('[aria-label="Side chat input"]')).toBe(input);
   expect(input.value).toBe('Keep my draft');
+});
+
+test('chat details overlay stays in the chat column when the side panel is open',()=>{
+  const css=readFileSync(resolve(here,'../../design/Velllum/uploads/components/workspace-views.css'),'utf8');
+  expect(css).toContain('.workspace-content[data-panel-open=true][data-layout=split]:has(.workspace-split[data-split-mode=split])>.workspace-panels>.workspace-task-summary[data-mode=overlay]{inset:44px calc(100% - var(--workspace-chat-width,50%) + 8px) auto auto;max-width:min(300px,calc(var(--workspace-chat-width,50%) - 16px))}');
 });
