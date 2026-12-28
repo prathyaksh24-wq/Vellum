@@ -106,6 +106,18 @@ describe("Vellum default redesigned frontend", () => {
     expect(html).toContain('<script src="api/runtimes.js"></script>');
   });
 
+  test('rail search opens the command palette and the sidebar tray has no second Search row', () => {
+    expect(html).toContain("const openCommands = () => setCommandScope('all')");
+    expect(html).toContain('onSearch={openCommands}');
+    expect(html).not.toContain("{id:'search', label:'Search'");
+    expect(html).toContain(".filter(source=>source.value!=='openai')");
+    expect(html).not.toContain("pv-key-mark");
+    expect(html).toContain("id:'cloudbreaker'");
+    expect(html).toContain("id:'cloudbreaker-bright'");
+    expect(html).toContain("localStorage.getItem('vellum.scheduled.collapsed')");
+    expect(html).toContain('sidebarPinned={sidebarPinned}');
+  });
+
   test("routes submitted NLP and sidebar controls through App Action receipts", () => {
     expect(html).toContain("action_context: workspaceActionRuntimeRef.current.context('nlp', chatId)");
     expect(html).toContain("actionReceipt: (receipt, turn) =>");

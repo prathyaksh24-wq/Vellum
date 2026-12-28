@@ -9,6 +9,11 @@
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
 - date: 2026-12-28
+  area: shell
+  summary: "Search is only on the rail, and it opens the same command palette as Ctrl+K. The sidebar tray no longer has a second Search row. Hiding the sidebar keeps it hidden on YouTube, Music, Scheduled, refresh, and the next launch until you show it again. A collapsed Paused group in Scheduled stays collapsed when you reopen that sidebar. Shift+Enter after a numbered line starts the next number. Appearance lists Cloudbreaker and Cloudbreaker Bright again. The model picker no longer shows the OpenAI API logo."
+  where: Rail Search, sidebar, Scheduled, composer, Settings > Appearance, model picker
+  removed: Sidebar tray Search
+- date: 2026-12-28
   area: chat
   summary: "With the side panel open, Toggle chat details opens in the chat column instead of covering the side panel."
   where: Chat header > Toggle chat details, while a workspace side panel is open

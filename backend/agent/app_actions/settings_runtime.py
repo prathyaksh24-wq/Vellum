@@ -23,6 +23,7 @@ BACKGROUND_IDS = (
     "cloudline", "grotto", "evergreen", "sunset-ridge", "orbit-ascii",
     "twilight", "riptide", "seascape", "bokeh",
     "ember-clouds", "teal-horizon", "serenox-home",
+    "cloudbreaker", "cloudbreaker-bright",
 )
 # Labels and descriptions shown in Settings > Appearance, so a spoken name
 # ("clouds", "gold rays", "the forest one") resolves to a registered background.
@@ -53,6 +54,8 @@ BACKGROUND_CATALOG = {
     "ember-clouds": ("Ember Clouds", "Painterly clouds glowing in deep blue and ember light."),
     "teal-horizon": ("Teal Horizon", "An abstract teal world swept by molten gold currents."),
     "serenox-home": ("Serenox Home", "A quiet hillside home in rose-gold evening light."),
+    "cloudbreaker": ("Cloudbreaker", "A dark mountain ridge under an evening sky."),
+    "cloudbreaker-bright": ("Cloudbreaker Bright", "A bright mountain ridge under a lighter sky."),
 }
 _BACKGROUND_STOPWORDS = {"the", "a", "an", "one", "bg", "background", "wallpaper", "theme", "with", "of",
                          "some", "something", "please", "to", "in", "and", "like", "my", "that", "this",
