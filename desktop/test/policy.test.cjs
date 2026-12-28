@@ -68,3 +68,8 @@ test('open at login takes only an on or off switch', () => {
   assert.throws(() => validateCommand('login_item', {open: 'yes'}), /open at login/);
   assert.throws(() => validateCommand('login_item', {open: true, path: 'C:/x.exe'}), /Unexpected/);
 });
+
+test('quit takes no arguments', () => {
+  assert.deepEqual(validateCommand('app_quit', {}), {});
+  assert.throws(() => validateCommand('app_quit', {force: true}), /Unexpected/);
+});

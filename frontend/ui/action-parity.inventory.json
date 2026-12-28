@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1516,
-      "sha256": "41e555e695c221b2c5102177b3c51dc6003e11d39b95a2f07e3bfc1ca5e8e415"
+      "count": 1519,
+      "sha256": "5b27173b9fd8eb383721cf5ed137c1b84be38b449236f606865263a79ce57e8a"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -410,8 +410,8 @@
       "sha256": "96631efa686fdbf1cd1e02210ab43e904d6b60903116d0c2f686e54b2c8c57e4"
     },
     "design/Velllum/uploads/components/t3-settings.jsx": {
-      "count": 104,
-      "sha256": "501dc8a30f979f0bbd39fce3e884454343f231d20ba3892c2f4b74917c55d7f2"
+      "count": 134,
+      "sha256": "305718eb37319b0210746a3f6282e59561c7c73a57ff8afc5d7c908aa1d18fdc"
     },
     "design/Velllum/uploads/components/bots-apps.jsx": {
       "count": 28,
@@ -2638,6 +2638,15 @@
       }
     },
     {
+      "surface": "General settings",
+      "name": "notifications, sidebar, confirmations and display",
+      "actionId": "settings.device.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/t3-settings.jsx",
+        "text": "onDeviceSettings?.({general:patch})"
+      }
+    },
+    {
       "surface": "Navigation rail",
       "name": "hide or show rail buttons such as Search chats",
       "actionId": "ui.surface.configure",
@@ -3666,8 +3675,8 @@
       "reason": "Opening the YouTube page and playing a pasted link have no App Action definitions yet; youtube.player actions (open, play, pause, seek) arrive with the YouTube-style controls in step 3 of docs/youtube-player-plan.md. The page stores only the last pasted link in localStorage; resolution and the media relay are covered by backend tests in test_youtube_player.py."
     },
     {
-      "surface": "Settings pages after T3 Code (General, Appearance, Chat, Diffs & pull requests, Keybindings, SnapShots, Projects, Source control & issues, Worktrees, Maintenance, Labs, About, Archived) and the Threads model and effort chips",
-      "reason": "Design-first: these choices are kept on this device in localStorage (vellum-settings-prefs and the thread settings store) and have no App Action definitions yet. Existing backed controls keep their actions: theme and follow-up mode use settings.device.update, permissions use terminal.approval.set, and archived threads keep their existing restore and delete handlers."
+      "surface": "Settings pages after T3 Code (Appearance, Chat, Diffs & pull requests, Keybindings, SnapShots, Projects, Source control & issues, Worktrees, Maintenance, Labs, About, Archived) and the Threads model and effort chips",
+      "reason": "Design-first: these choices are kept on this device in localStorage (vellum-settings-prefs and the thread settings store) and have no App Action definitions yet. General now saves through settings.device.update. Existing backed controls keep their actions: theme and follow-up mode use settings.device.update, permissions use terminal.approval.set, and archived threads keep their existing restore and delete handlers."
     }
   ]
 }

@@ -3257,7 +3257,7 @@ class AppActionRuntime:
             )
             values = dict(snapshot.get("values") or {})
             for key, value in device_patch["values"].items():
-                if key == "personalization" and isinstance(value, dict):
+                if key in {"personalization", "appearance", "streaming", "profile", "general"} and isinstance(value, dict):
                     values[key] = {**dict(values.get(key) or {}), **value}
                 else:
                     values[key] = value

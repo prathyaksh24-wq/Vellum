@@ -1,6 +1,7 @@
 /* Settings pages laid out after T3 Code's (its section and row order and much of its wording were read from the
    shipped T3 Code app). Each page is headed sections over a card of rows: a title, a short note, and one control.
-   UI first: choices without a backend yet are kept on this device (localStorage 'vellum-settings-prefs').
+   General choices persist through settings.device.update. Other pages still keep unfinished choices in
+   localStorage 'vellum-settings-prefs' until those sections are wired.
    Exposes window.VellumUI.T3Set = {Switch, Select, Segmented, Section, Row, Input, Stepper, Button, usePrefs, Crumb}
    and window.VellumUI.T3Pages = {Keybindings, SnapShots, General, Appearance, Chat, Diffs, Projects, SourceControl, Worktrees,
    Maintenance, Labs, About, Archived}. */
@@ -140,7 +141,7 @@
   // The bar over every page: "Settings / Page", and Restore defaults once anything on the page differs from its default.
   const PAGE_KEYS={
     SnapShots:['snapshots','snapAppText','snapShortcut','snapSound','snapFlash','snapAnimations'],
-    General:['projectGrouping','projectOrder','workingSection','navEntries','threadNotifications','inAppNotifications','language','timeFormat','confirmUnpin','confirmArchive','confirmDelete','confirmTerminalClose','quitShortcut'],
+    General:[],
     Appearance:['colorScheme','contrast','glassOpacity','chatWidth','sidebarRows','threadDetails','effortDisplay','renderMath','panelAnimations','interfaceFont','interfaceSize','codeFont','codeSize','fontSmoothing','wordWrap','composerContext'],
     Chat:['toolCalls','richComposer','sendShortcut','slashSkills','sideChats','screenReader','screenReaderTitle'],
     'Diffs & pull requests':['diffColors','diffLayout','diffWhitespace','diffFiles','diffProactive','openPullsInApp'],
@@ -149,8 +150,8 @@
     Maintenance:['providerUpdates','continueAfterRestart','keepAwake','backgroundActivity','artifactDays','logDays'],
     Labs:['labGroupSidebar','labTwoLineRows','labSuggestPrompt','labWorkflows','labFastCheckout','labAgentFeedback'],
   };
-  function TopBar({page}){
-    const [prefs]=usePrefs(),keys=PAGE_KEYS[page]||[],restore=keys.length?resetFor(prefs,keys):null;
+  function TopBar({page,onRestoreGeneral,generalChanged}){
+    const [prefs]=usePrefs(),keys=PAGE_KEYS[page]||[],restore=page==='General'?(generalChanged?onRestoreGeneral:null):(keys.length?resetFor(prefs,keys):null);
     return <div className="t3s-topbar"><span>Settings</span><i>/</i><b>{page}</b>
       {restore&&<button type="button" className="t3s-restore" onClick={restore}><Ic n="undo" s={13}/>{page==='General'?'Restore device defaults':'Restore defaults'}</button>}</div>;
   }
@@ -168,37 +169,82 @@
   }
 
   // ---- General ----
-  const NAV_ENTRIES=[['search','Search'],['library','Library'],['music','Music'],['memory','Memory'],['scheduled','Scheduled'],['plugins','Plugins'],['bots','Bots']];
+  const NAV_ENTRIES=[['pulls','Pull requests'],['issues','Issues'],['usage','Usage'],['projects','Projects'],['yourlibrary','Your library'],['search','Search']];
+  const GENERAL_DEFAULTS=window.VellumGeneral?.DEFAULTS||{notification_mode:'off',notifications_only_when_needed:false,in_app_notifications:false,connect_join_notifications:true,nav_entries:NAV_ENTRIES.map(([key])=>key),project_grouping:true,project_order:'updated_at',working_section:true,confirm_unpin:false,confirm_archive:false,confirm_delete:true,confirm_terminal_close:true,quit_shortcut:'hold',usage_limits_show_used:false,language:'en',time_format:'locale'};
+  const generalChanged=general=>Object.keys(GENERAL_DEFAULTS).some(key=>JSON.stringify(general?.[key])!==JSON.stringify(GENERAL_DEFAULTS[key]));
   // T3 Code's multi-choice dropdown: "3 of 7 on", with a check per entry.
   function CheckMenu({label,items,value=[],onChange}){
     return <Pop label={label} chip={<><span>{items.filter(([key])=>value.includes(key)).length} of {items.length} on</span><window.VellumUI.AppIcon name="ChevronDown" size={13}/></>}>{()=>items.map(([key,text])=>{const on=value.includes(key);
       return <button type="button" role="menuitemcheckbox" key={key} aria-checked={on} className="t3s-pop-item" onClick={()=>onChange(on?value.filter(item=>item!==key):[...value,key])}><span>{text}</span>{on&&<span className="t3s-pop-check"><Ic n="check" s={14}/></span>}</button>;})}</Pop>;
   }
-  function General(){
-    const {prefs,set,toggle,choose,sectionReset,reset}=useBind();
+  function General({general,onDeviceSettings}){
+    const values={...GENERAL_DEFAULTS,...(general||window.VellumGeneral?.current?.()||{})};
+    const desktop=!!window.VellumDesktop;
+    const save=patch=>onDeviceSettings?.({general:patch});
+    const reset=key=>JSON.stringify(values[key])!==JSON.stringify(GENERAL_DEFAULTS[key])?()=>save({[key]:GENERAL_DEFAULTS[key]}):null;
+    const sectionReset=keys=>keys.some(key=>JSON.stringify(values[key])!==JSON.stringify(GENERAL_DEFAULTS[key]))?()=>save(Object.fromEntries(keys.map(key=>[key,GENERAL_DEFAULTS[key]]))):null;
+    const languageValue=values.language==='system'||['en','es','fr','de','hi','ja'].includes(values.language)?values.language:'system';
     return <div className="t3s-page">
-      <Section title="Notifications" onReset={sectionReset(['threadNotifications','inAppNotifications'])}>
-        {choose('threadNotifications','Thread notifications','System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Vellum is open.',[['system','System alerts'],['sound','Sound only'],['off','Off']],200)}
-        {toggle('inAppNotifications','In-app notifications','Show a toast when another thread finishes, fails, or needs input or approval while Vellum has focus.')}
-      </Section>
-      <Section title="Sidebar" onReset={sectionReset(['projectGrouping','projectOrder','workingSection','navEntries'])}>
-        <Row title="Navigation entries" note="Choose which links appear in the sidebar. Settings always stays visible. Saved on this device." reset="Reset navigation entries to default" onReset={reset('navEntries')}>
-          <CheckMenu label="Navigation entries" items={NAV_ENTRIES} value={prefs.navEntries||[]} onChange={list=>set({navEntries:list})}/>
+      <Section title="Notifications" onReset={sectionReset(['notification_mode','notifications_only_when_needed','in_app_notifications','connect_join_notifications'])}>
+        <Row title="Thread notifications" note="System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Vellum is open." reset="Reset thread notifications to default" onReset={reset('notification_mode')}>
+          <Select label="Thread notifications" value={values.notification_mode} width={220} options={[['off','Off'],['notifications','Notifications only'],['sound','Sound only'],['notifications-and-sound','Notifications with sound']]} onChange={notification_mode=>save({notification_mode})}/>
         </Row>
-        {choose('projectGrouping','Sidebar grouping','Group sidebar threads by the repository they work in, by folder, or not at all.',[['repository','By repository'],['folder','By folder'],['none','Don’t group']],200)}
-        {choose('projectOrder','Folder order','Order of folders in the sidebar folder picker and command palette.',[['recent','Last user message'],['created','Recently added'],['name','Name'],['manual','Manual']],200)}
-        {toggle('workingSection','Working section','Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you.')}
+        <Row title="Only when a thread needs you" note="Approvals, questions and failures. Finished turns stay quiet." reset="Reset only when a thread needs you to default" onReset={reset('notifications_only_when_needed')}>
+          <Switch on={values.notifications_only_when_needed} label="Only when a thread needs you" disabled={values.notification_mode==='off'} onChange={notifications_only_when_needed=>save({notifications_only_when_needed})}/>
+        </Row>
+        <Row title="In-app notifications" note="Show a toast when another thread finishes, fails, or needs input or approval while this app has focus." reset="Reset in-app notifications to default" onReset={reset('in_app_notifications')}>
+          <Switch on={values.in_app_notifications} label="In-app notifications" onChange={in_app_notifications=>save({in_app_notifications})}/>
+        </Row>
+        {desktop&&<Row title="Connect join requests" note="Show a notification when a machine asks to join. Dismissing or rejecting a request silences new notifications for 24 hours." reset="Reset connect join requests to default" onReset={reset('connect_join_notifications')}>
+          <Switch on={values.connect_join_notifications} label="Connect join requests" onChange={connect_join_notifications=>save({connect_join_notifications})}/>
+        </Row>}
       </Section>
-      <Section title="Confirmations" onReset={sectionReset(['confirmUnpin','confirmArchive','confirmDelete','confirmTerminalClose','quitShortcut'])}>
-        {toggle('confirmUnpin','Unpin confirmation','Ask before unpinning a thread from the pinned section.')}
-        {toggle('confirmArchive','Archive confirmation','Require a second click on the inline archive action before a thread is archived.')}
-        {toggle('confirmDelete','Delete confirmation','Ask before deleting a thread and its chat history.')}
-        {toggle('confirmTerminalClose','Terminal close confirmation','Ask before closing terminals and stopping their running processes.')}
-        {choose('quitShortcut','Quit shortcut','Hold mode also quits on two quick presses.',[['hold','Hold'],['twice','Press twice'],['immediate','Quit at once']],180)}
+      <Section title="Sidebar" onReset={sectionReset(['nav_entries','project_grouping','project_order','working_section'])}>
+        <Row title="Navigation entries" note="Choose which links appear in the sidebar. Settings always stays visible. Saved on this device." reset="Reset navigation entries to default" onReset={reset('nav_entries')}>
+          <CheckMenu label="Navigation entries" items={NAV_ENTRIES} value={values.nav_entries||[]} onChange={nav_entries=>save({nav_entries})}/>
+        </Row>
+        <Row title="Project grouping" note="Combine matching repositories across environments." reset="Reset project grouping to default" onReset={reset('project_grouping')}>
+          <Switch on={values.project_grouping} label="Project grouping" onChange={project_grouping=>save({project_grouping})}/>
+        </Row>
+        <Row title="Project order" note="Order of projects in the sidebar project picker and command palette." reset="Reset project order to default" onReset={reset('project_order')}>
+          <Select label="Project order" value={values.project_order} width={200} options={[['updated_at','Last user message'],['created_at','Created at'],['manual','Manual']]} onChange={project_order=>save({project_order})}/>
+        </Row>
+        <Row title="Working section" note="Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you." reset="Reset working section to default" onReset={reset('working_section')}>
+          <Switch on={values.working_section} label="Working section" onChange={working_section=>save({working_section})}/>
+        </Row>
       </Section>
-      <Section title="Display" onReset={sectionReset(['language','timeFormat'])}>
-        {choose('language','Language','System default follows your browser or OS language.',[['system','System default'],['en','English'],['es','Español'],['fr','Français'],['de','Deutsch'],['hi','हिन्दी'],['ja','日本語']],200)}
-        {choose('timeFormat','Time format','System default follows your browser or OS clock preference.',[['system','System default'],['12h','12-hour'],['24h','24-hour']],200)}
+      <Section title="Confirmations" onReset={sectionReset(['confirm_unpin','confirm_archive','confirm_delete','confirm_terminal_close','quit_shortcut'])}>
+        <Row title="Unpin confirmation" note="Ask before unpinning a thread from the pinned section." reset="Reset unpin confirmation to default" onReset={reset('confirm_unpin')}>
+          <Switch on={values.confirm_unpin} label="Confirm thread unpinning" onChange={confirm_unpin=>save({confirm_unpin})}/>
+        </Row>
+        <Row title="Archive confirmation" note="Require a second click on the inline archive action before a thread is archived." reset="Reset archive confirmation to default" onReset={reset('confirm_archive')}>
+          <Switch on={values.confirm_archive} label="Confirm thread archiving" onChange={confirm_archive=>save({confirm_archive})}/>
+        </Row>
+        <Row title="Delete confirmation" note="Ask before deleting a thread and its chat history." reset="Reset delete confirmation to default" onReset={reset('confirm_delete')}>
+          <Switch on={values.confirm_delete} label="Confirm thread deletion" onChange={confirm_delete=>save({confirm_delete})}/>
+        </Row>
+        <Row title="Terminal close confirmation" note="Ask before closing terminals and stopping their running processes." reset="Reset terminal close confirmation to default" onReset={reset('confirm_terminal_close')}>
+          <Switch on={values.confirm_terminal_close} label="Confirm terminal closing" onChange={confirm_terminal_close=>save({confirm_terminal_close})}/>
+        </Row>
+        {desktop&&<Row title="Quit shortcut" note="Hold mode also quits on two quick presses." reset="Reset quit shortcut behavior to default" onReset={reset('quit_shortcut')}>
+          <Select label="Quit shortcut behavior" value={values.quit_shortcut} width={180} options={[['direct','Direct'],['hold','Hold'],['double-click','Double press']]} onChange={quit_shortcut=>save({quit_shortcut})}/>
+        </Row>}
+      </Section>
+      <Section title="Display" onReset={sectionReset(['usage_limits_show_used','language','time_format'])}>
+        <Row title="Show usage consumed" note="Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance." reset="Reset usage limit bar direction to default" onReset={reset('usage_limits_show_used')}>
+          <Switch on={values.usage_limits_show_used} label="Show usage consumed" onChange={usage_limits_show_used=>save({usage_limits_show_used})}/>
+        </Row>
+        <Row title="Language" note="System default follows your browser or OS language." reset="Reset language to default" onReset={reset('language')}>
+          <Select label="Language" value={languageValue} width={200} options={[['system','System default'],['en','English'],['es','Español'],['fr','Français'],['de','Deutsch'],['hi','हिन्दी'],['ja','日本語']]} onChange={language=>save({language})}/>
+        </Row>
+        <Row title="Time format" note="System default follows your browser or OS clock preference." reset="Reset time format to default" onReset={reset('time_format')}>
+          <Select label="Timestamp format" value={values.time_format} width={200} options={[['locale','System default'],['12-hour','12-hour'],['24-hour','24-hour']]} onChange={time_format=>save({time_format})}/>
+        </Row>
+      </Section>
+      <Section title="Privacy & telemetry">
+        <Row title="Telemetry" note="Vellum keeps conversations, memory and settings on this device. It does not send usage telemetry.">
+          <span className="t3s-badge">Off</span>
+        </Row>
       </Section>
     </div>;
   }
@@ -659,6 +705,6 @@
   }
 
   window.VellumUI=window.VellumUI||{};
-  window.VellumUI.T3Set={ScopeBar,Switch,Select,Segmented,Section,Row,Input,Stepper,Button,Range,Pop,ModelChip,EffortChip,TopBar,Crumb,usePrefs,setPrefs,resetFor};
+  window.VellumUI.T3Set={ScopeBar,Switch,Select,Segmented,Section,Row,Input,Stepper,Button,Range,Pop,ModelChip,EffortChip,TopBar,Crumb,usePrefs,setPrefs,resetFor,generalChanged,GENERAL_DEFAULTS};
   window.VellumUI.T3Pages={Keybindings,SnapShots,General,Appearance,Chat,Diffs,Projects,SourceControl,Worktrees,Maintenance,Labs,About,Archived};
 })();

@@ -780,3 +780,44 @@ def test_a_plain_context_request_changes_only_the_current_model_kind(monkeypatch
     assert context_sizing.preferences() == {"local": 65536, "cloud": 200000}
     runtime.dispatch(AppActionRequest(action_id=CONTEXT_WINDOW_SET_ACTION_ID, arguments={"window": 50000}), context("nlp"))
     assert context_sizing.preferences() == {"local": 65536, "cloud": 200000}
+
+
+def test_general_settings_patch_keeps_omitted_fields() -> None:
+    runtime, *_ = make_runtime()
+    action_context = context("ui").model_copy(update={
+        "device_settings": {
+            "version": 1,
+            "revision": 2,
+            "values": {"general": {"notification_mode": "off", "in_app_notifications": False}},
+        }
+    })
+    receipt = runtime.dispatch(
+        AppActionRequest(
+            action_id=DEVICE_SETTINGS_UPDATE_ACTION_ID,
+            arguments={"patch": {"general": {
+                "notification_mode": "notifications-and-sound",
+                "notifications_only_when_needed": True,
+                "usage_limits_show_used": True,
+            }}},
+        ),
+        action_context,
+    )
+    assert receipt.status == "applied"
+    assert receipt.result["device_settings_patch"]["values"]["general"] == {
+        "notification_mode": "notifications-and-sound",
+        "notifications_only_when_needed": True,
+        "usage_limits_show_used": True,
+    }
+
+
+def test_general_settings_reject_unknown_navigation_entries() -> None:
+    runtime, *_ = make_runtime()
+    receipt = runtime.dispatch(
+        AppActionRequest(
+            action_id=DEVICE_SETTINGS_UPDATE_ACTION_ID,
+            arguments={"patch": {"general": {"nav_entries": ["pulls", "secret"]}}},
+        ),
+        context("ui"),
+    )
+    assert receipt.status == "failed"
+    assert receipt.error_code == "INVALID_ACTION_ARGUMENTS"

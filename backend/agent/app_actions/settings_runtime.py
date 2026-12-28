@@ -7,7 +7,16 @@ import re
 from typing import Any
 from pydantic import ValidationError
 
-from agent.app_actions.models import AppActionContext, AppActionDefinition, DeviceSettingsSnapshot, DevicePersonalizationSettings, DeviceStreamingSettings, DeviceAppearanceSettings
+from agent.app_actions.models import (
+    GENERAL_NAV_ENTRIES,
+    AppActionContext,
+    AppActionDefinition,
+    DeviceAppearanceSettings,
+    DeviceGeneralSettings,
+    DevicePersonalizationSettings,
+    DeviceSettingsSnapshot,
+    DeviceStreamingSettings,
+)
 from agent.llm.providers import canonical_model_id, PROVIDER_KEY_ENV
 from agent.llm.routing.models import CredentialStrategy, FallbackTarget, ProviderRoutingPolicy
 from agent.tools.registry import CapabilityAccess
@@ -248,6 +257,7 @@ _DEVICE_SETTING_KEYS = frozenset({
     "computer_use_preview",
     "personalization",
     'profile',
+    'general',
 })
 _PERSONALIZATION_TEXT_KEYS = frozenset({"custom", "nickname", "occupation", "about"})
 _PERSONALIZATION_TOGGLE_KEYS = frozenset({
@@ -517,7 +527,13 @@ class SettingsRuntimeActionService:
             normalized['appearance'] = {**appearance_patch, 'light_theme': selected, 'dark_theme': selected}
         next_values = dict(current)
         for key, value in normalized.items():
-            if key in {"personalization", 'profile', 'streaming', 'appearance'}:
+            if key == 'general':
+                next_values[key] = {
+                    **DeviceGeneralSettings().model_dump(),
+                    **dict(current.get(key) or {}),
+                    **value,
+                }
+            elif key in {"personalization", 'profile', 'streaming', 'appearance'}:
                 next_values[key] = {**dict(current.get(key) or {}), **value}
             else:
                 next_values[key] = value
@@ -528,7 +544,7 @@ class SettingsRuntimeActionService:
         changed_values = {
             key: next_values[key]
             for key in normalized
-            if key != "personalization" and current.get(key) != next_values[key]
+            if key not in {"personalization", "general"} and current.get(key) != next_values[key]
         }
         if next_values.get('previous_background') != current.get('previous_background'):
             changed_values['previous_background'] = next_values['previous_background']
@@ -540,6 +556,18 @@ class SettingsRuntimeActionService:
             }
             if changed_personalization:
                 changed_values["personalization"] = changed_personalization
+        if "general" in normalized:
+            previous_general = {
+                **DeviceGeneralSettings().model_dump(),
+                **dict(current.get("general") or {}),
+            }
+            changed_general = {
+                key: value
+                for key, value in normalized["general"].items()
+                if previous_general.get(key) != value
+            }
+            if changed_general:
+                changed_values["general"] = changed_general
         return {
             "changed": changed,
             "device_settings_patch": {
@@ -564,6 +592,27 @@ class SettingsRuntimeActionService:
                     normalized[key] = DeviceAppearanceSettings.model_validate(value).model_dump(exclude_unset=True)
                 except ValueError as exc:
                     raise SettingsRuntimeActionError('INVALID_ACTION_ARGUMENTS', 'Choose a registered app theme and background visibility between 0 and 1.') from exc
+            elif key == 'general':
+                try:
+                    if not isinstance(value, dict) or not value:
+                        raise ValueError('Expected general preferences.')
+                    parsed = DeviceGeneralSettings.model_validate(value).model_dump(exclude_unset=True)
+                    if 'nav_entries' in parsed:
+                        unknown_entries = [entry for entry in parsed['nav_entries'] if entry not in GENERAL_NAV_ENTRIES]
+                        if unknown_entries:
+                            raise ValueError('Unknown navigation entry.')
+                        parsed['nav_entries'] = [entry for entry in GENERAL_NAV_ENTRIES if entry in parsed['nav_entries']]
+                    if 'language' in parsed:
+                        language = str(parsed['language'] or '').strip()
+                        if language != 'system' and not re.fullmatch(r'[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?', language):
+                            raise ValueError('Unsupported language.')
+                        parsed['language'] = language
+                    normalized[key] = parsed
+                except ValueError as exc:
+                    raise SettingsRuntimeActionError(
+                        'INVALID_ACTION_ARGUMENTS',
+                        'Choose supported General settings for notifications, sidebar, confirmations and display.',
+                    ) from exc
             elif key == 'streaming':
                 try:
                     if not isinstance(value,dict) or not value:
@@ -1319,6 +1368,7 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
     device_properties = {
         'appearance': DeviceAppearanceSettings.model_json_schema(),
         'streaming': DeviceStreamingSettings.model_json_schema(),
+        'general': DeviceGeneralSettings.model_json_schema(),
         'background':{'type':'string','enum':[*BACKGROUND_IDS,'next','previous'],
             'description':'Background id. next picks another one; previous restores the last one. Labels: '
                 + '; '.join(f'{key} = {label}: {description}' for key, (label, description) in BACKGROUND_CATALOG.items())},
@@ -1359,7 +1409,7 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
         (
             DEVICE_SETTINGS_UPDATE_ACTION_ID,
             "Update device settings",
-            "Update device-local appearance, profile, personalization, or preview controls. Use background='next' to choose another background.",
+            "Update device-local appearance, profile, personalization, General, or preview controls. Use background='next' to choose another background.",
             "device",
             "none",
             {
@@ -1378,6 +1428,7 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
                 "personalization": personalization_schema,
                 'profile': device_properties['profile'],
                 'streaming': device_properties['streaming'],
+                'general': device_properties['general'],
             },
             "settings-device",
         ),

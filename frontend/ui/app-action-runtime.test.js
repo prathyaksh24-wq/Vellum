@@ -587,6 +587,20 @@ describe("Device Settings App Action adapter", () => {
     expect(reloaded.snapshot().values.personalization.custom).toBe("Use short examples.");
   });
 
+  test("saves General settings through the same device owner", async () => {
+    const AppActions = await loadRuntime();
+    const storage = memoryStorage();
+    const runtime = AppActions.createDeviceSettingsRuntime({storage, client:{}});
+    runtime.applyReceipt({status:"applied", result:{device_settings_patch:{version:1, base_revision:0, revision:1, values:{general:{notification_mode:"notifications", usage_limits_show_used:true}}}}});
+    const reloaded = AppActions.createDeviceSettingsRuntime({storage, client:{}});
+    expect(reloaded.snapshot().values.general).toMatchObject({
+      notification_mode: "notifications",
+      usage_limits_show_used: true,
+      confirm_delete: true,
+      time_format: "locale",
+    });
+  });
+
   test("keeps the previous device state when an action fails", async () => {
     const AppActions = await loadRuntime();
     const client = {

@@ -221,6 +221,10 @@ function createDesktopHost(electron, {workspace, workspaceRoot, root = path.reso
         const picked=await dialog.showOpenDialog(owner,{title:typeof args.title==='string'&&args.title.trim()?args.title.trim().slice(0,120):'Choose a folder',properties:['openDirectory','createDirectory']});
         return {path:picked.canceled?null:(picked.filePaths[0]||null)};
       }
+      case 'app_quit': {
+        electron.app?.quit();
+        return {quitting:true};
+      }
       case 'open_folder': {
         // A session's folder, opened in File Explorer or Windows Terminal. Only an existing absolute folder.
         const target=args.path;

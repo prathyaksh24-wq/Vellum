@@ -92,6 +92,19 @@ describe("Vellum default redesigned frontend", () => {
     expect(html).not.toContain("sources: [item, ...(p.sources || [])]");
   });
 
+  test("wires Settings General to device settings and T3 Code rows", () => {
+    const settings = readFileSync(resolve(here, "../../design/Velllum/uploads/components/t3-settings.jsx"), "utf8");
+    expect(html).toContain('<script src="components/general-settings.js?v=20261228-general"></script>');
+    expect(html).toContain("<t3Pages.General general={generalPreferences} onDeviceSettings={onDeviceSettings}/>");
+    expect(settings).toContain("Only when a thread needs you");
+    expect(settings).toContain("Connect join requests");
+    expect(settings).toContain("Show usage consumed");
+    expect(settings).toContain("onDeviceSettings?.({general:patch})");
+    expect(html).toContain("workingIds.has(chat.id)");
+    expect(html).toContain("if (now - lastPress < 600) { lastPress = 0; clearTimeout(holdTimer); quit(); return; }");
+    expect(html).toContain("window.VellumGeneral?.publish(next.values.general);");
+  });
+
   test("loads the modular frontend API bridge used by backend integrations", () => {
     expect(html).toMatch(/<script src="api\/client\.js(?:\?[^\"]+)?"><\/script>/);
     expect(html).toMatch(/<script src="api\/chat\.js(?:\?[^\"]+)?"><\/script>/);

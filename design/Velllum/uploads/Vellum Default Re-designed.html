@@ -123,7 +123,8 @@
 <script src="components/response-progress.js?v=20261215-cc5"></script>
 <script src="components/agent-response.js?v=20261228-audit1"></script>
 <script src="components/browser-float.js?v=20261228-audit1"></script>
-<script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
+<script src="components/general-settings.js?v=20261228-general"></script>
+<script src="components/app-action-runtime.js?v=20261228-general"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
 <script src="components/attachment-runtime.js"></script>
@@ -5085,7 +5086,7 @@ const CcIconBtn = ({label, onClick, children, pressed}) => <button type="button"
 
 // A sidebar group: "Pinned", "Sections", "Folders". The label opens and closes it; its buttons show while the pointer is on the header.
 // A sidebar group. While it is closed, hovering its header shows what is inside, as in Claude Code.
-const CC_GROUP_KEYS = ['pinned', 'sections', 'folders', 'recents'];
+const CC_GROUP_KEYS = ['pinned', 'sections', 'working', 'folders', 'recents'];
 const CcGroup = ({reorder, label, open, onToggle, actions, children, drop, accept, peek, onMenu, menuOpen}) => {
   const items = peek?.items || [];
   const fly = useCcHoverFly(!open && items.length > 0 && !menuOpen);
@@ -5147,6 +5148,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     return () => window.removeEventListener('keydown', key);
   }, [picked.size]);
   const replyFly = useCcHoverFly(true);
+  const general = window.VellumGeneral?.current?.() || {};
   const [folderGroup, setFolderGroup] = useState(() => ccPref('folder-group', 'folder'));
   const [folderSort, setFolderSort] = useState(() => ccPref('folder-sort', 'custom'));
   const [folderShow, setFolderShow] = useState(() => ccPref('folder-show', 'all'));
@@ -5156,15 +5158,17 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   const [menu, setMenu] = useState(null);
   const live = chats.filter(c => !c.archived && !isSideChat(c) && !isAutomationChatId(c.id) && !isProjectCoordinator(c));
   const byRecent = (a, b) => (Date.parse(b.updated_at || b.created_at) || 0) - (Date.parse(a.updated_at || a.created_at) || 0);
+  const workingChats = general.working_section === false ? [] : live.filter(c => !c.pinned && window.VellumUI.chatStatus?.(c)?.id === 'working' && !c.unread);
+  const workingIds = new Set(workingChats.map(c => c.id));
   const pinnedChats = live.filter(c => c.pinned).sort(byRecent);
   const pinnedProjects = projects.filter(p => p.pinned && !p.archived);
-  const sectionChats = id => live.filter(c => c.sectionId === id && !c.pinned).sort(byRecent);
+  const sectionChats = id => live.filter(c => c.sectionId === id && !c.pinned && !workingIds.has(c.id)).sort(byRecent);
   const known = new Set(sidebar.sections.map(s => s.id));
   // Folders: every folder a session works in, plus the folders the user saved.
   const folderMap = new Map();
   for (const f of sidebar.folders) folderMap.set(f.path.toLowerCase(), {path:f.path, name:f.name, chats:[]});
   for (const chat of live) {
-    if (chat.pinned || (chat.sectionId && known.has(chat.sectionId))) continue;
+    if (chat.pinned || workingIds.has(chat.id) || (chat.sectionId && known.has(chat.sectionId))) continue;
     const path = ccChatFolder(chat); if (!path) continue;
     const key = path.toLowerCase();
     if (!folderMap.has(key)) folderMap.set(key, {path, name:ccFolderName(path), chats:[]});
@@ -5175,11 +5179,13 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   ccAppFolders.recent = [...folderMap.values()].filter(f => f.chats.length).map(f => ({path:f.path, at:Math.max(...f.chats.map(c => Date.parse(c.updated_at || c.created_at) || 0))})).sort((a, b) => b.at - a.at).map(f => f.path);
   let folders = [...folderMap.values()].map(f => ({...f, chats:f.chats.sort(byRecent)}));
   if (folderShow === 'attention') folders = folders.filter(f => f.chats.some(ccWaiting));
-  if (folderSort === 'custom' && folderOrder.length) { const at = f => { const i = folderOrder.indexOf(f.path.toLowerCase()); return i < 0 ? 1e6 : i; }; folders.sort((a, b) => at(a) - at(b)); }
-  if (folderSort === 'recent') folders.sort((a, b) => byRecent(a.chats[0] || {}, b.chats[0] || {}));
-  if (folderSort === 'name') folders.sort((a, b) => a.name.localeCompare(b.name));
-  const folderFlat = folderGroup === 'none';
-  const recents = live.filter(c => !c.pinned).sort(byRecent);
+  const generalSort = general.project_order === 'created_at' ? 'created' : general.project_order === 'manual' ? 'custom' : general.project_order === 'updated_at' ? 'recent' : folderSort;
+  if (generalSort === 'custom' && folderOrder.length) { const at = f => { const i = folderOrder.indexOf(f.path.toLowerCase()); return i < 0 ? 1e6 : i; }; folders.sort((a, b) => at(a) - at(b)); }
+  if (generalSort === 'recent') folders.sort((a, b) => byRecent(a.chats[0] || {}, b.chats[0] || {}));
+  if (generalSort === 'created') folders.sort((a, b) => (Date.parse(a.chats[0]?.created_at) || 0) - (Date.parse(b.chats[0]?.created_at) || 0) || a.name.localeCompare(b.name));
+  if (generalSort === 'name') folders.sort((a, b) => a.name.localeCompare(b.name));
+  const folderFlat = folderGroup === 'none' || general.project_grouping === false;
+  const recents = live.filter(c => !c.pinned && !workingIds.has(c.id)).sort(byRecent);
   const attention = recents.filter(ccWaiting);
   const recentsFly = useCcHoverFly(!dragKind);
   const report = promise => Promise.resolve(promise).then(receipt => { if (receipt && receipt.status && receipt.status !== 'applied') onToast(receipt.message || 'That move did not save.'); }).catch(e => onToast(e.message));
@@ -5391,6 +5397,10 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
           renaming={renameSection === section.id} onRename={name => { setRenameSection(null); if (name && name.trim() && name.trim() !== section.name) ccChange('sidebar.section.update', {section_id:section.id, name}).catch(e => onToast(e.message)); }}/>
       </div>)}
     </CcGroup>,
+    working: workingChats.length > 0 && <CcGroup reorder={order.handle('working')} label="Working" open={groups.working !== false} onToggle={() => toggleGroup('working')}
+      peek={{items:workingChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', chat:c, onClick:() => onOpenChat(c.id)}))}}>
+      {workingChats.map(chat => chatRow(chat))}
+    </CcGroup>,
     folders: <CcGroup reorder={order.handle('folders')} label="Folders" menuOpen={menu?.key === 'folders' || menu?.key === 'folders-head'} onMenu={anchor => setMenu({key:'folders-head', anchor})} open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
       peek={{items:folders.filter(f => f.chats.length).flatMap(f => [{key:'h' + f.path, heading:true, label:f.name},
         ...f.chats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))])}}
@@ -5479,7 +5489,7 @@ const ccResets = iso => {
   if (!iso) return '';
   const at = new Date(iso), ms = at - Date.now();
   if (!(ms > 0)) return 'Resets soon';
-  const time = at.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  const time = window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(at) : at.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
   return ms < 86400000 && at.getDate() === new Date().getDate() ? 'Resets at ' + time : 'Resets ' + at.toLocaleDateString(undefined, {weekday:'short'}) + ' ' + time;
 };
 // Plan usage turns yellow from 75% used and red from 90%, as in Claude.
@@ -5495,18 +5505,19 @@ const CcUsageRing = ({engine, onSeeAll}) => {
   const windows = data?.ok === false ? [] : (data?.windows || []);
   if (!windows.length) return null;
   const top = Math.max(...windows.map(w => Number(w.used_percent) || 0));
+  const fill = window.VellumGeneral?.usageFill ? window.VellumGeneral.usageFill(top) : top;
   const r = 7, c = 2 * Math.PI * r;
   return <>
-    <button type="button" className={'cc-usage-ring' + usageLevel(top)} aria-label={'Plan usage: ' + Math.round(top) + '% used'} aria-haspopup="dialog" aria-expanded={!!open}
+    <button type="button" className={'cc-usage-ring' + usageLevel(top)} aria-label={'Plan usage: ' + (window.VellumGeneral?.usageLabel ? window.VellumGeneral.usageLabel(top) : Math.round(top) + '% used')} aria-haspopup="dialog" aria-expanded={!!open}
       onClick={e => setOpen(open ? null : e.currentTarget)}>
-      <svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r={r} className="track"/><circle cx="9" cy="9" r={r} className="fill" strokeDasharray={c} strokeDashoffset={c * (1 - top / 100)}/></svg>
+      <svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r={r} className="track"/><circle cx="9" cy="9" r={r} className="fill" strokeDasharray={c} strokeDashoffset={c * (1 - fill / 100)}/></svg>
     </button>
     {open && <CcMenu anchor={open} align="end" width={320} className="cc-usage-pop" onClose={() => setOpen(null)} items={[{render:() => <div className="cc-usage">
       <div className="cc-usage-head"><span>Plan usage limits{data?.plan ? ' · ' + data.plan : ''}</span><button type="button" onClick={() => { setOpen(null); onSeeAll(); }}>See all <span aria-hidden="true">→</span></button></div>
-      {windows.map(w => <div key={w.label} className="cc-usage-row">
-        <div className="cc-usage-line"><b>{w.label}</b><span>{ccResets(w.resets_at)}<em>{Math.round(w.used_percent)}%</em></span></div>
-        <span className={'cc-usage-bar' + usageLevel(w.used_percent)} role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.used_percent}><i style={{width:w.used_percent + '%'}}/></span>
-      </div>)}
+      {windows.map(w => { const shown = window.VellumGeneral?.usageFill ? window.VellumGeneral.usageFill(w.used_percent) : w.used_percent; return <div key={w.label} className="cc-usage-row">
+        <div className="cc-usage-line"><b>{w.label}</b><span>{ccResets(w.resets_at)}<em>{window.VellumGeneral?.usageLabel ? window.VellumGeneral.usageLabel(w.used_percent) : Math.round(w.used_percent) + '%'}</em></span></div>
+        <span className={'cc-usage-bar' + usageLevel(w.used_percent)} role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={shown}><i style={{width:shown + '%'}}/></span>
+      </div>; })}
     </div>}]}/>}
   </>;
 };
@@ -5842,9 +5853,10 @@ const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, ch
     <CcTray view={view==='yourlibrary' ? 'yourlibrary' : view} items={[
       {id:'pulls', label:'Pull requests', icon:<window.VellumUI.GitHubIcon name="pull" size={18}/>, onClick:()=>onNav(view==='pulls'?'chat':'pulls')},
       {id:'issues', label:'Issues', icon:<window.VellumUI.GitHubIcon name="issue" size={18}/>, onClick:()=>onNav(view==='issues'?'chat':'issues')},
+      {id:'usage', label:'Usage', icon:<CcIc.clock size={18}/>, onClick:()=>window.dispatchEvent(new Event('vellum:open-usage'))},
       {id:'projects', label:'Projects', icon:<CcIc.projects size={18}/>, onClick:()=>onLibrary('projects')},
       {id:'yourlibrary', label:'Your library', icon:<CcIc.library size={18}/>, onClick:()=>onLibrary('recents')},
-    ]}/>
+    ].filter(item => window.VellumGeneral?.navVisible ? window.VellumGeneral.navVisible(item.id) : true)}/>
   </aside></window.VellumUI.SidebarHoverProvider>;
 };
 
@@ -9898,7 +9910,7 @@ const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='to
   return <React.Fragment>{page}{renderDock ? renderDock(compact, open, () => setOpen(false)) : compact}</React.Fragment>;
 };
 
-const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onOpenBrowserPage, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
+const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, generalPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onOpenBrowserPage, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
   // Vellum mode has the full-screen Settings; Bots mode has its own window with bot pages only (settings-shell.jsx).
   const tab = ['Reflections','Saved','Feeds'].includes(initialTab) ? 'General' : initialTab === 'Accounts' ? 'Account' : initialTab === 'Configuration' ? 'Providers' : initialTab === 'Tools' ? 'Plugins' : ['Overview','Bots'].includes(initialTab) || !initialTab ? 'General' : initialTab;
   const setTab = onTabChange;
@@ -10041,7 +10053,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())||sectionLabel(section.k).toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status">No settings found.</p>}</nav>
         </div>
         <div className="set-main">
-        {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)}/>}
+        {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)} generalChanged={window.VellumUI.T3Set.generalChanged?.(generalPreferences)} onRestoreGeneral={()=>onDeviceSettings?.({general:window.VellumUI.T3Set.GENERAL_DEFAULTS})}/>}
         <div className="set-body">
           <div className="settings-content">
           {SECTIONS.filter(section=>section.record&&section.k===tab).map(section=><section.record.component key={section.k} app={{analyticsControl, onAnalyticsAction}} slotOptions={section.record.options}/>)}
@@ -10060,7 +10072,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
 
           {tab === 'Voice' && <window.VellumUI.Dictation.Settings onAction={onDictationAction} onConfirm={onDictationConfirm} onCancel={onDictationCancel}/>}
           {tab === 'Threads' && window.VellumUI.ThreadSettings && <window.VellumUI.ThreadSettings model={model} models={models} onModel={onModel} modelIcon={modelVendorIcon}/>}
-          {tab === 'General' && t3Pages.General && <t3Pages.General/>}
+          {tab === 'General' && t3Pages.General && <t3Pages.General general={generalPreferences} onDeviceSettings={onDeviceSettings}/>}
           {tab === 'General' && !t3Pages.General && <window.VellumUI.SettingsOverview.General followUpMode={followUpMode} theme={theme} onTheme={onTheme} dockPosition={dockPosition} onDockPosition={onDockPosition} dockLocked={dockLocked} onDockLocked={onDockLocked} previewRail={previewRail} onDeviceSettings={onDeviceSettings} onNavigate={setTab} model={models.find(item=>item.id===model)} ModelIcon={ModelLogo}/>}
           {tab === 'Appearance' && (() => {
             const appThemes = <window.VellumUI.AppThemeSettings appearance={appearancePreferences} mode={theme} onDeviceSettings={onDeviceSettings}/>;
@@ -11520,7 +11532,41 @@ const App = ({setupHandoff = null} = {}) => {
   const [workspaceLayout, setWorkspaceLayout] = useState(() => workspaceActionRuntimeRef.current.snapshot());
   useEffect(() => workspaceActionRuntimeRef.current.subscribe(setWorkspaceLayout), []);
   const [deviceSettings, setDeviceSettings] = useState(() => deviceSettingsRuntimeRef.current.snapshot());
-  useEffect(() => deviceSettingsRuntimeRef.current.subscribe(setDeviceSettings), []);
+  useEffect(() => {
+    const runtime = deviceSettingsRuntimeRef.current;
+    window.VellumGeneral?.publish(runtime.snapshot().values.general);
+    return runtime.subscribe(next => {
+      window.VellumGeneral?.publish(next.values.general);
+      setDeviceSettings(next);
+    });
+  }, []);
+  useEffect(() => {
+    const openUsage = () => { setSettingsTab('Providers'); dispatchSurfacePresentation('settings', {visible:true}); };
+    window.addEventListener('vellum:open-usage', openUsage);
+    return () => window.removeEventListener('vellum:open-usage', openUsage);
+  }, []);
+  useEffect(() => {
+    if (!window.VellumDesktop) return;
+    let holdTimer = 0, lastPress = 0;
+    const quit = () => window.VellumDesktop?.invoke?.('app_quit') || window.close();
+    const onKey = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'q' || event.repeat) return;
+      const mode = window.VellumGeneral?.current?.().quit_shortcut || 'hold';
+      event.preventDefault();
+      if (mode === 'direct') { quit(); return; }
+      const now = Date.now();
+      if (now - lastPress < 600) { lastPress = 0; clearTimeout(holdTimer); quit(); return; }
+      lastPress = now;
+      if (mode === 'hold') {
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(quit, 700);
+      }
+    };
+    const onUp = event => { if (event.key.toLowerCase() === 'q') clearTimeout(holdTimer); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onUp);
+    return () => { clearTimeout(holdTimer); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); };
+  }, []);
   useEffect(() => {
     const palette=window.VellumUI.faceColorStyle(deviceSettings.values.face_color);
     for (const [name,value] of Object.entries(palette)) {
@@ -13527,10 +13573,10 @@ const [slashSkills, setSlashSkills] = useState([]);
           done: final => {
             finishTurn(assistantId);
             const projectNotice = projectNoticeFor(chatId);
-            if (projectNotice.done && window.VellumNotify?.away()) {
+            if (projectNotice.done && window.VellumNotify?.away() && window.VellumGeneral?.allowNotice({kind:'done'}) !== false) {
               const asked = String(opts.submittedText || message || '').replace(/s+/g,' ').trim();
               const answer = String(final.text || '').replace(/[#*_`>]+/g,'').replace(/s+/g,' ').trim();
-              window.VellumNotify.push({kind:'done', source: projectNotice.name || 'Vellum', silent: !projectNotice.sound, title: asked ? 'Finished: ' + (asked.length > 70 ? asked.slice(0,69) + '…' : asked) : 'Vellum finished',
+              window.VellumNotify.push({kind:'done', source: projectNotice.name || 'Vellum', silent: !projectNotice.sound || window.VellumGeneral?.playSound?.() === false, title: asked ? 'Finished: ' + (asked.length > 70 ? asked.slice(0,69) + '…' : asked) : 'Vellum finished',
                 body: answer.slice(0,160), target:'chat:' + chatId, actionLabel:'Open chat'});
             }
             if (autoTitleChats.current.has(chatId) && final.text) autoTitleChat(chatId, opts.submittedText || message, final.text);
@@ -13564,7 +13610,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       const aborted = err && (err.name === 'AbortError' || String(err.message || '').toLowerCase().includes('abort'));
       turnAborted = !!aborted;
       updateTurn(chatId, assistantId, m => ({...m, text: m.text || '', error: aborted ? '' : API.chat.failureMessage(err), responseStatus:aborted ? 'cancelled' : 'error', phase:'done', streaming: false}), true);
-      if (!aborted && projectNoticeFor(chatId).attention && window.VellumNotify?.away()) window.VellumNotify.push({kind:'failed', source: projectNoticeFor(chatId).name || 'Vellum', title:'A reply could not finish', body: API.chat.failureMessage(err), target:'chat:' + chatId, actionLabel:'Open chat'});
+      if (!aborted && projectNoticeFor(chatId).attention && window.VellumNotify?.away() && window.VellumGeneral?.allowNotice({kind:'failed'}) !== false) window.VellumNotify.push({kind:'failed', source: projectNoticeFor(chatId).name || 'Vellum', silent: window.VellumGeneral?.playSound?.() === false, title:'A reply could not finish', body: API.chat.failureMessage(err), target:'chat:' + chatId, actionLabel:'Open chat'});
     } finally {
       activeRunsRef.current.delete(chatId);
       setTimeout(() => { void releaseFollowUps(chatId, {aborted: turnAborted}); }, 0);
@@ -14382,11 +14428,24 @@ const [slashSkills, setSlashSkills] = useState([]);
       return null;
     }
   };
+  const pendingArchiveRef = useRef('');
   const dispatchConversationAction = async (actionId, args = {}, options = {}) => {
     try {
       if (!actionAvailable(actionId)) {
         if (options.notify !== false) pushToast('This action is currently unavailable.');
         return null;
+      }
+      const general = window.VellumGeneral?.current?.() || {};
+      if (actionId === 'conversation.unpin' && general.confirm_unpin && !options.confirmedFromUi) {
+        if (!window.confirm('Unpin this thread from the pinned section?')) return null;
+      }
+      if (actionId === 'conversation.archive' && general.confirm_archive && !options.confirmedFromUi) {
+        if (pendingArchiveRef.current !== args.conversation_id) {
+          pendingArchiveRef.current = args.conversation_id || '';
+          pushToast('Click Archive again to confirm.');
+          return null;
+        }
+        pendingArchiveRef.current = '';
       }
       const sessionControl = ['agent.select', 'model.select', 'reasoning.set', 'memory.conversation.set'].includes(actionId);
       const agentConversationId = view === 'agent' && activeAgentId ? activeConvo[activeAgentId] : null;
@@ -14398,6 +14457,11 @@ const [slashSkills, setSlashSkills] = useState([]);
         args,
         {conversationId: options.conversationId === undefined ? defaultConversationId : options.conversationId, applyNavigation:options.applyNavigation},
       );
+      if (actionId === 'conversation.delete' && receipt?.status === 'confirmation_required' && general.confirm_delete === false) {
+        const confirmed = await conversationActionRuntimeRef.current.confirm(receipt, {conversationId: options.conversationId === undefined ? defaultConversationId : options.conversationId});
+        showAppActionReceipt(confirmed, options);
+        return confirmed;
+      }
       showAppActionReceipt(receipt, options);
       return receipt;
     } catch (_) {
@@ -15104,6 +15168,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   };
   const closeWorkspaceItem=item=>{
     item={...item,id:item.id||(item.kind==='browser'?'browser:'+item.reference_id:item.id)};
+    if(item.kind==='terminal' && window.VellumGeneral?.current?.().confirm_terminal_close !== false && !window.confirm('Close this terminal and stop its running processes?')) return;
     if(closingWorkspaceIds.current.has(item.id))return;
     item=(getWorkspacePresentation().properties.items||[]).find(row=>row.id===item.id)||item;
     const properties=getWorkspacePresentation().properties;
@@ -15385,7 +15450,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {id:'yourlibrary', label:'Your library', current:view==='yourlibrary'&&libraryTab!=='projects', icon:<CcIc.library size={20}/>, onClick:()=>openLibrary('recents')},
             {id:'pulls', label:'Pull requests', current:view==='pulls', icon:<window.VellumUI.GitHubIcon name="pull" size={20}/>, onClick:()=>nav(view==='pulls'?'chat':'pulls')},
             {id:'issues', label:'Issues', current:view==='issues', icon:<window.VellumUI.GitHubIcon name="issue" size={20}/>, onClick:()=>nav(view==='issues'?'chat':'issues')},
-          ]} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
+          ].filter(item => window.VellumGeneral?.navVisible ? window.VellumGeneral.navVisible(item.id) : true)} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
           <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} onTemplates={()=>setNewBotOpen(true)} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={openCommands} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>{ if (window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps'); }} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats.filter(c=>!isProjectCoordinator(c))} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects.filter(project=>!project.archived)} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
@@ -15612,7 +15677,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           onPersonalization={() => { setMenu(null); setSettingsTab('Personalization'); dispatchSurfacePresentation('settings', {visible:true}); }}
           onAddAccount={() => { setMenu(null); accounts.add(); }}
           onClose={() => setMenu(null)}/>}
-        {settingsOpen && <SettingsModal botsMode={shellMode==='bots'} onConnectApps={()=>{dispatchSurfacePresentation('settings',{visible:false}); if (shellMode==='bots' && window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps');}} followUpMode={followUpMode} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
+        {settingsOpen && <SettingsModal botsMode={shellMode==='bots'} onConnectApps={()=>{dispatchSurfacePresentation('settings',{visible:false}); if (shellMode==='bots' && window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps');}} followUpMode={followUpMode} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} generalPreferences={deviceSettings.values.general} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
           onBrowserSettings={async (actionId,args) => {
             const receipt = await dispatchConversationAction(actionId,args,{conversationId:activeChatId,notify:false});
             if (receipt?.status === 'applied' && args.operation === 'open_profile') { browserSuppressed.current=false; dispatchSurfacePresentation('right-panel',{visible:true,properties:{content:'browser'}},{notify:false,persistence:'session'}); }

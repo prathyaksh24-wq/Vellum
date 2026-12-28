@@ -14,6 +14,10 @@
   where: Rail Search, sidebar, Scheduled, composer, Settings > Appearance, model picker
   removed: Sidebar tray Search
 - date: 2026-12-28
+  area: settings
+  summary: "Settings › General matches T3 Code. Notifications add Only when a thread needs you and, in the desktop app, Connect join requests. Display adds Show usage consumed. The page also has Project grouping, Project order, Working section, and Privacy. These choices save on this device and change notifications, sidebar links, confirmations, usage bars, language and time format."
+  where: Settings > General
+- date: 2026-12-28
   area: chat
   summary: "With the side panel open, Toggle chat details opens in the chat column instead of covering the side panel."
   where: Chat header > Toggle chat details, while a workspace side panel is open
