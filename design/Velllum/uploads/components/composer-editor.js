@@ -15,6 +15,14 @@ const schema=new Schema({nodes:{
     leafText:node=>'@'+node.attrs.label,toDOM:node=>['span',{class:'composer-reference','data-reference-kind':node.attrs.kind,title:node.attrs.label,contenteditable:'false'},node.attrs.label]},
 }});
 export function editorText(doc){return doc.firstChild.textBetween(0,doc.firstChild.content.size,'\n',node=>node.type.name==='reference'?'@'+node.attrs.label:'\n');}
+// Shift+Enter on "1. item" continues with "2. "; an empty marker leaves the list.
+export function numberedListBreak(textBeforeCaret){
+  const line=String(textBeforeCaret||'').split('\n').at(-1);
+  const match=/^(\s*)(\d+)([.)])(\s+)(.*)$/.exec(line);
+  if(!match)return null;
+  if(!match[5].trim())return {exit:true,clear:match[0].length-match[5].length};
+  return {marker:match[1]+(Number(match[2])+1)+match[3]+match[4]};
+}
 function referenceAttrs(value){
   if(!value || !kinds.has(value.kind) || !String(value.id||'').trim() || !String(value.label||'').trim())return null;
   return {kind:value.kind,id:String(value.id).slice(0,512),label:String(value.label).slice(0,256),url:referenceUrl(value.url),owner_plugin_id:String(value.owner_plugin_id||'').slice(0,512),component_id:String(value.component_id||'').slice(0,512)};
@@ -257,7 +265,7 @@ export function composerComponent(React,ReactDOM){
           }
           // An unfinished reference query must not accidentally send a message.
           if(active && !ready && !event.shiftKey && (event.key==='Tab'||event.key==='Enter')){event.preventDefault();return true;}
-          if(event.key==='Enter'){event.preventDefault();if(event.shiftKey){view.dispatch(view.state.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());}else current.onSubmit?.({invert:!!(event.ctrlKey||event.metaKey)});return true;}
+          if(event.key==='Enter'){event.preventDefault();if(event.shiftKey){const before=view.state.selection.$from.parent.textBetween(0,view.state.selection.$from.parentOffset,'\n',node=>node.type.name==='hard_break'?'\n':node.type.name==='reference'?'@'+node.attrs.label:'\uFFFC');const list=numberedListBreak(before);if(list?.exit){const from=view.state.selection.from-list.clear;view.dispatch(view.state.tr.delete(from,view.state.selection.from).scrollIntoView());}else if(list?.marker){const tr=view.state.tr.replaceSelectionWith(schema.nodes.hard_break.create());tr.insertText(list.marker);view.dispatch(tr.scrollIntoView());}else view.dispatch(view.state.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());}else current.onSubmit?.({invert:!!(event.ctrlKey||event.metaKey)});return true;}
           return false;
         },
         handlePaste(_view,event){

@@ -2113,7 +2113,7 @@
     );
   }
 
-  function YouTubePage({active = true, onShow, onWeb}) {
+  function YouTubePage({active = true, onShow, onWeb, sidebarPinned = true}) {
     const first = useRef(null);
     if (!first.current) first.current = restoreTabs();
     const start = first.current.active;
@@ -2143,7 +2143,7 @@
     const [autoplay, setAutoplayState] = useState(() => store.get('autoplay', true));
     const [theater, setTheaterState] = useState(() => store.get('theater', false));
     const [query, setQuery] = useState(start.query || '');
-    const [guideOpen, setGuideOpen] = useState(() => window.innerWidth >= 1312);
+    const [guideOpen, setGuideOpen] = useState(() => sidebarPinned !== false && window.innerWidth >= 1312);
     const scroller = useRef(null);
     const pageScroll = useRef(0);
     const playerRef = useRef(null);
@@ -2513,6 +2513,7 @@
       window.addEventListener('vellum:youtube-guide-toggle', toggle);
       return () => window.removeEventListener('vellum:youtube-guide-toggle', toggle);
     }, []);
+    useEffect(() => { if (!narrow) setGuideOpen(sidebarPinned !== false); }, [sidebarPinned, narrow]);
     useEffect(() => { window.dispatchEvent(new CustomEvent('vellum:youtube-guide-state', {detail: {visible: guideOpen}})); }, [guideOpen]);
 
     const togglePlay = () => { const p = playerRef.current; if (p) { if (p.paused()) p.play(); else p.pause(); } };
@@ -2536,7 +2537,7 @@
         <header className="yt-masthead">
           {(history.length > 0 || full) && <button type="button" className="yt-icon-btn" aria-label="Back" title="Back" onClick={back}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
           {(full || route.page !== 'home') && <button type="button" className="yt-icon-btn" aria-label={full ? 'Reload video' : 'Reload page'} title={full ? 'Reload video' : 'Reload page'} onClick={full ? () => reloadVideo() : reloadPage}>{Icon.reload}</button>}
-          <button type="button" className="yt-icon-btn" aria-label={guideOpen ? 'Hide guide' : 'Show guide'} onClick={() => setGuideOpen(v => !v)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+          <button type="button" className="yt-icon-btn" aria-label={guideOpen ? 'Hide guide' : 'Show guide'} onClick={() => { const next = !guideOpen; setGuideOpen(next); window.dispatchEvent(new CustomEvent('vellum:sidebar-pin', {detail:{visible:next}})); }}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
           <button type="button" className="yt-logo" onClick={refreshHome} aria-label="YouTube Home" title="Refresh Home">
             <svg viewBox="0 0 28 20" width="29" height="20" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#ff0033"/><path d="M11.2 5.8l7.3 4.2-7.3 4.2z" fill="#fff"/></svg><span>YouTube</span>
           </button>
