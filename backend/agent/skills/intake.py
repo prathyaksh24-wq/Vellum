@@ -132,7 +132,15 @@ _FIND_FIRST = [lead.split() for lead in ("find and", "search and", "search for a
                                          "fetch and", "download and")]
 _COMMAND_WORDS = {"please", "can", "could", "you", "run", "execute", "install", "add", "this", "the", "skill",
                   "for", "in", "into", "on", "to", "vellum", "me", "command"}
-_HYPHENATED = re.compile(r"(?<![\w-])\w+(?:-\w+)+")
+def _mask_hyphenated(text: str) -> str:
+    """Replace hyphenated names such as frontend-design, so their parts are not read as words."""
+    masked = []
+    for token in text.split(" "):
+        core = token.strip("()[]{}<>,.;:!?\"'`")
+        parts = core.split("-")
+        hyphenated = len(parts) > 1 and all(part and all(ch.isalnum() or ch == "_" for ch in part) for part in parts)
+        masked.append("x" if hyphenated else token)
+    return " ".join(masked)
 
 
 def _install_lead(body: str) -> tuple[str, str] | None:
@@ -203,7 +211,7 @@ def install_consent(text: str) -> SkillInstallRequest | None:
     if re.search(r"\b(?:approv\w*|review and|for review|to review|confirm\w*|preview|don'?t|do not|never|not|no|"
                  r"without|unless|if|whether|should i|can i|how|what|why|which|where|when|uninstall|remove|delete|"
                  r"claude(?: code)?|codex|cursor|opencode|gemini cli|copilot|windsurf)\b",
-                 _HYPHENATED.sub("x", _URL.sub(" ", clean)), re.I):
+                 _mask_hyphenated(_URL.sub(" ", clean)), re.I):
         return None
     return SkillInstallRequest(name="", identifier="", loose=clean)
 
@@ -254,7 +262,7 @@ def parse_skill_install_request(text: str) -> SkillInstallRequest | None:
     rest = " ".join(_DESTINATION.sub(" ", rest).split()).strip(" :,")
     if rest.casefold().endswith(" from"):
         rest = rest[:-5]
-    if _NOT_DIRECT.search(_HYPHENATED.sub("x", rest)):
+    if _NOT_DIRECT.search(_mask_hyphenated(rest)):
         return None
     if not re.search(r"(?<![\w-])skill(?![\w-])", rest, re.I):
         return None
