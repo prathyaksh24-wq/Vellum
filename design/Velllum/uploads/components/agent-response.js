@@ -686,7 +686,8 @@
     const textRef=window.React.useRef(null);
     // One segment of thinking when the work list interleaves it with tool steps.
     const items=segment || activityItems(msg).filter(item=>['model_reasoning','reasoning_summary'].includes(item.type) && String(item.detail || '').trim());
-    const thinking=!!msg.streaming && items.some(item=>item.status!=='completed');
+    const ended=['done','completed','cancelled','interrupted','error','failed'].includes(msg.responseStatus || msg.trace?.status);
+    const thinking=!!msg.streaming && !ended && items.some(item=>item.status!=='completed');
     // Open while it thinks, so the thinking can be read live; folded once it is done.
     const open=choice ?? thinking;
     const first=items.reduce((min,item)=>Math.min(min,time(item.at) ?? Infinity),Infinity);
@@ -745,7 +746,8 @@
     if(!plan)return null;
     // One step is current: the one the agent named, or else the first that isn't done.
     const named=plan.steps.findIndex(step=>step.status==='in_progress'),current=named>=0?named:plan.steps.findIndex(step=>step.status!=='completed');
-    const live=!!msg.streaming,done=plan.steps.filter(step=>step.status==='completed').length;
+    const ended=['done','completed','cancelled','interrupted','error','failed'].includes(msg.responseStatus || msg.trace?.status);
+    const live=!!msg.streaming && !ended,done=plan.steps.filter(step=>step.status==='completed').length;
     const open=folded===null?live || done<plan.steps.length || plan.steps.length<=8:!folded;
     const mark=status=>status==='completed'?h('svg',{viewBox:'0 0 16 16',className:'task-mark'},h('circle',{cx:8,cy:8,r:6.4}),h('path',{d:'m5.2 8.2 2 2 3.7-4.2'}))
       :h('svg',{viewBox:'0 0 16 16',className:'task-mark'},h('circle',{cx:8,cy:8,r:6.4}));
@@ -760,7 +762,8 @@
   }
   function StreamingResponse({msg,actions,onOpenActivity,latest}) {
     const prefs=window.VellumUI.useResponsePreferences();
-    const reveal=window.VellumUI.useStreamingText(msg.text || '',!!msg.streaming,prefs.speed);
+    const endedStatus=['done','completed','cancelled','interrupted','error','failed'].includes(msg.responseStatus || msg.trace?.status);
+    const reveal=window.VellumUI.useStreamingText(msg.text || '',!!msg.streaming && !endedStatus,prefs.speed);
     const responseRef=window.React.useRef(null);
     window.React.useLayoutEffect(()=>{
       const root=responseRef.current,box=root?.closest('.msgs');
@@ -777,7 +780,9 @@
       h(window.VellumUI.AnswerMarkdown,{text,sources,idPrefix:prefix+'-'+key,onCitation:id=>setActiveId(id),animate,pencil:prefs.pencil}));};
     const previews=responsePreviews(msg);
     const [viewer,setViewer]=window.React.useState(null);
-    const live=!!msg.streaming;
+    const ended=['done','completed','cancelled','interrupted','error','failed'].includes(msg.responseStatus || msg.trace?.status);
+    // A finished reply never stays live, even if a late activity tick left streaming on.
+    const live=!!msg.streaming && !ended;
     // Everything in the order it happened: what the agent said, what it thought,
     // and the steps it took in between, each run of steps folded to one line.
     const segments=replySegments(msg,prefs);
@@ -804,8 +809,10 @@
       spans.forEach(([start,end],n)=>{
         const final=n===spans.length-1;
         const kinds=segments.slice(start,end);
-        const lastWords=kinds.findLastIndex(segment=>segment.kind==='text');
-        const answer=final?(lastWords<0?kinds.length:kinds.slice(0,lastWords+1).findLastIndex(segment=>segment.kind!=='text')+1):kinds.length;
+        // Keep the last spoken answer in view. Empty trailing text, or work that
+        // arrived after the answer, must not pull that answer into the fold.
+        const lastSpoken=kinds.findLastIndex(segment=>segment.kind==='text' && cleanText(reveal.text.slice(segment.from,segment.to)).trim());
+        const answer=final?(lastSpoken<0?kinds.length:kinds.slice(0,lastSpoken).findLastIndex(segment=>segment.kind!=='text')+1):kinds.length;
         const began=n===0?time(msg.trace?.startedAt):steerAt(cuts[n-1]);
         const ended=final?time(msg.trace?.completedAt):steerAt(cuts[n]);
         const seconds=n===0 && final?undefined:(began!==null && ended!==null && ended>began?(ended-began)/1000:0);
@@ -821,8 +828,7 @@
     const moving=live && last && (last.kind==='steps' && last.items.some(item=>!terminal(item.status))
       || last.kind==='thought' && last.items.some(item=>item.status!=='completed')
 );
-    const ended=['done','completed','cancelled','interrupted','error','failed'].includes(msg.responseStatus || msg.trace?.status);
-    if(live && !ended && !moving && !msg.voice)body.push(h(LiveLine,{key:'live',msg}));
+    if(live && !moving && !msg.voice)body.push(h(LiveLine,{key:'live',msg}));
     body.push(h(QuestionCards,{key:'questions',msg}));
     if(!live){body.push(h(ChangesRow,{key:'changes',msg}));body.push(h(NextStep,{key:'next',msg,latest}));}
     if(viewer!==null)body.push(h(PreviewViewer,{key:'viewer',previews,index:Math.min(viewer,previews.length-1),onIndex:setViewer,onClose:()=>setViewer(null)}));

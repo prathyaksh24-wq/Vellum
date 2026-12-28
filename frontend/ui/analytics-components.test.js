@@ -81,11 +81,12 @@ test('switching models shows the new model\'s window at once',async()=>{
   window.VellumApi.observability.threadContext=vi.fn(async(thread,model)=>({thread_id:'t1',latest:shape,history:[],compactions:0,
     ...(model==='ollama/gemma4:12b'?{model,model_window:64000,model_input_limit:60000}:{})}));
   await render(React.createElement(A().ContextMeter,{threadId:'t1',refreshKey:'idle',model:'ollama/gemma4:12b',contextWindow:262144}));
-  expect(host.querySelector('.av-meter-btn').textContent).toBe('14%');
+  // The last fill was measured on a 32K window, so it is not reused against 64K.
+  expect(host.querySelector('.av-meter-btn').textContent).toBe('—');
   // A cloud or account model it has no size for: the size the model lists.
   await render(React.createElement(A().ContextMeter,{threadId:'t1',refreshKey:'idle',model:'cli:claude/sonnet',contextWindow:182000}));
   expect(window.VellumApi.observability.threadContext).toHaveBeenLastCalledWith('t1','cli:claude/sonnet');
-  expect(host.querySelector('.av-meter-btn').textContent).toBe('5%');
+  expect(host.querySelector('.av-meter-btn').textContent).toBe('—');
   // The agent reports its own window mid-turn: that wins.
   await act(async()=>window.dispatchEvent(new CustomEvent('vellum:context-live',{detail:{thread_id:'t1',model:'cli:claude/sonnet',context:{window:91000,used:45500,limit:91000}}})));
   expect(host.querySelector('.av-meter-btn').textContent).toBe('50%');
