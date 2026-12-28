@@ -1,12 +1,12 @@
 # owner=Vellum maintainers
 # issue=https://github.com/prathyaksh24-wq/Vellum/issues/143
-# reviewed=2026-12-11
-# expires=2026-12-25
+# reviewed=2026-12-28
+# expires=2027-01-11
 #
 # ChromaDB 1.5.9 is the latest release and the four advisories below list no
-# patched version as of 2026-11-10; rechecked 2026-11-26 and 2026-12-11: still 1.5.9 and all four
-# advisories still list no first_patched_version. Vellum uses only embedded PersistentClient and
-# EphemeralClient instances; it does not expose Chroma's authenticated HTTP,
+# patched version as of 2026-11-10; rechecked 2026-11-26, 2026-12-11 and 2026-12-28: still 1.5.9
+# and all four advisories still list no first_patched_version. Vellum uses only embedded
+# PersistentClient and EphemeralClient instances; it does not expose Chroma's authenticated HTTP,
 # tenant-authorization, remote-model, or trust_remote_code paths. Do not add a
 # Chroma server or remote client while these exceptions remain active.
 # Recheck these four exceptions by expiry or when Chroma usage changes.
@@ -21,7 +21,7 @@ CVE-2026-45831
 CVE-2026-45833
 #
 # orjson 3.13.0 is the latest release and these four advisories (published
-# 2026-12-11) list no fixed version. Vellum does not import orjson; it arrives
+# 2026-12-11) list no fixed version; rechecked 2026-12-28. Vellum does not import orjson; it arrives
 # through chromadb (embedded client), langsmith and langgraph-sdk. Upgrade orjson
 # as soon as a fixed release exists and drop these four lines.
 # https://pypi.org/project/orjson/
@@ -33,3 +33,11 @@ PYSEC-2026-4403
 PYSEC-2026-4404
 PYSEC-2026-4405
 PYSEC-2026-4406
+#
+# Pillow 13.0.0 is the latest PyPI release. GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940
+# is fixed in 13.1.0, which is not published yet (rechecked 2026-12-28). Vellum
+# uses Pillow for image open/save and does not call ImageMath divide or modulo.
+# Upgrade as soon as 13.1.0 is on PyPI and drop this line.
+# https://pypi.org/project/pillow/
+# https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9
+CVE-2026-137940

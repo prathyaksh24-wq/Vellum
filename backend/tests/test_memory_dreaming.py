@@ -2,7 +2,7 @@
 replies become lessons, each night gets a journal entry, and the latest night can be undone."""
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -86,8 +86,12 @@ def test_a_bad_answer_is_retried_once_and_numbers_not_shown_are_ignored(store):
     assert result["merged"] == 1 and result["outdated"] == 0
 
 
-def _conversation(thread_id, messages, *, updated="2026-12-09T10:00:00+00:00"):
-    return {"thread_id": thread_id, "title": f"chat {thread_id}", "updated_at": updated, "messages": messages}
+def _stamp(days_ago=1):
+    return (datetime.now(timezone.utc) - timedelta(days=days_ago)).replace(microsecond=0).isoformat()
+
+
+def _conversation(thread_id, messages, *, updated=None):
+    return {"thread_id": thread_id, "title": f"chat {thread_id}", "updated_at": updated or _stamp(), "messages": messages}
 
 
 FAILED = [{"role": "user", "text": "When does the Lakers game start?"},
@@ -98,7 +102,7 @@ FAILED = [{"role": "user", "text": "When does the Lakers game start?"},
 
 def test_lessons_come_from_conversations_that_went_wrong_and_each_is_read_once(store):
     one_shot = _conversation("quick", [{"role": "user", "text": "Hi"}, {"role": "assistant", "text": "Hello!"}])
-    old = _conversation("old", FAILED, updated="2026-10-01T00:00:00+00:00")
+    old = _conversation("old", FAILED, updated=_stamp(30))
     prompts = []
 
     def ask(system, prompt):
@@ -108,7 +112,7 @@ def test_lessons_come_from_conversations_that_went_wrong_and_each_is_read_once(s
                                         "private": False}, "x"]})
 
     conversations = [one_shot, old, _conversation("lakers", FAILED)]
-    candidates = dreaming.lesson_candidates(conversations, {}, now=datetime(2026, 12, 10, tzinfo=timezone.utc))
+    candidates = dreaming.lesson_candidates(conversations, {}, now=datetime.now(timezone.utc))
     assert [c["thread_id"] for c in candidates] == ["lakers"]
 
     found = dreaming.learn_lessons(store, ask, [_conversation("lakers", FAILED)], deadline=float("inf"))
