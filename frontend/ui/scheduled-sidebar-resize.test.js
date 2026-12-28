@@ -60,7 +60,7 @@ test('Scheduled owns the docked state and width without changing other sidebar p
     'sidebarPinned', 'scheduledSidebarOpen', 'scheduledSidebarWidth', 'sidebarWidth', 'workspaceLayout',
     'useState', 'useEffect', 'useRef', 'automations', 'pluginSidebarVisible', 'shellMode', layout + ';return {shellSidebarPinned, shellSidebarVisible, mainSidebarContext, activeSidebarWidth, contextualSidebarVisible};');
   const state = (view, peek, open, scheduledChatId = null) => derive(view, scheduledChatId, 'run', !!peek, peek,
-    true, open, 205, 320, {surfaces:{}}, value => [value, () => {}], () => {}, value => ({current:value}), [], true, 'vellum');
+    true, open, 205, 320, {surfaces:{}}, value => [typeof value === 'function' ? value() : value, () => {}], () => {}, value => ({current:value}), [], true, 'vellum');
 
   expect(state('scheduled', null, false)).toMatchObject({shellSidebarPinned:false, shellSidebarVisible:false});
   expect(state('chat', 'scheduled', false, 'run')).toMatchObject({shellSidebarPinned:false, shellSidebarVisible:true, activeSidebarWidth:205});
