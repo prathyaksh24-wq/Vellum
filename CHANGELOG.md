@@ -6,6 +6,7 @@ The project follows Semantic Versioning once tagged releases begin. Vellum is cu
 
 ## [Unreleased]
 
+- Fixed: with the side panel open, Toggle chat details opened over the side panel. The chat details dropdown now stays in the chat column, as in ChatGPT.
 - The main chat sidebar no longer shows a bright scrollbar; the chat and project list still scrolls normally.
 - The Diff tab works like T3 Code's: pick Latest turn or any earlier turn to see what that reply changed, even in a chat with no project or after the work was committed and pushed, or pick Uncommitted changes or Commits (each commit's own diff) for a chat's folder. Codex replies made before this, or any Vellum missed, are read from Codex's own log of the chat, so an earlier chat's turns show too.
 - The Projects "+" in the sidebar opens T3 Code's project menu: search, Add project (the Ctrl+K add flow), All projects, No project and each project, with pin and settings on hover; choosing one scopes the sidebar to it. Adding a GitHub repository is quicker (your repositories are kept between openings and typing searches GitHub too), asks which branch to check out, and has a Back button to the Ctrl+K menu. A new thread in a project without a folder (like a project made in Vellum) now shows that project and its "What should we build in …?" screen instead of No project. On the welcome page, Set up for Vellum chooses its model in place instead of opening the old guided setup, and Start leads to "What should we work on?"; Ctrl+K "Show the first screen" shows it again.

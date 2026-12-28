@@ -8,6 +8,10 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-28
+  area: chat
+  summary: "With the side panel open, Toggle chat details opens in the chat column instead of covering the side panel."
+  where: Chat header > Toggle chat details, while a workspace side panel is open
 - date: 2026-12-13
   area: youtube
   summary: "YouTube player fixes. A live stream you come back to (another tab, a reopened tab, Vellum restarted) joins at the live edge, as on YouTube, instead of where you left it. Live streams have a seek bar over the part you can rewind, with a LIVE button whose dot is red at the live edge and grey when behind; click it (or press End) to jump back to live. Right-clicking the video opens YouTube's menu: Loop, Copy video URL, Copy video URL at current time, Copy embed code and Stats for nerds; double-click still goes full screen. A Like (thumbs up) button sits under each video; liked videos are kept in Vellum (not sent to your YouTube account) and listed under Liked videos in the guide. The miniplayer and the floating player now have Subtitles/CC and the Settings gear (speed, quality, captions, audio track); in a narrow floating player Next and volume step aside to make room. A video playing in one YouTube tab no longer shows a miniplayer over your other YouTube tabs: it keeps playing out of sight in its own tab (the tab shows the speaker icon) and floats only when you leave YouTube. The miniplayer stays inside the YouTube page instead of covering a web page opened beside it. The Web button has a cleaner globe icon. Ctrl+W in the pane beside YouTube now closes that pane's tab even after clicking a blank page there (like the New tab page), instead of acting on the YouTube tabs."
