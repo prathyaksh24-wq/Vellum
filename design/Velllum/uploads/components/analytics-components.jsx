@@ -349,9 +349,10 @@
     // A model whose size is not known yet (an account model before its first reply) shows no percentage,
     // rather than this chat's fill against the previous model's window.
     const unknown = recorded && model && !own && measured.current && measured.current !== model;
-    const latest = unknown ? null : recorded && own && own.window !== recorded.context_window
-      ? {...recorded, context_window: own.window, input_limit: own.limit || Math.max(0, own.window - (recorded.output_reserved || 0) - (recorded.safety_margin || 0))}
-      : recorded;
+    // A fill recorded against another window is stale: keep the old used count off the new size.
+    const liveForModel = recorded && recorded.live && (!measured.current || measured.current === model);
+    const staleWindow = recorded && own && recorded.context_window && own.window !== recorded.context_window && !liveForModel;
+    const latest = unknown || staleWindow ? null : recorded;
     const fill = latest ? Math.min(1, latest.input_used / latest.context_window) : 0;
     const tone = fill >= 0.85 ? 'hot' : fill >= 0.65 ? 'warm' : 'calm';
     const r = 6.5, c = 2 * Math.PI * r;

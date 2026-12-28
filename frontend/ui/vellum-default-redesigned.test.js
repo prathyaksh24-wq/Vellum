@@ -32,6 +32,11 @@ describe("Vellum default redesigned frontend", () => {
     expect(html).not.toContain('.dictation-draft-empty');
   });
 
+  test('each chat keeps its own composer draft', () => {
+    expect(html).toContain("const COMPOSER_DRAFTS_KEY = 'vellum.composer.drafts'");
+    expect(html).toContain("const draftId = chat?.id || (sideChat ? 'side' : 'new')");
+    expect(html).toContain('sessionStorage.setItem(COMPOSER_DRAFTS_KEY, JSON.stringify(next))');
+  });
   test('offers manual compaction through the existing composer slash menu', () => {
     expect(html).toContain("k: 'compact', label: 'Compact context'");
     expect(html).toMatch(/item\.run\s*===\s*'compact'/);

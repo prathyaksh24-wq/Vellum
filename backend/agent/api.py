@@ -2649,7 +2649,8 @@ async def _compact_conversation_stream(request, thread_id):
         answer, report = 'I could not compact this conversation. Please try again.', {'compacted': False, 'reason': 'failed'}
     yield _agent_activity_event(response_id=response_id, thread_id=thread_id,
         activity_type='context_compacted', label='Conversation context saved' if report.get('compacted') else 'Context unchanged',
-        name='conversation_context', status='failed' if report.get('reason') in {'failed', 'budget_exceeded'} else 'completed', metadata=report)
+        name='conversation_context', status='failed' if report.get('reason') in {'failed', 'budget_exceeded'} else 'completed',
+        metadata={**report, **(_context_meter({'context_budget': report}) or {})})
     yield _response_output_text_delta(response_id=response_id, thread_id=thread_id, item_id=item_id, delta=answer)
     yield _sse('token', {'text': answer})
     yield _response_completed(response_id=response_id, thread_id=thread_id, answer=answer, tools=[], sources=[])
@@ -2788,6 +2789,9 @@ async def _run_agent_scoped(
                 reasoning_mode=resolved_reasoning,
             )
             await _repair_incomplete_tool_history(active_thread_id)
+            settle_turn = getattr(agent, 'asettle_turn', None)
+            if settle_turn is not None:
+                await settle_turn(_thread_config(active_thread_id), model=resolved_model, reasoning_mode=resolved_reasoning)
             agent_message = _agent_message_for_runtime_mode(agent_input_message)
             result = await agent.ainvoke(
                 {"messages": [{"role": "user", "content": _agent_content_with_attachments(agent_message, attachments), "additional_kwargs": {"vellum_sent_at": sent_now()}}]},
@@ -3520,6 +3524,17 @@ async def get_conversation(conversation_id: str) -> dict[str, Any]:
         conversation = None
     if conversation is None or str(conversation.get("id")) != conversation_id:
         raise HTTPException(status_code=404, detail="Conversation not found.")
+    # A finished reply can leave tidy_up pending. Opening the chat finishes that
+    # housekeeping so leftover browser tabs close and /compact is not blocked.
+    thread_id = str(conversation.get("thread_id") or conversation_id)
+    settle_turn = getattr(agent, "asettle_turn", None)
+    # Only finish housekeeping on a runtime this process already built, so opening
+    # a chat does not construct a model just to close leftover browser tabs.
+    if settle_turn is not None and thread_id and getattr(agent, "_async_agents", None):
+        try:
+            await settle_turn(_thread_config(thread_id))
+        except Exception:
+            _LOGGER.exception("Could not finish leftover turn housekeeping")
     return {"conversation": conversation}
 
 
@@ -4859,6 +4874,26 @@ def _chunk_text(chunk: Any) -> str:
                 parts.append(str(item))
         return "".join(parts)
     return str(content or "")
+
+
+def _stream_increment(so_far: str, chunk: str) -> tuple[str, str]:
+    """Turn a provider chunk into the new suffix of this model call.
+
+    Incremental streams send only the new tokens. Some free OpenRouter models
+    resend the whole text so far on every chunk; appending those snapshots
+    repeats the reply until the turn ends.
+    """
+    piece = str(chunk or "")
+    held = str(so_far or "")
+    if not piece:
+        return held, ""
+    if not held:
+        return piece, piece
+    if piece.startswith(held):
+        return piece, piece[len(held):]
+    if held.startswith(piece):
+        return held, ""
+    return held + piece, piece
 
 
 def _chunk_reasoning_summary(chunk: Any) -> str:
@@ -6721,6 +6756,7 @@ async def _stream_agent_turn_scoped(
         stream_skill_usage.activate(direct_skill.group(1), "direct_slash")
     async with _agent_turns.hold(active_thread_id), _steering_turn(active_thread_id):
         answer_parts: list[str] = []
+        streamed_answer = ""
         from agent.privacy.disclosure import PrivacyTagStreamFilter
         privacy_tag_filter = PrivacyTagStreamFilter()
         tool_names: list[str] = list(delegated_tools)
@@ -6777,6 +6813,9 @@ async def _stream_agent_turn_scoped(
                 reasoning_mode=resolved_reasoning,
             )
             await _repair_incomplete_tool_history(active_thread_id)
+            settle_turn = getattr(agent, 'asettle_turn', None)
+            if settle_turn is not None:
+                await settle_turn(_thread_config(active_thread_id), model=resolved_model, reasoning_mode=resolved_reasoning)
             # A new user message lifts an earlier stand-down; agent_desktop asks again.
             computer_use_runtime.note_user_turn()
             agent_message = _agent_message_for_runtime_mode(agent_input_message)
@@ -6850,6 +6889,7 @@ async def _stream_agent_turn_scoped(
                     )
                     compaction_row = None
                 if kind == "on_chat_model_end":
+                    streamed_answer = ""
                     if _is_primary_chat_model_stream_event(event):
                         summary_id = "summary-" + str(event.get("run_id") or "primary")
                         if summary_id in reasoning_summaries:
@@ -6874,15 +6914,19 @@ async def _stream_agent_turn_scoped(
                         thinking = (additional or {}).get('reasoning_content', '')
                         if isinstance(thinking, str) and thinking:
                             thinking_id = "thought-" + str(event.get("run_id") or "primary")
-                            local_thinking[thinking_id] = local_thinking.get(thinking_id, '') + thinking
-                            yield _response_event("response.reasoning_text.delta", response_id=response_id,
-                                thread_id=active_thread_id, item_id=thinking_id, delta=thinking)
+                            held, thinking_piece = _stream_increment(local_thinking.get(thinking_id, ''), thinking)
+                            local_thinking[thinking_id] = held
+                            if thinking_piece:
+                                yield _response_event("response.reasoning_text.delta", response_id=response_id,
+                                    thread_id=active_thread_id, item_id=thinking_id, delta=thinking_piece)
                     summary = _chunk_reasoning_summary(chunk)
                     if summary:
                         summary_id = "summary-" + str(event.get("run_id") or "primary")
-                        reasoning_summaries[summary_id] = reasoning_summaries.get(summary_id, "") + summary
-                        yield _response_event("response.reasoning_summary_text.delta", response_id=response_id,
-                            thread_id=active_thread_id, item_id=summary_id, delta=summary)
+                        held, summary_piece = _stream_increment(reasoning_summaries.get(summary_id, ""), summary)
+                        reasoning_summaries[summary_id] = held
+                        if summary_piece:
+                            yield _response_event("response.reasoning_summary_text.delta", response_id=response_id,
+                                thread_id=active_thread_id, item_id=summary_id, delta=summary_piece)
                     for call_chunk in _chunk_tool_call_chunks(chunk):
                         call_id = str(call_chunk.get("id") or call_chunk.get("index") or "0")
                         delta = str(call_chunk.get("delta") or "")
@@ -6936,7 +6980,8 @@ async def _stream_agent_turn_scoped(
                                 item_id=str(item["id"]),
                                 name=str(item.get("name") or "function"),
                             )
-                    text = privacy_tag_filter.feed(_chunk_text(chunk))
+                    streamed_answer, answer_piece = _stream_increment(streamed_answer, _chunk_text(chunk))
+                    text = privacy_tag_filter.feed(answer_piece) if answer_piece else ''
                     if app_action_result_guard() or app_action_read_only_google_turn():
                         text = ''
                     if text and not (specialist_gap and not sources):
@@ -7405,6 +7450,9 @@ async def _stream_agent_turn_scoped(
             else:
                 answer = _clean_answer_body("".join(answer_parts)) or "No response."
             answer = app_action_result_guard(answer) or answer
+            settle_turn = getattr(agent, 'asettle_turn', None)
+            if settle_turn is not None:
+                await settle_turn(_thread_config(active_thread_id), model=resolved_model, reasoning_mode=resolved_reasoning)
             stream_skill_usage.finish("completed", tool_count=len(set(tool_names)))
             stream_skill_usage.__exit__(None, None, None)
             source_models = [Source(**record) for record in sources]

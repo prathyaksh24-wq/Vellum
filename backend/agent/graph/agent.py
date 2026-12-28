@@ -2147,10 +2147,25 @@ class LazyAgent:
     async def aupdate_state(self, *args, model: str | None = None, reasoning_mode: Any = None, **kwargs):
         return await (await self._aget(model, reasoning_mode)).aupdate_state(*args, **kwargs)
 
+    _HOUSEKEEPING_NODES = frozenset({'tidy_up'})
+
+    async def _settle_completed_turn(self, target, config):
+        """Finish leftover end-of-turn housekeeping so a completed reply has next=()."""
+        snapshot = await target.aget_state(config)
+        pending = tuple(snapshot.next or ())
+        if pending and set(pending) <= self._HOUSEKEEPING_NODES:
+            await target.ainvoke(None, config)
+            snapshot = await target.aget_state(config)
+        return snapshot
+
+    async def asettle_turn(self, config, *, model: str | None = None, reasoning_mode: Any = None):
+        target = await self._aget(model, reasoning_mode)
+        return await self._settle_completed_turn(target, config)
+
     async def acompact(self, config, *, model: str | None = None, reasoning_mode: Any = None, focus: str = ''):
         """Run the existing context projection and persist it without an agent turn."""
         target = await self._aget(model, reasoning_mode)
-        snapshot = await target.aget_state(config)
+        snapshot = await self._settle_completed_turn(target, config)
         if snapshot.next:
             return {'compacted': False, 'reason': 'unfinished_turn'}
         if not snapshot.values.get('messages'):
@@ -2159,9 +2174,10 @@ class LazyAgent:
             'vellum_manual_compact': True, 'vellum_compact_focus': focus[:1000]}}
         update = await target.vellum_context_node.ainvoke(snapshot.values, manual_config)
         if update['context_budget']['compacted']:
-            # The latest completed answer remains exact, so tools_condition stays
-            # at END. No inference or external action runs after this save.
-            await target.aupdate_state(config, update, as_node='agent')
+            # The latest completed answer remains exact. Graphs with tools end
+            # through tidy_up; writing as agent would leave that node pending.
+            nodes = getattr(target, 'nodes', {}) or {}
+            await target.aupdate_state(config, update, as_node='tidy_up' if 'tidy_up' in nodes else 'agent')
         return update['context_budget']
 
     def invoke(self, *args, model: str | None = None, reasoning_mode: Any = None, **kwargs):

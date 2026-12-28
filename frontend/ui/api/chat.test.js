@@ -398,4 +398,18 @@ describe("Replies that run on the server", () => {
     await expect(pending).rejects.toThrow();
     expect(calls).toContainEqual(["http://127.0.0.1:8000/api/chat/runs/t3/stop?run_id=run_9", "POST"]);
   });
+
+  test("cumulative answer snapshots replace the reply instead of looping", async () => {
+    const api = await loadChatApi(async () => ({ok:true, body:sseStream([
+      'event: response.created\ndata: {"thread_id":"snap"}\n\n',
+      'event: response.output_text.delta\ndata: {"delta":"Hello"}\n\n',
+      'event: response.output_text.delta\ndata: {"delta":"Hello there"}\n\n',
+      'event: response.output_text.delta\ndata: {"delta":"Hello there"}\n\n',
+      'event: response.completed\ndata: {"response":{"thread_id":"snap","output_text":"Hello there","tools":[],"sources":[]}}\n\n',
+    ])}));
+    const seen = [];
+    await api.stream({message:"Hi", thread_id:"snap"}, {delta:value => seen.push(value)});
+    expect(seen.at(-1)).toBe("Hello there");
+    expect(seen.every(value => !String(value).includes("HelloHello"))).toBe(true);
+  });
 });
