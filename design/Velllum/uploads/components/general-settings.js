@@ -20,6 +20,7 @@
     usage_limits_show_used: false,
     language: "en",
     time_format: "locale",
+    telemetry_level: "off",
   };
   var NAV_ENTRIES = DEFAULTS.nav_entries.slice();
   var published = null;
@@ -55,6 +56,7 @@
     if (["hold", "double-click", "direct"].indexOf(next.quit_shortcut) < 0) {
       next.quit_shortcut = next.quit_shortcut === "twice" ? "double-click" : next.quit_shortcut === "immediate" ? "direct" : DEFAULTS.quit_shortcut;
     }
+    if (["off", "minimal", "full"].indexOf(next.telemetry_level) < 0) next.telemetry_level = DEFAULTS.telemetry_level;
     if (["locale", "12-hour", "24-hour"].indexOf(next.time_format) < 0) {
       next.time_format = next.time_format === "system" ? "locale" : next.time_format === "12h" ? "12-hour" : next.time_format === "24h" ? "24-hour" : DEFAULTS.time_format;
     }
@@ -91,14 +93,24 @@
   function formatTime(date, options) {
     var settings = current();
     var value = date instanceof Date ? date : new Date(date);
-    return value.toLocaleTimeString(locale(settings), Object.assign({ hour: "numeric", minute: "2-digit", hour12: hour12(settings) }, options || {}));
+    var opts = Object.assign({ hour: "numeric", minute: "2-digit" }, options || {});
+    var hour = hour12(settings);
+    if (hour !== undefined) opts.hour12 = hour;
+    return value.toLocaleTimeString(locale(settings), opts);
+  }
+
+  function formatDate(date, options) {
+    var settings = current();
+    var value = date instanceof Date ? date : new Date(date);
+    return value.toLocaleDateString(locale(settings), options || {});
   }
 
   function applyDisplay(settings) {
     settings = settings || current();
-    var lang = settings.language === "system" ? (navigator.language || "en") : (settings.language || "en");
-    document.documentElement.lang = lang;
+    var lang = settings.language || "en";
     document.documentElement.dataset.timeFormat = settings.time_format;
+    if (window.VellumI18n && window.VellumI18n.setLanguage) window.VellumI18n.setLanguage(lang);
+    else document.documentElement.lang = lang === "system" ? (navigator.language || "en") : lang;
   }
 
   function hasDesktopNotifications(mode) {
@@ -195,6 +207,7 @@
     publish: publish,
     subscribe: subscribe,
     formatTime: formatTime,
+    formatDate: formatDate,
     applyDisplay: applyDisplay,
     allowNotice: allowNotice,
     showNative: showNative,

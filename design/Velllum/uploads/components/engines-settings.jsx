@@ -22,7 +22,7 @@
     const ms = new Date(iso).getTime() - Date.now();
     if (!(ms > 0)) return 'Resets soon';
     const h = Math.floor(ms / 3600000), m = Math.round((ms % 3600000) / 60000);
-    if (h >= 48) return 'Resets ' + new Date(iso).toLocaleDateString(undefined, {weekday:'short', hour:'numeric', minute:'2-digit', hour12: window.VellumGeneral?.current?.().time_format === '24-hour' ? false : window.VellumGeneral?.current?.().time_format === '12-hour' ? true : undefined});
+    if (h >= 48) return 'Resets ' + (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(iso, {weekday:'short'}) : new Date(iso).toLocaleDateString(undefined, {weekday:'short'})) + ' ' + (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(iso) : new Date(iso).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}));
     return 'Resets in ' + (h ? h + ' h ' : '') + m + ' min';
   }
   const usageFill = used => window.VellumGeneral?.usageFill ? window.VellumGeneral.usageFill(used) : used;

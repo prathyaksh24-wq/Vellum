@@ -15,7 +15,7 @@
   removed: Sidebar tray Search
 - date: 2026-12-28
   area: settings
-  summary: "Settings › General matches T3 Code. Notifications add Only when a thread needs you and, in the desktop app, Connect join requests. Display adds Show usage consumed. The page also has Project grouping, Project order, Working section, and Privacy. These choices save on this device and change notifications, sidebar links, confirmations, usage bars, language and time format."
+  summary: "Settings › General matches T3 Code. Notifications add Only when a thread needs you and, in the desktop app, Connect join requests. Display adds Show usage consumed. The page also has Project grouping, Project order, Working section, and Privacy. These choices save on this device and change notifications, sidebar links, confirmations, usage bars, and clocks. Language translates the Vellum interface. Telemetry can be Off, Minimal, or Full, and Minimal or Full records usage events on this device."
   where: Settings > General
 - date: 2026-12-28
   area: chat

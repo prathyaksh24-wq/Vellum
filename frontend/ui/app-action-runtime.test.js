@@ -598,6 +598,7 @@ describe("Device Settings App Action adapter", () => {
       usage_limits_show_used: true,
       confirm_delete: true,
       time_format: "locale",
+      telemetry_level: "off",
     });
   });
 

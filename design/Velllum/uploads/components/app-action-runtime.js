@@ -52,6 +52,7 @@
       usage_limits_show_used: false,
       language: "en",
       time_format: "locale",
+      telemetry_level: "off",
     },
     profile: {},
     personalization: {

@@ -410,8 +410,8 @@
       "sha256": "96631efa686fdbf1cd1e02210ab43e904d6b60903116d0c2f686e54b2c8c57e4"
     },
     "design/Velllum/uploads/components/t3-settings.jsx": {
-      "count": 134,
-      "sha256": "305718eb37319b0210746a3f6282e59561c7c73a57ff8afc5d7c908aa1d18fdc"
+      "count": 137,
+      "sha256": "1eb30b1aa94d05eef59a5b08e71885c5573d61a6ff349ae96ae84f0b627102a2"
     },
     "design/Velllum/uploads/components/bots-apps.jsx": {
       "count": 28,
@@ -2644,6 +2644,24 @@
       "probe": {
         "path": "design/Velllum/uploads/components/t3-settings.jsx",
         "text": "onDeviceSettings?.({general:patch})"
+      }
+    },
+    {
+      "surface": "General settings",
+      "name": "telemetry Off, Minimal, or Full",
+      "actionId": "settings.device.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/t3-settings.jsx",
+        "text": "onChange={telemetry_level=>save({telemetry_level})}"
+      }
+    },
+    {
+      "surface": "General settings",
+      "name": "reset telemetry to default",
+      "actionId": "settings.device.update",
+      "probe": {
+        "path": "design/Velllum/uploads/components/t3-settings.jsx",
+        "text": "reset('telemetry_level')"
       }
     },
     {

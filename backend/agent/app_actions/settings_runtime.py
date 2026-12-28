@@ -568,6 +568,9 @@ class SettingsRuntimeActionService:
             }
             if changed_general:
                 changed_values["general"] = changed_general
+        if "general" in normalized and "telemetry_level" in normalized["general"]:
+            from agent.telemetry.product import set_level
+            set_level(str((next_values.get("general") or {}).get("telemetry_level") or "off"))
         return {
             "changed": changed,
             "device_settings_patch": {

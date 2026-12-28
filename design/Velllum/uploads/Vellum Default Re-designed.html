@@ -53,7 +53,7 @@
 <script type="text/babel" data-presets="react" src="components/linear.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/github.jsx"></script>
 <link rel="stylesheet" href="components/github-workspace.css"/>
-<link rel="stylesheet" href="components/t3-settings.css"/>
+<link rel="stylesheet" href="components/t3-settings.css?v=20261228-telemetry2"/>
 <script type="text/babel" data-presets="react" src="components/t3-settings.jsx"></script>
 <script src="components/github-diff.js"></script>
 <script type="text/babel" data-presets="react" src="components/github-workspace.jsx"></script>
@@ -111,6 +111,7 @@
 <script type="text/babel" data-presets="react" src="components/notification-toasts.jsx?v=20261202-stream2"></script>
 <script src="api/settings.js?v=20261117-mem1"></script>
 <script src="api/observability.js?v=20261214-ctx1"></script>
+<script src="api/telemetry.js?v=20261228-telemetry"></script>
 <script src="api/knowledge.js?v=20260710-wiki"></script>
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
@@ -123,8 +124,9 @@
 <script src="components/response-progress.js?v=20261215-cc5"></script>
 <script src="components/agent-response.js?v=20261228-audit1"></script>
 <script src="components/browser-float.js?v=20261228-audit1"></script>
-<script src="components/general-settings.js?v=20261228-general"></script>
-<script src="components/app-action-runtime.js?v=20261228-general"></script>
+<script src="components/general-settings.js?v=20261228-general3"></script>
+<script src="components/i18n.js?v=20261228-i18n6"></script>
+<script src="components/app-action-runtime.js?v=20261228-telemetry"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
 <script src="components/attachment-runtime.js"></script>
@@ -4283,7 +4285,7 @@ const botTime = (message, convo) => {
   const at = Date.parse(message?.finished_at || stamped?.sent_at || stamped?.finished_at || '') || 0;
   if (!at) return convo?.when === 'now' ? 'now' : '';
   const date = new Date(at), today = new Date();
-  return date.toDateString() === today.toDateString() ? date.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : date.toLocaleDateString([], {month:'short', day:'numeric'});
+  return date.toDateString() === today.toDateString() ? (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(date) : date.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})) : (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(date, {month:'short', day:'numeric'}) : date.toLocaleDateString([], {month:'short', day:'numeric'}));
 };
 const botStatusLine = (state, message) => {
   if (state === 'thinking') return 'Thinking…';
@@ -4704,8 +4706,10 @@ const ccSavePref = (key, value) => { try { localStorage.setItem('vellum-cc-' + k
 // Thread reminders, kept on this computer: {conversation id: time}.
 const ccSetReminder = (id, at) => { const all = {...ccPref('thread-reminders', {})}; if (at) all[id] = at; else delete all[id]; ccSavePref('thread-reminders', all); };
 const ccWhen = at => { const d = new Date(at), days = Math.round((new Date(d).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 86400000);
-  const time = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
-  return days < 7 ? d.toLocaleDateString([], {weekday:'short'}) + ' ' + time : d.toLocaleDateString([], {month:'short', day:'numeric'}) + ', ' + time; };
+  const time = window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(d) : d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  const weekday = window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(d, {weekday:'short'}) : d.toLocaleDateString([], {weekday:'short'});
+  const monthDay = window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(d, {month:'short', day:'numeric'}) : d.toLocaleDateString([], {month:'short', day:'numeric'});
+  return days < 7 ? weekday + ' ' + time : monthDay + ', ' + time; };
 // Saved environments were a second list of folders. Once, each saved folder goes onto the one folder list (ADR 0012), after
 // what is there; where a session runs is chosen with the environment button. One the list cannot take stays saved for next time.
 const ccMoveSavedEnvironments = async () => {
@@ -5490,7 +5494,7 @@ const ccResets = iso => {
   const at = new Date(iso), ms = at - Date.now();
   if (!(ms > 0)) return 'Resets soon';
   const time = window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(at) : at.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
-  return ms < 86400000 && at.getDate() === new Date().getDate() ? 'Resets at ' + time : 'Resets ' + at.toLocaleDateString(undefined, {weekday:'short'}) + ' ' + time;
+  return ms < 86400000 && at.getDate() === new Date().getDate() ? 'Resets at ' + time : 'Resets ' + (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(at, {weekday:'short'}) : at.toLocaleDateString(undefined, {weekday:'short'})) + ' ' + time;
 };
 // Plan usage turns yellow from 75% used and red from 90%, as in Claude.
 const usageLevel = percent => (Number(percent) || 0) >= 90 ? ' hot' : (Number(percent) || 0) >= 75 ? ' warm' : '';
@@ -6408,7 +6412,14 @@ const BorderGradientButton = ({colors=DEFAULT_BORDER_GRADIENT_COLORS,className='
 };
 
 const PerCharacterRise = ({text='',phase='enter',speed=1,className=''}) => {
-  const value = String(text ?? '');
+  const [, setLanguageTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setLanguageTick(tick => tick + 1);
+    window.addEventListener('vellum:language', bump);
+    return () => window.removeEventListener('vellum:language', bump);
+  }, []);
+  const raw = String(text ?? '');
+  const value = window.VellumI18n?.t ? window.VellumI18n.t(raw) : raw;
   const chars = Array.from(value);
   const exiting = phase === 'exit';
   const safeSpeed = Math.max(.25, Number(speed) || 1);
@@ -6861,9 +6872,9 @@ const userMessageTime = (message, now = new Date()) => {
   const day = sameDay ? 'Today' : date.toLocaleDateString(undefined,
     {weekday:'long', ...(now - date >= 7 * 86400000 || date.getFullYear() !== now.getFullYear()
       ? {month:'short',day:'numeric', ...(date.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})} : {})});
-  const time = date.toLocaleTimeString(undefined, {hour:'numeric',minute:'2-digit'});
+  const time = window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(date) : date.toLocaleTimeString(undefined, {hour:'numeric',minute:'2-digit'});
   return {iso:date.toISOString(), label:day + ' ' + time, full:date.toLocaleString(undefined,
-    {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})};
+    {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short', hour12: window.VellumGeneral?.current?.().time_format === '24-hour' ? false : window.VellumGeneral?.current?.().time_format === '12-hour' ? true : undefined})};
 };
 
 const UserMessage = ({msg, onViewImage, onEdit, busy=false}) => {
@@ -8004,7 +8015,7 @@ const ActivityPanel = ({msg, onClose}) => (
 /* A centred "Today at 4:30 PM" line before a chat's first message and after a long pause. */
 const messageTime = m => (m && (m.sent_at || m.finished_at || m.created_at)) || '';
 const dateBreakBefore = (msgs, i) => { const t = Date.parse(messageTime(msgs[i])); if (!t) return false; for (let j = i - 1; j >= 0; j--) { const p = Date.parse(messageTime(msgs[j])); if (p) return t - p > 30 * 60000 || new Date(t).toDateString() !== new Date(p).toDateString(); } return true; };
-const dateLabel = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1); const day = d.toDateString() === now.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year: 'numeric'} : {})}); return day + ' at ' + d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };
+const dateLabel = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1); const day = d.toDateString() === now.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(d, {weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year: 'numeric'} : {})}) : d.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year: 'numeric'} : {})})); return day + ' at ' + (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(d) : d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})); };
 const DateDivider = ({at}) => { const label = dateLabel(at); return label ? <div className="date-divider" role="separator" aria-label={label}><span>{label}</span></div> : null; };
 
 // "Context handoff Opus 5.5 → 6 Luna": where a chat moved to another model, which reads the conversation so far.
@@ -8331,7 +8342,7 @@ const ProjectLookPicker = ({anchor, value, projectName, onPick, onClose}) => {
 };
 const PROJECT_GOAL_IDEAS = ['Bring p95 latency under 200 ms across the whole API', 'Redesign onboarding so more new users finish setup', 'Triage and fix the top production errors every week', 'Plan a two-week trip to Japan in spring'];
 const PROJECT_INSTRUCTIONS_LIMIT = 16000;
-const projectDate = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : d.toLocaleDateString([], {month:'short', day:'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})}); };
+const projectDate = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(d) : d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})) : (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(d, {month:'short', day:'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})}) : d.toLocaleDateString([], {month:'short', day:'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})})); };
 const projectBytes = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
 const projectTokens = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n || 0);
 const ProjectSwitch = ({on, onChange, label, disabled}) => <div className={'sw' + (on ? ' on' : '')} role="switch" aria-checked={!!on} aria-label={label} aria-disabled={!!disabled} tabIndex={0}
@@ -9012,7 +9023,7 @@ const SkillsHubView = ({onSkillAction, embedded=false, initialSkill=null, initia
     <nav className="sk-tabs" aria-label="Skill views">{SKILL_TABS.map(([k,l])=><button key={k} className={'sk-tab'+(tab===k?' on':'')} onClick={()=>{setTab(k);setSelected(null);setDetail(null);}}>{l}{countFor(k)>0&&<span className="sk-count">{countFor(k)}</span>}</button>)}</nav>
     {tab==='review'&&items.length>0&&<div className="sk-banner"><strong>{items.length} review item{items.length===1?'':'s'}</strong><span>{pendingReviewCount?`${pendingReviewCount} immutable change${pendingReviewCount===1?'':'s'} waiting for approval. `:''}Resolve duplicate candidates here too.</span></div>}{error&&<div className="sk-error" role="alert">{error}</div>}
     <section className="sk-list" aria-live="polite">{loading?[0,1,2,3].map(i=><div key={i} className="sk-skeleton"/>):orderedVisible.length===0?<div className="sk-empty">{navigator.onLine?(tab==='discover'?(query?'No live marketplace skills match these filters.':`${SKILL_DISCOVERY_SECTIONS[ranking]} skills are temporarily unavailable from ${source==='all'?'the connected sources':SKILL_SOURCE_OPTIONS.find(option=>option.value===source)?.label||source}.`):'No skills match this view.'):'Offline. Marketplace results are unavailable.'}</div>:orderedVisible.map((item,index)=>{const name=skillName(item),trust=item.trust_level||item.source||item.state||'local',origin=item.origin,previous=index?orderedVisible[index-1].origin:null,failure=activities.find(job=>job.status==='FAILED'&&skillActivityMatches(job,item));return <React.Fragment key={item.id||item.identifier||`${item.source}:${name}:${item.author||''}`}>{tab==='installed'&&origin!==previous&&<div className="sk-origin-head">{SKILL_ORIGINS[origin]||'Other skills'}<span>{orderedVisible.filter(row=>row.origin===origin).length} skills</span></div>}<button style={{'--sk-i':Math.min(index,8)}} className={'sk-row'+(selected&&(selected.identifier===item.identifier||selected.id===item.id)?' on':'')+(failure?' failed':'')} onClick={()=>openItem(item)}><div><div className="sk-row-name">{name}{item.is_external&&<span title="Read-only external">↗</span>}{tab==='review'&&item._reviewType==='pending'&&<span className="sk-origin-tag">{item.origin==='hub'?'Hub install':item.origin==='background_review'?'Suggested by Vellum':'Created by you'}</span>}{failure&&<span className="sk-row-error">Action failed</span>}</div><div className="sk-row-desc">{failure?failure.error:skillDescription(item)}{!failure&&item.author?` · by ${item.author}`:''}</div></div><div className="sk-row-meta"><span className={'sk-trust'+(/community|candidate/.test(trust)?' warn':'')}>● {trust}</span><br/>{item.category||item.updated_at||item.created_at||item.action||''}</div><span className="sk-row-action">{tab==='discover'?'Inspect':tab==='review'?(item._reviewType==='pending'?'Review diff':'Resolve'):'Open'}</span></button></React.Fragment>})}</section>
-    {cursor&&<button className="sk-btn sk-loadmore" onClick={()=>loadList(true,cursor)} disabled={loading}>Load more</button>}<div className="sk-sourcebar"><span className="dot"/><span>{partial?'Some registries are offline or rate-limited. Results may be incomplete.':'All configured skill sources are available.'}</span><span>{tab==='discover'&&refreshedAt?`Live ranking refreshed ${new Date(refreshedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:'Local catalog remains available'}</span></div>
+    {cursor&&<button className="sk-btn sk-loadmore" onClick={()=>loadList(true,cursor)} disabled={loading}>Load more</button>}<div className="sk-sourcebar"><span className="dot"/><span>{partial?'Some registries are offline or rate-limited. Results may be incomplete.':'All configured skill sources are available.'}</span><span>{tab==='discover'&&refreshedAt?`Live ranking refreshed ${window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(refreshedAt, {hour:'2-digit',minute:'2-digit'}) : new Date(refreshedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:'Local catalog remains available'}</span></div>
   </div></main>
   {selected&&<aside className="sk-drawer" ref={drawerRef} tabIndex="-1" role="dialog" aria-modal="true" aria-label={`Skill details for ${skillName(selected)}`}><div className="sk-drawer-head"><div className="sk-drawer-title"><h3>{skillName(selected)}</h3><p>{detail&&detail.provenance?`${detail.provenance.source} · ${detail.provenance.trust_level}`:(selected.source||selected.action||selected.state||tab)}</p></div><div className="skill-more"><button className="sk-close" aria-label="Skill actions" aria-haspopup="menu" aria-expanded={skillMenu} onClick={()=>setSkillMenu(value=>!value)}>⋯</button>{skillMenu&&<div className="skill-action-menu" role="menu"><button role="menuitem" disabled={!detail?.skill_md} onClick={()=>{setSkillMenu(false);setSourceView(false);setSkillMdOpen(true);}}>Open SKILL.md</button>{window.VellumDesktop&&<React.Fragment><button role="menuitem" onClick={()=>openSkillFile("open")}>Open in default editor</button><button role="menuitem" onClick={()=>openSkillFile("reveal")}>Reveal in File Explorer</button></React.Fragment>}<button role="menuitem" disabled={!detail?.skill_md} onClick={()=>{setSkillMenu(false);copyDetail(detail.skill_md);}}>Copy Markdown</button></div>}</div><button className="sk-close" onClick={()=>{setSelected(null);setDetail(null);setSkillMdOpen(false);}} aria-label="Close details">×</button></div>
     <div className="sk-drawer-actions">{tab==='discover'&&<button className="sk-primary" disabled={mutating||detailLoading||!detail||!!detail.error} onClick={()=>mutate('install',selected)}>{detailLoading?'Inspecting…':'Install'}</button>}{tab==='review'&&selected._reviewType==='pending'&&<React.Fragment><button className="sk-primary" disabled={mutating||detailLoading||!!(detail&&detail.error)} onClick={()=>mutate('approve',selected)}>Approve</button><button className="sk-btn" disabled={mutating} onClick={()=>mutate('reject',selected)}>Reject</button></React.Fragment>}{tab==='review'&&selected._reviewType==='duplicate'&&['merge','replace','distinct'].map(a=><button key={a} className="sk-btn" disabled={mutating} onClick={()=>mutate(a,selected)}>{a==='distinct'?'Keep distinct':a[0].toUpperCase()+a.slice(1)}</button>)}{tab==='installed'&&detail&&!detail.error&&<React.Fragment>{detail.provenance&&detail.provenance.source==='external'?<button className="sk-primary" disabled={mutating} onClick={()=>mutate('import_local',{name:skillName(selected)})}>Import locally</button>:detail.provenance&&detail.provenance.source!=='local'?<React.Fragment><button className="sk-primary" disabled={mutating} onClick={()=>mutate('update',{name:skillName(selected)})}>Update</button><button className="sk-btn" disabled={mutating} onClick={()=>setConfirmAction({type:'uninstall',name:skillName(selected)})}>Uninstall</button></React.Fragment>:<button className="sk-btn" disabled={mutating} onClick={()=>mutate('archive',{name:skillName(selected)})}>Archive</button>}{!(detail.provenance&&detail.provenance.source==='external')&&<button className="sk-btn danger" disabled={mutating} onClick={()=>detail.origin==='builtin'?setError("Built-in skills can't be removed"):mutate('delete',{name:skillName(selected)})}>Delete</button>}</React.Fragment>}{tab==='archived'&&<button className="sk-primary" disabled={mutating} onClick={()=>mutate('restore',{name:skillName(selected)})}>Restore</button>}</div>
@@ -10044,13 +10055,14 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
         <div className="set-nav" ref={settingsNavRef}>
           <button className="settings-back" onClick={onClose}><IcChevR size={15}/>Back to Vellum<span>Esc</span></button>
           <div className="sn-title">Settings</div>
-          <label className="settings-search"><IcSearch size={15}/><input type="search" aria-label="Search settings" placeholder="Search settings" value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></label>
+          <label className="settings-search"><IcSearch size={15}/><input type="search" data-settings-search="" aria-label="Search settings" placeholder="Search settings" value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></label>
           <nav aria-label="Settings sections">{SETTINGS_GROUPS.map(([label,keys,headingHidden])=>{
             const groupKeys=[...keys,...SECTIONS.filter(section=>section.record&&sectionGroup(section.record)===label).map(section=>section.k)];
             const query=settingsQuery.trim().toLowerCase();
-            const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(query)||sectionLabel(section.k).toLowerCase().includes(query));
+            const shownLabel = value => (window.VellumI18n?.t ? window.VellumI18n.t(value) : value).toLowerCase();
+            const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(query)||sectionLabel(section.k).toLowerCase().includes(query)||shownLabel(sectionLabel(section.k)).includes(query));
             return sections.length>0 && <div className={'settings-nav-group'+(headingHidden?' heading-hidden':'')} key={label}>{headingHidden?<h2 className="sr-only">{label}</h2>:<h2>{label}</h2>}{sections.map(s=><button key={s.k} className={'set-item'+(tab===s.k?' on':'')} aria-current={tab===s.k?'page':undefined} onClick={()=>selectSettingsTab(s.k)}><span className="sb-ic">{s.ic}</span>{sectionLabel(s.k)}</button>)}</div>;
-          })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())||sectionLabel(section.k).toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status">No settings found.</p>}</nav>
+          })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())||sectionLabel(section.k).toLowerCase().includes(settingsQuery.trim().toLowerCase())||(window.VellumI18n?.t ? window.VellumI18n.t(sectionLabel(section.k)) : sectionLabel(section.k)).toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status">No settings found.</p>}</nav>
         </div>
         <div className="set-main">
         {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)} generalChanged={window.VellumUI.T3Set.generalChanged?.(generalPreferences)} onRestoreGeneral={()=>onDeviceSettings?.({general:window.VellumUI.T3Set.GENERAL_DEFAULTS})}/>}
@@ -10554,7 +10566,7 @@ const automationShortDate = value => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   const day = automationRelativeDay(value) || date.toLocaleDateString(undefined, {month:'short', day:'numeric', ...(date.getFullYear() !== new Date().getFullYear() ? {year:'numeric'} : {})});
-  return day + ' at ' + date.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  return day + ' at ' + (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(date) : date.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}));
 };
 const AutomationIcon = ({name, size=16}) => <window.VellumUI.AppIcon name={name} size={size}/>;
 const AutomationConfirmModal = ({record, builtin, onCancel, onConfirm, busy, error}) => {
@@ -11535,9 +11547,17 @@ const App = ({setupHandoff = null} = {}) => {
   useEffect(() => {
     const runtime = deviceSettingsRuntimeRef.current;
     window.VellumGeneral?.publish(runtime.snapshot().values.general);
+    const syncTelemetry = () => {
+      const level = runtime.snapshot().values.general?.telemetry_level || 'off';
+      window.VellumApi?.telemetry?.status?.().then(status => {
+        if (status && !status.locked && status.level !== level) runtime.dispatch({general:{telemetry_level:level}}, {conversationId:activeChatId}).catch(() => {});
+      }).catch(() => {});
+    };
+    syncTelemetry();
     return runtime.subscribe(next => {
       window.VellumGeneral?.publish(next.values.general);
       setDeviceSettings(next);
+      syncTelemetry();
     });
   }, []);
   useEffect(() => {
@@ -13573,7 +13593,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           done: final => {
             finishTurn(assistantId);
             const projectNotice = projectNoticeFor(chatId);
-            if (projectNotice.done && window.VellumNotify?.away() && window.VellumGeneral?.allowNotice({kind:'done'}) !== false) {
+            if (projectNotice.done && window.VellumGeneral?.allowNotice({kind:'done'}) !== false) {
               const asked = String(opts.submittedText || message || '').replace(/s+/g,' ').trim();
               const answer = String(final.text || '').replace(/[#*_`>]+/g,'').replace(/s+/g,' ').trim();
               window.VellumNotify.push({kind:'done', source: projectNotice.name || 'Vellum', silent: !projectNotice.sound || window.VellumGeneral?.playSound?.() === false, title: asked ? 'Finished: ' + (asked.length > 70 ? asked.slice(0,69) + '…' : asked) : 'Vellum finished',
@@ -13610,7 +13630,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       const aborted = err && (err.name === 'AbortError' || String(err.message || '').toLowerCase().includes('abort'));
       turnAborted = !!aborted;
       updateTurn(chatId, assistantId, m => ({...m, text: m.text || '', error: aborted ? '' : API.chat.failureMessage(err), responseStatus:aborted ? 'cancelled' : 'error', phase:'done', streaming: false}), true);
-      if (!aborted && projectNoticeFor(chatId).attention && window.VellumNotify?.away() && window.VellumGeneral?.allowNotice({kind:'failed'}) !== false) window.VellumNotify.push({kind:'failed', source: projectNoticeFor(chatId).name || 'Vellum', silent: window.VellumGeneral?.playSound?.() === false, title:'A reply could not finish', body: API.chat.failureMessage(err), target:'chat:' + chatId, actionLabel:'Open chat'});
+      if (!aborted && projectNoticeFor(chatId).attention && window.VellumGeneral?.allowNotice({kind:'failed'}) !== false) window.VellumNotify.push({kind:'failed', source: projectNoticeFor(chatId).name || 'Vellum', silent: window.VellumGeneral?.playSound?.() === false, title:'A reply could not finish', body: API.chat.failureMessage(err), target:'chat:' + chatId, actionLabel:'Open chat'});
     } finally {
       activeRunsRef.current.delete(chatId);
       setTimeout(() => { void releaseFollowUps(chatId, {aborted: turnAborted}); }, 0);
@@ -13671,7 +13691,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             if (next.kind === 'wake' && !activeRunsRef.current.has(chatId)) {
               markBackground(chatId, []);
               showServerRun(chatId, threadId, next, modelId);
-              if (window.VellumNotify?.away()) window.VellumNotify.push({kind:'done', source:'Vellum', title:'Background work finished', body: String(next.detail || '').slice(0, 160), target:'chat:' + chatId, actionLabel:'Open chat'});
+              if (window.VellumGeneral?.allowNotice({kind:'done'}) !== false) window.VellumNotify.push({kind:'done', source:'Vellum', title:'Background work finished', body: String(next.detail || '').slice(0, 160), target:'chat:' + chatId, actionLabel:'Open chat'});
             }
             break;  // the reply that started says whether there is more to wait for
           }
@@ -15402,7 +15422,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     'browser.back':()=>commandWorkspaceBrowser('back'),'browser.forward':()=>commandWorkspaceBrowser('forward'),
     'surface.reload':state=>youtubeTabs(state)?.reload()||(state.browser?commandWorkspaceBrowser('reload'):window.location.reload()),
     'surface.forceReload':state=>state.browser?commandWorkspaceBrowser('reload',{ignore_cache:true}):window.location.reload(),
-    'find.open':state=>{if(state.browser)return browserPanelRef.current?.openFind();if(settingsOpen){document.querySelector('input[placeholder="Search settings"]')?.focus();return;}if(commandScope||menu||searchOpen)return false;setSurfaceFindOpen(true);},
+    'find.open':state=>{if(state.browser)return browserPanelRef.current?.openFind();if(settingsOpen){document.querySelector('[data-settings-search]')?.focus();return;}if(commandScope||menu||searchOpen)return false;setSurfaceFindOpen(true);},
     'find.next':state=>state.browser?browserPanelRef.current?.findNext(true):rootFind(surfaceFindQuery.current,true,true),
     'find.previous':state=>state.browser?browserPanelRef.current?.findNext(false):rootFind(surfaceFindQuery.current,true,false),
     'workspace.summary':()=>{if(workspaceConversation){setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}},

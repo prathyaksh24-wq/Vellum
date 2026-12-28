@@ -101,6 +101,7 @@ from agent.automations.prompts import scheduled_chat_prompt
 from agent.contracts.scheduled_tasks import ScheduledChatContext
 from agent.contracts.profile import ProfileActivity
 from agent.contracts.observability import RunTrace, ThreadContext
+from agent.contracts.telemetry import TelemetryStatus
 from agent.llm.routing.api import configure_action_dispatcher, router as llm_routing_router
 from agent.llm.routing.runtime import get_routing_runtime, reset_routing_runtime
 from agent.llm.providers import get_provider_registry
@@ -3360,8 +3361,31 @@ async def _engine_turn_events(bot: dict[str, Any], message: str, thread_id: str)
     yield _response_completed(response_id=response_id, thread_id=thread_id, answer=answer, tools=[], sources=[])
 
 
+def _sync_chat_telemetry(request: ChatRequest) -> None:
+    try:
+        from agent.telemetry.product import sync_level
+
+        general = getattr(getattr(request.action_context, "device_settings", None), "values", None)
+        sync_level(getattr(getattr(general, "general", None), "telemetry_level", None))
+    except Exception:
+        pass
+
+
+def _engine_turn_audit(bot: dict[str, Any], message: str, thread_id: str) -> TurnAudit:
+    engine = _bot_engine(bot) or "engine"
+    model = str((bot or {}).get("model") or f"cli/{engine}")
+    return TurnAudit(
+        thread_id=thread_id,
+        model=model,
+        provider="account",
+        privacy_class=classify(message)[0].value,
+        saved=True,
+    )
+
+
 def _engine_stream_response(bot: dict[str, Any], message: str, thread_id: str) -> StreamingResponse:
-    return StreamingResponse(_engine_turn_events(bot, message, thread_id), media_type="text/event-stream",
+    audit = _engine_turn_audit(bot, message, thread_id)
+    return StreamingResponse(_audited_turn_stream(_engine_turn_events(bot, message, thread_id), audit), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
 
@@ -3385,8 +3409,22 @@ async def chat(request: ChatRequest) -> ChatResponse:
     from agent.skills.curator_runtime import get_curator_runtime
     _bind_bot_chat(request)
     bot = _user_bot(request)
+    _sync_chat_telemetry(request)
     if _bot_engine(bot) and request.message.strip():
-        return await _engine_chat(bot, request.message.strip(), request.thread_id or get_settings().thread_id)
+        thread_id = request.thread_id or get_settings().thread_id
+        message = request.message.strip()
+        audit = _engine_turn_audit(bot, message, thread_id)
+        try:
+            response = await _engine_chat(bot, message, thread_id)
+        except asyncio.CancelledError:
+            audit.finalize("cancelled")
+            raise
+        except Exception:
+            audit.finalize("failed")
+            raise
+        audit.mark_first_token()
+        audit.finalize("completed")
+        return response
     if bot and bot.get("model"):
         request = request.model_copy(update={"model": bot["model"]})
     from agent.llm.routing.models import provider_for_model
@@ -5225,6 +5263,12 @@ def _observability_snapshot(period: str) -> dict[str, Any]:
 _app_action_runtime.set_observability_handler(
     ObservabilityActionService(_observability_snapshot).execute
 )
+
+
+@router.get("/telemetry", response_model=TelemetryStatus)
+async def telemetry_status() -> TelemetryStatus:
+    from agent.telemetry.product import status
+    return TelemetryStatus.model_validate(await asyncio.to_thread(status))
 
 
 @router.get("/observability/summary")
@@ -7820,6 +7864,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     from agent.llm.routing.models import provider_for_model
 
     get_curator_runtime().mark_activity()
+    _sync_chat_telemetry(request)
     clean_message = request.message.strip()
     if not clean_message:
         raise HTTPException(status_code=400, detail="message cannot be empty")
@@ -7833,7 +7878,8 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
         return StreamingResponse(_compact_conversation_stream(request, active_thread_id), media_type='text/event-stream')
     if _bot_engine(bot):
         # Claude Code or Codex answers the whole turn with its own tools; Vellum's actions and models stay out.
-        events = _engine_turn_events(bot, clean_message, active_thread_id)
+        audit = _engine_turn_audit(bot, clean_message, active_thread_id)
+        events = _audited_turn_stream(_engine_turn_events(bot, clean_message, active_thread_id), audit)
         return StreamingResponse(events if bot.get("builtIn") else _bot_slot(bot, active_thread_id, events), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
     submitted_text = str(request.action_message or "").strip()

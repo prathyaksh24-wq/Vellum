@@ -170,11 +170,29 @@
 
   // ---- General ----
   const NAV_ENTRIES=[['pulls','Pull requests'],['issues','Issues'],['usage','Usage'],['projects','Projects'],['yourlibrary','Your library'],['search','Search']];
-  const GENERAL_DEFAULTS=window.VellumGeneral?.DEFAULTS||{notification_mode:'off',notifications_only_when_needed:false,in_app_notifications:false,connect_join_notifications:true,nav_entries:NAV_ENTRIES.map(([key])=>key),project_grouping:true,project_order:'updated_at',working_section:true,confirm_unpin:false,confirm_archive:false,confirm_delete:true,confirm_terminal_close:true,quit_shortcut:'hold',usage_limits_show_used:false,language:'en',time_format:'locale'};
+  const GENERAL_DEFAULTS=window.VellumGeneral?.DEFAULTS||{notification_mode:'off',notifications_only_when_needed:false,in_app_notifications:false,connect_join_notifications:true,nav_entries:NAV_ENTRIES.map(([key])=>key),project_grouping:true,project_order:'updated_at',working_section:true,confirm_unpin:false,confirm_archive:false,confirm_delete:true,confirm_terminal_close:true,quit_shortcut:'hold',usage_limits_show_used:false,language:'en',time_format:'locale',telemetry_level:'off'};
+  function TelemetryEvents({level}){
+    const [status,setStatus]=useState(null);
+    const [failed,setFailed]=useState(false);
+    useEffect(()=>{
+      let cancelled=false;
+      const load=()=>window.VellumApi?.telemetry?.status?.().then(next=>{if(!cancelled){setStatus(next);setFailed(false);}}).catch(()=>{if(!cancelled)setFailed(true);});
+      load();
+      const timer=setInterval(load,3000);
+      return()=>{cancelled=true;clearInterval(timer);};
+    },[level]);
+    if(!status)return failed?<p className="t3s-telemetry-empty">Telemetry status is unavailable.</p>:null;
+    if(status.level==='off')return <p className="t3s-telemetry-empty">No telemetry events are recorded while telemetry is Off.</p>;
+    const events=status.events||[];
+    return <div className="t3s-telemetry" aria-live="polite">
+      <p>{status.event_count===1?'1 telemetry event kept on this device. Nothing is sent off this device.':status.event_count+' telemetry events kept on this device. Nothing is sent off this device.'}</p>
+      {events.length?<ul>{events.slice(0,6).map(item=><li key={item.timestamp+item.event}><b>{item.event}</b><span>{item.fields?.model||item.fields?.telemetry_level||item.fields?.outcome||''}</span></li>)}</ul>:<p>Events appear here after a turn finishes.</p>}
+    </div>;
+  }
   const generalChanged=general=>Object.keys(GENERAL_DEFAULTS).some(key=>JSON.stringify(general?.[key])!==JSON.stringify(GENERAL_DEFAULTS[key]));
   // T3 Code's multi-choice dropdown: "3 of 7 on", with a check per entry.
   function CheckMenu({label,items,value=[],onChange}){
-    return <Pop label={label} chip={<><span>{items.filter(([key])=>value.includes(key)).length} of {items.length} on</span><window.VellumUI.AppIcon name="ChevronDown" size={13}/></>}>{()=>items.map(([key,text])=>{const on=value.includes(key);
+    return <Pop label={label} chip={<><span>{items.filter(([key])=>value.includes(key)).length + ' of ' + items.length + ' on'}</span><window.VellumUI.AppIcon name="ChevronDown" size={13}/></>}>{()=>items.map(([key,text])=>{const on=value.includes(key);
       return <button type="button" role="menuitemcheckbox" key={key} aria-checked={on} className="t3s-pop-item" onClick={()=>onChange(on?value.filter(item=>item!==key):[...value,key])}><span>{text}</span>{on&&<span className="t3s-pop-check"><Ic n="check" s={14}/></span>}</button>;})}</Pop>;
   }
   function General({general,onDeviceSettings}){
@@ -241,10 +259,11 @@
           <Select label="Timestamp format" value={values.time_format} width={200} options={[['locale','System default'],['12-hour','12-hour'],['24-hour','24-hour']]} onChange={time_format=>save({time_format})}/>
         </Row>
       </Section>
-      <Section title="Privacy & telemetry">
-        <Row title="Telemetry" note="Vellum keeps conversations, memory and settings on this device. It does not send usage telemetry.">
-          <span className="t3s-badge">Off</span>
+      <Section title="Privacy & telemetry" onReset={sectionReset(['telemetry_level'])}>
+        <Row title="Telemetry" note="Off records nothing. Minimal keeps provider, model, outcome, duration and token counts on this device. Full also keeps timing and tool counts. Vellum does not send these events off this device." reset="Reset telemetry to default" onReset={reset('telemetry_level')}>
+          <Select label="Telemetry" value={values.telemetry_level||'off'} width={160} options={[['off','Off'],['minimal','Minimal'],['full','Full']]} onChange={telemetry_level=>save({telemetry_level})}/>
         </Row>
+        <TelemetryEvents level={values.telemetry_level||'off'}/>
       </Section>
     </div>;
   }

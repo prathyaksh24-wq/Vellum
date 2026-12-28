@@ -181,6 +181,7 @@ class DeviceGeneralSettings(BaseModel):
     usage_limits_show_used: bool = Field(default=False, strict=True)
     language: str = Field(default="en", min_length=2, max_length=16)
     time_format: Literal["locale", "12-hour", "24-hour"] = "locale"
+    telemetry_level: Literal["off", "minimal", "full"] = "off"
 
 
 class DeviceSettingsValues(BaseModel):

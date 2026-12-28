@@ -105,6 +105,7 @@ def build_capability_contract() -> CapabilityContract:
                     "stream": "/api/chat/stream",
                     "turn": "/api/chat",
                     "models": "/api/models",
+                    "telemetry": "/api/telemetry",
                 },
             ),
             "app_actions": FeatureContract(

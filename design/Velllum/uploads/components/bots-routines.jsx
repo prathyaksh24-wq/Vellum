@@ -76,7 +76,7 @@
   const fromDateTime = (date, time) => new Date(date + 'T' + (time || '00:00')).getTime();
   const atTime = (day, time) => { const [h, m] = String(time || '09:00').split(':').map(Number); const d = new Date(day); d.setHours(h || 0, m || 0, 0, 0); return d.getTime(); };
   const nextHour = () => { const d = new Date(Date.now() + 3600000); d.setMinutes(0, 0, 0); return d.getTime(); };
-  const niceTime = at => new Date(at).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  const niceTime = at => window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(at) : new Date(at).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
   const niceDate = at => new Date(at).toLocaleDateString(undefined, {weekday:'long', month:'long', day:'numeric'});
   const dayName = (day, style = 'short') => new Date(2024, 0, 7 + day).toLocaleDateString(undefined, {weekday:style});
   const monthNames = () => Array.from({length:12}, (_, m) => new Date(2024, m, 1).toLocaleDateString(undefined, {month:'long'}));
@@ -682,7 +682,7 @@
           return <div key={start} role="columnheader" className={cx('om-cal-colhead', isToday && 'today')}><div className="om-cal-dow">{dayName(d.getDay())}</div><div className="om-cal-date">{d.getDate()}</div></div>; })}
       </div>
       <div role="grid" aria-label="Routine calendar" onDragEnd={() => setPreview(null)} className="om-cal-body" style={{height:HOUR_HEIGHT * 24, gridTemplateColumns:cols, minWidth}}>
-        <div className="om-cal-hours">{Array.from({length:24}, (_, h) => <div key={h} className="om-cal-hour" style={{top:h * HOUR_HEIGHT}}>{h === 0 ? '' : new Date(2000, 0, 1, h).toLocaleTimeString(undefined, {hour:'numeric'})}</div>)}</div>
+        <div className="om-cal-hours">{Array.from({length:24}, (_, h) => <div key={h} className="om-cal-hour" style={{top:h * HOUR_HEIGHT}}>{h === 0 ? '' : (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(new Date(2000, 0, 1, h), {hour:'numeric'}) : new Date(2000, 0, 1, h).toLocaleTimeString(undefined, {hour:'numeric'}))}</div>)}</div>
         {starts.map(start => {
           const dayItems = items.filter(item => startOfDay(item.at) === start), sel = selection?.day === start ? selection : null, pre = preview?.day === start ? preview : null;
           return <div key={start} role="gridcell" aria-label={niceDate(start) + ' calendar'} onPointerDown={e => begin(e, start)} onDragOver={e => over(e, start)} onDragLeave={e => { if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) setPreview(null); }} onDrop={e => drop(e, start)} className={cx('om-cal-day', start === today && 'today')}>

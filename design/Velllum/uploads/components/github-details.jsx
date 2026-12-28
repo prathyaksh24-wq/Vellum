@@ -297,7 +297,7 @@
     if(option.kind==='tomorrow')return 'Tomorrow';
     return (option.day??1)===1&&new Date(at).getDay()===1?'Next week':DAYS[option.day??1];
   }
-  const clock=at=>new Date(at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}).toLowerCase();
+  const clock=at=>(window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(at) : new Date(at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})).toLowerCase();
   const whenText=at=>{const d=new Date(at),today=new Date();const same=d.toDateString()===today.toDateString();return (same?'':d.toLocaleDateString([],{weekday:'short'})+' ')+clock(at);};
   function snoozeChoices(prefs){
     const now=Date.now();
@@ -366,7 +366,7 @@
   function LimitResumeNote({chatId}){
     const entry=useResumeEntry(chatId);
     if(!entry)return null;
-    const when=entry.at?new Date(entry.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'';
+    const when=entry.at?(window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(entry.at) : new Date(entry.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})):'';
     return <div className="gh-resume-note" role="status"><Icon name="ring" size={14}/><span>{when?'Usage limit reached. This thread resumes at '+when+'.':'Usage limit reached. Checking when it resets…'}</span>
       <button type="button" className="gh-ghost" onClick={entry.run}>Resume now</button>
       <button type="button" className="gh-ghost" onClick={()=>{entry.cancelled=true;clearTimeout(entry.timer);tellResumes();}}>Cancel auto-resume</button></div>;

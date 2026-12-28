@@ -38,6 +38,15 @@ describe("General settings helper", () => {
     expect(general.allowNotice({ kind: "attention" })).toBe(true);
   });
 
+  test("24-hour time format drops the AM/PM clock", () => {
+    const general = loadGeneral();
+    const noon = new Date("2026-12-28T15:04:00");
+    general.publish({ ...general.DEFAULTS, time_format: "24-hour", language: "en" });
+    expect(general.formatTime(noon)).toMatch(/15:04/);
+    general.publish({ ...general.DEFAULTS, time_format: "12-hour", language: "en" });
+    expect(general.formatTime(noon)).toMatch(/3:04/);
+  });
+
   test("legacy General prefs migrate onto the device settings keys", () => {
     const general = loadGeneral();
     const patch = general.migrateLegacyPrefs({
