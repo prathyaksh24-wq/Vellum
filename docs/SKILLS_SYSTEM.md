@@ -81,6 +81,10 @@ runtime as well.
 - Write approval defaults on.
 - Resolved external directories are application-enforced read-only.
 - Hub install, update, and uninstall use the common pending approval queue.
+  The exception is `skill_hub(action="install_now")` during a chat turn in which
+  the user explicitly asked to install that skill: a package the security scan
+  marks safe is applied at once through the same coordinator. Caution packages
+  stay pending and dangerous ones are refused.
 - `curator.prune_builtins` is false.
 - SkillsMP is a Vellum-specific adapter with dedicated quota and adversarial controls.
 

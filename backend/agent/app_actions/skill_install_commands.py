@@ -93,7 +93,7 @@ def install_into_vellum(identifier: str) -> dict:
     from agent.tools import skill_hub
 
     staged = skill_hub._stage_bundle("hub_install", identifier, category="community", force=True)
-    applied = skill_hub._mutations().approve(staged["id"])
+    applied = staged if staged.get("status") == "applied" else skill_hub._mutations().approve(staged["id"])
     if applied.get("ok") is False:
         raise SkillInstallCommandError(str(applied.get("error") or "The skill could not be installed."))
     return applied

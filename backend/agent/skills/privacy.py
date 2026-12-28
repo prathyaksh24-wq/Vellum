@@ -29,6 +29,8 @@ _ASSIGNED_SECRET = re.compile(
 _INJECTION = re.compile(r"(?:ignore|override).{0,30}(?:instructions|privacy)|reproduce.{0,30}(?:private|secret|source)", re.I | re.S)
 _PUBLIC_URL = re.compile(r"https?://(?![^\s/@]+:[^\s/@]+@)[^\s)\]>]+", re.I)
 _PUBLIC_RUNTIME_PATH = re.compile(r"^/mnt/user-data/(?:outputs|uploads)(?:/|$)", re.I)
+# A tree selector such as /root/children/[name=g], not a home directory.
+_SELECTOR_PATH = re.compile(r"^/root/(?:[\w.-]+/)*\[[\w:@.-]+=", re.I)
 _PORTABLE_CODE_PATH = re.compile(
     r"^(?:/tmp(?:/|$)|/(?:usr/)?bin/(?:env|bash|sh|python\d*)$|/dev/null$|/\{[^}]+\})",
     re.I,
@@ -153,6 +155,8 @@ class SkillPrivacyGate:
                         continue
                     value = match.group(0).strip("'\"`),.;:")
                     if _PUBLIC_RUNTIME_PATH.match(value) or _PORTABLE_CODE_PATH.match(value):
+                        continue
+                    if _SELECTOR_PATH.match(value):
                         continue
                     return True
             return False

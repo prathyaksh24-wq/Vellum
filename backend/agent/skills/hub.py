@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, wait
 import copy
 import hashlib
 import json
@@ -21,6 +21,31 @@ from agent.skills.security import SkillSecurityScanner, allow_skill_install
 
 class SkillHubError(ValueError):
     pass
+
+
+def search_relevance(item: dict[str, Any], query: str) -> int:
+    """3 for the exact name, 2 for a name holding every word, 1 for some overlap."""
+    from agent.skills.hub_sources import skill_slug
+
+    wanted, name = skill_slug(query), skill_slug(item.get("name") or "")
+    if not wanted:
+        return 0
+    if name == wanted:
+        return 3
+    words, named = set(wanted.split("-")), set(name.split("-"))
+    if words <= named:
+        return 2
+    return 1 if words & named else 0
+
+
+def search_popularity(item: dict[str, Any]) -> float:
+    for field in ("installs", "downloads", "stars"):
+        try:
+            if item.get(field) is not None:
+                return float(item[field])
+        except (TypeError, ValueError):
+            continue
+    return 0.0
 
 
 def bundle_content_hash(bundle: HubSkillBundle) -> str:
@@ -167,6 +192,7 @@ class SkillHub:
         source_filter: str | None = None,
         limit: int = 10,
         ranking: str | None = None,
+        timeout: float | None = None,
     ) -> list[dict[str, Any]]:
         normalized_filter = str(source_filter or "all").strip().casefold() or "all"
         selected = []
@@ -186,16 +212,23 @@ class SkillHub:
 
         results: list[dict[str, Any]] = []
         if normalized_filter == "all" and len(selected) > 1:
-            with ThreadPoolExecutor(max_workers=min(4, len(selected)), thread_name_prefix="skill-source") as executor:
+            executor = ThreadPoolExecutor(max_workers=min(6 if timeout else 4, len(selected)), thread_name_prefix="skill-source")
+            try:
                 futures = {
                     executor.submit(self._search_source, source, query, limit, ranking): source
                     for source in selected
                 }
-                for future in as_completed(futures):
-                    rows, health = future.result()
+                done, late = wait(futures, timeout=timeout)
+                for future in futures:
                     source_id = str(getattr(futures[future], "source_id", "unknown")).casefold()
+                    if future in late:
+                        self.last_search_health[source_id] = {"status": "error", "searchable": True, "error": "timed out"}
+                        continue
+                    rows, health = future.result()
                     self.last_search_health[source_id] = health
                     results.extend(rows)
+            finally:
+                executor.shutdown(wait=timeout is None, cancel_futures=True)
         else:
             for source in selected:
                 rows, health = self._search_source(source, query, limit, ranking)
@@ -203,7 +236,12 @@ class SkillHub:
                 self.last_search_health[source_id] = health
                 results.extend(rows)
         trust_rank = {"official": 3, "builtin": 3, "trusted": 2, "community": 1}
-        results.sort(key=lambda item: (-trust_rank.get(item["trust_level"], 0), item["name"]))
+        if query.strip():
+            # The skill the user named comes first, so the limit never cuts it off.
+            results.sort(key=lambda item: (-search_relevance(item, query), -trust_rank.get(item["trust_level"], 0),
+                                           item.get("installs") is None, -search_popularity(item), item["name"]))
+        else:
+            results.sort(key=lambda item: (-trust_rank.get(item["trust_level"], 0), item["name"]))
         unique: dict[str, dict[str, Any]] = {}
         unique_identities: set[tuple[str, str]] = set()
         for item in results:
@@ -351,7 +389,20 @@ class SkillHub:
             return parts[1].casefold()
         return ""
 
+    def canonical(self, identifier: str) -> str:
+        """Accept pasted links where a hub identifier is expected."""
+        if any(callable(getattr(source, "matches", None)) and source.matches(identifier)
+               and getattr(source, "source_id", "") != "url" for source in self.sources):
+            return identifier
+        from agent.skills.intake import normalize_hub_identifier
+        normalized = normalize_hub_identifier(identifier)
+        if normalized != identifier and any(callable(getattr(source, "matches", None)) and source.matches(normalized)
+                                            for source in self.sources):
+            return normalized
+        return identifier
+
     def inspect(self, identifier: str) -> dict[str, Any]:
+        identifier = self.canonical(identifier)
         cached = self._inspect_cache.get(identifier)
         if cached and cached[0] > time.monotonic():
             return copy.deepcopy(cached[1])
@@ -421,6 +472,7 @@ class SkillHub:
     ) -> dict[str, Any]:
         if not confirm:
             raise SkillHubError("skill installation requires confirmation")
+        identifier = self.canonical(identifier)
         source = self._source_for(identifier)
         bundle = source.fetch(identifier)
         return self._install_bundle(bundle, category=category, force=force, replace=False)
