@@ -44,11 +44,11 @@ install_command: npx skills add https://github.com/vercel-labs/skills --skill fi
 Use when the request matches: find skill, find skills, skill search, search skills, install skill, add skill, npx skills, skills cli, skills.sh, is there a skill, capability extension, extend agent capabilities.
 
 ## Procedure
-Use this skill when the user wants to discover, evaluate, or install an agent skill from the open skills ecosystem. First identify the domain and task the user wants help with. Prefer the skills.sh leaderboard for popular, battle-tested options, then use `npx skills find <query>` when a direct popular option is not obvious. Verify quality before recommending: prefer reputable sources such as vercel-labs, anthropics, microsoft, or established repositories; treat low install counts, unknown authors, or tiny repositories cautiously. Present only relevant options with the skill name, purpose, source, install command, and link when available. Offer to install only after the user chooses an option; use `npx skills add <package> -g -y` for global user-level installation when appropriate. If no relevant skill exists, say that clearly and offer to help directly or create a custom skill.
+Use this skill when the user wants to discover or evaluate an agent skill from the open skills ecosystem. Identify the domain and task, then search once with `skill_hub(action="search", query=..., limit=10)`. Prefer reputable sources such as vercel-labs, anthropics, microsoft, or established repositories; treat low install counts, unknown authors, or tiny repositories cautiously. Present only relevant options with the skill name, purpose, source and link. When the user asks to install one, call `skill_hub(action="install_now", identifier=...)` once and report the result. Do not use `npx skills`, which installs into other agents. If no relevant skill exists, say that clearly and offer to help directly or create a custom skill.
 
 ## Pitfalls
 Do not use for executing an already active Vellum skill, reading local skill JSON, generic package search unrelated to agent skills, or installing arbitrary npm packages.
 
 ## Verification
 Citation style: Mention the source repository or skills.sh page used for any recommendation.
-Output format: Short ranked options with install commands. Include caveats for low-confidence or unverified results.
+Output format: Short ranked options with their sources. Include caveats for low-confidence or unverified results.

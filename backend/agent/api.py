@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from copy import deepcopy
 import base64
-from contextlib import asynccontextmanager, suppress
+from contextlib import ExitStack, asynccontextmanager, contextmanager, suppress
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 import importlib.util
@@ -6010,6 +6010,47 @@ def _account_history(values: dict[str, Any], conversation: dict[str, Any]) -> li
     return out
 
 
+def _direct_skill_install(message: str, attachments: Any = None) -> bool:
+    """A plain skill install goes straight to the skill hub, whichever model the chat uses."""
+    from agent.bots.persona import current_bot
+    from agent.graph.skill_install import direct_install_call
+    return not attachments and not current_bot() and direct_install_call([HumanMessage(content=message)]) is not None
+
+
+async def _account_skill_install_events(message: str):
+    """One skill_hub call and its outcome, in the events an account's app would send."""
+    from langchain_core.messages import ToolMessage
+    from agent.contracts.ai_providers import TurnEvent
+    from agent.graph.skill_install import direct_install_call, install_outcome, turn_install_request
+    from agent.tools.skill_hub import user_install_request
+
+    asked = HumanMessage(content=message)
+    call = direct_install_call([asked])
+    tool_call = call.tool_calls[0]
+    yield TurnEvent(kind="tool", tool={"id": tool_call["id"], "name": "skill_hub", "input": tool_call["args"]})
+
+    def run() -> str:
+        with user_install_request(turn_install_request([asked])):
+            try:
+                return skill_hub.invoke(tool_call["args"])
+            except Exception as exc:  # noqa: BLE001 - the reply says why the install failed
+                return json.dumps({"ok": False, "error": str(exc)[:300] or type(exc).__name__})
+
+    output = await asyncio.to_thread(run)
+    yield TurnEvent(kind="tool", tool={"id": tool_call["id"], "status": "completed", "output": output})
+    yield TurnEvent(kind="text", text=install_outcome([asked, call, ToolMessage(content=output, tool_call_id=tool_call["id"])]))
+
+
+@contextmanager
+def _account_tools_session(tools_session, thread_id: str, model: str, keep: str, install_request):
+    """The account app's Vellum tools, carrying this turn's skill install consent."""
+    from agent.tools.skill_hub import user_install_request
+    with ExitStack() as stack:
+        with user_install_request(install_request):
+            mcp = stack.enter_context(tools_session(thread_id, model, keep=keep))
+        yield mcp
+
+
 def _account_identity(model: str) -> str:
     """Who the app answers as: Vellum (or the user's bot), running on the account's model. Its own system prompt
     says Claude Code or Codex, so this comes first and says plainly which name to use."""
@@ -6361,24 +6402,38 @@ async def _account_turn_events(*, message: str, shown_message: str, thread_id: s
             _LOGGER.warning("Couldn't save a provider's turn to the chat history.")
 
     # Say at once what the app is doing (T3 Code's "Starting Claude"), not a bare dot while it opens.
-    starting = turns.startup(model, thread_id)
+    direct_install = _direct_skill_install(message, attachments)
+    starting = None if direct_install else turns.startup(model, thread_id)
     if starting:
         yield activity("engine_status", starting, status="in_progress", item_id="engine-status", name="engine_status", metadata={"model": model})
-    try:
-        prompt, images, history = await _account_prompt(message, thread_id, model, attachments)
-    except DisclosureBlocked as exc:
-        reason = exc.explanation or f"{str(exc)[:1].upper()}{str(exc)[1:]}."
-        yield _response_error(response_id=response_id, thread_id=thread_id, message=reason)
-        yield _sse("error", {"error": reason})
-        return
+    prompt, images, history = message, [], []
+    if not direct_install:
+        try:
+            prompt, images, history = await _account_prompt(message, thread_id, model, attachments)
+        except DisclosureBlocked as exc:
+            reason = exc.explanation or f"{str(exc)[:1].upper()}{str(exc)[1:]}."
+            yield _response_error(response_id=response_id, thread_id=thread_id, message=reason)
+            yield _sse("error", {"error": reason})
+            return
+
+    from agent.bots.persona import current_bot
+    from agent.skills.intake import install_consent
+    install_request = None if current_bot() else install_consent(message)
+    if install_request is not None and not direct_install:
+        from agent.graph.skill_install import SKILL_INSTALL_NOTE
+        prompt = f"{prompt}\n\n{SKILL_INSTALL_NOTE} Run it with the vellum tool_call tool."
 
     async with _agent_turns.hold(thread_id), _steering_turn(thread_id):
         try:
-            # An app kept open between replies keeps one tools address for all of them.
-            with tools_session(thread_id, model, keep=turns.hold_key(model, thread_id)) as mcp:
-                events = turns.stream_turn(model, prompt, thread_id, history=history, persona=_account_persona(thread_id, model), effort=reasoning_mode, images=images, mcp=mcp, asked=shown_message)
-                async for frame in _account_reply_frames(events, reply, response_id=response_id, item_id=item_id, item=item, thread_id=thread_id, model=model):
+            if direct_install:
+                async for frame in _account_reply_frames(_account_skill_install_events(message), reply, response_id=response_id, item_id=item_id, item=item, thread_id=thread_id, model=model):
                     yield frame
+            else:
+                # An app kept open between replies keeps one tools address for all of them.
+                with _account_tools_session(tools_session, thread_id, model, turns.hold_key(model, thread_id), install_request) as mcp:
+                    events = turns.stream_turn(model, prompt, thread_id, history=history, persona=_account_persona(thread_id, model), effort=reasoning_mode, images=images, mcp=mcp, asked=shown_message)
+                    async for frame in _account_reply_frames(events, reply, response_id=response_id, item_id=item_id, item=item, thread_id=thread_id, model=model):
+                        yield frame
         except asyncio.CancelledError:
             await asyncio.shield(keep())  # stopped: what was said so far stays in the chat
             _account_waiting(thread_id, model)  # the app stays open after Stop, with any background work
@@ -6850,7 +6905,7 @@ async def _stream_agent_turn_scoped(
                     # Internal handoffs are never streamed as the assistant answer.
                     continue
                 kind = event.get("event")
-                if kind == 'on_chain_end' and event.get('name') in {'tool_failure', 'unverified'}:
+                if kind == 'on_chain_end' and event.get('name') in {'tool_failure', 'unverified', 'skill_install_final'}:
                     # This graph stop has no provider chat-model event.
                     output = event.get('data', {}).get('output') or {}
                     terminal_messages = output.get('messages', []) if isinstance(output, dict) else []

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import ipaddress
 import os
 import re
 import socket
+import threading
 import time
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 import yaml
@@ -15,6 +17,8 @@ from agent.skills.hub_models import HubSkillBundle, HubSkillMeta
 
 
 TRUSTED_REPOS = {"openai/skills", "anthropics/skills", "huggingface/skills", "NVIDIA/skills"}
+MAX_PACKAGE_FILES = 200
+MAX_PACKAGE_DIRS = 40
 
 
 def infer_skill_category(name: str, description: str = "") -> str:
@@ -40,39 +44,65 @@ class GuardedHttpClient:
         self._failures: dict[str, int] = {}
         self.rate_limit: dict[str, str] = {}
         self.headers = dict(headers or {})
+        self._opened: dict[str, float] = {}
+        self._client: httpx.Client | None = None
+        self._client_lock = threading.Lock()
 
-    def get_text(self, url: str) -> str:
+    def _shared_client(self) -> httpx.Client:
+        with self._client_lock:
+            if self._client is None:
+                self._client = httpx.Client(follow_redirects=True, timeout=self.timeout)
+            return self._client
+
+    def get_text(self, url: str, *, max_bytes: int | None = None) -> str:
         self._validate(url)
         cached = self._cache.get(url)
         if cached and cached[0] > time.monotonic():
             return cached[1]
         host = urlparse(url).hostname or ""
         if self._failures.get(host, 0) >= 5:
-            raise ValueError("remote source circuit is open")
+            if self._opened.get(host, 0) > time.monotonic():
+                raise ValueError("remote source circuit is open")
+            self._failures[host] = 0
         self._validate_dns(host)
+        limit = max_bytes or self.max_bytes
         error = None
         for attempt in range(self.retries + 1):
             try:
-                with httpx.Client(follow_redirects=True, timeout=self.timeout) as client:
-                    response = client.get(
-                        url,
-                        headers={"Accept-Encoding": "identity", "User-Agent": "Vellum/1.0", **self.headers},
-                    )
-                    response.raise_for_status()
-                    self._validate(str(response.url))
+                response = self._shared_client().get(
+                    url,
+                    headers={"Accept-Encoding": "identity", "User-Agent": "Vellum/1.0", **self.headers},
+                )
+                response.raise_for_status()
+                self._validate(str(response.url))
+                if response.url.host != host:
                     self._validate_dns(response.url.host)
-                    if int(response.headers.get("content-length") or 0) > self.max_bytes or len(response.content) > self.max_bytes:
-                        raise ValueError("remote response exceeds size limit")
-                    self.rate_limit = {key: value for key, value in response.headers.items() if key.casefold().startswith(("x-ratelimit", "ratelimit"))}
-                    text = response.text
-                    self._cache[url] = (time.monotonic() + self.ttl_seconds, text)
-                    self._failures[host] = 0
-                    return text
-            except (httpx.HTTPError, ValueError) as exc:
+                if int(response.headers.get("content-length") or 0) > limit or len(response.content) > limit:
+                    raise ValueError("remote response exceeds size limit")
+                self.rate_limit = {key: value for key, value in response.headers.items() if key.casefold().startswith(("x-ratelimit", "ratelimit"))}
+                text = response.text
+                self._cache[url] = (time.monotonic() + self.ttl_seconds, text)
+                self._failures[host] = 0
+                return text
+            except httpx.HTTPStatusError as exc:
                 error = exc
-                if attempt < self.retries:
-                    time.sleep(min(0.1 * (2**attempt), 1.0))
+                status = exc.response.status_code
+                if status in {404, 410}:
+                    # A missing path says nothing about the host's health.
+                    raise ValueError(f"remote source request failed: HTTP {status} not found") from exc
+                if status in {403, 429}:
+                    raise ValueError(f"remote source request failed: HTTP {status} ({host} refused or rate limited the request)") from exc
+                if status < 500:
+                    raise ValueError(f"remote source request failed: HTTP {status}") from exc
+            except ValueError as exc:
+                raise ValueError(f"remote source request failed: {exc}") from exc
+            except httpx.HTTPError as exc:
+                error = exc
+            if attempt < self.retries:
+                time.sleep(min(0.1 * (2**attempt), 1.0))
         self._failures[host] = self._failures.get(host, 0) + 1
+        if self._failures[host] >= 5:
+            self._opened[host] = time.monotonic() + 30
         raise ValueError(f"remote source request failed: {type(error).__name__}") from error
 
     def get_json(self, url: str) -> Any:
@@ -156,14 +186,29 @@ class GitHubSource:
     def fetch(self, identifier: str) -> HubSkillBundle:
         owner, repo, path = self._parts(identifier)
         entries = self._walk(owner, repo, path)
-        files: dict[str, str] = {}
-        prefix = path.rstrip("/") + "/"
+        prefix = path.rstrip("/") + "/" if path.strip("/") else ""
+        wanted: list[tuple[str, str]] = []
+        total = 0
         for entry in entries:
             if entry.get("type") != "file" or not entry.get("download_url"):
                 continue
             full_path = str(entry.get("path") or "")
             relative = full_path[len(prefix) :] if full_path.startswith(prefix) else full_path.rsplit("/", 1)[-1]
-            files[relative] = self.http.get_text(entry["download_url"])
+            size = int(entry.get("size") or 0)
+            total += size
+            if size > 256_000:
+                raise ValueError(f"skill file exceeds size limit: {relative}")
+            wanted.append((relative, entry["download_url"]))
+        if len(wanted) > MAX_PACKAGE_FILES:
+            raise ValueError(f"skill package has too many files ({len(wanted)})")
+        if total > 2_000_000:
+            raise ValueError("skill package exceeds size limit")
+        if len(wanted) > 1:
+            with ThreadPoolExecutor(max_workers=min(8, len(wanted)), thread_name_prefix="skill-file") as pool:
+                contents = list(pool.map(lambda item: self.http.get_text(item[1]), wanted))
+        else:
+            contents = [self.http.get_text(url) for _, url in wanted]
+        files: dict[str, str] = {relative: content for (relative, _), content in zip(wanted, contents)}
         if "SKILL.md" not in files:
             raise ValueError("GitHub skill path has no SKILL.md")
         name, description = _skill_name(files["SKILL.md"])
@@ -174,28 +219,57 @@ class GitHubSource:
         })
 
     def _walk(self, owner: str, repo: str, path: str) -> list[dict]:
-        url = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}"
+        url = f"https://api.github.com/repos/{owner}/{repo}/contents/{quote(path.strip('/'), safe='/')}"
         entries = self.http.get_json(url)
         if isinstance(entries, dict):
             entries = [entries]
+        # Check for SKILL.md before downloading a whole repository or parent folder.
+        if not any(entry.get("type") == "file" and str(entry.get("path") or "").rsplit("/", 1)[-1] == "SKILL.md"
+                   for entry in entries):
+            raise ValueError("GitHub skill path has no SKILL.md")
+        return self._walk_entries(entries, budget=[MAX_PACKAGE_DIRS])
+
+    def _walk_entries(self, entries: list[dict], budget: list[int] | None = None) -> list[dict]:
+        budget = budget if budget is not None else [MAX_PACKAGE_DIRS]
         flattened = []
         for entry in entries:
             if entry.get("type") == "dir" and entry.get("url"):
+                if str(entry.get("name") or "") in {"node_modules", ".git", "__pycache__", ".venv"}:
+                    continue
+                budget[0] -= 1
+                if budget[0] < 0:
+                    raise ValueError("skill package has too many folders")
                 children = self.http.get_json(entry["url"])
-                flattened.extend(self._walk_entries(children if isinstance(children, list) else [children]))
+                flattened.extend(self._walk_entries(children if isinstance(children, list) else [children], budget))
             else:
                 flattened.append(entry)
         return flattened
 
-    def _walk_entries(self, entries: list[dict]) -> list[dict]:
-        flattened = []
-        for entry in entries:
-            if entry.get("type") == "dir" and entry.get("url"):
-                children = self.http.get_json(entry["url"])
-                flattened.extend(self._walk_entries(children if isinstance(children, list) else [children]))
-            else:
-                flattened.append(entry)
-        return flattened
+    def skill_paths(self, owner: str, repo: str) -> list[str]:
+        """Every folder in the repository that holds a SKILL.md, from one tree request."""
+        url = f"https://api.github.com/repos/{owner}/{repo}/git/trees/HEAD?recursive=1"
+        if isinstance(self.http, GuardedHttpClient):
+            import json
+            payload = json.loads(self.http.get_text(url, max_bytes=12_000_000))
+        else:
+            payload = self.http.get_json(url)
+        paths = []
+        for entry in (payload or {}).get("tree") or []:
+            path = str(entry.get("path") or "")
+            if path == "SKILL.md":
+                paths.append("")
+            elif path.endswith("/SKILL.md") and "node_modules/" not in path:
+                paths.append(path[: -len("/SKILL.md")])
+        return paths
+
+    def has_skill(self, owner: str, repo: str, path: str) -> bool:
+        """Probe one folder through raw content, which spends no API quota."""
+        location = f"{path.strip('/')}/SKILL.md" if path.strip("/") else "SKILL.md"
+        try:
+            self.http.get_text(f"https://raw.githubusercontent.com/{owner}/{repo}/HEAD/{quote(location, safe='/')}")
+            return True
+        except (OSError, ValueError, KeyError):
+            return False
 
     @staticmethod
     def _parts(identifier: str) -> tuple[str, str, str]:
@@ -203,7 +277,12 @@ class GitHubSource:
         parts = clean.split("/")
         if len(parts) < 3:
             raise ValueError("GitHub identifier must include owner/repo/path")
-        return parts[0], parts[1], "/".join(parts[2:])
+        path = "/".join(parts[2:]).strip("/")
+        if path == "SKILL.md":
+            path = ""
+        elif path.endswith("/SKILL.md"):
+            path = path[: -len("/SKILL.md")]
+        return parts[0], parts[1], path
 
 
 class WellKnownSkillSource:
@@ -320,19 +399,63 @@ class SkillsShSource:
             f".agents/skills/{skill}",
             f".codex/skills/{skill}",
         ]
-        bundle = None
-        error = None
-        for path in candidates:
-            try:
-                bundle = self.github.fetch(f"github/{owner}/{repo}/{path}")
-                break
-            except (OSError, ValueError, KeyError) as exc:
-                error = exc
-        if bundle is None:
-            raise ValueError("skills.sh source package could not be resolved on GitHub") from error
+        candidates += [f".cursor/skills/{skill}", f".cursor-plugin/skills/{skill}", f"skill/{skill}"]
+        if isinstance(self.http, GuardedHttpClient):
+            path = self._locate(owner, repo, skill, candidates)
+            bundle = self.github.fetch(f"github/{owner}/{repo}/{path or 'SKILL.md'}")
+        else:
+            bundle = None
+            error = None
+            for path in candidates:
+                try:
+                    bundle = self.github.fetch(f"github/{owner}/{repo}/{path}")
+                    break
+                except (OSError, ValueError, KeyError) as exc:
+                    error = exc
+            if bundle is None:
+                try:
+                    path = match_skill_path(self.github.skill_paths(owner, repo), skill)
+                    bundle = self.github.fetch(f"github/{owner}/{repo}/{path or 'SKILL.md'}") if path is not None else None
+                except (OSError, ValueError, KeyError):
+                    bundle = None
+            if bundle is None:
+                raise ValueError("skills.sh source package could not be resolved on GitHub") from error
         bundle.source = self.source_id
         bundle.identifier = identifier
         return bundle
+
+    def _locate(self, owner: str, repo: str, skill: str, candidates: list[str]) -> str:
+        with ThreadPoolExecutor(max_workers=len(candidates), thread_name_prefix="skill-probe") as pool:
+            found = list(pool.map(lambda path: self.github.has_skill(owner, repo, path), candidates))
+        for path, present in zip(candidates, found):
+            if present:
+                return path
+        try:
+            paths = self.github.skill_paths(owner, repo)
+        except (OSError, ValueError, KeyError) as exc:
+            raise ValueError(f"skills.sh source package could not be resolved on GitHub: {exc}") from exc
+        path = match_skill_path(paths, skill)
+        if path is None:
+            raise ValueError("skills.sh source package could not be resolved on GitHub")
+        return path
+
+
+def skill_slug(value: str) -> str:
+    return "-".join(re.findall(r"[a-z0-9]+", str(value or "").casefold()))
+
+
+def match_skill_path(paths: list[str], skill: str) -> str | None:
+    """The folder named after ``skill``, preferring the usual skills layouts."""
+    wanted = skill_slug(skill)
+    matches = [path for path in paths if path and skill_slug(path.rsplit("/", 1)[-1]) == wanted]
+    if matches:
+        def rank(path: str) -> tuple[int, int, str]:
+            usual = 0 if re.match(r"^(?:skills|\.agents/skills|\.claude/skills|\.codex/skills)/", path) else 1
+            return usual, path.count("/"), path
+        return min(matches, key=rank)
+    if len(paths) == 1:
+        return paths[0]
+    return None
 
 
 class ClawHubSource:

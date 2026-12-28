@@ -91,6 +91,8 @@ from agent.tools.google_workspace import google_api_describe, published_google_t
 from agent.tools.skill_bundles import skill_bundles
 from agent.tools.skill_curator import skill_curator
 from agent.tools.skill_hub import skill_hub
+from agent.graph.skill_install import SKILL_INSTALL_NOTE, install_outcome, turn_install_request
+from agent.skills.intake import install_consent, wants_skill_install
 from agent.tools.skill_manage import skill_learn, skill_manage
 from agent.tools.skills import skill_view, skills_history, skills_list
 from agent.tools.registry import CapabilityAccess, ToolRegistry
@@ -408,6 +410,8 @@ def _assemble_vellum_prompt(state, config=None, *, runtime_model: str | None = N
         sections.append(specialist_directory)
     if skill_activation:
         turn_parts.append(skill_activation)
+    if not persona and install_consent(_latest_user_query(state)) is not None:
+        turn_parts.append(SKILL_INSTALL_NOTE)
     evidence = []
     if memory_block:
         evidence.append(
@@ -1096,7 +1100,7 @@ FAILURE_INSTRUCTION = ('Tool calls in this turn kept failing, so Vellum stopped 
 
 
 def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for_state=None, final_answer=False,
-                     instruction: str | None = None, plain_model=None):
+                     instruction: str | None = None, plain_model=None, direct_installs: bool = False):
     from agent.computer_use.model_choice import is_local_model
     try:
         local_runtime = is_local_model(runtime_model)
@@ -1161,7 +1165,19 @@ def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for
     def steer_payload(accepted):
         return {"steers": [{"id": steer.id, "text": steer.text} for steer, _ in accepted]}
 
+    def direct(state):
+        if not direct_installs:
+            return None
+        from agent.bots.persona import current_bot
+        from agent.graph.skill_install import direct_install_call
+        if current_bot():
+            return None
+        call = direct_install_call(state.get("messages", []))
+        return {"messages": [call]} if call is not None else None
+
     def model_node(state, config):
+        if (shortcut := direct(state)) is not None:
+            return shortcut
         state, accepted = take_steers(state, config)
         if accepted:
             from langchain_core.callbacks.manager import dispatch_custom_event
@@ -1189,6 +1205,8 @@ def _make_model_node(bound_model, *, runtime_model: str | None = None, model_for
         return {"messages": [*(message for _, message in accepted), _repair_skill_calls(response, state)]}
 
     async def async_model_node(state, config):
+        if (shortcut := direct(state)) is not None:
+            return shortcut
         current_model = model_for_state(state) if model_for_state else bound_model
         if not hasattr(current_model, "astream"):
             return await asyncio.to_thread(model_node, state, config)
@@ -1838,6 +1856,25 @@ def _cloud_handoff(base_model_for_state, bound_model, tool_defs_for_state, defau
     return model_for_state
 
 
+def _with_install_consent(node):
+    """Let skill_hub see that this turn's user message asked to install a skill."""
+    from agent.bots.persona import current_bot
+    from agent.tools.skill_hub import user_install_request
+
+    def request(state):
+        return None if current_bot() else turn_install_request(state.get('messages', []), loose=True)
+
+    def invoke(state, config):
+        with user_install_request(request(state)):
+            return node.invoke(state, config)
+
+    async def ainvoke(state, config):
+        with user_install_request(request(state)):
+            return await node.ainvoke(state, config)
+
+    return RunnableLambda(invoke, afunc=ainvoke)
+
+
 def _build_agent_runtime(
     *,
     llm,
@@ -1885,7 +1922,9 @@ def _build_agent_runtime(
             if key not in seeds_seen:
                 if len(seeds_seen) >= 200:
                     seeds_seen.pop(next(iter(seeds_seen)), None)
-                seeds_seen[key] = plugin_route_names(query, so_far, descriptions)[1]
+                seeds_seen[key] = list(plugin_route_names(query, so_far, descriptions)[1])
+                if "skill_hub" in descriptions and wants_skill_install(query):
+                    seeds_seen[key].append("skill_hub")
             return seeds_seen[key]
         def tool_defs_for_state(state):
             messages = state.get("messages", [])
@@ -1904,14 +1943,19 @@ def _build_agent_runtime(
     context_node = _make_context_node(llm=llm, tool_defs=assembled.tool_defs, runtime_model=runtime_model,
                                       tool_defs_for_state=tool_defs_for_state)
     graph.add_node("context", context_node)
-    graph.add_node("agent", _make_model_node(bound_model, runtime_model=runtime_model, model_for_state=model_for_state))
+    has_skill_hub = any(getattr(tool, "name", "") == "skill_hub" for tool in runtime_tools)
+    graph.add_node("agent", _make_model_node(bound_model, runtime_model=runtime_model, model_for_state=model_for_state,
+                                             direct_installs=has_skill_hub))
     graph.add_edge(START, "context")
     graph.add_edge("context", "agent")
     if runtime_tools:
         from agent.graph.tool_reuse import reuse_tool_node, repeated_read_batch
         from agent.tools.plugin_mcp import explicit_plugin_web_error
-        graph.add_node("tools", reuse_tool_node(runtime_tools, before_call=lambda state, call:
-            explicit_plugin_web_error(_latest_user_query(state), state.get('messages', []), call)))
+        tool_node = reuse_tool_node(runtime_tools, before_call=lambda state, call:
+            explicit_plugin_web_error(_latest_user_query(state), state.get('messages', []), call))
+        if has_skill_hub:
+            tool_node = _with_install_consent(tool_node)
+        graph.add_node("tools", tool_node)
         # Tool schemas sit near the start of a local model's prompt. Dropping them for the
         # closing answer made it re-read everything (20-26 s), so keep them bound there.
         closing = {'model_for_state': _cloud_handoff(tooled_for_state or (lambda state: bound_model), bound_model,
@@ -1941,6 +1985,8 @@ def _build_agent_runtime(
             if repeated_read_batch(state):
                 return 'final_answer'
             messages = state.get('messages', [])
+            if install_outcome(messages):
+                return 'skill_install_final'
             if _final_specialist_answers(messages):
                 return 'specialist_final'
             judged = _since_handoff(messages)
@@ -1960,8 +2006,11 @@ def _build_agent_runtime(
         graph.add_edge('tool_failure', 'tidy_up')
         graph.add_node('specialist_final', _specialist_final_node)
         graph.add_edge('specialist_final', 'tidy_up')
+        graph.add_node('skill_install_final', lambda state: {'messages': [AIMessage(content=install_outcome(state.get('messages', [])))]})
+        graph.add_edge('skill_install_final', 'tidy_up')
         graph.add_conditional_edges("tools", after_tools, {END: END, "context": "context", 'tool_failure': 'tool_failure',
-                                                           'final_answer': 'final_answer', 'specialist_final': 'specialist_final'})
+                                                           'final_answer': 'final_answer', 'specialist_final': 'specialist_final',
+                                                           'skill_install_final': 'skill_install_final'})
     else:
         graph.add_edge("agent", END)
     compiled = graph.compile(checkpointer=checkpointer)
