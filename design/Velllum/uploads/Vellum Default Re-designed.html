@@ -3719,6 +3719,22 @@ const BACKGROUND_REGISTRY = [
       light:{tone:'light',base:'#dfb0ae',surfaceRgb:'252,242,239',foreground:'#4e302f',foregroundStrong:'#251515',muted:'#775654',faint:'#9c7a78',accent:'#b45444',accent2:'#8a546c',shadow:'#643934',darkDensity:.79,lightDensity:.76,textShadow:'0 1px 2px rgba(255,255,255,.96),0 0 8px rgba(255,255,255,.72)'}
     }}
   },
+  {
+    id:'cloudbreaker', label:'Cloudbreaker', description:'A dark mountain ridge under an evening sky.', kind:'image', component:StaticImageBackground, props:{src:'assets/backgrounds/cloudbreaker.webp',position:'center'},
+    tokens:{dark:{cover:'0%',sideCover:'0%',blur:'0px'},light:{cover:'0%',sideCover:'0%',blur:'0px'}},
+    theme:{modes:{
+      dark:{tone:'dark',base:'#0c0e0f',surfaceRgb:'12,14,15',foreground:'#f5f5f5',foregroundStrong:'#ffffff',muted:'#b1b6b8',faint:'#8b9296',accent:'#4e707f',accent2:'#7896a3',shadow:'#000000',darkDensity:.82,lightDensity:.74,textShadow:'0 2px 4px rgba(0,0,0,.96),0 0 18px rgba(0,0,0,.74)'},
+      light:{tone:'light',base:'#c3d3da',surfaceRgb:'241,243,247',foreground:'#1b2428',foregroundStrong:'#0c0e0f',muted:'#4e707f',faint:'#7896a3',accent:'#4e707f',accent2:'#3e5966',shadow:'#1b2428',darkDensity:.80,lightDensity:.77,textShadow:'0 1px 2px rgba(255,255,255,.95),0 0 7px rgba(255,255,255,.68)'}
+    }}
+  },
+  {
+    id:'cloudbreaker-bright', label:'Cloudbreaker Bright', description:'A bright mountain ridge under a lighter sky.', kind:'image', component:StaticImageBackground, props:{src:'assets/backgrounds/cloudbreaker-bright.webp',position:'center'},
+    tokens:{dark:{cover:'0%',sideCover:'0%',blur:'0px'},light:{cover:'0%',sideCover:'0%',blur:'0px'}},
+    theme:{modes:{
+      dark:{tone:'dark',base:'#1a2428',surfaceRgb:'17,22,24',foreground:'#f5f5f5',foregroundStrong:'#ffffff',muted:'#c3d3da',faint:'#9aadb6',accent:'#4e707f',accent2:'#7896a3',shadow:'#000000',darkDensity:.78,lightDensity:.72,textShadow:'0 2px 4px rgba(0,0,0,.96),0 0 18px rgba(0,0,0,.74)'},
+      light:{tone:'light',base:'#d5e0e5',surfaceRgb:'245,247,248',foreground:'#1b2428',foregroundStrong:'#0c0e0f',muted:'#4e707f',faint:'#7896a3',accent:'#4e707f',accent2:'#3e5966',shadow:'#1b2428',darkDensity:.80,lightDensity:.77,textShadow:'0 1px 2px rgba(255,255,255,.95),0 0 7px rgba(255,255,255,.68)'}
+    }}
+  },
   {id:'ambient',label:'Ambient',description:'Vellum\'s theme-only ambient surface.',kind:'static',component:AmbientBackground,selectable:false,tokens:{dark:{cover:'100%',sideCover:'100%',blur:'0px'},light:{cover:'100%',sideCover:'100%',blur:'0px'}}}
 ];
 const BACKGROUND_INDEX = Object.fromEntries(BACKGROUND_REGISTRY.map(entry => [entry.id, entry]));
@@ -5828,7 +5844,6 @@ const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, ch
       {id:'issues', label:'Issues', icon:<window.VellumUI.GitHubIcon name="issue" size={18}/>, onClick:()=>onNav(view==='issues'?'chat':'issues')},
       {id:'projects', label:'Projects', icon:<CcIc.projects size={18}/>, onClick:()=>onLibrary('projects')},
       {id:'yourlibrary', label:'Your library', icon:<CcIc.library size={18}/>, onClick:()=>onLibrary('recents')},
-      {id:'search', label:'Search', icon:<CcIc.search size={18}/>, onClick:onSearch},
     ]}/>
   </aside></window.VellumUI.SidebarHoverProvider>;
 };
@@ -6086,7 +6101,7 @@ const ModelDrop = ({model, models = MODELS, drop, onPick, onClose, reasoningMode
   };
   return <Popover className={'model-drop agent-model-picker select-motion'+(drop==='down'?' down':'')} role="dialog" label="Choose model and effort" onKeyDown={onKey} onClose={()=>onClose(false)}>
     {providerSources.length > 0 && <window.VellumUI.SharedRowBackground className="agent-model-rail" role="group" label="Model providers" activeSelector='[data-provider-active="true"]' refreshKey={modelProvider}>
-      {providerSources.map(source=><button type="button" key={'source-'+source.value} data-shared-row="" data-provider-active={source.value===modelProvider} aria-label={'Use '+source.label+(source.value==='openai'?' API key':'')} aria-pressed={source.value===modelProvider} aria-disabled={!!switching || !source.available} data-tip={source.label+(source.value==='openai'?' · API key':isAccountModel(source.value.replace(':','/'))?' · Your account':'')+(source.available?'':source.can_sign_in?' · Signed out':' · Not connected')} onClick={()=>changeProvider(source)}><ModelLogo model={{id:source.value+'/'}}/>{source.value==='openai' && providerSources.some(other=>other.driver==='codex') && <span className="pv-key-mark" aria-hidden="true">API</span>}{source.accent && <span className="pv-accent-mark" style={{background:source.accent}}/>}</button>)}
+      {providerSources.map(source=><button type="button" key={'source-'+source.value} data-shared-row="" data-provider-active={source.value===modelProvider} aria-label={'Use '+source.label} aria-pressed={source.value===modelProvider} aria-disabled={!!switching || !source.available} data-tip={source.label+(isAccountModel(source.value.replace(':','/'))?' · Your account':'')+(source.available?'':source.can_sign_in?' · Signed out':' · Not connected')} onClick={()=>changeProvider(source)}><ModelLogo model={{id:source.value+'/'}}/>{source.accent && <span className="pv-accent-mark" style={{background:source.accent}}/>}</button>)}
     </window.VellumUI.SharedRowBackground>}
     <div className="agent-model-panel">
       <div className="agent-model-header"><b>{source}</b><span>{hits.length}</span><label className="agent-model-search"><IcSearch size={13}/><input autoFocus aria-label="Search models" role="combobox" aria-expanded="true" aria-controls={listId} aria-activedescendant={hits[idx]?listId+'-'+idx:undefined} placeholder="Search" value={q} onChange={event=>setQ(event.target.value)}/></label></div>
@@ -9645,7 +9660,7 @@ const DockMusicMarquee = ({title, artists, playing, provider='spotify'}) => {
   </span>;
 };
 
-const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='top', onReconnect, onRefreshConnection, musicPageTarget=null, compactVisible=true, onOpenMusic, onCloseMusic, onSelectCollection, renderDock}) => {
+const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='top', onReconnect, onRefreshConnection, musicPageTarget=null, compactVisible=true, onOpenMusic, onCloseMusic, onSelectCollection, renderDock, sidebarPinned=true}) => {
   const connected = !!(spotify && spotify.connected);
   const [player, setPlayer] = useState(null);
   const [localState,setLocalState]=useState(null),[localEntries,setLocalEntries]=useState([]),[localError,setLocalError]=useState('');
@@ -9840,7 +9855,7 @@ const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='to
   };
   const revealMusicPreview=()=>window.dispatchEvent(new Event('vellum:sidebar-preview-enter'));
   const leaveMusicPreview=event=>window.dispatchEvent(new CustomEvent('vellum:sidebar-preview-leave',{detail:{relatedTarget:event.relatedTarget}}));
-  const page = musicPageTarget && ReactDOM.createPortal(<window.VellumUI.MusicPage navigationRequest={musicNavigation} onRouteChange={onMusicRouteChange} onPreviewEnter={revealMusicPreview} onPreviewLeave={leaveMusicPreview} initialProvider={dockLocal?'local':'spotify'} spotify={spotify} onReconnect={onReconnect} onRefreshConnection={onRefreshConnection} onCloseMusic={onCloseMusic} onSelectCollection={onSelectCollection}
+  const page = musicPageTarget && ReactDOM.createPortal(<window.VellumUI.MusicPage sidebarPinned={sidebarPinned} navigationRequest={musicNavigation} onRouteChange={onMusicRouteChange} onPreviewEnter={revealMusicPreview} onPreviewLeave={leaveMusicPreview} initialProvider={dockLocal?'local':'spotify'} spotify={spotify} onReconnect={onReconnect} onRefreshConnection={onRefreshConnection} onCloseMusic={onCloseMusic} onSelectCollection={onSelectCollection}
     music={{player,playback,upcoming,run,busy,error,refresh,enable:() => playbackRef.current?.enable()} }/>, musicPageTarget);
   const toggle = event => { event.stopPropagation(); dockRun({action:dockPlaying ? 'pause' : 'play'}); };
   const repeatNext = !dockPlayer || dockPlayer.repeat === 'off' ? 'context' : dockPlayer.repeat === 'context' ? 'track' : 'off';
@@ -10661,7 +10676,8 @@ const ScheduledView = ({automations = [], projects = [], chats = [], models = MO
   const [menu, setMenu] = useState(null);
   const [confirm, setConfirm] = useState(null);
   const [filters, setFilters] = useState(['active','paused','ended']);
-  const [collapsed, setCollapsed] = useState({});
+  const [collapsed, setCollapsed] = useState(() => { try { const saved = JSON.parse(localStorage.getItem('vellum.scheduled.collapsed') || '{}'); return saved && typeof saved === 'object' ? saved : {}; } catch { return {}; } });
+  useEffect(() => { try { localStorage.setItem('vellum.scheduled.collapsed', JSON.stringify(collapsed)); } catch {} }, [collapsed]);
   const [filterOpen, setFilterOpen] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -11518,7 +11534,11 @@ const App = ({setupHandoff = null} = {}) => {
   const [pendingSidebarVisibility, setPendingSidebarVisibility] = useState({});
   const sidebarPinned = pendingSidebarVisibility.sidebar?.visible ?? workspaceLayout.surfaces.sidebar.visible;
   const pluginSidebarVisible = pendingSidebarVisibility['plugin-sidebar']?.visible ?? (workspaceLayout.surfaces['plugin-sidebar']?.visible !== false);
-  const [scheduledSidebarOpen,setScheduledSidebarOpen]=useState(()=>!window.matchMedia('(max-width: 760px)').matches);
+  const [scheduledSidebarOpen,setScheduledSidebarOpen]=useState(()=>{
+    if (window.matchMedia('(max-width: 760px)').matches) return false;
+    try { const layout = JSON.parse(localStorage.getItem('vellum-workspace-layout-v1') || 'null'); if (layout?.surfaces?.sidebar?.visible === false) return false; } catch {}
+    return true;
+  });
   const [scheduledSidebarWidth,setScheduledSidebarWidth]=useState(260);
   const [sidebarPeeking,setSidebarPeeking]=useState(false);
   const [railPreview,setRailPreview]=useState(null);
@@ -12418,6 +12438,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     return () => window.removeEventListener('vellum:open-target', open);
   }, []);
   const openSearch = (preset = null) => { setSearchPreset(preset); setSearchOpen(true); };
+  const openCommands = () => setCommandScope('all');
   // Right after first-run setup, open the first connector the user picked so they can sign in to it.
   useEffect(() => {
     const first = setupHandoff?.connectors?.[0];
@@ -14857,8 +14878,8 @@ const [slashSkills, setSlashSkills] = useState([]);
   const composerProvider=modelSource(modelScope,selModel);
   const composerModels=sourceModels[composerProvider]?.length?sourceModels[composerProvider]:models;
   const composerSources=modelSourceList().map(source=>({...source,available:!!sourceModels[source.value]?.length || (source.value==='ollama'?!!modelMetadata.ollama?.reachable:!!modelMetadata.provider_keys?.[source.value])}))
-    // Codex brings ChatGPT's models under the same mark: without a key, the OpenAI API stays out of the picker.
-    .filter((source,_,all)=>source.value!=='openai' || source.available || composerProvider==='openai' || !all.some(other=>other.driver==='codex'));
+    // The OpenAI API source is configured in Settings. The model picker keeps ChatGPT/Codex under the OpenAI mark and leaves the API logo out.
+    .filter(source=>source.value!=='openai');
   const currentReasoningMode = view==='agent' ? (activeAgentConvo ? activeAgentConvo.reasoning_mode || '' : draftReasoningMode) : (activeChat ? activeChat.reasoning_mode || '' : draftReasoningMode);
   const currentSel = selTargetIsChat ? (activeChat.appIds || []) : draftApps;
   const toggleSel = id => {
@@ -14919,7 +14940,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   const featureOwnsSidebar=shellMode!=='bots'&&['apps','music','youtube'].includes(view);
   const youtubeOpened=useRef(false);
   if(view==='youtube')youtubeOpened.current=true;
-  const [youtubeGuideVisible,setYoutubeGuideVisible]=useState(true);
+  const [youtubeGuideVisible,setYoutubeGuideVisible]=useState(()=>sidebarPinned);
   useEffect(()=>{
     const listener=event=>setYoutubeGuideVisible(!!event.detail?.visible);
     window.addEventListener('vellum:youtube-guide-state',listener);return()=>window.removeEventListener('vellum:youtube-guide-state',listener);
@@ -14935,19 +14956,20 @@ const [slashSkills, setSlashSkills] = useState([]);
   const shellSidebarPinned=!featureOwnsSidebar&&(shellMode!=='bots'&&scheduledContext?scheduledSidebarOpen:sidebarPinned);
   const shellSidebarVisible=shellSidebarPinned||sidebarPeeking;
   const activeSidebarWidth=mainSidebarContext==='scheduled'?scheduledSidebarWidth:sidebarWidth;
-  const [musicSidebarVisible,setMusicSidebarVisible]=useState(true);
+  const [musicSidebarVisible,setMusicSidebarVisible]=useState(()=>sidebarPinned);
   // Bots mode has one sidebar, the bots list: Vellum's last page (Music, YouTube, Plugins, Scheduled) doesn't take the toggle.
   const vellumPageSidebar=shellMode!=='bots';
   const contextualSidebarVisible=!vellumPageSidebar?shellSidebarPinned:view==='apps'?pluginSidebarVisible:view==='music'?musicSidebarVisible:view==='youtube'?youtubeGuideVisible:shellSidebarPinned;
   const toggleContextualSidebar=()=>{
     if(settingsOpen)return;
-    if(vellumPageSidebar&&view==='music'){window.dispatchEvent(new Event('vellum:music-sidebar-toggle'));return;}
-    if(vellumPageSidebar&&view==='youtube'){window.dispatchEvent(new Event('vellum:youtube-guide-toggle'));return;}
+    if(vellumPageSidebar&&view==='music'){window.dispatchEvent(new Event('vellum:music-sidebar-toggle'));dispatchSidebarVisibility(!sidebarPinned,{learn:true});return;}
+    if(vellumPageSidebar&&view==='youtube'){window.dispatchEvent(new Event('vellum:youtube-guide-toggle'));dispatchSidebarVisibility(!sidebarPinned,{learn:true});return;}
     if(vellumPageSidebar&&view==='apps'){dispatchSurfacePresentation('plugin-sidebar',{visible:!contextualSidebarVisible},{notify:false});return;}
     if(vellumPageSidebar&&scheduledContext){
       sidebarHoverSuppressed.current=scheduledSidebarOpen&&!!document.querySelector('.app-destination-rail:hover')?'scheduled':false;
       dismissSidebarPreview();
       setScheduledSidebarOpen(!scheduledSidebarOpen);
+      dispatchSidebarVisibility(!scheduledSidebarOpen,{learn:true});
       return;
     }
     sidebarHoverSuppressed.current=sidebarPinned&&!!document.querySelector('.app-destination-rail:hover');setSidebarPeeking(false);dispatchSidebarVisibility(!sidebarPinned,{learn:true});
@@ -14968,6 +14990,10 @@ const [slashSkills, setSlashSkills] = useState([]);
     const listener=event=>setMusicSidebarVisible(!!event.detail?.visible);
     window.addEventListener('vellum:music-sidebar-state',listener);return()=>window.removeEventListener('vellum:music-sidebar-state',listener);
   },[]);
+  useEffect(()=>{
+    const listener=event=>{ if(typeof event.detail?.visible==='boolean') dispatchSidebarVisibility(event.detail.visible,{learn:true}); };
+    window.addEventListener('vellum:sidebar-pin',listener);return()=>window.removeEventListener('vellum:sidebar-pin',listener);
+  },[activeChatId]);
   useEffect(()=>{
     const publish=()=>window.dispatchEvent(new CustomEvent('vellum:sidebar-state',{detail:{visible:contextualSidebarVisible,context:!vellumPageSidebar?'Bots':scheduledContext?'Scheduled':view==='apps'?'Customize':view==='music'?'Music':view==='youtube'?'YouTube':view==='library'?'Library':'Conversations',disabled:settingsOpen}}));
     const toggle=()=>toggleContextualSidebar();
@@ -15354,17 +15380,17 @@ const [slashSkills, setSlashSkills] = useState([]);
         {view !== '404' && <React.Fragment>
         <SkillNotificationStack onOpenSkills={() => nav('skills')} maxVisible={3}/>
         <div inert={settingsOpen?'':undefined} aria-hidden={settingsOpen?true:undefined} data-rail-preview={railPreview||''} className={'body app-shell' + (view==='music'?' music-active':'') + (browserPanelVisible && view !== 'music' ? ' browser-active' : '')} style={{'--workspace-sidebar-width':sidebarWidth+'px'}}>
-          <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={()=>openSearch()} onNotifications={openNotifications} unread={notificationState.unread} youtubeUnread={notificationState.youtube && view!=='youtube'} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} closedItems={[
+          <window.VellumUI.NavigationRail view={view} hiddenItems={workspaceLayout.surfaces['navigation-rail']?.properties?.hidden_items||[]} contextualView={scheduledContext?'scheduled':view} profile={profile} onHome={railHome} onNav={railNav} onProfile={openProfileMenu} onSearch={openCommands} onNotifications={openNotifications} unread={notificationState.unread} youtubeUnread={notificationState.youtube && view!=='youtube'} notificationsOpen={notificationState.open} sidebarVisible={contextualSidebarVisible} onPreviewSidebar={previewSidebar} onLeaveSidebar={hideSidebarPeek} onDismissPreview={dismissSidebarPreview} closedItems={[
             {id:'projects', label:'Projects', current:view==='yourlibrary'&&libraryTab==='projects', icon:<CcIc.projects size={20}/>, onClick:()=>openLibrary('projects')},
             {id:'yourlibrary', label:'Your library', current:view==='yourlibrary'&&libraryTab!=='projects', icon:<CcIc.library size={20}/>, onClick:()=>openLibrary('recents')},
             {id:'pulls', label:'Pull requests', current:view==='pulls', icon:<window.VellumUI.GitHubIcon name="pull" size={20}/>, onClick:()=>nav(view==='pulls'?'chat':'pulls')},
             {id:'issues', label:'Issues', current:view==='issues', icon:<window.VellumUI.GitHubIcon name="issue" size={20}/>, onClick:()=>nav(view==='issues'?'chat':'issues')},
           ]} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
-          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} onTemplates={()=>setNewBotOpen(true)} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={()=>openSearch()} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>{ if (window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps'); }} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats.filter(c=>!isProjectCoordinator(c))} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects.filter(project=>!project.archived)} activeChatId={activeChatId} view={view}
+          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} onTemplates={()=>setNewBotOpen(true)} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={openCommands} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>{ if (window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps'); }} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats.filter(c=>!isProjectCoordinator(c))} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects.filter(project=>!project.archived)} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
                 secOpen={secOpen} expandedProj={expandedProj} onToggleSec={toggleSec} onToggleProj={toggleProj}
-                onTogglePin={() => {sidebarHoverSuppressed.current=sidebarPinned;setSidebarPeeking(false);dispatchSidebarVisibility(!sidebarPinned, {learn:true});}} pinned={sidebarPinned} onNewChat={newChat} onSearch={() => openSearch()}
+                onTogglePin={() => {sidebarHoverSuppressed.current=sidebarPinned;setSidebarPeeking(false);dispatchSidebarVisibility(!sidebarPinned, {learn:true});}} pinned={sidebarPinned} onNewChat={newChat} onSearch={openCommands}
                 onSmartView={openSearch}
                 onNav={nav} onOpenChat={openChat} onOpenAgent={openAgent} activeAgentId={activeAgentId}
                 onChatMenu={(id, e) => setMenu({type: 'chat', id, x: e.clientX, y: e.clientY})} onChatAction={chatMenuAction}
@@ -15489,7 +15515,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {view === 'apps' && <BackendConnectorsView onCreatePlugin={createPlugin} sidebarPeeking={railPreview==='apps'} onPreviewEnter={revealSidebar} onPreviewLeave={hideSidebarPeek} navigationTarget={pluginNavigation} sidebarVisible={pluginSidebarVisible} onSidebarVisibility={visible=>dispatchSurfacePresentation('plugin-sidebar',{visible},{notify:false})} key={pluginDirectoryRevision} onSkillAction={dispatchSkillAction} onTry={tryPlugin} onAdd={dispatchKnowledgeAction} onConfirmAdd={confirmAppAction} onCancelAdd={cancelAppAction} renderSkills={(skill,add)=><SkillsHubView embedded initialSkill={skill} initialAdd={add} onSkillAction={dispatchSkillAction}/>} mode="directory" onManage={target=>{setSettingsPluginTarget(target);setSettingsTab('Plugins');dispatchSurfacePresentation('settings',{visible:true});}} apps={pluginCatalog.loaded?apps:[]} catalogState={pluginCatalog} onRetry={refreshPlugins} onCalendarAction={dispatchKnowledgeAction} youtubeIntelligence={ytIntelligence} onOpenSkills={() => nav('skills')} onPluginState={(pluginId,enabled) => dispatchKnowledgeAction('plugin.state.set',{plugin_id:pluginId,enabled})}/>}
             {view === 'music' && <div className="music-page-mount" ref={setMusicPageTarget}/>}
             {/* Stays mounted once opened: a video keeps playing while other pages are used. */}
-            {youtubeOpened.current && <div className="yt-host" data-active={view === 'youtube'}><window.VellumUI.YouTubePage active={view === 'youtube'} onShow={() => nav('youtube')} onWeb={() => { void openBrowser({mode:'split',newTab:true}); }}/></div>}
+            {youtubeOpened.current && <div className="yt-host" data-active={view === 'youtube'}><window.VellumUI.YouTubePage active={view === 'youtube'} sidebarPinned={sidebarPinned} onShow={() => nav('youtube')} onWeb={() => { void openBrowser({mode:'split',newTab:true}); }}/></div>}
             {pluginPage(view) && <window.VellumHarness.VellumSlot name="shell.view" entryKey={view} props={{app:{view, nav, analyticsControl:observabilityControl, onAnalyticsAction:dispatchObservabilityAction}}}/>}
             {view === 'pulls' && <window.VellumUI.GitHubPage kind="pull" host={githubHost}/>}
             {view === 'issues' && <window.VellumUI.GitHubPage kind="issue" host={githubHost}/>}
@@ -15534,10 +15560,10 @@ const [slashSkills, setSlashSkills] = useState([]);
           </div>
           </div>
         </div>
-        <SpotifyPlayer musicNavigation={musicNavigation} onMusicRouteChange={setMusicRoute} spotify={spotify} dockSide={dockSide} onReconnect={() => setSpotifyConnectOpen(true)} onRefreshConnection={refreshSpotify} musicPageTarget={musicPageTarget} onSelectCollection={source => {musicCollectionRef.current = source?.uri || '';}}
+        <SpotifyPlayer sidebarPinned={sidebarPinned} musicNavigation={musicNavigation} onMusicRouteChange={setMusicRoute} spotify={spotify} dockSide={dockSide} onReconnect={() => setSpotifyConnectOpen(true)} onRefreshConnection={refreshSpotify} musicPageTarget={musicPageTarget} onSelectCollection={source => {musicCollectionRef.current = source?.uri || '';}}
           compactVisible={view !== 'music'} onOpenMusic={() => nav('music')} onCloseMusic={() => nav('chat')}
           renderDock={(music, musicOpen, onDismissMusic) => !settingsOpen && view !== 'music' && <GlobalDock side={dockSide} browserVisible={browserPanelVisible} locked={dockLocked} onLockedChange={setDockLocked} view={view} activeAgentId={activeAgentId} settingsOpen={settingsOpen} agents={availableAgents}
-            music={music} musicOpen={musicOpen} onDismissMusic={onDismissMusic} onNewChat={newChat} onSearch={() => openSearch()} onNav={navigateFromControl} onOpenAgent={openAgent}
+            music={music} musicOpen={musicOpen} onDismissMusic={onDismissMusic} onNewChat={newChat} onSearch={openCommands} onNav={navigateFromControl} onOpenAgent={openAgent}
             onSettings={() => { setSettingsTab('General'); dispatchSurfacePresentation('settings', {visible:true}); }}/>} />
         {petdexOn && view !== 'music' && !petHidden && activePetRecord && <PetFloater record={activePetRecord} state={petActivity.state} size={petSize} pos={petPos} onPos={petSetPosition} onJump={() => petActivity.trigger('jumping', 1200)} onHide={() => petSetHidden(true)} installed={petInstalled} active={petActive} onSwitch={petSetActive}/>}
         </React.Fragment>}

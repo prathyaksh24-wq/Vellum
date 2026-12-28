@@ -88,7 +88,7 @@
     </div>;
   }
 
-  function MusicPage({navigationRequest,onRouteChange,onPreviewEnter,onPreviewLeave,music, spotify, onReconnect, onRefreshConnection, onCloseMusic, onSelectCollection, onAskMusic, initialProvider='spotify'}) {
+  function MusicPage({navigationRequest,onRouteChange,onPreviewEnter,onPreviewLeave,music, spotify, onReconnect, onRefreshConnection, onCloseMusic, onSelectCollection, onAskMusic, initialProvider='spotify', sidebarPinned=true}) {
     const {player, playback, upcoming, run, busy, error, refresh, enable} = music;
     const connected = !!spotify?.connected;
     const [provider, setProvider] = useState(() => {
@@ -102,10 +102,11 @@
         window.history.replaceState({...state, vellumMusicProvider:provider}, '');
       }
     }, [provider]);
-    const [sidebarVisible,setSidebarVisible]=useState(true),[sidebarPeeking,setSidebarPeeking]=useState(false);
+    const [sidebarVisible,setSidebarVisible]=useState(()=>sidebarPinned!==false),[sidebarPeeking,setSidebarPeeking]=useState(false);
+    useEffect(()=>{if(!window.matchMedia('(max-width:760px)').matches)setSidebarVisible(sidebarPinned!==false);},[sidebarPinned]);
     useEffect(()=>{const listener=event=>setSidebarPeeking(event.detail?.kind==='music');window.addEventListener('vellum:rail-preview',listener);return()=>window.removeEventListener('vellum:rail-preview',listener);},[]);
     const sidebarToggle=useRef(null),sidebarHide=useRef(null),sidebarChanged=useRef(false);
-    const setSidebar=visible=>{sidebarChanged.current=true;setSidebarVisible(visible);};
+    const setSidebar=(visible,{persist=true}={})=>{sidebarChanged.current=true;setSidebarVisible(visible);if(persist)window.dispatchEvent(new CustomEvent('vellum:sidebar-pin',{detail:{visible}}));};
     useEffect(()=>{
       const toggle=()=>setSidebarVisible(current=>!current);
       window.addEventListener('vellum:music-sidebar-toggle',toggle);
@@ -113,7 +114,7 @@
     },[]);
     useEffect(()=>{window.dispatchEvent(new CustomEvent('vellum:music-sidebar-state',{detail:{visible:sidebarVisible}}));},[sidebarVisible]);
     useEffect(()=>{if(sidebarChanged.current)(sidebarVisible?sidebarHide:sidebarToggle).current?.focus();},[sidebarVisible]);
-    useEffect(()=>{const media=window.matchMedia('(max-width:760px)');const close=()=>{if(media.matches)setSidebar(false);};close();media.addEventListener('change',close);return()=>media.removeEventListener('change',close);},[]);
+    useEffect(()=>{const media=window.matchMedia('(max-width:760px)');const close=()=>{if(media.matches)setSidebar(false,{persist:false});};close();media.addEventListener('change',close);return()=>media.removeEventListener('change',close);},[]);
     const [screen,setScreen]=useState('home'),[themeMatch,setThemeMatch]=useState(true),[themeChoice,setThemeChoice]=useState('Midnight');
     const [playlists,setPlaylists]=useState([]),[albums,setAlbums]=useState([]),[recent,setRecent]=useState([]),[saveSelection,setSaveSelection]=useState([]),[askDraft,setAskDraft]=useState(''),[playlistLinks,setPlaylistLinks]=useState(''),[linkBusy,setLinkBusy]=useState(false);
     const linkGuard=useRef(false);

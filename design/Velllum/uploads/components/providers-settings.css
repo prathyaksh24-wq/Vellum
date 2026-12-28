@@ -175,4 +175,3 @@
 .agent-model-error{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .agent-model-signin{flex:none;height:26px;padding:0 10px;border:0;border-radius:7px;background:var(--txt2);color:var(--bg,#111);font:inherit;font-weight:600;cursor:pointer}
 .agent-model-signin:hover{opacity:.88}
-.agent-model-rail .pv-key-mark{position:absolute;right:1px;bottom:1px;padding:0 2px;border-radius:3px;background:var(--menu-solid);color:var(--dim);font-size:8px;line-height:10px;font-weight:700}
