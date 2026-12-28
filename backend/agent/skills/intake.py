@@ -121,20 +121,44 @@ class SkillInstallRequest:
     loose: str = ""
 
 
-_INSTALL_LEAD = re.compile(
-    r"^(?:(?:please|pls|plz|ok(?:ay)?|so|now|hey|hi|yo|vellum|just|quickly)[,.!\s]+)*"
-    r"(?:(?:can|could|would|will) (?:you|u)(?: please)? |i (?:need|want) (?:you|u) to |i (?:want|need|would like) to |"
-    r"i'?d like (?:you )?to |help me(?: to)? |let'?s |go ahead and |try to |please |just )*"
-    r"(?:(?:find|search(?: for)?|look up|get|fetch|download) and )?"
-    r"(?P<verb>install|add)\s+(?P<rest>.+)$",
-    re.IGNORECASE,
-)
+_GREETINGS = {"please", "pls", "plz", "ok", "okay", "so", "now", "hey", "hi", "yo", "vellum", "just", "quickly"}
+_LEADS = sorted((lead.split() for lead in [
+    *(f"{modal} {you}" for modal in ("can", "could", "would", "will") for you in ("you", "u")),
+    *(f"i {want} {you} to" for want in ("need", "want") for you in ("you", "u")),
+    "i want to", "i need to", "i would like to", "i'd like to", "id like to", "i'd like you to", "id like you to",
+    "help me to", "help me", "let's", "lets", "go ahead and", "try to", "please", "just",
+]), key=len, reverse=True)
+_FIND_FIRST = [lead.split() for lead in ("find and", "search and", "search for and", "look up and", "get and",
+                                         "fetch and", "download and")]
+_COMMAND_WORDS = {"please", "can", "could", "you", "run", "execute", "install", "add", "this", "the", "skill",
+                  "for", "in", "into", "on", "to", "vellum", "me", "command"}
+_HYPHENATED = re.compile(r"(?<![\w-])\w+(?:-\w+)+")
+
+
+def _install_lead(body: str) -> tuple[str, str] | None:
+    """(verb, rest) of a request that opens by asking to install or add something."""
+    words = body.split(" ")
+    folded = [word.casefold() for word in words]
+    index = 0
+    while index < len(words) and folded[index].rstrip(",.!") in _GREETINGS:
+        index += 1
+    while index < len(words):
+        lead = next((lead for lead in _LEADS if folded[index:index + len(lead)] == lead), None)
+        if lead is None:
+            break
+        index += len(lead)
+    first = next((lead for lead in _FIND_FIRST if folded[index:index + len(lead)] == lead), None)
+    if first:
+        index += len(first)
+    if index + 1 >= len(words) or folded[index] not in {"install", "add"}:
+        return None
+    return folded[index], " ".join(words[index + 1:])
 _URL = re.compile(r"https?://[^\s<>\"'`)\]]+", re.IGNORECASE)
 _INSTALL_COMMAND = re.compile(r"(?:npx|bunx|pnpx|pnpm dlx|yarn dlx)\s+(?:-y\s+|--yes\s+)?(?:skills|clawhub)(?:@\S+)?\s+(?:add|install)\s+[^`\n]+", re.IGNORECASE)
 _HUB_ID = re.compile(r"(?<![\w/])(?:github|skills-sh|skillsmp|clawhub)/[\w.@/-]+", re.IGNORECASE)
 _DESTINATION = re.compile(
-    r"\s*\b(?:for|in|into|inside|on|to|within)\s+(?:my\s+|the\s+|this\s+)?(?:vellum|here|yourself|you|app|skills(?: folder| library)?)"
-    r"(?:\s+app)?\b|\s+\b(?:please|now|for me|right now|here|asap|quickly)\b",
+    r"\b(?:for|in|into|inside|on|to|within) (?:my |the |this )?(?:vellum|here|yourself|you|app|skills(?: folder| library)?)"
+    r"(?: app)?\b| \b(?:please|now|for me|right now|here|asap|quickly)\b",
     re.IGNORECASE,
 )
 _NOT_DIRECT = re.compile(
@@ -179,7 +203,7 @@ def install_consent(text: str) -> SkillInstallRequest | None:
     if re.search(r"\b(?:approv\w*|review and|for review|to review|confirm\w*|preview|don'?t|do not|never|not|no|"
                  r"without|unless|if|whether|should i|can i|how|what|why|which|where|when|uninstall|remove|delete|"
                  r"claude(?: code)?|codex|cursor|opencode|gemini cli|copilot|windsurf)\b",
-                 re.sub(r"[\w]+(?:-[\w]+)+", "x", _URL.sub(" ", clean)), re.I):
+                 _HYPHENATED.sub("x", _URL.sub(" ", clean)), re.I):
         return None
     return SkillInstallRequest(name="", identifier="", loose=clean)
 
@@ -197,9 +221,7 @@ def parse_skill_install_request(text: str) -> SkillInstallRequest | None:
     command = _INSTALL_COMMAND.search(clean)
     if command:
         outside = (clean[:command.start()] + " " + clean[command.end():]).strip(" `:.!?,")
-        if outside and not re.fullmatch(
-                r"(?:(?:please|can you|could you|run|execute|install|add|this|the|skill|for|in|into|on|to|vellum|me|command|:)\s*)+",
-                outside, re.I):
+        if outside and not set(outside.casefold().replace(":", " ").split()) <= _COMMAND_WORDS:
             return None
         from agent.app_actions.skill_install_commands import SkillInstallCommandError, skill_install_identifier
         try:
@@ -209,10 +231,10 @@ def parse_skill_install_request(text: str) -> SkillInstallRequest | None:
         return SkillInstallRequest(identifier=identifier) if identifier else None
 
     body = clean.strip().rstrip(".!? ")
-    match = _INSTALL_LEAD.match(body)
-    if not match:
+    lead = _install_lead(body)
+    if lead is None:
         return None
-    verb, rest = match.group("verb").casefold(), match.group("rest")
+    verb, rest = lead
 
     links = _URL.findall(rest) or _HUB_ID.findall(rest)
     if len(links) > 1:
@@ -223,20 +245,24 @@ def parse_skill_install_request(text: str) -> SkillInstallRequest | None:
         identifier = normalize_hub_identifier(link)
         if not identifier.startswith(_HUB_PREFIXES) and not urlparse(identifier).path.casefold().endswith("skill.md"):
             return None
-        rest = rest.replace(links[0], " ")
-        rest = re.sub(r"\[[^\]]*\]\(\s*\)", " ", rest)
-        rest = re.sub(r"\b(?:from|at|on|via|link|url|repo|repository|github)\b\s*:?\s*(?=$|\s+(?:for|in|into|inside|on|to|please)\b)", " ", rest, flags=re.I)
+        rest = " ".join(rest.replace(links[0], " ").split())
+        rest = re.sub(r"\[[^\[\]]*\]\( ?\)", " ", rest)
+        rest = " ".join(rest.split())
+        rest = re.sub(r"\b(?:from|at|on|via|link|url|repo|repository|github)\b(?: ?:)?(?=$| (?:for|in|into|inside|on|to|please)\b)",
+                      " ", rest, flags=re.I)
+        rest = " ".join(rest.split())
     rest = " ".join(_DESTINATION.sub(" ", rest).split()).strip(" :,")
-    rest = re.sub(r"\s+from$", "", rest, flags=re.I)
-    if _NOT_DIRECT.search(re.sub(r"[\w]+(?:-[\w]+)+", "x", rest)):
+    if rest.casefold().endswith(" from"):
+        rest = rest[:-5]
+    if _NOT_DIRECT.search(_HYPHENATED.sub("x", rest)):
         return None
     if not re.search(r"(?<![\w-])skill(?![\w-])", rest, re.I):
         return None
     if re.search(r"(?<![\w-])skills(?![\w-])", rest, re.I):
         return None
-    rest = re.sub(r"\s+from\s+(?:github|skills\.sh|clawhub|skillsmp|the marketplace|marketplace)$", "", rest, flags=re.I)
+    rest = re.sub(r" from (?:github|skills\.sh|clawhub|skillsmp|the marketplace|marketplace)$", "", rest, flags=re.I)
     # "REA (reverse-engineer-anything)": the spelled-out name in brackets is the one to search.
-    alias = re.search(r"\(\s*([A-Za-z0-9]+(?:-[A-Za-z0-9]+)+)\s*\)", rest)
+    alias = re.search(r"\( ?([A-Za-z0-9]+(?:-[A-Za-z0-9]+)+) ?\)", rest)
     if alias:
         rest = f"{alias.group(1)} skill"
     name = re.sub(r"(?<![\w-])(?:the|a|an|this|that|my|me|new|agent|skill|named|called|from|at)(?![\w-])", " ", rest, flags=re.I)
