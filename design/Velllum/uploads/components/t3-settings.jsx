@@ -169,7 +169,7 @@
   }
 
   // ---- General ----
-  const NAV_ENTRIES=[['pulls','Pull requests'],['issues','Issues'],['usage','Usage'],['projects','Projects'],['yourlibrary','Your library'],['search','Search']];
+  const NAV_ENTRIES=[['pulls','Pull requests'],['issues','Issues'],['usage','Usage'],['projects','Projects'],['yourlibrary','Your library']];
   const GENERAL_DEFAULTS=window.VellumGeneral?.DEFAULTS||{notification_mode:'off',notifications_only_when_needed:false,in_app_notifications:false,connect_join_notifications:true,nav_entries:NAV_ENTRIES.map(([key])=>key),project_grouping:true,project_order:'updated_at',working_section:true,confirm_unpin:false,confirm_archive:false,confirm_delete:true,confirm_terminal_close:true,quit_shortcut:'hold',usage_limits_show_used:false,language:'en',time_format:'locale',telemetry_level:'off'};
   function TelemetryEvents({level}){
     const [status,setStatus]=useState(null);

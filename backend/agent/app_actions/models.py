@@ -153,7 +153,7 @@ class DeviceAppearanceSettings(BaseModel):
     droplets: bool = Field(default=False, strict=True)
 
 
-GENERAL_NAV_ENTRIES = ("pulls", "issues", "usage", "projects", "yourlibrary", "search")
+GENERAL_NAV_ENTRIES = ("pulls", "issues", "usage", "projects", "yourlibrary")
 
 
 def _default_general_nav_entries() -> list[str]:

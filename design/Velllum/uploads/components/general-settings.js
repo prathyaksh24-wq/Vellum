@@ -8,7 +8,7 @@
     notifications_only_when_needed: false,
     in_app_notifications: false,
     connect_join_notifications: true,
-    nav_entries: ["pulls", "issues", "usage", "projects", "yourlibrary", "search"],
+    nav_entries: ["pulls", "issues", "usage", "projects", "yourlibrary"],
     project_grouping: true,
     project_order: "updated_at",
     working_section: true,
