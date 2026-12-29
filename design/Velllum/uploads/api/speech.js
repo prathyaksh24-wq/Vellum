@@ -251,10 +251,18 @@
     }
     return host;
   }
+  function stripRepeated(text, pattern) {
+    var prev;
+    do {
+      prev = text;
+      text = text.replace(pattern, "");
+    } while (text !== prev);
+    return text;
+  }
   function spokenInline(line) {
     var kept = [];
     var keep = function (text) { kept.push(text); return "\u0000" + (kept.length - 1) + "\u0000"; };
-    return line
+    var stripped = line
       .replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, function (_, ticks, code) {
         code = code.trim();
         var file = /^(?:[A-Za-z]:)?(?:[^\s:\/\\]*[\/\\])+([^\s:\/\\]+\.\w+)(?::(\d+))?(?::\d+)?$/.exec(code);
@@ -265,8 +273,8 @@
       .replace(/\[\^[^\]]+\]/g, "")
       .replace(/\[([^\]]+)\]\[[^\]]*\]/g, "$1")
       .replace(/<?(https?:\/\/[^\s<>()]*[^\s<>().,;:!?'"])>?/gi, function (_, href) { return keep(spokenUrl(href)); })
-      .replace(/<br\s*\/?>/gi, " ")
-      .replace(/<\/?[a-zA-Z][^>]*>/g, "")
+      .replace(/<br\s*\/?>/gi, " ");
+    return stripRepeated(stripped, /<\/?[a-zA-Z][^>]*>/g)
       .replace(/(\*\*|__|~~)(.+?)\1/g, "$2")
       .replace(/(^|[^\w*])[*_]([^*_\s](?:[^*_]*[^*_\s])?)[*_](?![\w*])/g, "$1$2")
       .replace(/\\([\\`*_{}\[\]()#+\-.!|>~])/g, "$1")
@@ -279,7 +287,7 @@
       text = text.trim();
       if (/[\p{L}\p{N}]/u.test(text)) out.push(SENTENCE_END.test(text) ? text : text.replace(/,$/, "") + ".");
     };
-    String(markdown || "").replace(/\u0000/g, "").replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/).forEach(function (raw) {
+    stripRepeated(String(markdown || "").replace(/\u0000/g, ""), /<!--[\s\S]*?-->/g).split(/\r?\n/).forEach(function (raw) {
       var line = raw.replace(/^\s*(?:>\s?)+/, ""), mark = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(`{3,}|~{3,})\s*([^\s`]*)/.exec(line);
       if (fence) {
         if (mark && mark[1][0] === fence[0] && mark[1].length >= fence.length && !mark[2]) fence = null;

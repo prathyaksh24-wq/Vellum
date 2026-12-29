@@ -159,7 +159,7 @@
     },
     "design/Velllum/uploads/components/plugin-workspace.jsx": {
       "count": 142,
-      "sha256": "b6c9e6b535a7b169f20772e4b80584033c43f69ad28a4924ee357a0eae6703e9"
+      "sha256": "612f5e34213ba77325cc6004316d516ab860966bf44fa649295e263218d8f707"
     },
     "design/Velllum/uploads/books-entry.js": {
       "count": 0,
@@ -230,8 +230,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/components/local-music.jsx": {
-      "count": 27,
-      "sha256": "e75860c4507a110d34fc5e012376dd2f657b14ed8de5d07fa12baf1788805b36"
+      "count": 29,
+      "sha256": "f7260cb4f9df609e793c9ceecad2e34fbe0ccfacfeed20097f816d562c9b347b"
     },
     "design/Velllum/uploads/components/settings-overview.jsx": {
       "count": 20,
@@ -2693,6 +2693,15 @@
       "probe": {
         "path": "design/Velllum/uploads/components/local-music.jsx",
         "text": "action('refresh',"
+      }
+    },
+    {
+      "surface": "Local music",
+      "name": "stop all music downloads",
+      "actionId": "local_music.cancel_downloads",
+      "probe": {
+        "path": "design/Velllum/uploads/components/local-music.jsx",
+        "text": "action('cancel_downloads',"
       }
     },
     {

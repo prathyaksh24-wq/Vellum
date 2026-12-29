@@ -87,12 +87,19 @@ def sentences(text: str) -> list[str]:
     return [s.strip() for s in re.split(r"\n+|(?<=[.!?…])\s+|(?<=[。！？])", text) if s and re.search(r"\w", s)]
 
 
-_EMOJI = re.compile("[\U0001F300-\U0001FAFF☀-➿\U0001F1E6-\U0001F1FF️‍]")
+def _is_emoji_char(ch: str) -> bool:
+    cp = ord(ch)
+    return (
+        0x1F300 <= cp <= 0x1FAFF
+        or 0x2600 <= cp <= 0x27BF
+        or 0x1F1E6 <= cp <= 0x1F1FF
+        or cp in (0xFE0F, 0x200D)
+    )
 
 
 def supertonic(text: str) -> str:
     import unicodedata
-    text = _EMOJI.sub("", unicodedata.normalize("NFKD", text))
+    text = "".join(ch for ch in unicodedata.normalize("NFKD", text) if not _is_emoji_char(ch))
     for pattern, value in (("[–‑—]", "-"), ("_", " "), ("[“”]", '"'), ("[‘’´`]", "'"), (r"[\[\]|/#→←]", " "),
                            (r"[♥☆♡©\\]", ""), ("@", " at "), (r"\be\.g\.,", "for example,"), (r"\bi\.e\.,", "that is,")):
         text = re.sub(pattern, value, text)

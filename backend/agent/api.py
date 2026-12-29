@@ -8407,15 +8407,19 @@ async def speech_sign_in(request: Request):
 
 @router.get("/voice/speech/sign-in/callback")
 async def speech_sign_in_callback(state: str = Query('', max_length=128), code: str = Query('', max_length=4096)):
+    from agent.voice.speech_cloud import SIGN_IN_ERRORS
     from agent.voice.speech_models import SpeechError
     service = _speech_service()
     message = "OpenRouter is connected. You can close this tab and return to Vellum."
-    try:
-        if not code:
-            raise SpeechError("OpenRouter sign-in was cancelled. You can close this tab.")
-        await asyncio.to_thread(service.cloud.finish_sign_in, state, code, service.save_key)
-    except SpeechError as exc:
-        message = str(exc)
+    if not code:
+        message = "OpenRouter sign-in was cancelled. You can close this tab."
+    else:
+        try:
+            await asyncio.to_thread(service.cloud.finish_sign_in, state, code, service.save_key)
+        except SpeechError as exc:
+            exc_text = str(exc)
+            message = next((text for text in SIGN_IN_ERRORS.values() if text == exc_text),
+                           "OpenRouter sign-in could not be completed. Start again.")
     return Response(f'<!doctype html><meta charset="utf-8"><title>Vellum</title><p style="font:16px system-ui;margin:3em">{message}</p>',
                     media_type="text/html", headers={'Cache-Control': 'no-store'})
 
