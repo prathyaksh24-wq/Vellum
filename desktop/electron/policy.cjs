@@ -1,7 +1,7 @@
 const {createHash} = require('node:crypto');
 
 const ENTRY = '/design-uploads/Vellum%20Default%20Re-designed.html';
-const COMMANDS = new Set(['notify', 'backend_health', 'workspace_ready', 'protected_audio_ready', 'open_vellum_window', 'open_conversation_window', 'set_overlay', 'skill_file', 'workspace_files', 'local_files', 'open_plugin_oauth', 'login_item', 'pick_folder', 'open_folder']);
+const COMMANDS = new Set(['notify', 'backend_health', 'workspace_ready', 'protected_audio_ready', 'open_vellum_window', 'open_conversation_window', 'set_overlay', 'skill_file', 'workspace_files', 'local_files', 'open_plugin_oauth', 'login_item', 'pick_folder', 'open_folder', 'app_quit']);
 
 function workspaceURL(base = 'http://127.0.0.1:5173') {
   const url = new URL(base);

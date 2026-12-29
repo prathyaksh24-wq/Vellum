@@ -90,6 +90,7 @@ export const SOURCE_FILES = [
   "design/Velllum/uploads/components/browser-panel.jsx",
   "design/Velllum/uploads/components/browser-settings.jsx",
   "design/Velllum/uploads/components/dictation-settings.jsx",
+  "design/Velllum/uploads/components/speech-settings.jsx",
   "design/Velllum/uploads/components/plugin-add.jsx",
   "design/Velllum/uploads/components/product-hunt.jsx",
   "design/Velllum/uploads/components/linear.jsx",

@@ -246,7 +246,7 @@
         item.source && h(SourceDetails,{source:item.source}),
         item.events?.length > 0 && h('ol',{className:'agent-event-history'},item.events.map((event,index)=>h('li',{key:index},
           h('span',null,event.label || event.type || 'Activity'),h('span',null,event.status || ''),
-          time(event.at) !== null && h('time',null,new Date(time(event.at)).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})))))));
+          time(event.at) !== null && h('time',null,window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(time(event.at), {hour:'2-digit',minute:'2-digit',second:'2-digit'}) : new Date(time(event.at)).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})))))));
   }
   // --- Browser step previews ---------------------------------------------------
   // The backend saves a picture of the page after each agent browser step.

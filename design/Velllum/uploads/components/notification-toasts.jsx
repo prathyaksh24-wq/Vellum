@@ -40,9 +40,16 @@
   function push(input) {
     const note = {id: nextId++, kind: 'info', native: 'away', duration: 7000, ...input, createdAt: Date.now()};
     if (!note.title) return null;
+    const general = window.VellumGeneral;
+    if (general?.allowNotice && !general.allowNotice(note)) return null;
+    if (general?.playSound && !general.playSound()) note.silent = true;
+    if (general?.showNative && !general.showNative(note)) note.native = 'never';
     const isAway = away();
     if (note.native === 'always' || (note.native === 'away' && isAway)) nativeNotify(note);
-    if (!isAway || note.alsoInApp !== false) {
+    const toastOk = general?.showInApp
+      ? (isAway ? note.alsoInApp !== false : general.showInApp())
+      : (!isAway || note.alsoInApp !== false);
+    if (toastOk) {
       queue.push(note);
       listeners.forEach(listener => listener());
     }
@@ -87,7 +94,7 @@
       else openTarget(note.target);
       close();
     }
-    const time = new Date(note.createdAt).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
+    const time = window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(note.createdAt) : new Date(note.createdAt).toLocaleTimeString(undefined, {hour: 'numeric', minute: '2-digit'});
     return <article className={'vn-toast' + (leaving ? ' leaving' : '') + ' kind-' + note.kind}
       role={note.kind === 'failed' ? 'alert' : 'status'} onPointerEnter={pause} onPointerLeave={arm}>
       <button type="button" className="vn-toast-body" onClick={actionable ? act : undefined} disabled={!actionable}

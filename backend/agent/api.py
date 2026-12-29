@@ -101,6 +101,7 @@ from agent.automations.prompts import scheduled_chat_prompt
 from agent.contracts.scheduled_tasks import ScheduledChatContext
 from agent.contracts.profile import ProfileActivity
 from agent.contracts.observability import RunTrace, ThreadContext
+from agent.contracts.telemetry import TelemetryStatus
 from agent.llm.routing.api import configure_action_dispatcher, router as llm_routing_router
 from agent.llm.routing.runtime import get_routing_runtime, reset_routing_runtime
 from agent.llm.providers import get_provider_registry
@@ -231,10 +232,11 @@ from agent.tools.skill_bundles import skill_bundles
 from agent.tools.skill_curator import skill_curator
 from agent.tools.skill_hub import skill_hub, uninstall_confirmed
 from agent.voice.session import VoiceSessionError, close_voice_session, get_dictation_session
+from agent.contracts import speech as _speech
 from agent.voice.audio import pcm_wav_duration_seconds
 from agent.voice.history import get_dictation_store
 from agent.voice.dictation_models import validate_language
-from agent.contracts.voice import DictationStatus, DictationTranscript, DictationPreferencesView, DictationHistoryPage
+from agent.contracts.voice import DictationStatus, DictationTranscript, DictationPartial, DictationPreferencesView, DictationHistoryPage
 from agent.voice.stt import get_stt_engine
 from agent.voice.tts import get_tts_engine
 
@@ -1771,6 +1773,7 @@ _settings_runtime_actions = SettingsRuntimeActionService(
     credential_writer=_write_provider_credential,
     provider_selection_resumer=_resume_provider_selection,
     dictation_store_provider=lambda:get_dictation_store(),
+    speech_service_provider=lambda:_speech_service(),
     memory_dreaming_runner=lambda: _run_memory_dreaming_action(),
     conversation_memory_importer=lambda limit: _import_ui_conversations_to_memory(limit),
     memory_cleaner=lambda mode: (
@@ -3360,8 +3363,31 @@ async def _engine_turn_events(bot: dict[str, Any], message: str, thread_id: str)
     yield _response_completed(response_id=response_id, thread_id=thread_id, answer=answer, tools=[], sources=[])
 
 
+def _sync_chat_telemetry(request: ChatRequest) -> None:
+    try:
+        from agent.telemetry.product import sync_level
+
+        general = getattr(getattr(request.action_context, "device_settings", None), "values", None)
+        sync_level(getattr(getattr(general, "general", None), "telemetry_level", None))
+    except Exception:
+        pass
+
+
+def _engine_turn_audit(bot: dict[str, Any], message: str, thread_id: str) -> TurnAudit:
+    engine = _bot_engine(bot) or "engine"
+    model = str((bot or {}).get("model") or f"cli/{engine}")
+    return TurnAudit(
+        thread_id=thread_id,
+        model=model,
+        provider="account",
+        privacy_class=classify(message)[0].value,
+        saved=True,
+    )
+
+
 def _engine_stream_response(bot: dict[str, Any], message: str, thread_id: str) -> StreamingResponse:
-    return StreamingResponse(_engine_turn_events(bot, message, thread_id), media_type="text/event-stream",
+    audit = _engine_turn_audit(bot, message, thread_id)
+    return StreamingResponse(_audited_turn_stream(_engine_turn_events(bot, message, thread_id), audit), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
 
 
@@ -3385,8 +3411,22 @@ async def chat(request: ChatRequest) -> ChatResponse:
     from agent.skills.curator_runtime import get_curator_runtime
     _bind_bot_chat(request)
     bot = _user_bot(request)
+    _sync_chat_telemetry(request)
     if _bot_engine(bot) and request.message.strip():
-        return await _engine_chat(bot, request.message.strip(), request.thread_id or get_settings().thread_id)
+        thread_id = request.thread_id or get_settings().thread_id
+        message = request.message.strip()
+        audit = _engine_turn_audit(bot, message, thread_id)
+        try:
+            response = await _engine_chat(bot, message, thread_id)
+        except asyncio.CancelledError:
+            audit.finalize("cancelled")
+            raise
+        except Exception:
+            audit.finalize("failed")
+            raise
+        audit.mark_first_token()
+        audit.finalize("completed")
+        return response
     if bot and bot.get("model"):
         request = request.model_copy(update={"model": bot["model"]})
     from agent.llm.routing.models import provider_for_model
@@ -3460,6 +3500,29 @@ async def conversation_title_suggestion(request: ConversationTitleRequest) -> Co
 
     result = await asyncio.to_thread(suggest_title, request.message, request.reply, writer=request.writer, instructions=request.instructions)
     return ConversationTitleResponse(**result)
+
+
+class NextPromptRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=20000)
+    reply: str = Field(min_length=1, max_length=20000)
+    earlier: str = Field(default="", max_length=8000)
+    writer: Literal["model", "local", "words"] = "model"
+    model: str = Field(default="", max_length=300)
+
+
+class NextPromptResponse(BaseModel):
+    suggestion: str
+    status: Literal["ready", "none", "withheld", "unavailable"]
+
+
+@router.post("/conversations/next-prompt", response_model=NextPromptResponse)
+async def conversation_next_prompt(request: NextPromptRequest) -> NextPromptResponse:
+    """A predicted next message after a finished turn. Nothing is sent or saved."""
+    from agent.conversations.next_prompt import suggest_next_prompt
+
+    result = await asyncio.to_thread(suggest_next_prompt, request.message, request.reply, earlier=request.earlier,
+                                     writer=request.writer, model=request.model)
+    return NextPromptResponse(**result)
 
 
 @router.get("/conversations/library", response_model=ConversationLibraryResponse)
@@ -5225,6 +5288,12 @@ def _observability_snapshot(period: str) -> dict[str, Any]:
 _app_action_runtime.set_observability_handler(
     ObservabilityActionService(_observability_snapshot).execute
 )
+
+
+@router.get("/telemetry", response_model=TelemetryStatus)
+async def telemetry_status() -> TelemetryStatus:
+    from agent.telemetry.product import status
+    return TelemetryStatus.model_validate(await asyncio.to_thread(status))
 
 
 @router.get("/observability/summary")
@@ -7820,6 +7889,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     from agent.llm.routing.models import provider_for_model
 
     get_curator_runtime().mark_activity()
+    _sync_chat_telemetry(request)
     clean_message = request.message.strip()
     if not clean_message:
         raise HTTPException(status_code=400, detail="message cannot be empty")
@@ -7833,7 +7903,8 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
         return StreamingResponse(_compact_conversation_stream(request, active_thread_id), media_type='text/event-stream')
     if _bot_engine(bot):
         # Claude Code or Codex answers the whole turn with its own tools; Vellum's actions and models stay out.
-        events = _engine_turn_events(bot, clean_message, active_thread_id)
+        audit = _engine_turn_audit(bot, clean_message, active_thread_id)
+        events = _audited_turn_stream(_engine_turn_events(bot, clean_message, active_thread_id), audit)
         return StreamingResponse(events if bot.get("builtIn") else _bot_slot(bot, active_thread_id, events), media_type="text/event-stream",
                                  headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"})
     submitted_text = str(request.action_message or "").strip()
@@ -8083,24 +8154,72 @@ def _bot_slot(bot: dict[str, Any], thread_id: str, events):
     return thread_slots.run(bot["id"], thread_id, events)
 
 
+def _speech_service():
+    from agent.voice.speech import get_speech_service
+    service = get_speech_service()
+    service.store = get_dictation_store
+    service.save_key = _write_provider_credential
+    return service
+
+
+async def _dictation_engine(preferences=None, stream_id: str | None = None):
+    """The earlier Whisper session, unless Voice settings chose another engine."""
+    if preferences is None:
+        try:
+            preferences = await asyncio.to_thread(get_dictation_store().preferences)
+        except Exception:
+            return get_dictation_session()
+    if preferences.provider == 'local' and not preferences.model_id:
+        return get_dictation_session()
+    from agent.contracts.speech import UNLOAD_SECONDS
+    from agent.voice.speech import SpeechSession
+    service = _speech_service()
+    if service.handles(preferences):
+        return SpeechSession(service, stream_id)
+    session = get_dictation_session()
+    if hasattr(session, 'keep_for'):
+        session.keep_for(UNLOAD_SECONDS[preferences.unload_timeout])
+    return session
+
+
+def _legacy_language(preferences, selected):
+    from agent.voice.dictation_models import LANGUAGE_CODES
+    return None if selected not in LANGUAGE_CODES else selected
+
+
+def _legacy_final(result, preferences):
+    if preferences is None or not preferences.model_id or not result.text:
+        return result
+    from agent.voice.speech import SpeechService
+    from agent.voice.speech_text import corrector, vocabulary
+    entries = vocabulary(preferences.dictionary, preferences.dictionary_aliases, preferences.shared_dictionary)
+    result.text = SpeechService._final(corrector(entries, fuzzy=False)(result.text), preferences, 'auto', result.language)[0]
+    return result
+
+
 @router.get("/voice/dictation/status", response_model=DictationStatus)
 async def dictation_status() -> DictationStatus:
-    return get_dictation_session().status()
+    return await asyncio.to_thread((await _dictation_engine()).status)
 
 
 @router.post("/voice/dictation/prepare", response_model=DictationStatus)
 async def dictation_prepare() -> DictationStatus:
     try:
-        return get_dictation_session().prepare()
+        session = await _dictation_engine()
+        if hasattr(session, 'service'):
+            return await asyncio.to_thread(session.prepare)
+        return session.prepare()
     except VoiceSessionError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
 @router.post("/voice/dictation/transcribe", response_model=DictationTranscript)
-async def dictation_transcribe(request: Request, audio: UploadFile = File(...), language: Annotated[str | None,Form()] = None) -> DictationTranscript:
+async def dictation_transcribe(request: Request, audio: UploadFile = File(...), language: Annotated[str | None,Form()] = None,
+                               stream_id: Annotated[str | None, Form(max_length=64)] = None) -> DictationTranscript:
     # Completed audio and text stay in local history when saving is enabled.
     store=get_dictation_store()
     preference_error=None
+    preferences=None
     selected=language
     dictionary=[]
     try:
@@ -8126,16 +8245,23 @@ async def dictation_transcribe(request: Request, audio: UploadFile = File(...), 
         raise HTTPException(status_code=400, detail="Dictation requires a non-empty PCM WAV recording.") from exc
     if duration > 300:
         raise HTTPException(status_code=413, detail="Dictation recordings can be up to five minutes.")
-    session = get_dictation_session()
-    if not session.status().available:
-        raise HTTPException(status_code=503, detail=session.status().detail)
-    task = asyncio.create_task(session.transcribe(audio_bytes, duration_seconds=duration,language=None if selected=='auto' else selected,dictionary=dictionary))
+    session = await _dictation_engine(preferences, stream_id) if preferences is not None else get_dictation_session()
+    speech = hasattr(session, 'service')
+    engine_status = await asyncio.to_thread(session.status)
+    if not engine_status.available:
+        raise HTTPException(status_code=503, detail=engine_status.detail)
+    if not speech and preferences is not None and preferences.shared_dictionary:
+        dictionary = [*(entry.term for entry in preferences.shared_dictionary), *dictionary][:100]
+    hint = (None if selected=='auto' else selected) if speech else _legacy_language(preferences, selected)
+    task = asyncio.create_task(session.transcribe(audio_bytes, duration_seconds=duration,language=hint,dictionary=dictionary))
     try:
         while not task.done():
             if await request.is_disconnected():
                 raise HTTPException(status_code=499, detail="Dictation was cancelled.")
             await asyncio.wait({task}, timeout=0.25)
         result=await task
+        if not speech:
+            result=_legacy_final(result,preferences)
         result.requested_language=selected
         result.history_error=preference_error
         if result.text.strip():
@@ -8155,6 +8281,147 @@ async def dictation_transcribe(request: Request, audio: UploadFile = File(...), 
                     await task
                 except asyncio.CancelledError:
                     pass
+
+
+@router.post("/voice/dictation/partial", response_model=DictationPartial)
+async def dictation_partial(audio: UploadFile = File(...), language: Annotated[str | None,Form()] = None) -> DictationPartial:
+    # Live preview of a recording in progress: same preferences, no history.
+    selected, dictionary, preferences = language, [], None
+    try:
+        preferences = await asyncio.to_thread(get_dictation_store().preferences)
+        dictionary = preferences.dictionary
+        if selected is None:
+            selected = preferences.language
+    except Exception:
+        selected = selected or 'auto'
+    try:
+        selected = validate_language(selected)
+    except ValueError as exc:
+        await audio.close()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    limit = 4 * 1024 * 1024
+    audio_bytes = await audio.read(limit + 1)
+    await audio.close()
+    if len(audio_bytes) > limit:
+        raise HTTPException(status_code=413, detail="Live dictation audio is too large.")
+    try:
+        duration = pcm_wav_duration_seconds(audio_bytes)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Dictation requires a non-empty PCM WAV recording.") from exc
+    if duration > 30:
+        raise HTTPException(status_code=413, detail="Live dictation reads up to 30 seconds at a time.")
+    session = await _dictation_engine(preferences) if preferences is not None else get_dictation_session()
+    engine_status = await asyncio.to_thread(session.status)
+    if not engine_status.available:
+        raise HTTPException(status_code=503, detail=engine_status.detail)
+    hint = (None if selected == 'auto' else selected) if hasattr(session, 'service') else _legacy_language(preferences, selected)
+    result = await session.transcribe_partial(audio_bytes, language=hint, dictionary=dictionary)
+    result.requested_language = selected
+    return result
+
+
+async def _speech_call(work, *args):
+    from agent.voice.speech_models import SpeechError
+    try:
+        return await asyncio.to_thread(work, *args)
+    except SpeechError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.get("/voice/speech/status", response_model=_speech.SpeechStatus)
+async def speech_status():
+    return await _speech_call(_speech_service().status)
+
+
+@router.get("/voice/speech/models", response_model=_speech.SpeechModels)
+async def speech_models(benchmarks: bool = True):
+    return await _speech_call(_speech_service().models, benchmarks)
+
+
+@router.get("/voice/speech/cloud-models", response_model=_speech.NamedModels)
+async def speech_cloud_models():
+    return await _speech_call(_speech_service().cloud.models)
+
+
+@router.get("/voice/speech/cleanup-models", response_model=_speech.NamedModels)
+async def speech_cleanup_models():
+    from agent.voice.speech_cleanup import cleanup_models
+    return await _speech_call(cleanup_models)
+
+
+@router.post("/voice/speech/cleanup", response_model=_speech.CleanupResult)
+async def speech_cleanup(body: _speech.CleanupRequest):
+    from agent.voice.speech_cleanup import clean
+    return await _speech_call(clean, body, await asyncio.to_thread(get_dictation_store().preferences))
+
+
+@router.post("/voice/speech/stream/{stream_id}", response_model=_speech.StreamUpdate)
+async def speech_stream(stream_id: str, request: Request, offset: int = Query(0, ge=0)):
+    """Incremental 16 kHz PCM16 for one recording. The final text comes from the transcribe route."""
+    from agent.voice.speech import SpeechBusy
+    from agent.voice.speech_models import SpeechError
+    if not re.fullmatch(r'[A-Za-z0-9-]{8,64}', stream_id):
+        raise HTTPException(status_code=422, detail="Invalid stream.")
+    data = await request.body()
+    if len(data) > 16000 * 2 * 60:
+        raise HTTPException(status_code=413, detail="Live dictation audio is too large.")
+    try:
+        committed, tentative, text = await asyncio.to_thread(_speech_service().feed_text, stream_id, offset, data)
+    except SpeechBusy:
+        return _speech.StreamUpdate(status="busy")
+    except SpeechError:
+        return _speech.StreamUpdate(status="failed")
+    return _speech.StreamUpdate(status="ready", committed=committed, tentative=tentative, text=text)
+
+
+@router.delete("/voice/speech/stream/{stream_id}", status_code=204)
+async def speech_stream_cancel(stream_id: str):
+    await asyncio.to_thread(_speech_service().cancel_stream, stream_id)
+    return Response(status_code=204)
+
+
+@router.get("/voice/read-aloud/models", response_model=_speech.ReadAloudCatalog)
+async def read_aloud_models(provider: _speech.ReadAloudEngine = "local"):
+    return await _speech_call(_speech_service().read_aloud.catalog, provider)
+
+
+@router.post("/voice/read-aloud/prepare", status_code=204)
+async def read_aloud_prepare():
+    await _speech_call(_speech_service().read_aloud.prepare)
+    return Response(status_code=204)
+
+
+@router.post("/voice/read-aloud/speak", response_model=_speech.ReadAloudAudio)
+async def read_aloud_speak(body: _speech.ReadAloudRequest):
+    return await _speech_call(_speech_service().read_aloud.speak, body)
+
+
+@router.post("/voice/speech/sign-in", response_model=_speech.SignInStart)
+async def speech_sign_in(request: Request):
+    host = request.url.hostname or ''
+    callback = None
+    if host in ('127.0.0.1', 'localhost') and request.url.port:
+        callback = f"http://{host}:{request.url.port}/api/voice/speech/sign-in/callback"
+    return _speech_service().cloud.start_sign_in(callback)
+
+
+@router.get("/voice/speech/sign-in/callback")
+async def speech_sign_in_callback(state: str = Query('', max_length=128), code: str = Query('', max_length=4096)):
+    from agent.voice.speech_cloud import SIGN_IN_ERRORS
+    from agent.voice.speech_models import SpeechError
+    service = _speech_service()
+    message = "OpenRouter is connected. You can close this tab and return to Vellum."
+    if not code:
+        message = "OpenRouter sign-in was cancelled. You can close this tab."
+    else:
+        try:
+            await asyncio.to_thread(service.cloud.finish_sign_in, state, code, service.save_key)
+        except SpeechError as exc:
+            exc_text = str(exc)
+            message = next((text for text in SIGN_IN_ERRORS.values() if text == exc_text),
+                           "OpenRouter sign-in could not be completed. Start again.")
+    return Response(f'<!doctype html><meta charset="utf-8"><title>Vellum</title><p style="font:16px system-ui;margin:3em">{message}</p>',
+                    media_type="text/html", headers={'Cache-Control': 'no-store'})
 
 
 @router.get('/voice/dictation/preferences',response_model=DictationPreferencesView)

@@ -45,6 +45,9 @@
 <script src="api/setup.js"></script>
 <link rel="stylesheet" href="components/dictation-settings.css"/>
 <script type="text/babel" data-presets="react" src="components/dictation-settings.jsx"></script>
+<script src="api/speech.js"></script>
+<link rel="stylesheet" href="components/speech-settings.css"/>
+<script type="text/babel" data-presets="react" src="components/speech-settings.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/plugin-add.jsx"></script>
 <link rel="stylesheet" href="components/product-hunt.css"/>
 <link rel="stylesheet" href="components/linear.css"/>
@@ -53,7 +56,7 @@
 <script type="text/babel" data-presets="react" src="components/linear.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/github.jsx"></script>
 <link rel="stylesheet" href="components/github-workspace.css"/>
-<link rel="stylesheet" href="components/t3-settings.css"/>
+<link rel="stylesheet" href="components/t3-settings.css?v=20261228-telemetry2"/>
 <script type="text/babel" data-presets="react" src="components/t3-settings.jsx"></script>
 <script src="components/github-diff.js"></script>
 <script type="text/babel" data-presets="react" src="components/github-workspace.jsx"></script>
@@ -111,6 +114,7 @@
 <script type="text/babel" data-presets="react" src="components/notification-toasts.jsx?v=20261202-stream2"></script>
 <script src="api/settings.js?v=20261117-mem1"></script>
 <script src="api/observability.js?v=20261214-ctx1"></script>
+<script src="api/telemetry.js?v=20261228-telemetry"></script>
 <script src="api/knowledge.js?v=20260710-wiki"></script>
 <script src="api/books.js"></script>
 <script src="components/books-state.js"></script>
@@ -123,7 +127,9 @@
 <script src="components/response-progress.js?v=20261215-cc5"></script>
 <script src="components/agent-response.js?v=20261228-audit1"></script>
 <script src="components/browser-float.js?v=20261228-audit1"></script>
-<script src="components/app-action-runtime.js?v=20261021-streaming-v5"></script>
+<script src="components/general-settings.js?v=20261228-general3"></script>
+<script src="components/i18n.js?v=20261228-i18n6"></script>
+<script src="components/app-action-runtime.js?v=20261228-telemetry"></script>
 <script src="components/observability-action-runtime.js"></script>
 <script src="components/petdex-action-runtime.js"></script>
 <script src="components/attachment-runtime.js"></script>
@@ -3720,10 +3726,10 @@ const BACKGROUND_REGISTRY = [
     }}
   },
   {
-    id:'cloudbreaker', label:'Cloudbreaker', description:'A dark mountain ridge under an evening sky.', kind:'image', component:StaticImageBackground, props:{src:'assets/backgrounds/cloudbreaker.webp',position:'center'},
+    id:'cloudbreaker', label:'Cloudbreaker', description:'A dark mountain ridge under an evening sky.', kind:'image', component:StaticImageBackground, props:{src:'assets/backgrounds/cloudbreaker-evening.png',position:'center'},
     tokens:{dark:{cover:'0%',sideCover:'0%',blur:'0px'},light:{cover:'0%',sideCover:'0%',blur:'0px'}},
     theme:{modes:{
-      dark:{tone:'dark',base:'#0c0e0f',surfaceRgb:'12,14,15',foreground:'#f5f5f5',foregroundStrong:'#ffffff',muted:'#b1b6b8',faint:'#8b9296',accent:'#4e707f',accent2:'#7896a3',shadow:'#000000',darkDensity:.82,lightDensity:.74,textShadow:'0 2px 4px rgba(0,0,0,.96),0 0 18px rgba(0,0,0,.74)'},
+      dark:{tone:'dark',base:'#0c0e0f',surfaceRgb:'12,14,15',foreground:'#f5f5f5',foregroundStrong:'#ffffff',muted:'#cbd0d2',faint:'#b1b6b8',accent:'#4e707f',accent2:'#7896a3',shadow:'#000000',darkDensity:.82,lightDensity:.74,textShadow:'0 2px 4px rgba(0,0,0,.96),0 0 18px rgba(0,0,0,.74)'},
       light:{tone:'light',base:'#c3d3da',surfaceRgb:'241,243,247',foreground:'#1b2428',foregroundStrong:'#0c0e0f',muted:'#4e707f',faint:'#7896a3',accent:'#4e707f',accent2:'#3e5966',shadow:'#1b2428',darkDensity:.80,lightDensity:.77,textShadow:'0 1px 2px rgba(255,255,255,.95),0 0 7px rgba(255,255,255,.68)'}
     }}
   },
@@ -4282,7 +4288,7 @@ const botTime = (message, convo) => {
   const at = Date.parse(message?.finished_at || stamped?.sent_at || stamped?.finished_at || '') || 0;
   if (!at) return convo?.when === 'now' ? 'now' : '';
   const date = new Date(at), today = new Date();
-  return date.toDateString() === today.toDateString() ? date.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : date.toLocaleDateString([], {month:'short', day:'numeric'});
+  return date.toDateString() === today.toDateString() ? (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(date) : date.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})) : (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(date, {month:'short', day:'numeric'}) : date.toLocaleDateString([], {month:'short', day:'numeric'}));
 };
 const botStatusLine = (state, message) => {
   if (state === 'thinking') return 'Thinking…';
@@ -4703,8 +4709,10 @@ const ccSavePref = (key, value) => { try { localStorage.setItem('vellum-cc-' + k
 // Thread reminders, kept on this computer: {conversation id: time}.
 const ccSetReminder = (id, at) => { const all = {...ccPref('thread-reminders', {})}; if (at) all[id] = at; else delete all[id]; ccSavePref('thread-reminders', all); };
 const ccWhen = at => { const d = new Date(at), days = Math.round((new Date(d).setHours(0,0,0,0) - new Date().setHours(0,0,0,0)) / 86400000);
-  const time = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
-  return days < 7 ? d.toLocaleDateString([], {weekday:'short'}) + ' ' + time : d.toLocaleDateString([], {month:'short', day:'numeric'}) + ', ' + time; };
+  const time = window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(d) : d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  const weekday = window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(d, {weekday:'short'}) : d.toLocaleDateString([], {weekday:'short'});
+  const monthDay = window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(d, {month:'short', day:'numeric'}) : d.toLocaleDateString([], {month:'short', day:'numeric'});
+  return days < 7 ? weekday + ' ' + time : monthDay + ', ' + time; };
 // Saved environments were a second list of folders. Once, each saved folder goes onto the one folder list (ADR 0012), after
 // what is there; where a session runs is chosen with the environment button. One the list cannot take stays saved for next time.
 const ccMoveSavedEnvironments = async () => {
@@ -5085,7 +5093,7 @@ const CcIconBtn = ({label, onClick, children, pressed}) => <button type="button"
 
 // A sidebar group: "Pinned", "Sections", "Folders". The label opens and closes it; its buttons show while the pointer is on the header.
 // A sidebar group. While it is closed, hovering its header shows what is inside, as in Claude Code.
-const CC_GROUP_KEYS = ['pinned', 'sections', 'folders', 'recents'];
+const CC_GROUP_KEYS = ['pinned', 'sections', 'working', 'folders', 'recents'];
 const CcGroup = ({reorder, label, open, onToggle, actions, children, drop, accept, peek, onMenu, menuOpen}) => {
   const items = peek?.items || [];
   const fly = useCcHoverFly(!open && items.length > 0 && !menuOpen);
@@ -5147,6 +5155,7 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
     return () => window.removeEventListener('keydown', key);
   }, [picked.size]);
   const replyFly = useCcHoverFly(true);
+  const general = window.VellumGeneral?.current?.() || {};
   const [folderGroup, setFolderGroup] = useState(() => ccPref('folder-group', 'folder'));
   const [folderSort, setFolderSort] = useState(() => ccPref('folder-sort', 'custom'));
   const [folderShow, setFolderShow] = useState(() => ccPref('folder-show', 'all'));
@@ -5156,15 +5165,17 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   const [menu, setMenu] = useState(null);
   const live = chats.filter(c => !c.archived && !isSideChat(c) && !isAutomationChatId(c.id) && !isProjectCoordinator(c));
   const byRecent = (a, b) => (Date.parse(b.updated_at || b.created_at) || 0) - (Date.parse(a.updated_at || a.created_at) || 0);
+  const workingChats = general.working_section === false ? [] : live.filter(c => !c.pinned && window.VellumUI.chatStatus?.(c)?.id === 'working' && !c.unread);
+  const workingIds = new Set(workingChats.map(c => c.id));
   const pinnedChats = live.filter(c => c.pinned).sort(byRecent);
   const pinnedProjects = projects.filter(p => p.pinned && !p.archived);
-  const sectionChats = id => live.filter(c => c.sectionId === id && !c.pinned).sort(byRecent);
+  const sectionChats = id => live.filter(c => c.sectionId === id && !c.pinned && !workingIds.has(c.id)).sort(byRecent);
   const known = new Set(sidebar.sections.map(s => s.id));
   // Folders: every folder a session works in, plus the folders the user saved.
   const folderMap = new Map();
   for (const f of sidebar.folders) folderMap.set(f.path.toLowerCase(), {path:f.path, name:f.name, chats:[]});
   for (const chat of live) {
-    if (chat.pinned || (chat.sectionId && known.has(chat.sectionId))) continue;
+    if (chat.pinned || workingIds.has(chat.id) || (chat.sectionId && known.has(chat.sectionId))) continue;
     const path = ccChatFolder(chat); if (!path) continue;
     const key = path.toLowerCase();
     if (!folderMap.has(key)) folderMap.set(key, {path, name:ccFolderName(path), chats:[]});
@@ -5175,11 +5186,13 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
   ccAppFolders.recent = [...folderMap.values()].filter(f => f.chats.length).map(f => ({path:f.path, at:Math.max(...f.chats.map(c => Date.parse(c.updated_at || c.created_at) || 0))})).sort((a, b) => b.at - a.at).map(f => f.path);
   let folders = [...folderMap.values()].map(f => ({...f, chats:f.chats.sort(byRecent)}));
   if (folderShow === 'attention') folders = folders.filter(f => f.chats.some(ccWaiting));
-  if (folderSort === 'custom' && folderOrder.length) { const at = f => { const i = folderOrder.indexOf(f.path.toLowerCase()); return i < 0 ? 1e6 : i; }; folders.sort((a, b) => at(a) - at(b)); }
-  if (folderSort === 'recent') folders.sort((a, b) => byRecent(a.chats[0] || {}, b.chats[0] || {}));
-  if (folderSort === 'name') folders.sort((a, b) => a.name.localeCompare(b.name));
-  const folderFlat = folderGroup === 'none';
-  const recents = live.filter(c => !c.pinned).sort(byRecent);
+  const generalSort = general.project_order === 'created_at' ? 'created' : general.project_order === 'manual' ? 'custom' : general.project_order === 'updated_at' ? 'recent' : folderSort;
+  if (generalSort === 'custom' && folderOrder.length) { const at = f => { const i = folderOrder.indexOf(f.path.toLowerCase()); return i < 0 ? 1e6 : i; }; folders.sort((a, b) => at(a) - at(b)); }
+  if (generalSort === 'recent') folders.sort((a, b) => byRecent(a.chats[0] || {}, b.chats[0] || {}));
+  if (generalSort === 'created') folders.sort((a, b) => (Date.parse(a.chats[0]?.created_at) || 0) - (Date.parse(b.chats[0]?.created_at) || 0) || a.name.localeCompare(b.name));
+  if (generalSort === 'name') folders.sort((a, b) => a.name.localeCompare(b.name));
+  const folderFlat = folderGroup === 'none' || general.project_grouping === false;
+  const recents = live.filter(c => !c.pinned && !workingIds.has(c.id)).sort(byRecent);
   const attention = recents.filter(ccWaiting);
   const recentsFly = useCcHoverFly(!dragKind);
   const report = promise => Promise.resolve(promise).then(receipt => { if (receipt && receipt.status && receipt.status !== 'applied') onToast(receipt.message || 'That move did not save.'); }).catch(e => onToast(e.message));
@@ -5391,6 +5404,10 @@ const CcSidebarBody = ({chats, projects, activeChatId, view, onOpenChat, onChatM
           renaming={renameSection === section.id} onRename={name => { setRenameSection(null); if (name && name.trim() && name.trim() !== section.name) ccChange('sidebar.section.update', {section_id:section.id, name}).catch(e => onToast(e.message)); }}/>
       </div>)}
     </CcGroup>,
+    working: workingChats.length > 0 && <CcGroup reorder={order.handle('working')} label="Working" open={groups.working !== false} onToggle={() => toggleGroup('working')}
+      peek={{items:workingChats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', chat:c, onClick:() => onOpenChat(c.id)}))}}>
+      {workingChats.map(chat => chatRow(chat))}
+    </CcGroup>,
     folders: <CcGroup reorder={order.handle('folders')} label="Folders" menuOpen={menu?.key === 'folders' || menu?.key === 'folders-head'} onMenu={anchor => setMenu({key:'folders-head', anchor})} open={groups.folders !== false} onToggle={() => toggleGroup('folders')} drop="folders" accept="chat"
       peek={{items:folders.filter(f => f.chats.length).flatMap(f => [{key:'h' + f.path, heading:true, label:f.name},
         ...f.chats.map(c => ({key:c.id, icon:<CcIc.code size={15}/>, label:c.title || 'New session', dot:ccWaiting(c), chat:c, onClick:() => onOpenChat(c.id)}))])}}
@@ -5479,8 +5496,8 @@ const ccResets = iso => {
   if (!iso) return '';
   const at = new Date(iso), ms = at - Date.now();
   if (!(ms > 0)) return 'Resets soon';
-  const time = at.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
-  return ms < 86400000 && at.getDate() === new Date().getDate() ? 'Resets at ' + time : 'Resets ' + at.toLocaleDateString(undefined, {weekday:'short'}) + ' ' + time;
+  const time = window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(at) : at.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  return ms < 86400000 && at.getDate() === new Date().getDate() ? 'Resets at ' + time : 'Resets ' + (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(at, {weekday:'short'}) : at.toLocaleDateString(undefined, {weekday:'short'})) + ' ' + time;
 };
 // Plan usage turns yellow from 75% used and red from 90%, as in Claude.
 const usageLevel = percent => (Number(percent) || 0) >= 90 ? ' hot' : (Number(percent) || 0) >= 75 ? ' warm' : '';
@@ -5495,18 +5512,19 @@ const CcUsageRing = ({engine, onSeeAll}) => {
   const windows = data?.ok === false ? [] : (data?.windows || []);
   if (!windows.length) return null;
   const top = Math.max(...windows.map(w => Number(w.used_percent) || 0));
+  const fill = window.VellumGeneral?.usageFill ? window.VellumGeneral.usageFill(top) : top;
   const r = 7, c = 2 * Math.PI * r;
   return <>
-    <button type="button" className={'cc-usage-ring' + usageLevel(top)} aria-label={'Plan usage: ' + Math.round(top) + '% used'} aria-haspopup="dialog" aria-expanded={!!open}
+    <button type="button" className={'cc-usage-ring' + usageLevel(top)} aria-label={'Plan usage: ' + (window.VellumGeneral?.usageLabel ? window.VellumGeneral.usageLabel(top) : Math.round(top) + '% used')} aria-haspopup="dialog" aria-expanded={!!open}
       onClick={e => setOpen(open ? null : e.currentTarget)}>
-      <svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r={r} className="track"/><circle cx="9" cy="9" r={r} className="fill" strokeDasharray={c} strokeDashoffset={c * (1 - top / 100)}/></svg>
+      <svg width="18" height="18" viewBox="0 0 18 18"><circle cx="9" cy="9" r={r} className="track"/><circle cx="9" cy="9" r={r} className="fill" strokeDasharray={c} strokeDashoffset={c * (1 - fill / 100)}/></svg>
     </button>
     {open && <CcMenu anchor={open} align="end" width={320} className="cc-usage-pop" onClose={() => setOpen(null)} items={[{render:() => <div className="cc-usage">
       <div className="cc-usage-head"><span>Plan usage limits{data?.plan ? ' · ' + data.plan : ''}</span><button type="button" onClick={() => { setOpen(null); onSeeAll(); }}>See all <span aria-hidden="true">→</span></button></div>
-      {windows.map(w => <div key={w.label} className="cc-usage-row">
-        <div className="cc-usage-line"><b>{w.label}</b><span>{ccResets(w.resets_at)}<em>{Math.round(w.used_percent)}%</em></span></div>
-        <span className={'cc-usage-bar' + usageLevel(w.used_percent)} role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.used_percent}><i style={{width:w.used_percent + '%'}}/></span>
-      </div>)}
+      {windows.map(w => { const shown = window.VellumGeneral?.usageFill ? window.VellumGeneral.usageFill(w.used_percent) : w.used_percent; return <div key={w.label} className="cc-usage-row">
+        <div className="cc-usage-line"><b>{w.label}</b><span>{ccResets(w.resets_at)}<em>{window.VellumGeneral?.usageLabel ? window.VellumGeneral.usageLabel(w.used_percent) : Math.round(w.used_percent) + '%'}</em></span></div>
+        <span className={'cc-usage-bar' + usageLevel(w.used_percent)} role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={shown}><i style={{width:shown + '%'}}/></span>
+      </div>; })}
     </div>}]}/>}
   </>;
 };
@@ -5842,9 +5860,10 @@ const Sidebar = ({onNewThread, onPickThread, shellMode='vellum', onShellMode, ch
     <CcTray view={view==='yourlibrary' ? 'yourlibrary' : view} items={[
       {id:'pulls', label:'Pull requests', icon:<window.VellumUI.GitHubIcon name="pull" size={18}/>, onClick:()=>onNav(view==='pulls'?'chat':'pulls')},
       {id:'issues', label:'Issues', icon:<window.VellumUI.GitHubIcon name="issue" size={18}/>, onClick:()=>onNav(view==='issues'?'chat':'issues')},
+      {id:'usage', label:'Usage', icon:<CcIc.clock size={18}/>, onClick:()=>window.dispatchEvent(new Event('vellum:open-usage'))},
       {id:'projects', label:'Projects', icon:<CcIc.projects size={18}/>, onClick:()=>onLibrary('projects')},
       {id:'yourlibrary', label:'Your library', icon:<CcIc.library size={18}/>, onClick:()=>onLibrary('recents')},
-    ]}/>
+    ].filter(item => window.VellumGeneral?.navVisible ? window.VellumGeneral.navVisible(item.id) : true)}/>
   </aside></window.VellumUI.SidebarHoverProvider>;
 };
 
@@ -6312,6 +6331,34 @@ const RichComposerEditor = props => {
   return Editor ? <Editor {...props}/> : <div role="status">Loading editor…</div>;
 };
 
+const VoiceMound = ({runtime, ...props}) => {
+  const host = useRef(null), mounted = useRef(null);
+  useLayoutEffect(() => {
+    mounted.current = runtime.mount(host.current, props);
+    return () => { mounted.current?.unmount(); mounted.current = null; };
+  }, [runtime]);
+  useLayoutEffect(() => { mounted.current?.update(props); });
+  return <div ref={host} className="gmv-host"/>;
+};
+// Sits exactly where the editor draws its first line, whatever the font or layout.
+const DictationHint = ({editorRef, children}) => {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const hint = ref.current, field = editorRef.current?.dom?.();
+    if (!hint || !field) return;
+    const place = () => {
+      const box = hint.offsetParent?.getBoundingClientRect(), at = field.getBoundingClientRect(), style = getComputedStyle(field);
+      if (!box) return;
+      Object.assign(hint.style, {left:(at.left - box.left) + 'px', top:(at.top - box.top) + 'px', padding:style.padding, fontFamily:style.fontFamily, fontSize:style.fontSize, fontWeight:style.fontWeight, lineHeight:style.lineHeight, letterSpacing:style.letterSpacing});
+    };
+    place();
+    const observer = new ResizeObserver(place); observer.observe(field);
+    return () => observer.disconnect();
+  }, [editorRef]);
+  return <span ref={ref} className="gmv-hint" aria-hidden="true">{children}</span>;
+};
+const COMPOSER_EXTRA_LOGOS = {'openai-system-skills':'provider-icons/openai.svg', openai:'provider-icons/openai.svg', 'vellum-harness':'assets/brand/vellum-icon-blue.png', 'memory-orchestrator':'assets/brand/vellum-icon-blue.png'};
+
 const ChatHeadMenu = ({chat, projects, pos, onAction, onMove, onNewProject, onClose}) => {
   const [sub, setSub] = useState(false);
   return (
@@ -6396,7 +6443,14 @@ const BorderGradientButton = ({colors=DEFAULT_BORDER_GRADIENT_COLORS,className='
 };
 
 const PerCharacterRise = ({text='',phase='enter',speed=1,className=''}) => {
-  const value = String(text ?? '');
+  const [, setLanguageTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setLanguageTick(tick => tick + 1);
+    window.addEventListener('vellum:language', bump);
+    return () => window.removeEventListener('vellum:language', bump);
+  }, []);
+  const raw = String(text ?? '');
+  const value = window.VellumI18n?.t ? window.VellumI18n.t(raw) : raw;
   const chars = Array.from(value);
   const exiting = phase === 'exit';
   const safeSpeed = Math.max(.25, Number(speed) || 1);
@@ -6447,7 +6501,7 @@ const FollowUpTray = ({items = [], mode = 'steer', onSteer, onDelete, onEdit}) =
   </div>;
 };
 
-const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDeleteFollowUp, pluginDraft, onPluginDraftConsumed, text, setText, model, setModel, models = MODELS, onSend, onStop, busy, ph, drop = 'up', library, projects, chats = [], browserTabs = [], onOpenLibrary, onOpenProject, onViewImage, apps, skills = [], agents = AGENTS, appSel = [], onToggleSel, onConnectApp, onOpenAgent, onOpenPlugins, onOpenSkills, memoryEnabled = true, onMemoryChange, onAppActionReceipt, presentation = {}, voiceEnabled = true, animated=false, reasoningMode='', onReasoningChange, providerSources, modelProvider, onProviderChange, onOpenContext, toolsSlot, sessionBar}) => {
+const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDeleteFollowUp, pluginDraft, onPluginDraftConsumed, text, setText, model, setModel, models = MODELS, onSend, onStop, busy, ph, drop = 'up', library, projects, chats = [], browserTabs = [], onOpenLibrary, onOpenProject, onViewImage, apps, skills = [], agents = AGENTS, appSel = [], onToggleSel, onConnectApp, onOpenAgent, onOpenPlugins, onOpenSkills, memoryEnabled = true, onMemoryChange, onAppActionReceipt, presentation = {}, voiceEnabled = true, animated=false, reasoningMode='', onReasoningChange, providerSources, modelProvider, onProviderChange, onOpenContext, toolsSlot, sessionBar, prediction='', onDismissPrediction}) => {
   const [voiceMenu, setVoiceMenu] = useState(null);
   const [attach, setAttach] = useState([]);
   const [contextSignal, setContextSignal] = useState(0);
@@ -6461,6 +6515,22 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
   const draftSetterRef = useRef(setText);
   draftSetterRef.current = setText;
   const dictationActive = !['idle','error'].includes(dictation.state);
+  const takeId = useRef(0);
+  // The mound outlives the take briefly so it can fade while the field closes.
+  const [moundLeaving, setMoundLeaving] = useState(false), [unheard, setUnheard] = useState(false);
+  const leaveTimer = useRef(0), unheardTimer = useRef(0), wasListening = useRef(false), heardSeconds = useRef(0);
+  useEffect(() => () => { clearTimeout(leaveTimer.current); clearTimeout(unheardTimer.current); }, []);
+  const liveDraft = useRef(null), liveWords = useRef('');
+  const writeLive = (value, discard=false) => {
+    const draft = liveDraft.current;
+    if (!draft) return;
+    draftSetterRef.current(current => {
+      const next = discard ? draft.discard(current) : draft.update(current, value);
+      const count = draft.trailingWords();
+      liveWords.current = count ? String(value).trim().split(/\s+/).slice(-count).join(' ') : '';
+      return next;
+    });
+  };
 
   const [voiceState, setVoiceState] = useState('idle'); // idle | connecting | listening
   const voiceRef = useRef({timers: []});
@@ -6521,20 +6591,56 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
   },[animated,glow]);
   const modelTriggerRef = useRef(null);
   const closeModel = (restoreFocus=false) => { setModelOpen(false); if(restoreFocus)requestAnimationFrame(()=>modelTriggerRef.current?.focus()); };
+  // Speech model setup and short notes float above the microphone.
+  const [speechNote, setSpeechNote] = useState(null);
+  const speechSetup = useRef(null), speechTimer = useRef(0), draftNow = useRef(text);
+  draftNow.current = text;
+  const noteSpeech = (note, ms=0) => { clearTimeout(speechTimer.current); setSpeechNote(note); if (ms) speechTimer.current = setTimeout(() => setSpeechNote(null), ms); };
+  const openVoiceSettings = () => { noteSpeech(null); window.dispatchEvent(new CustomEvent('vellum:open-voice-settings')); };
   useEffect(() => {
     if (!API.voice?.createDictation) return;
+    const setup = API.speech?.createSetup?.(value => {
+      if (value.phase === 'idle') noteSpeech(null);
+      else if (value.phase === 'ready') noteSpeech({phase:'note', message:'Voice input is ready. Press the microphone to start dictating.'}, 5000);
+      else noteSpeech(value);
+    });
+    speechSetup.current = setup || null;
+    const learn = () => { if (setup) void API.speech.supported().then(ok => ok && API.speech.status()).catch(() => {}); };
+    learn();
+    window.addEventListener('vellum:speech-changed', learn); window.addEventListener('vellum:dictation-preferences', learn);
     const controller = API.voice.createDictation({
-      onChange:value => {setDictation(value);window.dispatchEvent(new CustomEvent('vellum:dictation-state',{detail:value.state}));},
+      immediate:true,
+      onEmpty:() => { clearTimeout(unheardTimer.current); setUnheard(true); unheardTimer.current = setTimeout(() => setUnheard(false), 2400); },
+      speech:!!setup,
+      onSetup:status => void setup?.start(status),
+      onNotice:message => noteSpeech({phase:'note', message}, 6000),
+      getContext:() => ({before:liveDraft.current?.before?.(draftNow.current) ?? draftNow.current}),
+      onChange:value => {
+        if (value.state === 'connecting') { noteSpeech(null); takeId.current++; clearTimeout(leaveTimer.current); setMoundLeaving(false); clearTimeout(unheardTimer.current); setUnheard(false); liveDraft.current = API.voice.createLiveDraft?.() || null; liveWords.current = ''; }
+        const listening = ['connecting','recording','paused'].includes(value.state);
+        if (wasListening.current && !listening) { setMoundLeaving(true); leaveTimer.current = setTimeout(() => setMoundLeaving(false), 360); }
+        wasListening.current = listening;
+        if (listening) heardSeconds.current = value.seconds || 0;
+        setDictation(value);window.dispatchEvent(new CustomEvent('vellum:dictation-state',{detail:value.state}));},
+      onPartial:partial => writeLive(partial),
+      onDiscard:() => writeLive('', true),
       onTranscript:transcript => {
-        draftSetterRef.current(current => API.voice.appendDictation(current,transcript));
+        if (liveDraft.current) writeLive(transcript);
+        else draftSetterRef.current(current => API.voice.appendDictation(current,transcript));
         taRef.current?.focus();
       },
     });
     dictationRef.current = controller;
-    return () => {dictationRef.current = null; void controller.cancel();};
+    return () => {
+      window.removeEventListener('vellum:speech-changed', learn); window.removeEventListener('vellum:dictation-preferences', learn);
+      clearTimeout(speechTimer.current); setup?.detach(); speechSetup.current = null;
+      dictationRef.current = null; void controller.cancel();
+    };
   }, []);
+  const fetchingModel = speechNote?.phase === 'downloading';
+  const warmSpeech = () => { if (!dictationActive) void API.speech?.prewarm?.(); };
   const toggleDictation = () => {
-    if (!['idle','error'].includes(voiceState)) return;
+    if (!['idle','error'].includes(voiceState) || speechSetup.current?.active()) return;
     if (['recording','paused'].includes(dictation.state)) void dictationRef.current?.done();
     else if (!dictationActive) void dictationRef.current?.start();
   };
@@ -6559,7 +6665,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
       if (e.detail === 'model') setModelOpen(true);
       else if (e.detail === 'addfiles') { if (fileRef.current) fileRef.current.click(); }
       else if (e.detail === 'dictation') toggleDictation();
-      else if (e.detail === 'dictation-start' && voiceState==='idle' && !dictationActive) void dictationRef.current?.start();
+      else if (e.detail === 'dictation-start' && voiceState==='idle' && !dictationActive && !speechSetup.current?.active()) void dictationRef.current?.start();
       else if (e.detail === 'dictation-stop') void dictationRef.current?.done();
     };
     window.addEventListener('vellum-composer', onCmd);
@@ -6595,8 +6701,9 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
   const references = React.useMemo(()=>composerRuntime?.referenceProviders({library,projects,chats,browserTabs,apps,skills,agents}) || [],[composerRuntime,library,projects,chats,browserTabs,apps,skills,agents]);
   const referenceLogo = reference => {
     if(!['plugin','app','mcp'].includes(reference.kind))return '';
-    const owner=apps.find(plugin=>String(plugin.id)===String(reference.owner_plugin_id || reference.id));
-    return connectorIconSource({id:reference.id,name:reference.label},{localOnly:true}) || (owner?connectorIconSource(owner,{localOnly:true}):'');
+    const owner=(apps || []).find(plugin=>String(plugin.id)===String(reference.owner_plugin_id || reference.id));
+    const extra=id=>Object.hasOwn(COMPOSER_EXTRA_LOGOS,String(id||''))?COMPOSER_EXTRA_LOGOS[id]:'';
+    return connectorIconSource({id:reference.id,name:reference.label},{localOnly:true}) || extra(reference.id) || (owner?connectorIconSource(owner,{localOnly:true}) || extra(owner.id):'');
   };
   const focusComposer = () => setTimeout(()=>taRef.current?.focus(),0);
   const stripSlash = () => {taRef.current?.replaceActiveToken('');focusComposer();};
@@ -6644,6 +6751,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
       return;
     }
     if (!text.trim()) return;
+    if (prediction) onDismissPrediction?.();
     const refs=composerRuntime?.referenceAttachments(taRef.current?.getReferences() || [],library) || [];
     const message = replyTo && !busy ? '> ' + replyExcerpt(replyTo.text) + '\n\n' + text.trim() : text.trim();
     if (!busy) setReplyTo(null);
@@ -6656,16 +6764,27 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
   const sendLabel = String(presentation.sendLabel || 'Send').trim().slice(0, 24) || 'Send';
   const sendSize = ['small','medium','large'].includes(presentation.sendSize) ? presentation.sendSize : 'medium';
   const showSendLabel = sendLabel !== 'Send';
-  const dictationUi = ((dictationActive || dictation.error) && <div className="dictation-strip" data-state={dictation.state}>
+  const mound = composerRuntime?.voiceInput;
+  const listening = ['connecting','recording','paused'].includes(dictation.state);
+  const settling = !!mound && dictation.state === 'processing';
+  const recordingUi = mound ? listening : dictationActive;
+  const stripLeaving = !!mound && moundLeaving && !listening && !dictation.error;
+  const shownSeconds = stripLeaving ? heardSeconds.current : dictation.seconds;
+  const dictationUi = ((dictationActive || dictation.error || stripLeaving) && <div className="dictation-strip" data-state={dictation.state} aria-hidden={stripLeaving || undefined}>
           <button className="dictation-control dictation-cancel" aria-label={dictation.error ? 'Dismiss dictation error' : 'Cancel dictation'} title={dictation.error ? 'Dismiss' : 'Discard recording'} onClick={() => void dictationRef.current?.cancel()}><IcX size={14}/></button>
           <div className="dictation-meter" aria-hidden="true" title={Math.floor(dictation.seconds/60)+':'+String(Math.floor(dictation.seconds)%60).padStart(2,'0')}>{Array.from({length:80},(_,index) => <i key={index} style={{height:(2+Math.round((dictation.levels[index-(80-dictation.levels.length)] || 0)*22))+'px'}}/>)}</div>
-          <span className="dictation-caption" role={dictation.error ? 'alert' : 'status'}>{dictation.error || ({connecting:'Connecting microphone…',recording:'Recording',paused:'Paused',processing:'Transcribing…'}[dictation.state])}</span>
-          {['recording','paused'].includes(dictation.state) && <>
-            <span className="dictation-time">{Math.floor(dictation.seconds/60)}:{String(Math.floor(dictation.seconds)%60).padStart(2,'0')}</span>
+          <span className="dictation-caption" role={dictation.error ? 'alert' : mound ? undefined : 'status'} aria-hidden={(mound && !dictation.error) || undefined}>{dictation.error || ({connecting:'Connecting microphone…',recording:'Recording',paused:'Paused',processing:'Transcribing…'}[dictation.state])}</span>
+          {/Voice settings/.test(dictation.error || '') && <button type="button" className="speech-float-act" onClick={openVoiceSettings}>Open settings</button>}
+          {(['recording','paused'].includes(dictation.state) || (mound && (dictation.state === 'connecting' || stripLeaving))) && <>
+            <span className="dictation-time">{Math.floor(shownSeconds/60)}:{String(Math.floor(shownSeconds)%60).padStart(2,'0')}</span>
             <button className="dictation-control" aria-label={dictation.state==='paused' ? 'Resume dictation' : 'Pause dictation'} title={dictation.state==='paused' ? 'Resume' : 'Pause'} onClick={() => dictation.state==='paused' ? dictationRef.current?.resume() : dictationRef.current?.pause()}>{dictation.state==='paused' ? <I d="m9 5 11 7-11 7Z" size={14}/> : <I d="M9 5v14M15 5v14" size={14}/>}</button>
             <button className="dictation-control dictation-done" aria-label="Stop dictation" title="Stop and transcribe" onClick={() => void dictationRef.current?.done()}><IcStop size={12}/></button>
           </>}
         </div>);
+  const moundOpen = !!mound && (listening || moundLeaving);
+  const dictationHint = !mound || text ? '' : listening ? (dictation.state === 'paused' ? 'Paused' : 'Listening…') : '';
+  const dictationStatus = !mound ? '' : ({connecting:'Starting dictation',recording:'Recording',paused:'Dictation paused',processing:'Finishing dictation'}[dictation.state] || (unheard ? 'No speech heard' : ''));
+  const suggested = !text && !busy && !searchMode && !dictationActive && voiceState === 'idle' ? prediction : '';
   // In the toolbar, or under the box beside the folder and environment pickers on a new session.
   const modelPillEl = searchMode
 
@@ -6673,7 +6792,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
 
             : <button ref={modelTriggerRef} className={'model-pill' + (modelOpen ? ' select-open' : '')} aria-haspopup="dialog" aria-expanded={modelOpen} data-command="model.open" data-tip="Model and effort" onClick={() => setModelOpen(true)}><ModelLogo model={models.find(item=>item.id===model) || {id:model}}/><span className="model-num">{modelLabel(model, models)}{isAccountModel(model) && reasoningMode ? ' ' + ((window.VellumUI.ProvidersSettings?.effortChoices(models.find(item=>item.id===model)) || []).find(([value])=>value===reasoningMode)?.[1] || '') : ''}</span><IcChevD size={12}/></button>;
   return (
-    <div ref={wrapRef} className={'composer-wrap composer-size-' + composerSize + (dictationActive ? ' dictation-active' : '')} data-ui-reference="composer">
+    <div ref={wrapRef} className={'composer-wrap composer-size-' + composerSize + (mound ? ' gmv-composer' : '') + (recordingUi ? (mound ? ' gmv-active' : ' dictation-active') : '') + (settling ? ' gmv-settling' : '') + (mound && moundLeaving ? ' gmv-leaving' : '')} data-ui-reference="composer">
       <FollowUpTray items={followUps} mode={followUpMode} onSteer={onSteerFollowUp} onDelete={onDeleteFollowUp}
         onEdit={item => { onDeleteFollowUp?.(item.id); setText(item.text); setTimeout(() => taRef.current?.focus(), 0); }}/>
       {replyTo && <div className="reply-strip" role="status">
@@ -6705,14 +6824,19 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
             ))}
           </div>
         )}
-        <div className="ta-wrap">
+        <div className={'ta-wrap' + (mound && listening ? ' ta-voice' : '')}>
           <RichComposerEditor editorRef={taRef} value={text} onChange={setText} commands={commands} providers={references}
-            referenceIcon={referenceLogo}
+            referenceIcon={referenceLogo} prediction={suggested} onDismissPrediction={onDismissPrediction}
             onCommand={runSlashItem} onSubmit={send} onPasteFiles={prepareComposerFiles} preferred={drop}
             onFocus={()=>{if(animated)setGlow(true);}} onBlur={()=>setGlow(false)}/>
-          {!text && (animated
+          {mound && <div className="gmv-room" aria-hidden="true"/>}
+          {moundOpen && <VoiceMound key={takeId.current} runtime={mound}
+            live={{state:listening ? 'listening' : 'done', transcript:liveWords.current, paused:dictation.state === 'paused', editor:() => taRef.current?.dom()}}/>}
+          {dictationHint ? <DictationHint key={dictationHint} editorRef={taRef}>{dictationHint}</DictationHint>
+          : (suggested ? <span className="ph-anim composer-prediction" data-i18n-skip=""><span aria-hidden="true">{suggested}</span><kbd role="button" aria-label="Use suggested message" onMouseDown={event => event.preventDefault()} onClick={() => taRef.current?.acceptPrediction?.()}>{composerRuntime?.nextPrompt?.touchFirst() ? 'Space' : 'Tab'}</kbd></span>
+          : !text && (animated
             ? <PerCharacterRise key={voiceState+':'+searchMode+':'+phIdx} className="ph-anim" text={voiceState !== 'idle'?'Type':searchMode?'Search the web':ph || LANDING_PLACEHOLDERS[phIdx]} speed={1.18}/>
-            : <span className="ph-anim" aria-hidden="true">{voiceState !== 'idle' ? 'Type a message' : searchMode ? 'Search the web' : ph || COMPOSER_PLACEHOLDER}</span>)}
+            : <span className="ph-anim" aria-hidden="true">{voiceState !== 'idle' ? 'Type a message' : searchMode ? 'Search the web' : ph || COMPOSER_PLACEHOLDER}</span>))}
         </div>
         {dictation.error && dictationUi}
         <div className="crow crow-rel">
@@ -6755,22 +6879,38 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
             onClose={() => setPlusOpen(false)}/>}
           {toolsSlot}
           <div className="cspace"/>
-          {dictationActive && dictationUi}
+          {mound && <span className="gmv-sr" role="status">{dictationStatus}</span>}
+          {(recordingUi || stripLeaving) && dictationUi}
           {/* A new chat has no header yet: /context shows its (empty) card here instead. */}
           {!onOpenContext && contextSignal > 0 && window.VellumUI.ContextMeter && <window.VellumUI.ContextMeter threadId="" openSignal={contextSignal} model={model} hideButton/>}
           {modelPillEl}
-          <span className={'cc-mic' + (dictationActive ? ' on' : '') + (voiceMenu ? ' open' : '')}>
-            <button type="button" className={'cbtn cc-mic-main' + (dictationActive ? ' mic-on' : '')} disabled={!API.voice?.createDictation || !['idle','error'].includes(voiceState) || ['connecting','processing'].includes(dictation.state)} aria-label={dictationActive ? 'Finish dictation' : 'Start dictation'} aria-pressed={dictationActive} title={dictationActive ? 'Finish dictation' : 'Dictate'} onClick={toggleDictation}><IcMic size={17}/></button>
+          {(dictation.cleaning || (speechNote && !dictationActive)) && <div className="speech-float" data-phase={dictation.cleaning ? 'cleaning' : speechNote.phase}>
+            {dictation.cleaning ? <>
+              <span className="speech-float-text" role="status"><i className="speech-spinner" aria-hidden="true"/>Cleaning up…</span>
+              <button type="button" className="speech-float-act" onMouseDown={e => e.preventDefault()} onClick={() => dictationRef.current?.skip()}>Skip</button>
+            </> : fetchingModel ? <>
+              <button type="button" className="speech-float-x" aria-label="Cancel model download" title="Cancel download" onMouseDown={e => e.preventDefault()} onClick={() => void speechSetup.current?.cancel()}><IcX size={13}/></button>
+              <span className="speech-float-text" role="progressbar" aria-label="Downloading speech model" aria-valuemin={0} aria-valuemax={100} aria-valuenow={speechNote.percent} title={speechNote.name}><i className="speech-spinner" aria-hidden="true"/>Downloading model {speechNote.percent}%</span>
+            </> : <>
+              <span className="speech-float-text" role={speechNote.phase === 'error' ? 'alert' : 'status'}>{speechNote.message}</span>
+              {speechNote.phase === 'error' && <>
+                <button type="button" className="speech-float-act" onClick={openVoiceSettings}>Settings</button>
+                <button type="button" className="speech-float-x" aria-label="Dismiss" onClick={() => noteSpeech(null)}><IcX size={13}/></button>
+              </>}
+            </>}
+          </div>}
+          <span className={'cc-mic' + (recordingUi ? ' on' : '') + (voiceMenu ? ' open' : '')}>
+            <button type="button" className={'cbtn cc-mic-main' + (recordingUi ? ' mic-on' : '') + (fetchingModel ? ' fetching' : '')} disabled={!API.voice?.createDictation || !['idle','error'].includes(voiceState) || ['connecting','processing'].includes(dictation.state)} aria-disabled={fetchingModel || undefined} aria-busy={settling || fetchingModel || undefined} aria-label={fetchingModel ? 'Downloading speech model' : settling ? 'Finishing dictation' : dictationActive ? 'Finish dictation' : 'Start dictation'} aria-pressed={recordingUi} title={fetchingModel ? 'Downloading model' : settling ? 'Finishing dictation' : dictationActive ? 'Finish dictation' : 'Dictate'} onPointerEnter={warmSpeech} onFocus={warmSpeech} onClick={toggleDictation}>{fetchingModel ? <i className="speech-spinner" aria-hidden="true"/> : <IcMic size={17}/>}</button>
             <button type="button" className="cbtn cc-mic-caret" aria-label="Voice options" aria-haspopup="menu" aria-expanded={!!voiceMenu} title="Voice options" onClick={event => setVoiceMenu(voiceMenu ? null : event.currentTarget)}><CcIc.caret size={13}/></button>
           </span>
           {voiceMenu && <CcMenu anchor={voiceMenu} align="end" width={230} onClose={() => setVoiceMenu(null)} items={[
             {label:'Dictate', hint:'Speak; the words appear here', icon:<IcMic size={15}/>, disabled:!API.voice?.createDictation, onClick:toggleDictation},
             {label:'Voice mode', hint:'Talk with Vellum out loud', icon:<IcVoice size={15}/>, shortcut:'Ctrl Shift V', disabled:!voiceEnabled || !(voiceState === 'idle' || voiceState === 'error'), onClick:startVoice},
           ]}/>}
-          {!dictationActive && (voiceState === 'idle' || voiceState === 'error') && (busy && !text.trim()
+          {(!dictationActive || mound) && (voiceState === 'idle' || voiceState === 'error') && (busy && !text.trim()
             ? <button className="csend stop-btn" title="Stop answering" onClick={onStop}><IcStop size={15}/></button>
             : text.trim()
-              ? <button className={'csend send-size-' + sendSize + (showSendLabel ? ' has-label' : '')} title={busy ? 'Queue message' : sendLabel} aria-label={sendLabel} data-ui-reference="composer.send" onClick={send}><IcSend size={15}/>{showSendLabel && <span className="csend-label">{busy ? 'Queue' : sendLabel}</span>}</button>
+              ? <button className={'csend send-size-' + sendSize + (showSendLabel ? ' has-label' : '')} title={settling ? 'Finishing dictation' : busy ? 'Queue message' : sendLabel} disabled={settling} aria-label={sendLabel} data-ui-reference="composer.send" onClick={send}><IcSend size={15}/>{showSendLabel && <span className="csend-label">{busy ? 'Queue' : sendLabel}</span>}</button>
               : <button className="csend cc-send-idle" disabled aria-label="Send" title="Type a message to send"><IcSend size={15}/></button>)}
           {voiceState === 'connecting' && (
             <button className="voice-pill voice-pill-cancel" onClick={endVoice} title="Cancel"><span className="voice-spin"/>Cancel</button>)}
@@ -6849,9 +6989,9 @@ const userMessageTime = (message, now = new Date()) => {
   const day = sameDay ? 'Today' : date.toLocaleDateString(undefined,
     {weekday:'long', ...(now - date >= 7 * 86400000 || date.getFullYear() !== now.getFullYear()
       ? {month:'short',day:'numeric', ...(date.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})} : {})});
-  const time = date.toLocaleTimeString(undefined, {hour:'numeric',minute:'2-digit'});
+  const time = window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(date) : date.toLocaleTimeString(undefined, {hour:'numeric',minute:'2-digit'});
   return {iso:date.toISOString(), label:day + ' ' + time, full:date.toLocaleString(undefined,
-    {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'})};
+    {weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short', hour12: window.VellumGeneral?.current?.().time_format === '24-hour' ? false : window.VellumGeneral?.current?.().time_format === '12-hour' ? true : undefined})};
 };
 
 const UserMessage = ({msg, onViewImage, onEdit, busy=false}) => {
@@ -6944,6 +7084,7 @@ const MsgActions = ({msg, onRegen, onFork, onShare, onRate}) => {
     <div className="act-row">
       <button className="act-btn" title="Copy" onClick={copy}><IcCopy size={14}/></button>
       {copied && <span className="copied">copied</span>}
+      {msg.text && !msg.streaming && window.VellumUI?.SpeechSettings?.ReadAloudButton && <window.VellumUI.SpeechSettings.ReadAloudButton id={msg.id} text={msg.text}/>}
       <button className={'act-btn' + (vote === 'up' ? ' on' : '')} title="Good" aria-pressed={vote === 'up'} onClick={() => { setAsking(false); rate(vote === 'up' ? 'none' : 'up'); }}><IcThumbUp size={14}/></button>
       <button className={'act-btn' + (vote === 'down' ? ' on' : '')} title="Not right" aria-pressed={vote === 'down'} onClick={down}><IcThumbDown size={14}/></button>
       {onFork && <button className="act-btn" title="Fork chat from here" onClick={onFork}><IcBranch size={14}/></button>}
@@ -7992,7 +8133,7 @@ const ActivityPanel = ({msg, onClose}) => (
 /* A centred "Today at 4:30 PM" line before a chat's first message and after a long pause. */
 const messageTime = m => (m && (m.sent_at || m.finished_at || m.created_at)) || '';
 const dateBreakBefore = (msgs, i) => { const t = Date.parse(messageTime(msgs[i])); if (!t) return false; for (let j = i - 1; j >= 0; j--) { const p = Date.parse(messageTime(msgs[j])); if (p) return t - p > 30 * 60000 || new Date(t).toDateString() !== new Date(p).toDateString(); } return true; };
-const dateLabel = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1); const day = d.toDateString() === now.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year: 'numeric'} : {})}); return day + ' at ' + d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'}); };
+const dateLabel = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1); const day = d.toDateString() === now.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(d, {weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year: 'numeric'} : {})}) : d.toLocaleDateString([], {weekday: 'short', month: 'short', day: 'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year: 'numeric'} : {})})); return day + ' at ' + (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(d) : d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})); };
 const DateDivider = ({at}) => { const label = dateLabel(at); return label ? <div className="date-divider" role="separator" aria-label={label}><span>{label}</span></div> : null; };
 
 // "Context handoff Opus 5.5 → 6 Luna": where a chat moved to another model, which reads the conversation so far.
@@ -8019,6 +8160,29 @@ const handoffBefore = (msgs, i) => {
 };
 const COMPOSER_DRAFTS_KEY = 'vellum.composer.drafts';
 const readComposerDrafts = () => { try { const value = JSON.parse(sessionStorage.getItem(COMPOSER_DRAFTS_KEY) || '{}'); return value && typeof value === 'object' ? value : {}; } catch { return {}; } };
+// Suggest next prompt: asks once when a turn seen here finishes.
+const useNextPrompt = (chat, enabled, held) => {
+  const [store, setStore] = useState(() => window.VellumComposer?.nextPrompt);
+  const [found, setFound] = useState({key:'', value:''});
+  useEffect(() => { const ready = () => setStore(window.VellumComposer?.nextPrompt); window.addEventListener('vellum:composer-ready', ready); ready(); return () => window.removeEventListener('vellum:composer-ready', ready); }, []);
+  const busy = !!chat?.messages?.some(m => m.streaming);
+  const turn = store && enabled ? store.finishedTurn(chat, {writer:window.VellumUI?.threadPrefs?.().titleWriter || 'model', modelOf:replyModelId}) : null;
+  useEffect(() => {
+    if (!store) return;
+    if (!enabled) { store.settle(chat); return; }
+    if (busy) { store.watch(chat); return; }
+    if (held) return;
+    if (!store.fresh(chat, turn)) { store.settle(chat); return; }
+    let live = true;
+    // A reply can stop streaming a moment before its final text arrives.
+    const timer = setTimeout(() => {
+      store.request(turn).then(() => { if (live) setFound({key:turn.key, value:store.peek(turn.key)}); });
+      store.settle(chat);
+    }, 300);
+    return () => { live = false; clearTimeout(timer); };
+  }, [store, enabled, busy, held, chat?.id, turn?.key]);
+  return {prediction: turn && found.key === turn.key ? found.value : '', onDismissPrediction: () => { if (turn) store.dismiss(turn.key); setFound({key:'', value:''}); }};
+};
 const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, onRateMessage, sideChat=false, sideTitle='Side chat', ph, hidePreviewRail=false, githubBar=null}) => {
   // Each chat keeps its own unsent draft, including across a switch or reload.
   const draftId = chat?.id || (sideChat ? 'side' : 'new');
@@ -8036,6 +8200,7 @@ const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false
   const msgs = chat ? chat.messages : [];
   const busy = msgs.some(m => m.streaming);
   useConversationFollow(endRef, msgs, chat?.id);
+  const nextPrompt = useNextPrompt(chat, !!composerExtras?.suggestNextPrompt, !!composerExtras?.followUps?.length);
 
   // The sidebar list carries only summaries. While an existing chat's messages
   // load, keep the thread area quiet instead of flashing the new-chat landing.
@@ -8085,7 +8250,7 @@ const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false
       {githubBar}
       <div className="composer-dock">
         <div className="composer-stack">
-          <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} ph={ph} onViewImage={onViewImage} {...composerExtras}/>
+          <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} ph={ph} onViewImage={onViewImage} {...composerExtras} {...nextPrompt}/>
           {chatBar && chatBar(text)}
         </div>
       </div>
@@ -8319,7 +8484,7 @@ const ProjectLookPicker = ({anchor, value, projectName, onPick, onClose}) => {
 };
 const PROJECT_GOAL_IDEAS = ['Bring p95 latency under 200 ms across the whole API', 'Redesign onboarding so more new users finish setup', 'Triage and fix the top production errors every week', 'Plan a two-week trip to Japan in spring'];
 const PROJECT_INSTRUCTIONS_LIMIT = 16000;
-const projectDate = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}) : d.toLocaleDateString([], {month:'short', day:'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})}); };
+const projectDate = value => { const t = Date.parse(value || ''); if (!t) return ''; const d = new Date(t), now = new Date(); return d.toDateString() === now.toDateString() ? (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(d) : d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})) : (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(d, {month:'short', day:'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})}) : d.toLocaleDateString([], {month:'short', day:'numeric', ...(d.getFullYear() !== now.getFullYear() ? {year:'numeric'} : {})})); };
 const projectBytes = n => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
 const projectTokens = n => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n || 0);
 const ProjectSwitch = ({on, onChange, label, disabled}) => <div className={'sw' + (on ? ' on' : '')} role="switch" aria-checked={!!on} aria-label={label} aria-disabled={!!disabled} tabIndex={0}
@@ -9000,7 +9165,7 @@ const SkillsHubView = ({onSkillAction, embedded=false, initialSkill=null, initia
     <nav className="sk-tabs" aria-label="Skill views">{SKILL_TABS.map(([k,l])=><button key={k} className={'sk-tab'+(tab===k?' on':'')} onClick={()=>{setTab(k);setSelected(null);setDetail(null);}}>{l}{countFor(k)>0&&<span className="sk-count">{countFor(k)}</span>}</button>)}</nav>
     {tab==='review'&&items.length>0&&<div className="sk-banner"><strong>{items.length} review item{items.length===1?'':'s'}</strong><span>{pendingReviewCount?`${pendingReviewCount} immutable change${pendingReviewCount===1?'':'s'} waiting for approval. `:''}Resolve duplicate candidates here too.</span></div>}{error&&<div className="sk-error" role="alert">{error}</div>}
     <section className="sk-list" aria-live="polite">{loading?[0,1,2,3].map(i=><div key={i} className="sk-skeleton"/>):orderedVisible.length===0?<div className="sk-empty">{navigator.onLine?(tab==='discover'?(query?'No live marketplace skills match these filters.':`${SKILL_DISCOVERY_SECTIONS[ranking]} skills are temporarily unavailable from ${source==='all'?'the connected sources':SKILL_SOURCE_OPTIONS.find(option=>option.value===source)?.label||source}.`):'No skills match this view.'):'Offline. Marketplace results are unavailable.'}</div>:orderedVisible.map((item,index)=>{const name=skillName(item),trust=item.trust_level||item.source||item.state||'local',origin=item.origin,previous=index?orderedVisible[index-1].origin:null,failure=activities.find(job=>job.status==='FAILED'&&skillActivityMatches(job,item));return <React.Fragment key={item.id||item.identifier||`${item.source}:${name}:${item.author||''}`}>{tab==='installed'&&origin!==previous&&<div className="sk-origin-head">{SKILL_ORIGINS[origin]||'Other skills'}<span>{orderedVisible.filter(row=>row.origin===origin).length} skills</span></div>}<button style={{'--sk-i':Math.min(index,8)}} className={'sk-row'+(selected&&(selected.identifier===item.identifier||selected.id===item.id)?' on':'')+(failure?' failed':'')} onClick={()=>openItem(item)}><div><div className="sk-row-name">{name}{item.is_external&&<span title="Read-only external">↗</span>}{tab==='review'&&item._reviewType==='pending'&&<span className="sk-origin-tag">{item.origin==='hub'?'Hub install':item.origin==='background_review'?'Suggested by Vellum':'Created by you'}</span>}{failure&&<span className="sk-row-error">Action failed</span>}</div><div className="sk-row-desc">{failure?failure.error:skillDescription(item)}{!failure&&item.author?` · by ${item.author}`:''}</div></div><div className="sk-row-meta"><span className={'sk-trust'+(/community|candidate/.test(trust)?' warn':'')}>● {trust}</span><br/>{item.category||item.updated_at||item.created_at||item.action||''}</div><span className="sk-row-action">{tab==='discover'?'Inspect':tab==='review'?(item._reviewType==='pending'?'Review diff':'Resolve'):'Open'}</span></button></React.Fragment>})}</section>
-    {cursor&&<button className="sk-btn sk-loadmore" onClick={()=>loadList(true,cursor)} disabled={loading}>Load more</button>}<div className="sk-sourcebar"><span className="dot"/><span>{partial?'Some registries are offline or rate-limited. Results may be incomplete.':'All configured skill sources are available.'}</span><span>{tab==='discover'&&refreshedAt?`Live ranking refreshed ${new Date(refreshedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:'Local catalog remains available'}</span></div>
+    {cursor&&<button className="sk-btn sk-loadmore" onClick={()=>loadList(true,cursor)} disabled={loading}>Load more</button>}<div className="sk-sourcebar"><span className="dot"/><span>{partial?'Some registries are offline or rate-limited. Results may be incomplete.':'All configured skill sources are available.'}</span><span>{tab==='discover'&&refreshedAt?`Live ranking refreshed ${window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(refreshedAt, {hour:'2-digit',minute:'2-digit'}) : new Date(refreshedAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:'Local catalog remains available'}</span></div>
   </div></main>
   {selected&&<aside className="sk-drawer" ref={drawerRef} tabIndex="-1" role="dialog" aria-modal="true" aria-label={`Skill details for ${skillName(selected)}`}><div className="sk-drawer-head"><div className="sk-drawer-title"><h3>{skillName(selected)}</h3><p>{detail&&detail.provenance?`${detail.provenance.source} · ${detail.provenance.trust_level}`:(selected.source||selected.action||selected.state||tab)}</p></div><div className="skill-more"><button className="sk-close" aria-label="Skill actions" aria-haspopup="menu" aria-expanded={skillMenu} onClick={()=>setSkillMenu(value=>!value)}>⋯</button>{skillMenu&&<div className="skill-action-menu" role="menu"><button role="menuitem" disabled={!detail?.skill_md} onClick={()=>{setSkillMenu(false);setSourceView(false);setSkillMdOpen(true);}}>Open SKILL.md</button>{window.VellumDesktop&&<React.Fragment><button role="menuitem" onClick={()=>openSkillFile("open")}>Open in default editor</button><button role="menuitem" onClick={()=>openSkillFile("reveal")}>Reveal in File Explorer</button></React.Fragment>}<button role="menuitem" disabled={!detail?.skill_md} onClick={()=>{setSkillMenu(false);copyDetail(detail.skill_md);}}>Copy Markdown</button></div>}</div><button className="sk-close" onClick={()=>{setSelected(null);setDetail(null);setSkillMdOpen(false);}} aria-label="Close details">×</button></div>
     <div className="sk-drawer-actions">{tab==='discover'&&<button className="sk-primary" disabled={mutating||detailLoading||!detail||!!detail.error} onClick={()=>mutate('install',selected)}>{detailLoading?'Inspecting…':'Install'}</button>}{tab==='review'&&selected._reviewType==='pending'&&<React.Fragment><button className="sk-primary" disabled={mutating||detailLoading||!!(detail&&detail.error)} onClick={()=>mutate('approve',selected)}>Approve</button><button className="sk-btn" disabled={mutating} onClick={()=>mutate('reject',selected)}>Reject</button></React.Fragment>}{tab==='review'&&selected._reviewType==='duplicate'&&['merge','replace','distinct'].map(a=><button key={a} className="sk-btn" disabled={mutating} onClick={()=>mutate(a,selected)}>{a==='distinct'?'Keep distinct':a[0].toUpperCase()+a.slice(1)}</button>)}{tab==='installed'&&detail&&!detail.error&&<React.Fragment>{detail.provenance&&detail.provenance.source==='external'?<button className="sk-primary" disabled={mutating} onClick={()=>mutate('import_local',{name:skillName(selected)})}>Import locally</button>:detail.provenance&&detail.provenance.source!=='local'?<React.Fragment><button className="sk-primary" disabled={mutating} onClick={()=>mutate('update',{name:skillName(selected)})}>Update</button><button className="sk-btn" disabled={mutating} onClick={()=>setConfirmAction({type:'uninstall',name:skillName(selected)})}>Uninstall</button></React.Fragment>:<button className="sk-btn" disabled={mutating} onClick={()=>mutate('archive',{name:skillName(selected)})}>Archive</button>}{!(detail.provenance&&detail.provenance.source==='external')&&<button className="sk-btn danger" disabled={mutating} onClick={()=>detail.origin==='builtin'?setError("Built-in skills can't be removed"):mutate('delete',{name:skillName(selected)})}>Delete</button>}</React.Fragment>}{tab==='archived'&&<button className="sk-primary" disabled={mutating} onClick={()=>mutate('restore',{name:skillName(selected)})}>Restore</button>}</div>
@@ -9094,7 +9259,7 @@ const CONNECTOR_LOCAL_LOGOS = {
   youtube:'youtube.svg',discord:'discord.svg','agent-reach':'x.svg',x:'x.svg',
   'product-hunt':'producthunt.svg','app-69b7bed23a9481919d2378ab225cddeb':'producthunt.svg',
   figma:'figma.svg',jira:'jira.svg',cloudflare:'cloudflare.svg',supabase:'supabase.svg',
-  clickup:'clickup.png',vercel:'vercel.svg',mongodb:'mongodb.svg',district:'district.png',zomato:'zomato.png',swiggy:'swiggy.png',asana:'asana.svg',hubspot:'hubspot.svg',
+  clickup:'clickup.png',vercel:'vercel.svg',mongodb:'mongodb.svg',district:'district.png',zomato:'zomato.png',swiggy:'swiggy.png',instamart:'swiggy-instamart.png','swiggy-instamart':'swiggy-instamart.png',google:'google.png',asana:'asana.svg',hubspot:'hubspot.svg',
   shopify:'shopify.svg',postgres:'postgresql.svg',postgresql:'postgresql.svg',
   brave:'brave.svg',sentry:'sentry.svg',stripe:'stripe.svg',obsidian:'obsidian.svg',
   context7:'context7.png',gitmcp:'gitmcp.png',serpapi:'serpapi.png',exa:'exa.png',tavily:'tavily.png',apify:'apify.ico',firecrawl:'firecrawl.ico',todoist:'todoist.svg',puppeteer:'puppeteer.svg',slack:'slack.png'
@@ -9103,7 +9268,7 @@ const connectorIconSource = (c, {localOnly=false}={}) => {
   const id = String(c?.id || '').toLowerCase();
   const name = String(c?.name || '').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   const local = CONNECTOR_LOCAL_LOGOS[id] || CONNECTOR_LOCAL_LOGOS[name];
-  if (local) return 'assets/plugins/' + local;
+  if (typeof local === 'string') return 'assets/plugins/' + local;
   if (localOnly) return '';
   if (CONNECTOR_ICON_SOURCES[id]) return CONNECTOR_ICON_SOURCES[id];
   const slug = CONNECTOR_ICON_SLUGS[id];
@@ -9898,7 +10063,7 @@ const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='to
   return <React.Fragment>{page}{renderDock ? renderDock(compact, open, () => setOpen(false)) : compact}</React.Fragment>;
 };
 
-const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onOpenBrowserPage, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
+const SettingsModal = ({followUpMode="steer", suggestNextPrompt=false, onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, generalPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onOpenBrowserPage, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
   // Vellum mode has the full-screen Settings; Bots mode has its own window with bot pages only (settings-shell.jsx).
   const tab = ['Reflections','Saved','Feeds'].includes(initialTab) ? 'General' : initialTab === 'Accounts' ? 'Account' : initialTab === 'Configuration' ? 'Providers' : initialTab === 'Tools' ? 'Plugins' : ['Overview','Bots'].includes(initialTab) || !initialTab ? 'General' : initialTab;
   const setTab = onTabChange;
@@ -10032,16 +10197,17 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
         <div className="set-nav" ref={settingsNavRef}>
           <button className="settings-back" onClick={onClose}><IcChevR size={15}/>Back to Vellum<span>Esc</span></button>
           <div className="sn-title">Settings</div>
-          <label className="settings-search"><IcSearch size={15}/><input type="search" aria-label="Search settings" placeholder="Search settings" value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></label>
+          <label className="settings-search"><IcSearch size={15}/><input type="search" data-settings-search="" aria-label="Search settings" placeholder="Search settings" value={settingsQuery} onChange={event=>setSettingsQuery(event.target.value)}/></label>
           <nav aria-label="Settings sections">{SETTINGS_GROUPS.map(([label,keys,headingHidden])=>{
             const groupKeys=[...keys,...SECTIONS.filter(section=>section.record&&sectionGroup(section.record)===label).map(section=>section.k)];
             const query=settingsQuery.trim().toLowerCase();
-            const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(query)||sectionLabel(section.k).toLowerCase().includes(query));
+            const shownLabel = value => (window.VellumI18n?.t ? window.VellumI18n.t(value) : value).toLowerCase();
+            const sections=groupKeys.map(key=>SECTIONS.find(section=>section.k===key)).filter(Boolean).filter(section=>section.k.toLowerCase().includes(query)||sectionLabel(section.k).toLowerCase().includes(query)||shownLabel(sectionLabel(section.k)).includes(query));
             return sections.length>0 && <div className={'settings-nav-group'+(headingHidden?' heading-hidden':'')} key={label}>{headingHidden?<h2 className="sr-only">{label}</h2>:<h2>{label}</h2>}{sections.map(s=><button key={s.k} className={'set-item'+(tab===s.k?' on':'')} aria-current={tab===s.k?'page':undefined} onClick={()=>selectSettingsTab(s.k)}><span className="sb-ic">{s.ic}</span>{sectionLabel(s.k)}</button>)}</div>;
-          })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())||sectionLabel(section.k).toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status">No settings found.</p>}</nav>
+          })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())||sectionLabel(section.k).toLowerCase().includes(settingsQuery.trim().toLowerCase())||(window.VellumI18n?.t ? window.VellumI18n.t(sectionLabel(section.k)) : sectionLabel(section.k)).toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status">No settings found.</p>}</nav>
         </div>
         <div className="set-main">
-        {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)}/>}
+        {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)} generalChanged={window.VellumUI.T3Set.generalChanged?.(generalPreferences)} onRestoreGeneral={()=>onDeviceSettings?.({general:window.VellumUI.T3Set.GENERAL_DEFAULTS})} onRestoreDevice={tab==='Labs' && suggestNextPrompt ? ()=>onDeviceSettings?.({suggest_next_prompt:false}) : null}/>}
         <div className="set-body">
           <div className="settings-content">
           {SECTIONS.filter(section=>section.record&&section.k===tab).map(section=><section.record.component key={section.k} app={{analyticsControl, onAnalyticsAction}} slotOptions={section.record.options}/>)}
@@ -10053,14 +10219,14 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           {tab === 'Source control' && t3Pages.SourceControl && <t3Pages.SourceControl models={models}/>}
           {tab === 'Worktrees' && t3Pages.Worktrees && <t3Pages.Worktrees/>}
           {tab === 'Maintenance' && t3Pages.Maintenance && <t3Pages.Maintenance/>}
-          {tab === 'Labs' && t3Pages.Labs && <t3Pages.Labs/>}
+          {tab === 'Labs' && t3Pages.Labs && <t3Pages.Labs suggestNextPrompt={suggestNextPrompt} onDeviceSettings={onDeviceSettings}/>}
           {tab === 'About' && t3Pages.About && <t3Pages.About/>}
           {tab === 'Profile' && <window.VellumUI.Profile.Page key={profile.accountId} profile={profile} onSave={onProfileSave}/>}
           {tab === 'Account' && <window.VellumUI.Accounts.Settings details={<window.VellumUI.Profile.AccountDetails key={profile.accountId} profile={profile} onSave={onProfileSave}/>}/>}
 
-          {tab === 'Voice' && <window.VellumUI.Dictation.Settings onAction={onDictationAction} onConfirm={onDictationConfirm} onCancel={onDictationCancel}/>}
+          {tab === 'Voice' && <window.VellumUI.SpeechSettings.Settings onAction={onDictationAction} onConfirm={onDictationConfirm} onCancel={onDictationCancel}/>}
           {tab === 'Threads' && window.VellumUI.ThreadSettings && <window.VellumUI.ThreadSettings model={model} models={models} onModel={onModel} modelIcon={modelVendorIcon}/>}
-          {tab === 'General' && t3Pages.General && <t3Pages.General/>}
+          {tab === 'General' && t3Pages.General && <t3Pages.General general={generalPreferences} onDeviceSettings={onDeviceSettings}/>}
           {tab === 'General' && !t3Pages.General && <window.VellumUI.SettingsOverview.General followUpMode={followUpMode} theme={theme} onTheme={onTheme} dockPosition={dockPosition} onDockPosition={onDockPosition} dockLocked={dockLocked} onDockLocked={onDockLocked} previewRail={previewRail} onDeviceSettings={onDeviceSettings} onNavigate={setTab} model={models.find(item=>item.id===model)} ModelIcon={ModelLogo}/>}
           {tab === 'Appearance' && (() => {
             const appThemes = <window.VellumUI.AppThemeSettings appearance={appearancePreferences} mode={theme} onDeviceSettings={onDeviceSettings}/>;
@@ -10542,7 +10708,7 @@ const automationShortDate = value => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   const day = automationRelativeDay(value) || date.toLocaleDateString(undefined, {month:'short', day:'numeric', ...(date.getFullYear() !== new Date().getFullYear() ? {year:'numeric'} : {})});
-  return day + ' at ' + date.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+  return day + ' at ' + (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(date) : date.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}));
 };
 const AutomationIcon = ({name, size=16}) => <window.VellumUI.AppIcon name={name} size={size}/>;
 const AutomationConfirmModal = ({record, builtin, onCancel, onConfirm, busy, error}) => {
@@ -11520,7 +11686,50 @@ const App = ({setupHandoff = null} = {}) => {
   const [workspaceLayout, setWorkspaceLayout] = useState(() => workspaceActionRuntimeRef.current.snapshot());
   useEffect(() => workspaceActionRuntimeRef.current.subscribe(setWorkspaceLayout), []);
   const [deviceSettings, setDeviceSettings] = useState(() => deviceSettingsRuntimeRef.current.snapshot());
-  useEffect(() => deviceSettingsRuntimeRef.current.subscribe(setDeviceSettings), []);
+  useEffect(() => {
+    const runtime = deviceSettingsRuntimeRef.current;
+    window.VellumGeneral?.publish(runtime.snapshot().values.general);
+    const syncTelemetry = () => {
+      const level = runtime.snapshot().values.general?.telemetry_level || 'off';
+      window.VellumApi?.telemetry?.status?.().then(status => {
+        if (status && !status.locked && status.level !== level) runtime.dispatch({general:{telemetry_level:level}}, {conversationId:activeChatId}).catch(() => {});
+      }).catch(() => {});
+    };
+    syncTelemetry();
+    return runtime.subscribe(next => {
+      window.VellumGeneral?.publish(next.values.general);
+      setDeviceSettings(next);
+      syncTelemetry();
+    });
+  }, []);
+  useEffect(() => {
+    const openUsage = () => { setSettingsTab('Providers'); dispatchSurfacePresentation('settings', {visible:true}); };
+    const openVoice = () => { setSettingsTab('Voice'); dispatchSurfacePresentation('settings', {visible:true}); };
+    window.addEventListener('vellum:open-usage', openUsage); window.addEventListener('vellum:open-voice-settings', openVoice);
+    return () => { window.removeEventListener('vellum:open-usage', openUsage); window.removeEventListener('vellum:open-voice-settings', openVoice); };
+  }, []);
+  useEffect(() => {
+    if (!window.VellumDesktop) return;
+    let holdTimer = 0, lastPress = 0;
+    const quit = () => window.VellumDesktop?.invoke?.('app_quit') || window.close();
+    const onKey = event => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'q' || event.repeat) return;
+      const mode = window.VellumGeneral?.current?.().quit_shortcut || 'hold';
+      event.preventDefault();
+      if (mode === 'direct') { quit(); return; }
+      const now = Date.now();
+      if (now - lastPress < 600) { lastPress = 0; clearTimeout(holdTimer); quit(); return; }
+      lastPress = now;
+      if (mode === 'hold') {
+        clearTimeout(holdTimer);
+        holdTimer = setTimeout(quit, 700);
+      }
+    };
+    const onUp = event => { if (event.key.toLowerCase() === 'q') clearTimeout(holdTimer); };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('keyup', onUp);
+    return () => { clearTimeout(holdTimer); window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onUp); };
+  }, []);
   useEffect(() => {
     const palette=window.VellumUI.faceColorStyle(deviceSettings.values.face_color);
     for (const [name,value] of Object.entries(palette)) {
@@ -13527,10 +13736,10 @@ const [slashSkills, setSlashSkills] = useState([]);
           done: final => {
             finishTurn(assistantId);
             const projectNotice = projectNoticeFor(chatId);
-            if (projectNotice.done && window.VellumNotify?.away()) {
+            if (projectNotice.done && window.VellumGeneral?.allowNotice({kind:'done'}) !== false) {
               const asked = String(opts.submittedText || message || '').replace(/s+/g,' ').trim();
               const answer = String(final.text || '').replace(/[#*_`>]+/g,'').replace(/s+/g,' ').trim();
-              window.VellumNotify.push({kind:'done', source: projectNotice.name || 'Vellum', silent: !projectNotice.sound, title: asked ? 'Finished: ' + (asked.length > 70 ? asked.slice(0,69) + '…' : asked) : 'Vellum finished',
+              window.VellumNotify.push({kind:'done', source: projectNotice.name || 'Vellum', silent: !projectNotice.sound || window.VellumGeneral?.playSound?.() === false, title: asked ? 'Finished: ' + (asked.length > 70 ? asked.slice(0,69) + '…' : asked) : 'Vellum finished',
                 body: answer.slice(0,160), target:'chat:' + chatId, actionLabel:'Open chat'});
             }
             if (autoTitleChats.current.has(chatId) && final.text) autoTitleChat(chatId, opts.submittedText || message, final.text);
@@ -13564,7 +13773,7 @@ const [slashSkills, setSlashSkills] = useState([]);
       const aborted = err && (err.name === 'AbortError' || String(err.message || '').toLowerCase().includes('abort'));
       turnAborted = !!aborted;
       updateTurn(chatId, assistantId, m => ({...m, text: m.text || '', error: aborted ? '' : API.chat.failureMessage(err), responseStatus:aborted ? 'cancelled' : 'error', phase:'done', streaming: false}), true);
-      if (!aborted && projectNoticeFor(chatId).attention && window.VellumNotify?.away()) window.VellumNotify.push({kind:'failed', source: projectNoticeFor(chatId).name || 'Vellum', title:'A reply could not finish', body: API.chat.failureMessage(err), target:'chat:' + chatId, actionLabel:'Open chat'});
+      if (!aborted && projectNoticeFor(chatId).attention && window.VellumGeneral?.allowNotice({kind:'failed'}) !== false) window.VellumNotify.push({kind:'failed', source: projectNoticeFor(chatId).name || 'Vellum', silent: window.VellumGeneral?.playSound?.() === false, title:'A reply could not finish', body: API.chat.failureMessage(err), target:'chat:' + chatId, actionLabel:'Open chat'});
     } finally {
       activeRunsRef.current.delete(chatId);
       setTimeout(() => { void releaseFollowUps(chatId, {aborted: turnAborted}); }, 0);
@@ -13625,7 +13834,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             if (next.kind === 'wake' && !activeRunsRef.current.has(chatId)) {
               markBackground(chatId, []);
               showServerRun(chatId, threadId, next, modelId);
-              if (window.VellumNotify?.away()) window.VellumNotify.push({kind:'done', source:'Vellum', title:'Background work finished', body: String(next.detail || '').slice(0, 160), target:'chat:' + chatId, actionLabel:'Open chat'});
+              if (window.VellumGeneral?.allowNotice({kind:'done'}) !== false) window.VellumNotify.push({kind:'done', source:'Vellum', title:'Background work finished', body: String(next.detail || '').slice(0, 160), target:'chat:' + chatId, actionLabel:'Open chat'});
             }
             break;  // the reply that started says whether there is more to wait for
           }
@@ -13944,7 +14153,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails({visible:true}, {notify:false,persistence:'session'}); }}
     onEditMessage={(messageId, value) => chat && editUserMessage(chat.id, messageId, value)}
     onRateMessage={(messageId, vote, reason) => chat && rateAnswer(chat.id, messageId, vote, reason)}
-    composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], apps, skills:slashSkills, agents:availableAgents, appSel:chat?.appIds || [], onToggleSel:toggleSel, onConnectApp:connectApp, onOpenAgent:openAgent, onOpenLibrary:() => nav('library'), onOpenProject:openProject, onOpenPlugins:() => nav('apps'), onOpenSkills:() => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, voiceEnabled:deviceSettings.values.personalization.voice !== false}}/>;
+    composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], apps, skills:slashSkills, agents:availableAgents, appSel:chat?.appIds || [], onToggleSel:toggleSel, onConnectApp:connectApp, onOpenAgent:openAgent, onOpenLibrary:() => nav('library'), onOpenProject:openProject, onOpenPlugins:() => nav('apps'), onOpenSkills:() => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, suggestNextPrompt:deviceSettings.values.suggest_next_prompt === true, voiceEnabled:deviceSettings.values.personalization.voice !== false}}/>;
 
   const sendInProject = projId => (text, attach, opts = {}) => {
     sendMessage(text, attach, {...opts, forceNew: true, projectId: projId});
@@ -14382,11 +14591,24 @@ const [slashSkills, setSlashSkills] = useState([]);
       return null;
     }
   };
+  const pendingArchiveRef = useRef('');
   const dispatchConversationAction = async (actionId, args = {}, options = {}) => {
     try {
       if (!actionAvailable(actionId)) {
         if (options.notify !== false) pushToast('This action is currently unavailable.');
         return null;
+      }
+      const general = window.VellumGeneral?.current?.() || {};
+      if (actionId === 'conversation.unpin' && general.confirm_unpin && !options.confirmedFromUi) {
+        if (!window.confirm('Unpin this thread from the pinned section?')) return null;
+      }
+      if (actionId === 'conversation.archive' && general.confirm_archive && !options.confirmedFromUi) {
+        if (pendingArchiveRef.current !== args.conversation_id) {
+          pendingArchiveRef.current = args.conversation_id || '';
+          pushToast('Click Archive again to confirm.');
+          return null;
+        }
+        pendingArchiveRef.current = '';
       }
       const sessionControl = ['agent.select', 'model.select', 'reasoning.set', 'memory.conversation.set'].includes(actionId);
       const agentConversationId = view === 'agent' && activeAgentId ? activeConvo[activeAgentId] : null;
@@ -14398,6 +14620,11 @@ const [slashSkills, setSlashSkills] = useState([]);
         args,
         {conversationId: options.conversationId === undefined ? defaultConversationId : options.conversationId, applyNavigation:options.applyNavigation},
       );
+      if (actionId === 'conversation.delete' && receipt?.status === 'confirmation_required' && general.confirm_delete === false) {
+        const confirmed = await conversationActionRuntimeRef.current.confirm(receipt, {conversationId: options.conversationId === undefined ? defaultConversationId : options.conversationId});
+        showAppActionReceipt(confirmed, options);
+        return confirmed;
+      }
       showAppActionReceipt(receipt, options);
       return receipt;
     } catch (_) {
@@ -14485,6 +14712,9 @@ const [slashSkills, setSlashSkills] = useState([]);
         ? (agentConversationId || (activeChat && (activeChat.thread_id || activeChat.id)) || activeChatId)
         : activeChatId);
       const outputChatId = activeChatId;
+      // Voice settings dispatch outside this runtime, so hand it the request being confirmed.
+      const speechRequest = window.VellumUI.SpeechSettings?.pendingRequest?.(receipt);
+      if (speechRequest) { conversationActionRuntimeRef.current.rememberRequest(speechRequest); conversationActionRuntimeRef.current.applyReceipt(receipt); }
       const confirmed = await conversationActionRuntimeRef.current.confirm(receipt, {conversationId:confirmationConversationId});
       if (terminalRun && confirmed && outputChatId) appendTerminalOutput(outputChatId, confirmed);
       return applyAppActionReceipt(confirmed);
@@ -14721,6 +14951,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest?.('a[href]');
     if (!link || link.hasAttribute('download') || link.closest('.browser-settings')) return;
+    if (API.browser.isOwnPage(link.href)) return;
     let destination;
     try { destination = API.browser.linkDestination(link.href, browserState.preferences); } catch (_) { return; }
     if (destination !== 'vellum') return;
@@ -15104,6 +15335,7 @@ const [slashSkills, setSlashSkills] = useState([]);
   };
   const closeWorkspaceItem=item=>{
     item={...item,id:item.id||(item.kind==='browser'?'browser:'+item.reference_id:item.id)};
+    if(item.kind==='terminal' && window.VellumGeneral?.current?.().confirm_terminal_close !== false && !window.confirm('Close this terminal and stop its running processes?')) return;
     if(closingWorkspaceIds.current.has(item.id))return;
     item=(getWorkspacePresentation().properties.items||[]).find(row=>row.id===item.id)||item;
     const properties=getWorkspacePresentation().properties;
@@ -15211,7 +15443,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
                 composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
                   onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
-                  voiceEnabled:deviceSettings.values.personalization.voice !== false,
+                  voiceEnabled:deviceSettings.values.personalization.voice !== false, suggestNextPrompt:deviceSettings.values.suggest_next_prompt === true,
                   reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>;
   };
   const openWorkspaceResource=(row,replaceId)=>{
@@ -15337,7 +15569,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     'browser.back':()=>commandWorkspaceBrowser('back'),'browser.forward':()=>commandWorkspaceBrowser('forward'),
     'surface.reload':state=>youtubeTabs(state)?.reload()||(state.browser?commandWorkspaceBrowser('reload'):window.location.reload()),
     'surface.forceReload':state=>state.browser?commandWorkspaceBrowser('reload',{ignore_cache:true}):window.location.reload(),
-    'find.open':state=>{if(state.browser)return browserPanelRef.current?.openFind();if(settingsOpen){document.querySelector('input[placeholder="Search settings"]')?.focus();return;}if(commandScope||menu||searchOpen)return false;setSurfaceFindOpen(true);},
+    'find.open':state=>{if(state.browser)return browserPanelRef.current?.openFind();if(settingsOpen){document.querySelector('[data-settings-search]')?.focus();return;}if(commandScope||menu||searchOpen)return false;setSurfaceFindOpen(true);},
     'find.next':state=>state.browser?browserPanelRef.current?.findNext(true):rootFind(surfaceFindQuery.current,true,true),
     'find.previous':state=>state.browser?browserPanelRef.current?.findNext(false):rootFind(surfaceFindQuery.current,true,false),
     'workspace.summary':()=>{if(workspaceConversation){setActivityMsg(null);configureChatDetails({visible:!workspaceDetailsVisible},{notify:false,persistence:'session'});}},
@@ -15385,7 +15617,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {id:'yourlibrary', label:'Your library', current:view==='yourlibrary'&&libraryTab!=='projects', icon:<CcIc.library size={20}/>, onClick:()=>openLibrary('recents')},
             {id:'pulls', label:'Pull requests', current:view==='pulls', icon:<window.VellumUI.GitHubIcon name="pull" size={20}/>, onClick:()=>nav(view==='pulls'?'chat':'pulls')},
             {id:'issues', label:'Issues', current:view==='issues', icon:<window.VellumUI.GitHubIcon name="issue" size={20}/>, onClick:()=>nav(view==='issues'?'chat':'issues')},
-          ]} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
+          ].filter(item => window.VellumGeneral?.navVisible ? window.VellumGeneral.navVisible(item.id) : true)} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
           <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} onTemplates={()=>setNewBotOpen(true)} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={openCommands} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>{ if (window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps'); }} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats.filter(c=>!isProjectCoordinator(c))} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects.filter(project=>!project.archived)} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
@@ -15481,7 +15713,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               activity={null}
               onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }}
               onHeadMenu={e => setMenu({type: 'chathead', x: e.clientX, y: e.clientY})}
-              composerExtras={{followUps: followUps[activeChatId] || [], followUpMode, onSteerFollowUp: id => steerFollowUp(activeChatId, id), onDeleteFollowUp: id => removeFollowUp(activeChatId, id), pluginDraft, onPluginDraftConsumed:consumePluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), memoryEnabled:!activeChat || activeChat.store_to_memory !== false, onMemoryChange:setConversationMemory, onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider, onOpenContext:workspaceHasHeader && workspaceConversation ? () => setContextSignal(n => n + 1) : undefined}}/>}/>}
+              composerExtras={{followUps: followUps[activeChatId] || [], followUpMode, suggestNextPrompt:deviceSettings.values.suggest_next_prompt === true, onSteerFollowUp: id => steerFollowUp(activeChatId, id), onDeleteFollowUp: id => removeFollowUp(activeChatId, id), pluginDraft, onPluginDraftConsumed:consumePluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), memoryEnabled:!activeChat || activeChat.store_to_memory !== false, onMemoryChange:setConversationMemory, onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider, onOpenContext:workspaceHasHeader && workspaceConversation ? () => setContextSignal(n => n + 1) : undefined}}/>}/>}
             {view === 'library' && librarySection === 'books' && window.VellumUI.BooksView && <section className="library-books" aria-label="Books"><window.VellumUI.BooksView libraryOnly title="Books" agentProps={{onKnowledgeAction:dispatchKnowledgeAction, onAppActionReceipt:applyAppActionReceipt, onTheme:nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}} onAddToChat={addBookToChat} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/></section>}
             {view === 'library' && librarySection !== 'books' && <LibraryView projects={projects} items={libraryProjection} section={librarySection} onSection={setLibrarySection} onUpdate={updateLibraryItems} onUpload={uploadLibraryFiles} onOpenChat={openChat}/>}
             {view === 'projects' && <ProjectsView projects={projects} chats={chats} onNewProject={newProject} onOpenProject={openProject}/>}
@@ -15550,7 +15782,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
                 composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
                   onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
-                  voiceEnabled:deviceSettings.values.personalization.voice !== false,
+                  voiceEnabled:deviceSettings.values.personalization.voice !== false, suggestNextPrompt:deviceSettings.values.suggest_next_prompt === true,
                   reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>}/>
           </aside>}
           </window.VellumUI.BrowserSplitView>
@@ -15612,7 +15844,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           onPersonalization={() => { setMenu(null); setSettingsTab('Personalization'); dispatchSurfacePresentation('settings', {visible:true}); }}
           onAddAccount={() => { setMenu(null); accounts.add(); }}
           onClose={() => setMenu(null)}/>}
-        {settingsOpen && <SettingsModal botsMode={shellMode==='bots'} onConnectApps={()=>{dispatchSurfacePresentation('settings',{visible:false}); if (shellMode==='bots' && window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps');}} followUpMode={followUpMode} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
+        {settingsOpen && <SettingsModal botsMode={shellMode==='bots'} onConnectApps={()=>{dispatchSurfacePresentation('settings',{visible:false}); if (shellMode==='bots' && window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps');}} followUpMode={followUpMode} suggestNextPrompt={deviceSettings.values.suggest_next_prompt === true} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} generalPreferences={deviceSettings.values.general} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
           onBrowserSettings={async (actionId,args) => {
             const receipt = await dispatchConversationAction(actionId,args,{conversationId:activeChatId,notify:false});
             if (receipt?.status === 'applied' && args.operation === 'open_profile') { browserSuppressed.current=false; dispatchSurfacePresentation('right-panel',{visible:true,properties:{content:'browser'}},{notify:false,persistence:'session'}); }

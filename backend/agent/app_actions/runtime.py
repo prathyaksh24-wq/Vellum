@@ -51,6 +51,9 @@ from agent.app_actions.session_controls import (
 )
 from agent.app_actions.settings_runtime import (
     CONFIRMED_SETTINGS_RUNTIME_ACTION_IDS,
+    SPEECH_ACTION_IDS,
+    SPEECH_CONSENT_ACTION_ID,
+    speech_confirmation,
     DEFAULT_MODEL_SET_ACTION_ID,
     DEVICE_SETTINGS_UPDATE_ACTION_ID,
     MEMORY_SETTINGS_UPDATE_ACTION_ID,
@@ -1870,9 +1873,14 @@ class AppActionRuntime:
                 request.action_id != PROVIDER_CREDENTIAL_CONFIGURE_ACTION_ID
                 or bool(str(request.arguments.get("secret") or request.arguments.get("api_key") or "").strip())
                 or request.arguments.get("clear") is True
-            )
+            ) and not (request.action_id == SPEECH_CONSENT_ACTION_ID and request.arguments.get("cleanup") is False
+                       and not request.arguments.get("provider") and not request.arguments.get("read_aloud"))
             if requires_confirmation:
-                if request.action_id == MEMORY_SETTINGS_UPDATE_ACTION_ID:
+                if request.action_id in SPEECH_ACTION_IDS:
+                    target_kind = "speech"
+                    target_reference = str(request.arguments.get("provider") or request.arguments.get("read_aloud") or request.arguments.get("model_id") or "cleanup")
+                    confirmation_message = speech_confirmation(request.action_id, request.arguments)
+                elif request.action_id == MEMORY_SETTINGS_UPDATE_ACTION_ID:
                     target_kind, target_reference = "user_setting", "memory"
                     confirmation_message = "Confirm changing user-wide memory privacy settings."
                 elif request.action_id == MEMORY_ENTRY_DELETE_ACTION_ID:
@@ -3257,7 +3265,7 @@ class AppActionRuntime:
             )
             values = dict(snapshot.get("values") or {})
             for key, value in device_patch["values"].items():
-                if key == "personalization" and isinstance(value, dict):
+                if key in {"personalization", "appearance", "streaming", "profile", "general"} and isinstance(value, dict):
                     values[key] = {**dict(values.get(key) or {}), **value}
                 else:
                     values[key] = value

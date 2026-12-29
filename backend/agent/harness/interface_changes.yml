@@ -8,11 +8,41 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2026-12-29
+  area: settings
+  summary: "The Voice page has a Read aloud section below Advanced. Speech provider offers Off, System voices, this computer (downloadable local models), Grok TTS, OpenRouter and ElevenLabs, followed by Voice, Speed, Skip code blocks and Play preview. It is off by default. When it is on, a Read aloud button beside Copy under each reply plays, pauses and stops it. Provider menus show logos and this computer's name, Language is always a dropdown, and Test microphone uses a Record button."
+  where: Settings > Voice > Read aloud
+- date: 2026-12-29
+  area: settings
+  summary: "The Voice page has Transcribe with (Off, On this computer, OpenAI, Grok Voice Transcribe, OpenRouter, ElevenLabs), the current speech model, language, a dictionary with aliases, and Clean up transcripts. Advanced holds microphone priority and testing, the dictation shortcut mode, silence filtering, filler words, streaming, hardware, when to unload the model, Unload now, a searchable list of speech models recommended for this computer, a shared dictionary and cleanup options. Recordings and history sit at the bottom."
+  where: Settings > Voice
+- date: 2026-12-29
+  area: chat
+  summary: "Pressing the microphone before a speech model is installed downloads the suggested model and shows Downloading model with a percentage and a cancel button above the microphone. With cleanup on, Cleaning up and a Skip button appear there after you stop."
+  where: Composer microphone button
+- date: 2026-12-29
+  area: chat
+  summary: "Dictation eases the message box open and fades the recording controls in over the toolbar. Stopping returns to the normal toolbar at once and keeps your words in place; the microphone icon pulses gently only if the final pass takes a while. A silent recording simply returns to the normal message box. Microphone and engine problems appear as a line of text aligned with your message, with a small dismiss button on the right."
+  where: Composer microphone button
+  removed: The "Connecting microphone…" and "Transcribing…" labels, and the "No speech was recognized" error row in the composer
+- date: 2026-12-29
+  area: chat
+  summary: "Dictation writes your words into the message box as you speak, and an animated mound of characters moves under the text while you record. The recording time sits beside the cancel, pause and stop buttons. Every row in the slash menu has an icon, with logos for apps and plugins."
+  where: Composer microphone button, composer slash menu
+  removed: The waveform bars in the composer toolbar while dictating
+- date: 2026-12-29
+  area: settings
+  summary: "Suggest next prompt shows a predicted next message in the empty composer after a reply. Press Tab (Space on touch devices) to use it or Escape to dismiss it. It is off until you turn it on."
+  where: Settings > Labs > Suggest next prompt
 - date: 2026-12-28
   area: shell
   summary: "Search is only on the rail, and it opens the same command palette as Ctrl+K. The sidebar tray no longer has a second Search row. Hiding the sidebar keeps it hidden on YouTube, Music, Scheduled, refresh, and the next launch until you show it again. A collapsed Paused group in Scheduled stays collapsed when you reopen that sidebar. Shift+Enter after a numbered line starts the next number. Appearance lists Cloudbreaker and Cloudbreaker Bright again. The model picker no longer shows the OpenAI API logo."
   where: Rail Search, sidebar, Scheduled, composer, Settings > Appearance, model picker
   removed: Sidebar tray Search
+- date: 2026-12-28
+  area: settings
+  summary: "Settings › General matches T3 Code. Notifications add Only when a thread needs you and, in the desktop app, Connect join requests. Display adds Show usage consumed. The page also has Project grouping, Project order, Working section, and Privacy. These choices save on this device and change notifications, sidebar links, confirmations, usage bars, and clocks. Language translates the Vellum interface. Telemetry can be Off, Minimal, or Full, and Minimal or Full records usage events on this device."
+  where: Settings > General
 - date: 2026-12-28
   area: chat
   summary: "With the side panel open, Toggle chat details opens in the chat column instead of covering the side panel."

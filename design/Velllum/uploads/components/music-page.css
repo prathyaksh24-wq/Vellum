@@ -260,6 +260,9 @@
 .mw-add-page{position:relative;justify-content:flex-start}
 .mw-add-page>header{margin-top:20px}
 .mw-source-note{font-size:13px;color:var(--mw-muted);max-width:75ch;line-height:1.6}
+.mw-storage-note{margin:0;font-size:13px;color:var(--mw-muted);line-height:1.5;overflow-wrap:anywhere}
+.mw-storage-note code{font:inherit;color:var(--mw-text);overflow-wrap:anywhere}
+.mw-remove-playlist{flex:none}
 .mw-download-groups{display:flex;flex-direction:column;border-block:1px solid var(--mw-line)}
 .mw-download-group{display:flex;align-items:center;gap:14px;padding:12px;text-align:left;border:0;border-bottom:1px solid var(--mw-line);background:none;color:var(--mw-text)}
 .mw-download-group:last-child{border-bottom:0}

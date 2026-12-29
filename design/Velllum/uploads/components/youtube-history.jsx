@@ -20,7 +20,7 @@
         const history = receipt.result.history;
         const changedAccount = account.current && account.current !== history.account_id;
         account.current = history.account_id;
-        const time = new Date(history.refreshed_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        const time = window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(history.refreshed_at, {hour:'2-digit', minute:'2-digit'}) : new Date(history.refreshed_at).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
         setMessage((changedAccount ? 'Browser account changed. ' : '') +
           'Refreshed ' + history.total + ' recent entries at ' + time + '. Saved locally; recent page only.');
       } catch (failure) {

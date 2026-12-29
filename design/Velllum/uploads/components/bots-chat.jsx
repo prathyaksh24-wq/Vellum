@@ -54,7 +54,7 @@
   // A reply is timed when it finished; your own message when you sent it.
   const at = m => Date.parse(m && (m.role === 'assistant' ? m.finished_at || m.sent_at || m.created_at : m.sent_at || m.created_at || m.finished_at) || m && m.timestamp || '') || 0;
   const localDay = t => { const d = new Date(t); return Math.floor((t - d.getTimezoneOffset() * 60000) / 86400000); };
-  const fmtTime = t => new Date(t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+  const fmtTime = t => window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(t) : new Date(t).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
   const dayFmt = new Intl.DateTimeFormat(undefined, {weekday:'short', month:'short', day:'numeric'});
   function dayLabel(t) {
     const ago = localDay(Date.now()) - localDay(t);

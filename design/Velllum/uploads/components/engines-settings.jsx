@@ -22,9 +22,11 @@
     const ms = new Date(iso).getTime() - Date.now();
     if (!(ms > 0)) return 'Resets soon';
     const h = Math.floor(ms / 3600000), m = Math.round((ms % 3600000) / 60000);
-    if (h >= 48) return 'Resets ' + new Date(iso).toLocaleDateString(undefined, {weekday:'short', hour:'numeric', minute:'2-digit'});
+    if (h >= 48) return 'Resets ' + (window.VellumGeneral?.formatDate ? window.VellumGeneral.formatDate(iso, {weekday:'short'}) : new Date(iso).toLocaleDateString(undefined, {weekday:'short'})) + ' ' + (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(iso) : new Date(iso).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}));
     return 'Resets in ' + (h ? h + ' h ' : '') + m + ' min';
   }
+  const usageFill = used => window.VellumGeneral?.usageFill ? window.VellumGeneral.usageFill(used) : used;
+  const usageLabel = used => window.VellumGeneral?.usageLabel ? window.VellumGeneral.usageLabel(used) : Math.round(used) + '% used';
 
   function Usage({engine}) {
     const [data, setData] = useState(null);
@@ -35,9 +37,9 @@
     return <div className="eg-usage">
       {data.windows.map(w => <div key={w.label} className="eg-bar-row">
         <span className="eg-bar-label">{w.label}<small>{resetsIn(w.resets_at)}</small></span>
-        <span className={'eg-bar' + (w.used_percent >= 90 ? ' hot' : w.used_percent >= 75 ? ' warm' : '')} role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={w.used_percent}>
-          <span style={{width:w.used_percent + '%'}}/></span>
-        <span className="eg-pct">{Math.round(w.used_percent)}% used</span>
+        <span className={'eg-bar' + (w.used_percent >= 90 ? ' hot' : w.used_percent >= 75 ? ' warm' : '')} role="meter" aria-label={w.label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={usageFill(w.used_percent)}>
+          <span style={{width:usageFill(w.used_percent) + '%'}}/></span>
+        <span className="eg-pct">{usageLabel(w.used_percent)}</span>
       </div>)}
       {!data.windows.length && <p className="eg-dim">No limits reported.</p>}
       <button type="button" className="bm-btn ghost small" onClick={() => load(true)}><Ic n="refresh" s={13}/>Check again</button>

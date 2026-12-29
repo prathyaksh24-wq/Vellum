@@ -2,6 +2,7 @@ import {readFileSync} from 'node:fs';
 import {expect,test,vi} from 'vitest';
 const html=readFileSync('../design/Velllum/uploads/Vellum Default Re-designed.html','utf8');
 function workspace(){
+  window.confirm = () => true;
   const state={properties:{items:[],active_item:'',content:'workspace'},chats:[]};
   const sideChat={id:'side-chat',temporary_side_chat:true,messages:[],revision:0};
   const dispatch=vi.fn(async action=>action==='conversation.new'

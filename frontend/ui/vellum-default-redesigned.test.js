@@ -24,11 +24,20 @@ const mcpSetup = readFileSync(
 );
 
 describe("Vellum default redesigned frontend", () => {
-  test('dictation keeps the text field and placeholder available above the recording toolbar', () => {
+  test('dictation keeps the text field available and draws live voice inside it', () => {
     expect(html).toContain("const dictationActive = !['idle','error'].includes(dictation.state);");
-    expect(html).toContain("{!text && (animated");
+    expect(html).toContain("!text && (animated");
     expect(html).toContain("COMPOSER_PLACEHOLDER");
-    expect(html).toContain('{dictationActive && dictationUi}');
+    const field = html.slice(html.indexOf("<div className={'ta-wrap' + (mound && listening ? ' ta-voice' : '')}>"));
+    expect(field.slice(0, field.indexOf('<div className="crow crow-rel">'))).toMatch(/<RichComposerEditor[\s\S]*<VoiceMound[\s\S]*<DictationHint/);
+    expect(html).toContain('const recordingUi = mound ? listening : dictationActive;');
+    expect(html).toContain('<span className="gmv-sr" role="status">');
+    expect(html).toMatch(/createDictation\(\{\s*immediate:true,\s*onEmpty:/);
+    expect(html).toContain('{(!dictationActive || mound) && (voiceState');
+    expect(html).toContain('onPartial:partial => writeLive(partial)');
+    expect(html).toContain("onDiscard:() => writeLive('', true)");
+    expect(html).toContain('{(recordingUi || stripLeaving) && dictationUi}');
+    expect(html).toContain('{dictation.error && dictationUi}');
     expect(html).not.toContain('.dictation-draft-empty');
   });
 
@@ -90,6 +99,28 @@ describe("Vellum default redesigned frontend", () => {
     expect(html).not.toContain("runWikiAction(() => API.knowledge.indexRebuild())");
     expect(html).not.toContain("runWikiAction(() => API.knowledge.lint())");
     expect(html).not.toContain("sources: [item, ...(p.sources || [])]");
+  });
+
+  test("wires Settings General to device settings and T3 Code rows", () => {
+    const settings = readFileSync(resolve(here, "../../design/Velllum/uploads/components/t3-settings.jsx"), "utf8");
+    expect(html).toContain('<script src="components/general-settings.js?v=20261228-general3"></script>');
+    expect(html).toContain('<script src="api/telemetry.js?v=20261228-telemetry"></script>');
+    expect(html).toContain('<script src="components/i18n.js?v=20261228-i18n6"></script>');
+    expect(html).toContain('window.VellumI18n?.t ? window.VellumI18n.t(raw) : raw');
+    expect(html).toContain("if (projectNotice.done && window.VellumGeneral?.allowNotice({kind:'done'}) !== false)");
+    expect(html).toContain("document.querySelector('[data-settings-search]')?.focus()");
+    expect(html).toContain("<t3Pages.General general={generalPreferences} onDeviceSettings={onDeviceSettings}/>");
+    expect(settings).toContain("Only when a thread needs you");
+    expect(settings).toContain("Connect join requests");
+    expect(settings).toContain("Show usage consumed");
+    expect(settings).toContain("telemetry_level");
+    expect(settings).toContain("VellumApi?.telemetry?.status");
+    expect(settings).toContain("Telemetry status is unavailable.");
+    expect(settings).toContain("['minimal','Minimal']");
+    expect(settings).toContain("onDeviceSettings?.({general:patch})");
+    expect(html).toContain("workingIds.has(chat.id)");
+    expect(html).toContain("if (now - lastPress < 600) { lastPress = 0; clearTimeout(holdTimer); quit(); return; }");
+    expect(html).toContain("window.VellumGeneral?.publish(next.values.general);");
   });
 
   test("loads the modular frontend API bridge used by backend integrations", () => {

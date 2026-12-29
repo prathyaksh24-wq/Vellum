@@ -70,11 +70,11 @@ Public YouTube Music lists use ytmusicapi, with yt-dlp and the existing YouTube 
 
 Imported audio accepts MP3, FLAC, M4A, AAC, Ogg, Opus, WAV and WebM. AIFF, WMA, APE, WavPack, MP4/M4B and ALAC are normalized to FLAC when the optional conversion tools are installed. Provider subscription audio that cannot be decoded as a local unprotected file fails validation.
 
-**local_music.refresh** adds newly exposed playlist occurrences while preserving downloaded audio and existing occurrence IDs. Local Home presents a vertical playlist library, selecting a playlist opens its song view, and its menu contains refresh, export and removal. Download activity is visible across Local Music screens. Closing the main desktop workspace quits the app, its watcher and owned backend, including music workers.
+**local_music.refresh** adds newly exposed playlist occurrences while preserving downloaded audio and existing occurrence IDs. Local Home presents a vertical playlist library, selecting a playlist opens its song view, and its menu contains refresh, export and removal. The playlist page also has a visible Delete playlist button with confirmation; files shared with another playlist are retained. Download activity is visible across Local Music screens, and Downloads can stop every queued or running MP3 job together. Closing the main desktop workspace quits the app, its watcher and owned backend, including music workers.
 
 ## Local library storage
 
-Local Music stores playlists, song order, download state and playback state in `data/music/library.sqlite3` under the selected Vellum workspace. `data/music/audio/` contains the imported or downloaded recordings, and playlists can reference the same file. `data/music/artwork/` holds the cover cache. Incomplete imports and downloads appear in **Downloads** until they enter the library.
+Local Music stores playlists, song order, download state and playback state in `data/music/library.sqlite3` under the selected Vellum workspace. `data/music/audio/` contains the imported or downloaded recordings, and playlists can reference the same file. `data/music/artwork/` holds the cover cache. The Add music form and Downloads page show the resolved audio folder while a playlist is being added or downloaded. Incomplete imports and downloads appear in **Downloads** until they enter the library.
 
 ## Verification
 

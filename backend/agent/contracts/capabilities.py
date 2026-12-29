@@ -80,8 +80,9 @@ def build_capability_contract() -> CapabilityContract:
             "web_search_settings": FeatureContract(enabled=True, source="agent.tools.providers.registry", endpoints={"status":"/api/settings"}, notes="settings.web_search.set persists WEB_SEARCH_BACKEND through the canonical config writer. Explicit selection is exclusive; automatic prefers SerpAPI."),
             "voice": FeatureContract(
                 enabled=True, contract="v1", source="agent.voice.session",
-                endpoints={"dictation_status":"/api/voice/dictation/status", "dictation_prepare":"/api/voice/dictation/prepare", "dictation_transcribe":"/api/voice/dictation/transcribe", "dictation_preferences":"/api/voice/dictation/preferences", "dictation_history":"/api/voice/dictation/history", "dictation_recording":"/api/voice/dictation/history/{entry_id}/recording"},
-                notes="Offline local dictation into an editable draft. Saved audio and transcripts stay on this device until deletion; dictation never submits a chat turn.",
+                endpoints={"dictation_status":"/api/voice/dictation/status", "dictation_prepare":"/api/voice/dictation/prepare", "dictation_transcribe":"/api/voice/dictation/transcribe", "dictation_partial":"/api/voice/dictation/partial", "dictation_preferences":"/api/voice/dictation/preferences", "dictation_history":"/api/voice/dictation/history", "dictation_recording":"/api/voice/dictation/history/{entry_id}/recording",
+                           "speech_status":"/api/voice/speech/status", "speech_models":"/api/voice/speech/models", "speech_cloud_models":"/api/voice/speech/cloud-models", "speech_cleanup_models":"/api/voice/speech/cleanup-models", "speech_cleanup":"/api/voice/speech/cleanup", "speech_stream":"/api/voice/speech/stream/{stream_id}", "speech_sign_in":"/api/voice/speech/sign-in", "read_aloud_models":"/api/voice/read-aloud/models", "read_aloud_prepare":"/api/voice/read-aloud/prepare", "read_aloud_speak":"/api/voice/read-aloud/speak"},
+                notes="Dictation into an editable draft, on this device by default. Audio goes to a cloud provider only after the user confirms that provider. Saved audio and transcripts stay on this device until deletion; dictation never submits a chat turn. Read aloud is off by default and sends reply text to a cloud provider only after the user confirms that provider.",
             ),
             "accounts": FeatureContract(
                 enabled=True, source="agent.accounts",
@@ -105,6 +106,7 @@ def build_capability_contract() -> CapabilityContract:
                     "stream": "/api/chat/stream",
                     "turn": "/api/chat",
                     "models": "/api/models",
+                    "telemetry": "/api/telemetry",
                 },
             ),
             "app_actions": FeatureContract(
@@ -126,6 +128,7 @@ def build_capability_contract() -> CapabilityContract:
                     "search": "/api/conversations/search",
                     "organization": "/api/conversations/{conversation_id}/organization",
                     "rebuild": "/api/conversations/organization/rebuild",
+                    "next_prompt": "/api/conversations/next-prompt",
                 },
                 notes="Local derived Spaces, topics, source facets, segments, and message-level search.",
             ),

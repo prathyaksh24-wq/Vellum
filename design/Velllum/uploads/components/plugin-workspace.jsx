@@ -56,10 +56,9 @@
       }} /> : Logo ? <Logo c={p} size={i} /> : <Ic n="plug" s={i} />}</span>;
   }
   function ActionLink(props) {
-    return <a className={props.className} style={props.style} aria-label={props['aria-label']} href="#" onClick={event => {
-      event.preventDefault();
+    return <button type="button" className={props.className} style={props.style} aria-label={props['aria-label']} aria-expanded={props['aria-expanded']} onClick={event => {
       props.onClick?.(event);
-    }}>{props.children}</a>;
+    }}>{props.children}</button>;
   }
   const Sw = ({
     value,

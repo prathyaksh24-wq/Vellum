@@ -34,7 +34,27 @@
     preview_rail_visibility: "visible",
     number_shortcuts: "tabs",
     follow_up_mode: "steer",
+    suggest_next_prompt: false,
     computer_use_preview: false,
+    general: {
+      notification_mode: "off",
+      notifications_only_when_needed: false,
+      in_app_notifications: false,
+      connect_join_notifications: true,
+      nav_entries: ["pulls", "issues", "usage", "projects", "yourlibrary"],
+      project_grouping: true,
+      project_order: "updated_at",
+      working_section: true,
+      confirm_unpin: false,
+      confirm_archive: false,
+      confirm_delete: true,
+      confirm_terminal_close: true,
+      quit_shortcut: "hold",
+      usage_limits_show_used: false,
+      language: "en",
+      time_format: "locale",
+      telemetry_level: "off",
+    },
     profile: {},
     personalization: {
       baseStyle: "default", warm: "default", enthusiastic: "default", headers: "default", emoji: "default",
@@ -480,6 +500,14 @@
         streaming: Object.assign({}, DEVICE_SETTINGS_DEFAULTS.streaming, rawValues.streaming || {}),
         appearance: Object.assign({}, DEVICE_SETTINGS_DEFAULTS.appearance, rawValues.appearance || {}),
         personalization: Object.assign({}, DEVICE_SETTINGS_DEFAULTS.personalization, rawValues.personalization || {}),
+        general: (function () {
+          var source = rawValues.general && typeof rawValues.general === "object" ? rawValues.general : {};
+          var next = {};
+          Object.keys(DEVICE_SETTINGS_DEFAULTS.general).forEach(function (key) {
+            next[key] = source[key] !== undefined ? source[key] : DEVICE_SETTINGS_DEFAULTS.general[key];
+          });
+          return next;
+        })(),
       }),
     };
   }
@@ -490,8 +518,19 @@
     if (stored) {
       try { raw = JSON.parse(stored); } catch (_) {}
     }
-    if (raw) return normalizeDeviceSettings(raw);
+    if (raw) {
+      var loaded = normalizeDeviceSettings(raw);
+      if ((!raw.values || !raw.values.general) && window.VellumGeneral && window.VellumGeneral.migrateLegacyPrefs) {
+        var migratedGeneral = window.VellumGeneral.migrateLegacyPrefs(storage);
+        if (migratedGeneral) loaded.values.general = Object.assign({}, DEVICE_SETTINGS_DEFAULTS.general, migratedGeneral);
+      }
+      return loaded;
+    }
     var values = clone(DEVICE_SETTINGS_DEFAULTS);
+    if (window.VellumGeneral && window.VellumGeneral.migrateLegacyPrefs) {
+      var legacyGeneral = window.VellumGeneral.migrateLegacyPrefs(storage);
+      if (legacyGeneral) values.general = Object.assign({}, DEVICE_SETTINGS_DEFAULTS.general, legacyGeneral);
+    }
     var background = safeGet(storage, "vellum-background");
     var accent = safeGet(storage, "vellum-accent");
     var dockPosition = safeGet(storage, "vellum-dock-position");
@@ -559,6 +598,9 @@
       }
       if (patch.values.profile) {
         nextValues.profile = Object.assign({}, state.values.profile, patch.values.profile);
+      }
+      if (patch.values.general) {
+        nextValues.general = Object.assign({}, state.values.general, patch.values.general);
       }
       state = normalizeDeviceSettings({ version: patch.version, revision: patch.revision, values: nextValues });
       persist();

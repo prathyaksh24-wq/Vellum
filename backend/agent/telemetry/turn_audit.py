@@ -201,4 +201,18 @@ class TurnAudit:
         except Exception as exc:  # observability must not break the turn
             logger.warning("turn audit write failed: %s", exc)
             return False
+        try:
+            from agent.telemetry.product import record_turn
+            record_turn(
+                model=self.model,
+                provider=self.provider,
+                outcome=outcome,
+                prompt_tokens=prompt_tokens,
+                completion_tokens=completion_tokens,
+                duration_ms=entry["latency_total_ms"],
+                first_token_ms=entry["latency_first_token_ms"],
+                tools_called=entry["tools_called"],
+            )
+        except Exception as exc:  # product telemetry must not break the turn
+            logger.warning("product telemetry write failed: %s", exc)
         return True

@@ -123,13 +123,15 @@ class ModelUnavailable(RuntimeError):
 # -- the model ---------------------------------------------------------------------------
 
 
-def ask_model(system: str, prompt: str, *, timeout: float = 300.0) -> str:
-    """One chat completion from the memory engines' model (OpenAI-compatible endpoints)."""
+def ask_model(system: str, prompt: str, *, timeout: float = 300.0, llm: Any = None) -> str:
+    """One chat completion from the memory engines' model (OpenAI-compatible endpoints).
+
+    Pass ``llm`` to pin the route a caller already checked."""
     from agent.config import get_settings
     from agent.memory.engines.llm_routing import memory_engine_llm
     from agent.memory.local_llm import ollama_keep_alive, shared_context
 
-    llm = memory_engine_llm()
+    llm = llm or memory_engine_llm()
     if not llm.ready:
         raise ModelUnavailable(llm.reason or "no model for learning")
     if llm.provider != "ollama" and get_settings().privacy_mode == "local_only":

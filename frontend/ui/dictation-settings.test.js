@@ -115,3 +115,23 @@ test('configured shortcuts toggle, hold and double tap through the composer even
     await new Promise(resolve=>setTimeout(resolve,350));expect(commands).toEqual(['dictation-start','dictation-stop']);
   }finally{window.removeEventListener('vellum-composer',listen);}
 });
+
+test('shortcut modes decide what a tap and a hold do',async()=>{
+  await act(async()=>root.unmount());root=createRoot(host);
+  view.settings={...view.settings,toggle_shortcut:'Ctrl+Alt+Q',shortcut_mode:'auto'};
+  function Harness(){window.VellumUI.Dictation.useShortcuts();return null;}
+  await act(async()=>root.render(React.createElement(Harness)));
+  const commands=[],listen=e=>commands.push(e.detail);window.addEventListener('vellum-composer',listen);
+  let now=1000;vi.spyOn(Date,'now').mockImplementation(()=>now);
+  const key=type=>window.dispatchEvent(new KeyboardEvent(type,{code:'KeyQ',ctrlKey:true,altKey:true,cancelable:true}));
+  const press=ms=>{key('keydown');now+=ms;key('keyup');return commands.splice(0);};
+  const mode=shortcut_mode=>act(async()=>window.dispatchEvent(new CustomEvent('vellum:dictation-preferences',{detail:{settings:{...view.settings,shortcut_mode}}})));
+  try{
+    expect(press(100)).toEqual(['dictation-start']);
+    expect(press(400)).toEqual(['dictation-start','dictation-stop']);
+    await mode('hold');expect(press(50)).toEqual(['dictation-start','dictation-stop']);
+    await mode('toggle');expect(press(900)).toEqual(['dictation-start']);
+    window.dispatchEvent(new CustomEvent('vellum:dictation-state',{detail:'recording'}));
+    expect(press(50)).toEqual(['dictation-stop']);
+  }finally{window.removeEventListener('vellum-composer',listen);vi.restoreAllMocks();}
+});

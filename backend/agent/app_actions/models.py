@@ -153,6 +153,37 @@ class DeviceAppearanceSettings(BaseModel):
     droplets: bool = Field(default=False, strict=True)
 
 
+GENERAL_NAV_ENTRIES = ("pulls", "issues", "usage", "projects", "yourlibrary")
+
+
+def _default_general_nav_entries() -> list[str]:
+    return list(GENERAL_NAV_ENTRIES)
+
+
+class DeviceGeneralSettings(BaseModel):
+    """Device-local General settings, matching T3 Code's General page."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notification_mode: Literal["off", "notifications", "sound", "notifications-and-sound"] = "off"
+    notifications_only_when_needed: bool = Field(default=False, strict=True)
+    in_app_notifications: bool = Field(default=False, strict=True)
+    connect_join_notifications: bool = Field(default=True, strict=True)
+    nav_entries: list[str] = Field(default_factory=_default_general_nav_entries)
+    project_grouping: bool = Field(default=True, strict=True)
+    project_order: Literal["updated_at", "created_at", "manual"] = "updated_at"
+    working_section: bool = Field(default=True, strict=True)
+    confirm_unpin: bool = Field(default=False, strict=True)
+    confirm_archive: bool = Field(default=False, strict=True)
+    confirm_delete: bool = Field(default=True, strict=True)
+    confirm_terminal_close: bool = Field(default=True, strict=True)
+    quit_shortcut: Literal["hold", "double-click", "direct"] = "hold"
+    usage_limits_show_used: bool = Field(default=False, strict=True)
+    language: str = Field(default="en", min_length=2, max_length=16)
+    time_format: Literal["locale", "12-hour", "24-hour"] = "locale"
+    telemetry_level: Literal["off", "minimal", "full"] = "off"
+
+
 class DeviceSettingsValues(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -168,9 +199,11 @@ class DeviceSettingsValues(BaseModel):
     preview_rail_visibility: Literal["visible", "hover", "hidden"] = "visible"
     number_shortcuts: Literal["tabs", "chats"] = "tabs"
     follow_up_mode: Literal["queue", "steer"] = "steer"
+    suggest_next_prompt: bool = False
     computer_use_preview: bool | None = None
     streaming: DeviceStreamingSettings = Field(default_factory=DeviceStreamingSettings)
     personalization: DevicePersonalizationSettings = Field(default_factory=DevicePersonalizationSettings)
+    general: DeviceGeneralSettings = Field(default_factory=DeviceGeneralSettings)
 
 
 class DeviceSettingsSnapshot(BaseModel):

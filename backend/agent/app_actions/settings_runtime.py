@@ -7,7 +7,16 @@ import re
 from typing import Any
 from pydantic import ValidationError
 
-from agent.app_actions.models import AppActionContext, AppActionDefinition, DeviceSettingsSnapshot, DevicePersonalizationSettings, DeviceStreamingSettings, DeviceAppearanceSettings
+from agent.app_actions.models import (
+    GENERAL_NAV_ENTRIES,
+    AppActionContext,
+    AppActionDefinition,
+    DeviceAppearanceSettings,
+    DeviceGeneralSettings,
+    DevicePersonalizationSettings,
+    DeviceSettingsSnapshot,
+    DeviceStreamingSettings,
+)
 from agent.llm.providers import canonical_model_id, PROVIDER_KEY_ENV
 from agent.llm.routing.models import CredentialStrategy, FallbackTarget, ProviderRoutingPolicy
 from agent.tools.registry import CapabilityAccess
@@ -143,7 +152,33 @@ DICTATION_DELETE_ACTION_ID = "dictation.history.delete"
 WEB_SEARCH_SET_ACTION_ID = 'settings.web_search.set'
 CONTEXT_WINDOW_SET_ACTION_ID = 'settings.context_window.set'
 
+SPEECH_CONSENT_ACTION_ID = 'speech.consent'
+SPEECH_REMOVE_ACTION_ID = 'speech.model.remove'
+READ_ALOUD_REMOVE_ACTION_ID = 'speech.read_aloud.remove'
+SPEECH_ACTION_IDS = frozenset({
+    'speech.model.download', 'speech.model.select', 'speech.model.cancel', SPEECH_REMOVE_ACTION_ID,
+    'speech.model.link', 'speech.model.unload', SPEECH_CONSENT_ACTION_ID, 'speech.sign_in.status', 'speech.sign_in.finish',
+    'speech.read_aloud.download', 'speech.read_aloud.cancel', READ_ALOUD_REMOVE_ACTION_ID, 'speech.read_aloud.link',
+})
+
+
+def speech_confirmation(action_id: str, arguments: dict[str, Any]) -> str:
+    from agent.contracts.speech import PROVIDER_NAMES
+    if action_id in (SPEECH_REMOVE_ACTION_ID, READ_ALOUD_REMOVE_ACTION_ID):
+        return 'Confirm removing this speech model. A linked file stays where it is.'
+    reader = PROVIDER_NAMES.get(str(arguments.get('read_aloud') or ''))
+    if reader:
+        return f'Send the replies you play to {reader} to be read aloud? {reader} bills your API key.'
+    name = PROVIDER_NAMES.get(str(arguments.get('provider') or ''))
+    if name:
+        return (f'Send your dictation audio and dictionary words to {name}? Recordings leave this computer as spoken '
+                f'and cannot be masked first. {name} bills your API key.')
+    return ('Turn on transcript cleanup? Each transcript and the nearby draft go to the cleanup model. '
+            'A cloud model receives them with personal details masked.')
+
+
 SETTINGS_RUNTIME_ACTION_IDS = frozenset({
+    *SPEECH_ACTION_IDS,
     WEB_SEARCH_SET_ACTION_ID,
     CONTEXT_WINDOW_SET_ACTION_ID,
     DICTATION_SETTINGS_ACTION_ID,
@@ -179,6 +214,9 @@ SETTINGS_RUNTIME_ACTION_IDS = frozenset({
 })
 
 CONFIRMED_SETTINGS_RUNTIME_ACTION_IDS = frozenset({
+    SPEECH_CONSENT_ACTION_ID,
+    SPEECH_REMOVE_ACTION_ID,
+    READ_ALOUD_REMOVE_ACTION_ID,
     WEB_SEARCH_SET_ACTION_ID,
     DICTATION_DELETE_ACTION_ID,
     MEMORY_SETTINGS_UPDATE_ACTION_ID,
@@ -242,12 +280,14 @@ _DEVICE_SETTING_KEYS = frozenset({
     "dock_position",
     "number_shortcuts",
     "follow_up_mode",
+    "suggest_next_prompt",
     "dock_locked",
     "preview_rail_position",
     "preview_rail_visibility",
     "computer_use_preview",
     "personalization",
     'profile',
+    'general',
 })
 _PERSONALIZATION_TEXT_KEYS = frozenset({"custom", "nickname", "occupation", "about"})
 _PERSONALIZATION_TOGGLE_KEYS = frozenset({
@@ -287,7 +327,9 @@ class SettingsRuntimeActionService:
         provider_selection_resumer: Callable[[str, AppActionContext], dict[str, Any]] | None = None,
         dictation_store_provider: Callable[[], Any] | None = None,
         config_writer: Callable[[str, str], None] | None = None,
+        speech_service_provider: Callable[[], Any] | None = None,
     ) -> None:
+        self._speech_service_provider = speech_service_provider
         self._memory_store_provider = memory_store_provider
         self._memory_creator = memory_creator
         self._provider_registry_provider = provider_registry_provider
@@ -328,7 +370,17 @@ class SettingsRuntimeActionService:
             store=self._dictation_store_provider()
             try:
                 if action_id==DICTATION_SETTINGS_ACTION_ID:
-                    settings=store.update_preferences(arguments.get('patch') or {})
+                    patch=arguments.get('patch') or {}
+                    speech=self._speech_service_provider() if self._speech_service_provider else None
+                    if speech is not None and isinstance(patch,dict):
+                        from agent.voice.speech_models import SpeechError
+                        try:
+                            speech.check_patch(patch)
+                        except SpeechError as exc:
+                            raise SettingsRuntimeActionError('SPEECH_CONFIRMATION_REQUIRED',str(exc)) from exc
+                    settings=store.update_preferences(patch)
+                    if speech is not None:
+                        speech.preferences_changed(settings)
                     return {'changed':True,'dictation_settings':settings.model_dump(),'_target_kind':'dictation_settings',
                         '_target_id':'local','_message':'Dictation settings saved.'}
                 self._require_confirmation(confirmed)
@@ -343,6 +395,8 @@ class SettingsRuntimeActionService:
                     # Pydantic's full string includes private dictionary inputs.
                     message=exc.errors(include_input=False)[0]['msg'].removeprefix('Value error, ')
                 raise SettingsRuntimeActionError('INVALID_ACTION_ARGUMENTS',message) from exc
+        if action_id in SPEECH_ACTION_IDS:
+            return self._speech_action(action_id, arguments, confirmed)
         if action_id == DEFAULT_MODEL_SET_ACTION_ID:
             return self._set_default_model(arguments)
         if action_id == DEVICE_SETTINGS_UPDATE_ACTION_ID:
@@ -517,7 +571,13 @@ class SettingsRuntimeActionService:
             normalized['appearance'] = {**appearance_patch, 'light_theme': selected, 'dark_theme': selected}
         next_values = dict(current)
         for key, value in normalized.items():
-            if key in {"personalization", 'profile', 'streaming', 'appearance'}:
+            if key == 'general':
+                next_values[key] = {
+                    **DeviceGeneralSettings().model_dump(),
+                    **dict(current.get(key) or {}),
+                    **value,
+                }
+            elif key in {"personalization", 'profile', 'streaming', 'appearance'}:
                 next_values[key] = {**dict(current.get(key) or {}), **value}
             else:
                 next_values[key] = value
@@ -528,7 +588,7 @@ class SettingsRuntimeActionService:
         changed_values = {
             key: next_values[key]
             for key in normalized
-            if key != "personalization" and current.get(key) != next_values[key]
+            if key not in {"personalization", "general"} and current.get(key) != next_values[key]
         }
         if next_values.get('previous_background') != current.get('previous_background'):
             changed_values['previous_background'] = next_values['previous_background']
@@ -540,6 +600,21 @@ class SettingsRuntimeActionService:
             }
             if changed_personalization:
                 changed_values["personalization"] = changed_personalization
+        if "general" in normalized:
+            previous_general = {
+                **DeviceGeneralSettings().model_dump(),
+                **dict(current.get("general") or {}),
+            }
+            changed_general = {
+                key: value
+                for key, value in normalized["general"].items()
+                if previous_general.get(key) != value
+            }
+            if changed_general:
+                changed_values["general"] = changed_general
+        if "general" in normalized and "telemetry_level" in normalized["general"]:
+            from agent.telemetry.product import set_level
+            set_level(str((next_values.get("general") or {}).get("telemetry_level") or "off"))
         return {
             "changed": changed,
             "device_settings_patch": {
@@ -564,6 +639,27 @@ class SettingsRuntimeActionService:
                     normalized[key] = DeviceAppearanceSettings.model_validate(value).model_dump(exclude_unset=True)
                 except ValueError as exc:
                     raise SettingsRuntimeActionError('INVALID_ACTION_ARGUMENTS', 'Choose a registered app theme and background visibility between 0 and 1.') from exc
+            elif key == 'general':
+                try:
+                    if not isinstance(value, dict) or not value:
+                        raise ValueError('Expected general preferences.')
+                    parsed = DeviceGeneralSettings.model_validate(value).model_dump(exclude_unset=True)
+                    if 'nav_entries' in parsed:
+                        unknown_entries = [entry for entry in parsed['nav_entries'] if entry not in GENERAL_NAV_ENTRIES]
+                        if unknown_entries:
+                            raise ValueError('Unknown navigation entry.')
+                        parsed['nav_entries'] = [entry for entry in GENERAL_NAV_ENTRIES if entry in parsed['nav_entries']]
+                    if 'language' in parsed:
+                        language = str(parsed['language'] or '').strip()
+                        if language != 'system' and not re.fullmatch(r'[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?', language):
+                            raise ValueError('Unsupported language.')
+                        parsed['language'] = language
+                    normalized[key] = parsed
+                except ValueError as exc:
+                    raise SettingsRuntimeActionError(
+                        'INVALID_ACTION_ARGUMENTS',
+                        'Choose supported General settings for notifications, sidebar, confirmations and display.',
+                    ) from exc
             elif key == 'streaming':
                 try:
                     if not isinstance(value,dict) or not value:
@@ -571,7 +667,7 @@ class SettingsRuntimeActionService:
                     normalized[key] = DeviceStreamingSettings.model_validate(value).model_dump(exclude_unset=True)
                 except ValueError as exc:
                     raise SettingsRuntimeActionError('INVALID_ACTION_ARGUMENTS','Choose a supported streaming style, loading animation, citation mode and speed.') from exc
-            elif key in {"dock_locked", "computer_use_preview"}:
+            elif key in {"dock_locked", "computer_use_preview", "suggest_next_prompt"}:
                 if not isinstance(value, bool):
                     raise SettingsRuntimeActionError("INVALID_ACTION_ARGUMENTS", f"{key} must be true or false")
                 normalized[key] = value
@@ -1022,6 +1118,69 @@ class SettingsRuntimeActionService:
             raise SettingsRuntimeActionError("INVALID_ACTION_ARGUMENTS", "memory_id must be positive")
         return memory_id
 
+    def _speech_action(self, action_id: str, arguments: dict[str, Any], confirmed: bool) -> dict[str, Any]:
+        if self._speech_service_provider is None:
+            raise SettingsRuntimeActionError('SPEECH_UNAVAILABLE', 'Voice settings are unavailable.', unavailable=True)
+        from agent.contracts import speech as contract
+        from agent.voice.speech_models import SpeechError
+        service = self._speech_service_provider()
+        done = lambda message, target='local', **extra: {'changed': True, **extra, '_target_kind': 'speech',
+                                                         '_target_id': target, '_message': message}
+        try:
+            if action_id == SPEECH_CONSENT_ACTION_ID:
+                command = contract.ConsentCommand.model_validate(arguments)
+                if command.provider or command.read_aloud or command.cleanup is not False:
+                    self._require_confirmation(confirmed)
+                settings = (service.consent(command.provider, command.cleanup, command.read_aloud) if command.read_aloud
+                            else service.consent(command.provider, command.cleanup))
+                return done('Voice settings saved.', dictation_settings=settings.model_dump())
+            if action_id == 'speech.sign_in.status':
+                return {**done('Sign-in status.', status=service.cloud.sign_in_status(str(arguments.get('state') or ''))), 'changed': False}
+            if action_id == 'speech.sign_in.finish':
+                command = contract.SignInCommand.model_validate(arguments)
+                service.cloud.finish_sign_in(command.state, command.code, self._credential_writer)
+                return done('OpenRouter is connected.', 'openrouter', status='signed-in')
+            if action_id.startswith('speech.read_aloud.'):
+                reader = service.read_aloud
+                if action_id == 'speech.read_aloud.link':
+                    reader.link(contract.LinkCommand.model_validate(arguments).path)
+                    return done('Existing read-aloud model added.')
+                if action_id == 'speech.read_aloud.download':
+                    command = contract.DownloadCommand.model_validate(arguments)
+                    reader.download(command.model_id, command.select)
+                    return done('Read-aloud model download started.', command.model_id)
+                model_id = contract.ModelCommand.model_validate(arguments).model_id
+                if action_id == READ_ALOUD_REMOVE_ACTION_ID:
+                    self._require_confirmation(confirmed)
+                    reader.remove(model_id)
+                    return done('Read-aloud model removed.', model_id)
+                reader.cancel(model_id)
+                return done('Read-aloud model download cancelled.', model_id)
+            if action_id == 'speech.model.unload':
+                service.unload()
+                return done('Speech model unloaded.')
+            if action_id == 'speech.model.link':
+                service.link(contract.LinkCommand.model_validate(arguments).path)
+                return done('Existing speech model added.')
+            if action_id == 'speech.model.download':
+                command = contract.DownloadCommand.model_validate(arguments)
+                service.download(command.model_id, command.select)
+                return done('Speech model download started.', command.model_id)
+            model_id = contract.ModelCommand.model_validate(arguments).model_id
+            if action_id == SPEECH_REMOVE_ACTION_ID:
+                self._require_confirmation(confirmed)
+                service.remove(model_id)
+                return done('Speech model removed.', model_id)
+            if action_id == 'speech.model.cancel':
+                service.cancel(model_id)
+                return done('Speech model download cancelled.', model_id)
+            service.select(model_id)
+            return done('Speech model selected.', model_id)
+        except SpeechError as exc:
+            raise SettingsRuntimeActionError('SPEECH_ACTION_FAILED', str(exc)) from exc
+        except ValidationError as exc:
+            raise SettingsRuntimeActionError('INVALID_ACTION_ARGUMENTS', 'Choose a valid voice setting.') from exc
+
     def _configure_provider_credential(
         self,
         arguments: dict[str, Any],
@@ -1071,7 +1230,8 @@ class SettingsRuntimeActionService:
                 "The provider credential could not be saved.",
             ) from exc
         selection = {}
-        if provider in {'openai', 'openrouter'}:
+        keep_model = arguments.get('keep_chat_model') is True
+        if provider in {'openai', 'openrouter'} and not keep_model:
             registry = self._provider_registry_provider()
             if callable(getattr(registry, 'select_picker_provider', None)):
                 try:
@@ -1084,7 +1244,7 @@ class SettingsRuntimeActionService:
                 except (ValueError, OSError, RuntimeError):
                     pass
         resumed = {}
-        if self._provider_selection_resumer:
+        if self._provider_selection_resumer and not keep_model:
             try:
                 resumed = self._provider_selection_resumer(provider, context)
             except (RuntimeError, ValueError, OSError):
@@ -1319,6 +1479,7 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
     device_properties = {
         'appearance': DeviceAppearanceSettings.model_json_schema(),
         'streaming': DeviceStreamingSettings.model_json_schema(),
+        'general': DeviceGeneralSettings.model_json_schema(),
         'background':{'type':'string','enum':[*BACKGROUND_IDS,'next','previous'],
             'description':'Background id. next picks another one; previous restores the last one. Labels: '
                 + '; '.join(f'{key} = {label}: {description}' for key, (label, description) in BACKGROUND_CATALOG.items())},
@@ -1330,6 +1491,8 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
         'number_shortcuts':{'type':'string','enum':['tabs','chats']},
         'follow_up_mode':{'type':'string','enum':['queue','steer'],
             'description':'What a message sent while a reply runs does: steer adds it to the running reply without interrupting it; queue sends it after the reply ends.'},
+        'suggest_next_prompt':{'type':'boolean',
+            'description':'After a turn, predict the next message and show it in the empty composer. Each prediction is one extra request to the text generation model.'},
         'dock_locked':{'type':'boolean'}, 'computer_use_preview':{'type':'boolean'},
         'personalization':personalization_schema,
         'profile':{'type':'object','additionalProperties':False,'minProperties':1,'properties':{'displayName':{'type':'string','minLength':1,'maxLength':120},'username':{'type':'string','maxLength':120},'email':{'type':'string','maxLength':254},'website':{'type':'string','maxLength':2048},'accountId':{'type':'string','maxLength':200}}},
@@ -1351,15 +1514,45 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
             'settings-context-window'),
         (WEB_SEARCH_SET_ACTION_ID, 'Choose web search provider', 'Use this provider exclusively for public web searches, or choose automatic fallback. No credentials are changed.', 'process', 'none',
             {'provider': {'type': 'string', 'enum': ['auto', 'serpapi', 'exa', 'tavily', 'brave', 'ddgs']}}, 'settings-web-search'),
-        (DICTATION_SETTINGS_ACTION_ID,'Update dictation settings','Set the local dictation language and whether completed transcripts are saved.','device','none',
-            {'patch':{'type':'object','additionalProperties':False,'minProperties':1,'properties':{'language':{'type':'string'},'save_history':{'type':'boolean'},'dictionary':{'type':'array','items':{'type':'string'},'maxItems':100},'hold_shortcut':{'type':'string'},'toggle_shortcut':{'type':'string'}}}},'settings-dictation'),
+        (DICTATION_SETTINGS_ACTION_ID,'Update dictation settings','Set dictation language, recognition, hardware, unload timing, dictionary, shortcuts and whether completed transcripts are saved.','device','none',
+            {'patch':{'type':'object','additionalProperties':False,'minProperties':1,'properties':{'language':{'type':'string'},'save_history':{'type':'boolean'},'dictionary':{'type':'array','items':{'type':'string'},'maxItems':100},'hold_shortcut':{'type':'string'},'toggle_shortcut':{'type':'string'},
+                'provider':{'type':'string','enum':['off','local','openai','xai','openrouter','elevenlabs']},
+                'cloud_model':{'type':'string'},'acceleration':{'type':'string'},
+                'unload_timeout':{'type':'string','enum':['never','immediately','min_2','min_5','min_10','min_15','hour_1']},
+                'shortcut_mode':{'type':'string','enum':['auto','hold','toggle']},
+                **{key:{'type':'boolean'} for key in ('translate_to_english','silence_filtering','remove_filler_words','streaming','cleanup_enabled','read_aloud_skip_code')},
+                'read_aloud_provider':{'type':'string','enum':['off','system','local','xai','openrouter','elevenlabs']},
+                'read_aloud_model':{'type':'string'},'read_aloud_voice':{'type':'string'},
+                'read_aloud_speed':{'type':'number','minimum':0.7,'maximum':1.5},
+                'microphones':{'type':'array','maxItems':32,'items':{'type':'object'}},
+                'dictionary_aliases':{'type':'object'},'shared_dictionary':{'type':'array','maxItems':100,'items':{'type':'object'}},
+                'cleanup_mode':{'type':'string','enum':['default','custom']},
+                **{key:{'type':'string'} for key in ('cleanup_instructions','cleanup_model','correction_cue')}}}},'settings-dictation'),
+        ('speech.model.download','Download speech model','Download a catalog speech model to this computer. select uses it once it is ready.','device','none',
+            {'model_id':{'type':'string'},'select':{'type':'boolean'}},'settings-dictation'),
+        ('speech.model.select','Use speech model','Transcribe dictation with this installed speech model.','device','none',{'model_id':{'type':'string'}},'settings-dictation'),
+        ('speech.model.cancel','Cancel speech model download','Stop a speech model download.','device','none',{'model_id':{'type':'string'}},'settings-dictation'),
+        (SPEECH_REMOVE_ACTION_ID,'Remove speech model','Delete a downloaded speech model, or stop using a linked one.','device','operation_bound',{'model_id':{'type':'string'}},'settings-dictation'),
+        ('speech.model.link','Use an existing speech model file','Link catalog speech models already on this computer from a file or folder.','device','none',{'path':{'type':'string'}},'settings-dictation'),
+        ('speech.model.unload','Unload speech model','Free the memory the loaded speech model uses.','device','none',{},'settings-dictation'),
+        ('speech.read_aloud.download','Download read-aloud model','Download a local read-aloud model to this computer. select uses it once it is ready.','device','none',
+            {'model_id':{'type':'string'},'select':{'type':'boolean'}},'settings-dictation'),
+        ('speech.read_aloud.cancel','Cancel read-aloud model download','Stop a read-aloud model download.','device','none',{'model_id':{'type':'string'}},'settings-dictation'),
+        (READ_ALOUD_REMOVE_ACTION_ID,'Remove read-aloud model','Delete a downloaded read-aloud model, or stop using a linked one.','device','operation_bound',{'model_id':{'type':'string'}},'settings-dictation'),
+        ('speech.read_aloud.link','Use an existing read-aloud model file','Link read-aloud models already on this computer from a file or folder.','device','none',{'path':{'type':'string'}},'settings-dictation'),
+        (SPEECH_CONSENT_ACTION_ID,'Allow cloud transcription, read aloud or cleanup','Send dictation audio or replies to read aloud to a cloud provider, or turn transcript cleanup on or off.','device','operation_bound',
+            {'provider':{'type':'string','enum':['openai','xai','openrouter','elevenlabs']},'cleanup':{'type':'boolean'},
+             'read_aloud':{'type':'string','enum':['xai','openrouter','elevenlabs']}},'settings-dictation'),
+        ('speech.sign_in.status','Check OpenRouter sign-in','Report whether an OpenRouter sign-in has finished.','device','none',{'state':{'type':'string'}},'settings-dictation'),
+        ('speech.sign_in.finish','Finish OpenRouter sign-in','Finish an OpenRouter sign-in started in Voice settings.','device','none',
+            {'state':{'type':'string'},'code':{'type':'string','writeOnly':True}},'settings-dictation'),
         (DICTATION_DELETE_ACTION_ID,'Delete dictation history','Permanently delete one saved dictation, or explicitly clear all saved dictations. This does not delete sent chat messages.','device','operation_bound',
             {'entry_id':{'type':'string','pattern':'^[a-f0-9]{32}$'},'all':{'type':'boolean'}},'settings-dictation'),
         (DEVICE_SETTINGS_INSPECT_ACTION_ID, 'Inspect device settings', 'Read current device settings, profile, personalization and previous background.', 'device', 'none', {}, 'settings-device'),
         (
             DEVICE_SETTINGS_UPDATE_ACTION_ID,
             "Update device settings",
-            "Update device-local appearance, profile, personalization, or preview controls. Use background='next' to choose another background.",
+            "Update device-local appearance, profile, personalization, General, or preview controls. Use background='next' to choose another background.",
             "device",
             "none",
             {
@@ -1371,6 +1564,7 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
                 "dock_position": {"type": "string"},
                 "number_shortcuts": {"type":"string", "enum":["tabs","chats"]},
                 "follow_up_mode": device_properties['follow_up_mode'],
+                "suggest_next_prompt": device_properties['suggest_next_prompt'],
                 "dock_locked": {"type": "boolean"},
                 "preview_rail_position": device_properties['preview_rail_position'],
                 "preview_rail_visibility": device_properties['preview_rail_visibility'],
@@ -1378,6 +1572,7 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
                 "personalization": personalization_schema,
                 'profile': device_properties['profile'],
                 'streaming': device_properties['streaming'],
+                'general': device_properties['general'],
             },
             "settings-device",
         ),
@@ -1556,6 +1751,7 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
                 "secret": {"type": "string", "writeOnly": True},
                 "api_key": {"type": "string", "writeOnly": True},
                 "clear": {"type": "boolean"},
+                "keep_chat_model": {"type": "boolean"},
             },
             "settings-provider-credentials",
         ),
@@ -1668,7 +1864,7 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
             title=title,
             description=description,
             scope=scope,
-            access_class=CapabilityAccess.READ.value if action_id in {DEVICE_SETTINGS_INSPECT_ACTION_ID, MEMORY_CLEANUP_PREVIEW_ACTION_ID} else CapabilityAccess.WRITE.value,
+            access_class=CapabilityAccess.READ.value if action_id in {DEVICE_SETTINGS_INSPECT_ACTION_ID, MEMORY_CLEANUP_PREVIEW_ACTION_ID, 'speech.sign_in.status'} else CapabilityAccess.WRITE.value,
             confirmation_rule=confirmation,
             executor_location="server_and_client" if action_id == PROVIDER_CREDENTIAL_CONFIGURE_ACTION_ID else "server",
             supports_undo=False,

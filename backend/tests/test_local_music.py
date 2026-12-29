@@ -306,6 +306,25 @@ def test_cancel_during_acquisition_does_not_register_audio(library):
     assert not library.snapshot().collections[0].entries[0].available
 
 
+def test_cancel_downloads_action_stops_all_jobs_and_reports_audio_folder(tmp_path,library):
+    entries=playlist(library)
+    job_ids=library.enqueue([entry.id for entry in entries])['job_ids']
+    running=Event()
+    with library.db() as db:db.execute("UPDATE jobs SET status='running' WHERE id=?",(job_ids[0],))
+    library._cancels[job_ids[0]]=running
+    plugins=PluginRegistry(Path(__file__).parents[2]/'plugins',state_path=tmp_path/'plugins.json')
+    runtime=AppActionRuntime(plugin_registry=plugins)
+    runtime.register_plugin_contribution(local_music_contribution(lambda:library))
+    receipt=runtime.dispatch(AppActionRequest(action_id='local_music.cancel_downloads',arguments={}),AppActionContext(source='ui'))
+    assert receipt.status=='applied',receipt.message
+    assert receipt.result['cancelled']==len(job_ids)
+    assert running.is_set()
+    snapshot=library.snapshot()
+    assert snapshot.storage_path==str(library.assets.resolve())
+    assert {job.status for job in snapshot.jobs}=={'cancelled'}
+    assert library.cancel_downloads()['changed'] is False
+
+
 def test_failure_is_visible_and_retry_uses_same_entry(library):
     entry=playlist(library)[0];job=library.enqueue([entry.id])['job_ids'][0]
     library.sources.fail=True;library.process_next()
