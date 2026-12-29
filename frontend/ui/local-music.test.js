@@ -22,9 +22,10 @@ function Harness({view='playlist'}){
 }
 beforeEach(()=>{
   globalThis.IS_REACT_ACT_ENVIRONMENT=true;
-  state={collections:[{id:'playlist',name:'Road Trip',completeness:'unknown',note:'Public snapshot',entries:[{id:'missing',title:'Song without audio',artist:'Artist',provider:'spotify',source_url:'https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA',available:false},{id:'ready',title:'Owned song',artist:'Artist',provider:'local',available:true}]}],jobs:[],player:{revision:0,queue:[],observed:{}},downloader_available:true,mp3_available:true};
+  state={storage_path:'C:/Vellum/data/music/audio',collections:[{id:'playlist',name:'Road Trip',completeness:'unknown',note:'Public snapshot',entries:[{id:'missing',title:'Song without audio',artist:'Artist',provider:'spotify',source_url:'https://open.spotify.com/track/AAAAAAAAAAAAAAAAAAAAAA',available:false},{id:'ready',title:'Owned song',artist:'Artist',provider:'local',available:true}]}],jobs:[],player:{revision:0,queue:[],observed:{}},downloader_available:true,mp3_available:true};
   api={library:vi.fn(async()=>state),action:vi.fn(async()=>({status:'applied',message:'Updated',result:{collection_id:'playlist'}})),upload:vi.fn(async()=>({status:'applied',message:'Audio added'})),exportUrl:id=>'http://127.0.0.1/export/'+id};
-  window.VellumApi={localMusic:api,appActions:{catalog:vi.fn(async()=>({actions:['file','playlist','playback','download','job','remove','refresh'].map(name=>({id:'local_music.'+name}))}))}};
+  vi.spyOn(window,'confirm').mockReturnValue(true);
+  window.VellumApi={localMusic:api,appActions:{catalog:vi.fn(async()=>({actions:['file','playlist','playback','download','job','cancel_downloads','remove','refresh'].map(name=>({id:'local_music.'+name}))}))}};
   window.VellumLocalMusicPlayback={start:vi.fn(()=>({wake:vi.fn()})),subscribe:vi.fn(()=>()=>{})};
   new Function('React',compiled)(React);host=document.createElement('div');document.body.append(host);root=createRoot(host);
 });
@@ -51,6 +52,7 @@ test('downloads show measured progress and stay staged until explicit import',as
   ]}];
   state.jobs=[{id:'job',entry_id:'song',status:'running',stage:'downloading',progress:42}];
   await render('import');
+  expect(host.textContent).toContain(state.storage_path);
   expect(host.textContent).toContain('Road Trip');
   expect(host.textContent).toContain('Downloading 42%');
   expect(host.querySelector('progress').value).toBe(42);
@@ -65,6 +67,15 @@ test('downloads show measured progress and stay staged until explicit import',as
   expect(button('Import playlist').disabled).toBe(false);
   await act(async()=>button('Import playlist').click());
   expect(api.action).toHaveBeenCalledWith('playlist',{pending_import_id:'draft'});
+});
+test('shows the audio folder while adding and stops all active downloads',async()=>{
+  await render('add');
+  expect(host.textContent).toContain(state.storage_path);
+  state.jobs=[{id:'one',entry_id:'missing',status:'running',stage:'downloading'},{id:'two',entry_id:'ready',status:'queued'}];
+  await render('import');
+  expect(button('Stop all downloads')).toBeTruthy();
+  await act(async()=>button('Stop all downloads').click());
+  expect(api.action).toHaveBeenCalledWith('cancel_downloads',{});
 });
 test.each([
   'https://open.spotify.com/playlist/AAAAAAAAAAAAAAAAAAAAAA',
@@ -96,12 +107,11 @@ test('failed action shows its receipt without claiming success',async()=>{
   expect(host.querySelector('[role=alert]').textContent).toBe('Source unavailable');expect(host.textContent).not.toContain('Updated');
 });
 
-test('songs and playlists have removal controls through the registered action',async()=>{
+test('playlist deletion is visible and confirms before using the registered remove action',async()=>{
   await render();
-  await act(async()=>host.querySelector('[aria-label="Remove Owned song from playlist"]').click());
-  expect(api.action).toHaveBeenLastCalledWith('remove',{entry_id:'ready'});
-  await act(async()=>host.querySelector('summary').click());
-  await act(async()=>button('Remove playlist').click());
+  expect(button('Delete playlist')).toBeTruthy();
+  await act(async()=>button('Delete playlist').click());
+  expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Delete "Road Trip" from Local Music?'));
   expect(api.action).toHaveBeenLastCalledWith('remove',{collection_id:'playlist'});
 });
 
@@ -110,7 +120,7 @@ test('staged downloads can be removed while their jobs are running',async()=>{
   state.jobs=[{id:'job',entry_id:'downloading',status:'running',stage:'downloading'}];
   await render('import');
   await act(async()=>host.querySelector('summary').click());
-  await act(async()=>button('Remove playlist').click());
+  await act(async()=>button('Delete playlist').click());
   expect(api.action).toHaveBeenLastCalledWith('remove',{collection_id:'draft'});
 });
 

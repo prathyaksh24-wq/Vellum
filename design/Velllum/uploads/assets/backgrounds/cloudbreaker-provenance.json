@@ -1,0 +1,21 @@
+{
+  "project": "Cloudbreaker",
+  "source": "https://github.com/Haaris-7/Cloudbreaker",
+  "sourceCommit": "bdb888136173f90d7084ef5f7fcf15a57aea96a9",
+  "license": "MIT",
+  "copyright": "Copyright (c) 2026 Haaris-7",
+  "image": {
+    "upstreamPath": "themes/cloudbreaker-evening.png",
+    "bundledPath": "assets/backgrounds/cloudbreaker-evening.png",
+    "sha256": "800879d76b75dbcb2be409bf992856d43df8b9655910a4c2eee5869e809d3231"
+  },
+  "palette": {
+    "accent": "#4e707f",
+    "accent2": "#7896a3",
+    "surface": "#0c0e0f",
+    "canvas": "#000000",
+    "foreground": "#f5f5f5",
+    "muted": "#cbd0d2",
+    "faint": "#b1b6b8"
+  }
+}

@@ -34,6 +34,7 @@
     preview_rail_visibility: "visible",
     number_shortcuts: "tabs",
     follow_up_mode: "steer",
+    suggest_next_prompt: false,
     computer_use_preview: false,
     general: {
       notification_mode: "off",

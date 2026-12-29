@@ -6,6 +6,8 @@ from typing import Literal
 import re
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from agent.contracts.speech import (CLOUD_PROVIDERS, DEFAULT_CLEANUP_PROMPT, DEFAULT_OPENROUTER_MODEL, DictionaryEntry,
+    MicrophoneEntry, ReadAloudProvider, ShortcutMode, SpeechProvider, UnloadTimeout, is_cloud_model, spelling_key)
 from agent.voice.dictation_models import LANGUAGE_CODES, validate_language
 
 
@@ -57,11 +59,21 @@ class DictationTranscript(BaseModel):
     language: str | None = None
     duration_seconds: float
     model: str = "openai/whisper-large-v3-turbo"
-    local: Literal[True] = True
+    local: bool = True
     device: str
     requested_language: str = "auto"
     history_id: str | None = None
     history_error: str | None = None
+
+
+class DictationPartial(BaseModel):
+    """A provisional reading of audio still being recorded. Never saved."""
+
+    status: Literal["ready", "busy", "failed"]
+    text: str = ""
+    language: str | None = None
+    requested_language: str = "auto"
+    local: Literal[True] = True
 
 
 class DictationPreferences(BaseModel):
@@ -71,6 +83,74 @@ class DictationPreferences(BaseModel):
     dictionary: list[str] = Field(default_factory=list,max_length=100)
     hold_shortcut: str = Field(default='',max_length=50)
     toggle_shortcut: str = Field(default='Ctrl+Shift+D',max_length=50)
+    provider: SpeechProvider = 'local'
+    model_id: str = Field(default='',max_length=160)
+    cloud_model: str = DEFAULT_OPENROUTER_MODEL
+    translate_to_english: bool = Field(default=False,strict=True)
+    silence_filtering: bool = Field(default=True,strict=True)
+    remove_filler_words: bool = Field(default=True,strict=True)
+    streaming: bool = Field(default=True,strict=True)
+    acceleration: str = Field(default='auto',max_length=500,pattern=r'^(auto|cpu|gpu:.+)$')
+    unload_timeout: UnloadTimeout = 'min_15'
+    shortcut_mode: ShortcutMode = 'auto'
+    microphones: list[MicrophoneEntry] = Field(default_factory=list,max_length=32)
+    dictionary_aliases: dict[str,list[str]] = Field(default_factory=dict)
+    shared_dictionary: list[DictionaryEntry] = Field(default_factory=list,max_length=100)
+    cleanup_enabled: bool = Field(default=False,strict=True)
+    cleanup_mode: Literal['default','custom'] = 'default'
+    cleanup_instructions: str = Field(default='',max_length=10_000)
+    cleanup_model: str = Field(default='',max_length=200)
+    correction_cue: str = Field(default='',max_length=50)
+    read_aloud_provider: ReadAloudProvider = 'off'
+    read_aloud_model: str = Field(default='',max_length=160)
+    read_aloud_voice: str = Field(default='',max_length=300)
+    read_aloud_speed: float = Field(default=1.0,ge=0.7,le=1.5)
+    read_aloud_skip_code: bool = Field(default=True,strict=True)
+
+    @field_validator('cloud_model')
+    @classmethod
+    def cloud_model_id(cls,value):
+        if not is_cloud_model(value):
+            raise ValueError('Choose an OpenRouter transcription model.')
+        return value
+
+    @field_validator('correction_cue')
+    @classmethod
+    def cue(cls,value):
+        return ' '.join(value.split())
+
+    @field_validator('shared_dictionary')
+    @classmethod
+    def unique_shared(cls,value):
+        keys=[spelling_key(item) for entry in value for item in (entry.term,*entry.aliases)]
+        if len(keys)!=len(set(keys)):
+            raise ValueError('Dictionary terms and aliases must be unique.')
+        return value
+
+    @model_validator(mode='after')
+    def aliases_follow_terms(self):
+        terms={spelling_key(term):term for term in self.dictionary}
+        seen=set(terms)
+        kept={}
+        for term,aliases in self.dictionary_aliases.items():
+            owner=terms.get(spelling_key(term))
+            if owner is None or not aliases:
+                continue  # the term was removed
+            if len(aliases)>8:
+                raise ValueError('A dictionary word can have up to 8 aliases.')
+            clean=[' '.join(alias.split()) for alias in aliases]
+            for alias in clean:
+                key=spelling_key(alias)
+                if not alias or len(alias)>50 or key in seen:
+                    raise ValueError('Dictionary aliases must be unique and up to 50 characters.')
+                seen.add(key)
+            kept[owner]=clean
+        self.dictionary_aliases=kept
+        return self
+
+    @property
+    def cloud(self) -> bool:
+        return self.provider in CLOUD_PROVIDERS
 
     @field_validator('dictionary')
     @classmethod
@@ -115,6 +195,7 @@ class DictationPreferences(BaseModel):
 class DictationPreferencesView(BaseModel):
     settings: DictationPreferences
     available_languages: list[str] = Field(default_factory=lambda:list(LANGUAGE_CODES))
+    default_cleanup_instructions: str = DEFAULT_CLEANUP_PROMPT
 
 
 class DictationHistoryEntry(BaseModel):

@@ -115,4 +115,15 @@ test('web and local URL destinations remain independent and reject unsafe protoc
   expect(window.VellumApi.browser.linkDestination('http://localhost:5173/page',prefs)).toBe('default');
   expect(window.VellumApi.browser.linkDestination('http://[::1]:8000',prefs)).toBe('default');
   expect(() => window.VellumApi.browser.linkDestination('javascript:alert(1)',prefs)).toThrow();
+  expect(window.VellumApi.browser.isOwnPage('#')).toBe(true);
+  expect(window.VellumApi.browser.isOwnPage(window.location.href)).toBe(true);
+  const other=new URL(window.location.href);other.port=String((Number(other.port)||80)+1);
+  expect(window.VellumApi.browser.isOwnPage(other.href)).toBe(false);
+  expect(window.VellumApi.browser.isOwnPage('https://example.com/skills')).toBe(false);
+});
+test('a click on this Vellum page is not sent to the browser',()=>{
+  const html=readFileSync(resolve('../design/Velllum/uploads/Vellum Default Re-designed.html'),'utf8');
+  const handler=html.slice(html.indexOf('browserLinkHandler.current = event =>'),html.indexOf('browserPageHandler.current = event'));
+  expect(handler).toContain('if (API.browser.isOwnPage(link.href)) return;');
+  expect(handler.indexOf('isOwnPage')).toBeLessThan(handler.indexOf('openBrowser'));
 });

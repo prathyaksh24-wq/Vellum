@@ -1,0 +1,66 @@
+/* Dictation draws its mound inside the composer's own text field. */
+.gmv-composer {--gmv-ease:cubic-bezier(.22,1,.36,1);}
+.gmv-room {height:0; transition:height .34s var(--gmv-ease);}
+.ta-voice > .gmv-room {height:72px;}
+.gmv-host {position:absolute; inset:0; z-index:1; pointer-events:none; color:var(--txt2, #f2f0f0); animation:gmv-in .3s ease both; transition:opacity .26s ease;}
+.gmv-leaving .gmv-host {opacity:0; animation:none;}
+.gmv-host canvas {display:block;}
+.ta-wrap:has(.gmv-flying) .composer-editor-host .ProseMirror {caret-color:transparent;}
+::highlight(gmv-pending) {color:transparent;}
+::highlight(gmv-landing) {color:color-mix(in srgb, var(--txt2, #f2f0f0) 50%, transparent);}
+
+.gmv-hint {position:absolute; left:8px; top:2px; padding:6px 2px; box-sizing:border-box; color:var(--dim); white-space:nowrap; pointer-events:none; animation:gmv-in .28s ease both;}
+.gmv-sr, .gmv-composer .crow-rel > .dictation-strip .dictation-caption {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;}
+.gmv-leaving .ta-wrap > .ph-anim:not(:has(.per-character-rise-char)) {animation:gmv-in .3s ease .08s both;}
+
+/* The recording controls crossfade over the toolbar, which keeps its layout. */
+.gmv-composer .crow-rel > .dictation-strip {position:absolute; inset:0; z-index:2; min-height:0; gap:8px; padding:0 2px; animation:gmv-in .26s ease .06s both;}
+.gmv-composer .crow-rel > .dictation-strip .dictation-meter {display:none;}
+.gmv-composer .crow-rel > .dictation-strip .dictation-cancel {margin-right:auto;}
+.gmv-composer .crow-rel > .dictation-strip .dictation-time {position:static; width:auto; height:auto; min-width:0; overflow:visible; clip-path:none; font-size:12px; color:var(--dim); margin-right:4px;}
+.gmv-composer .crow-rel > .dictation-strip .dictation-done {width:32px; height:32px; margin-right:-1px;}
+.gmv-active .crow-rel > :is(.cbtn, .cspace, .model-pill, .app-chip, .search-pill, .approval-picker, .bc-composer-model, .cc-mic, .csend) {opacity:0; visibility:hidden; animation:gmv-out .16s ease both;}
+.gmv-active .crow-rel > .csend.cc-send-idle {animation-name:gmv-out-idle;}
+.gmv-leaving .crow-rel > .dictation-strip {pointer-events:none; animation:gmv-out .16s ease both;}
+.gmv-leaving .crow-rel > :is(.cbtn, .model-pill, .app-chip, .search-pill, .approval-picker, .bc-composer-model, .cc-mic, .csend) {animation:gmv-in .26s ease .08s backwards;}
+/* Only a slow final pass shows anything, and quietly. */
+.gmv-settling .crow-rel > .csend:not(.cc-send-idle, .stop-btn) {opacity:.5; cursor:default;}
+.gmv-settling .cc-mic-main {cursor:default;}
+.gmv-settling .cc-mic-main svg {animation:gmv-breathe 1.2s ease-in-out 1s infinite;}
+
+/* Genuine failures line up with the text above them. */
+.gmv-composer .cpill > .dictation-strip[data-state="error"] {flex:none; min-height:0; gap:8px; padding:0 6px 2px 10px; animation:gmv-in .24s ease both;}
+.gmv-composer .cpill > .dictation-strip[data-state="error"] .dictation-caption {font-size:13px; line-height:1.45; color:var(--txt);}
+.gmv-composer .cpill > .dictation-strip[data-state="error"] .dictation-cancel {order:2; width:24px; height:24px; background:none; color:var(--dim);}
+.gmv-composer .cpill > .dictation-strip[data-state="error"] .dictation-cancel:hover {background:var(--hover); color:var(--txt2);}
+
+/* The one-row bot composer stacks while dictating. */
+.bot-chat .composer-wrap:is(.gmv-active, .gmv-leaving) .cpill > .ta-wrap {order:-1; flex-basis:100%;}
+.bot-chat .composer-wrap.gmv-composer .cpill > .dictation-strip[data-state="error"] {order:0; flex-basis:100%; padding:2px 4px 6px 6px;}
+.bot-chat .composer-wrap .crow-rel > .dictation-strip {inset:auto 8px 8px 8px; height:32px;}
+
+/* Speech model download and cleanup notes above the microphone. */
+.speech-float {position:absolute; right:0; bottom:calc(100% + 8px); z-index:6; display:flex; align-items:center; gap:4px; width:max-content; max-width:min(24rem, 100%); min-height:32px; box-sizing:border-box; padding:3px 12px; border:1px solid var(--line2); border-radius:16px; background:var(--menu-solid, var(--bg)); box-shadow:0 6px 20px rgba(0,0,0,.22); color:var(--dim); font-size:13px; line-height:1.35; animation:gmv-in .2s ease both;}
+.speech-float[data-phase="downloading"] {padding-left:4px;}
+.speech-float:is([data-phase="cleaning"], [data-phase="error"]) {padding-right:4px;}
+.speech-float-text {display:inline-flex; align-items:center; gap:8px; min-width:0; padding:3px 0; font-variant-numeric:tabular-nums;}
+.speech-float[data-phase="error"] .speech-float-text {color:var(--txt);}
+.speech-float-x, .speech-float-act {flex:none; display:inline-flex; align-items:center; justify-content:center; height:24px; border:0; border-radius:12px; background:none; color:inherit; font:inherit; cursor:pointer;}
+.speech-float-x {width:24px; padding:0;}
+.speech-float-act {padding:0 10px; color:var(--txt2, var(--txt)); font-size:13px;}
+:is(.speech-float-x, .speech-float-act):hover {background:var(--hover); color:var(--txt2, var(--txt));}
+.speech-spinner {display:inline-block; flex:none; width:12px; height:12px; box-sizing:border-box; border:1.5px solid currentColor; border-right-color:transparent; border-radius:50%; animation:speech-spin .8s linear infinite;}
+.cc-mic-main.fetching {cursor:default;}
+.cc-mic-main .speech-spinner {width:14px; height:14px;}
+.bot-chat .composer-wrap .crow-rel > .speech-float {right:8px; bottom:48px;}
+@keyframes speech-spin {to {transform:rotate(360deg);}}
+@keyframes gmv-in {from {opacity:0;}}
+@keyframes gmv-out {from {opacity:1; visibility:visible;} to {opacity:0; visibility:hidden;}}
+@keyframes gmv-out-idle {from {opacity:.38; visibility:visible;} to {opacity:0; visibility:hidden;}}
+@keyframes gmv-breathe {50% {opacity:.35;}}
+@media (prefers-reduced-motion:reduce) {
+  .gmv-room, .gmv-host {transition:none;}
+  .speech-float {animation:none;}
+  .speech-spinner {animation-duration:2.4s;}
+  .gmv-host, .gmv-hint, .gmv-composer .dictation-strip, :is(.gmv-active, .gmv-leaving) .crow-rel > *, .gmv-leaving .ta-wrap > .ph-anim, .gmv-settling .cc-mic-main svg {animation:none !important;}
+}

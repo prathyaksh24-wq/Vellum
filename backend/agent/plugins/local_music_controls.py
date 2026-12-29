@@ -3,7 +3,7 @@ import re
 from pydantic import ValidationError
 from agent.app_actions.models import AppActionDefinition, AppActionRequest
 from agent.contracts.local_music import (MusicImportRequest, MusicDownloadRequest,
-    MusicFileImportRequest, MusicJobRequest, MusicRemoveRequest, MusicRefreshRequest,
+    MusicFileImportRequest, MusicJobRequest, MusicCancelDownloadsRequest, MusicRemoveRequest, MusicRefreshRequest,
     LocalPlaybackRequest, MusicPlaylistListRequest, LocalNowPlayingRequest)
 from agent.music_library import get_music_library, MusicLibraryError
 from agent.plugins.contributions import PluginActionContribution, PluginContribution, PluginContributionActionError
@@ -19,6 +19,7 @@ def local_music_contribution(library_provider=get_music_library):
             if action == 'download':
                 return library.enqueue(request.entry_ids, request.source_url, collection_id=request.collection_id)
             if action == 'job': return library.manage_job(request.job_id,request.operation)
+            if action == 'cancel_downloads': return library.cancel_downloads()
             if action == 'remove': return library.remove(request.collection_id,request.entry_id)
             if action == 'refresh': return library.refresh_playlist(request.collection_id)
             if action == 'list_playlists': return library.list_playlists()
@@ -36,6 +37,7 @@ def local_music_contribution(library_provider=get_music_library):
         ('file',MusicFileImportRequest,'Import audio file','Copy a user-selected, unprotected audio file into the local library.'),
         ('download',MusicDownloadRequest,'Download recordings','Queue missing MP3s for a local playlist or acquire an explicitly selected recording.'),
         ('job',MusicJobRequest,'Manage music download','Cancel or retry an individual local music acquisition.'),
+        ('cancel_downloads',MusicCancelDownloadsRequest,'Stop all music downloads','Cancel every queued or running Local Music download.'),
         ('remove',MusicRemoveRequest,'Remove local music','Remove a playlist or song from the local library and cancel its downloads.'),
         ('refresh',MusicRefreshRequest,'Refresh playlist songs','Read the linked playlist again and add newly exposed songs while retaining downloaded audio.'),
         ('list_playlists',MusicPlaylistListRequest,'List Local Music playlists','Read the names and song counts of saved local playlists.'),

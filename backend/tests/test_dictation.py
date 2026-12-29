@@ -278,3 +278,47 @@ def test_saved_dictionary_reaches_the_same_transcription_worker_without_a_prompt
     history_store.update_preferences({'language':'kn','dictionary':['Vellum','ಕನ್ನಡ']})
     result=client.post('/api/voice/dictation/transcribe',files={'audio':('a.wav',wav(),'audio/wav')})
     assert result.status_code==200 and seen==[('kn',['Vellum','ಕನ್ನಡ'])]
+
+
+def test_live_preview_uses_preferences_and_never_saves_history(client,monkeypatch,history_store):
+    from agent.contracts.voice import DictationPartial
+    seen=[]
+    class LiveSession(Session):
+        async def transcribe_partial(self,audio,*,language=None,dictionary=None):
+            seen.append((language,dictionary))
+            return DictationPartial(status='ready',text='Live words',language=language)
+    monkeypatch.setattr(api,'get_dictation_session',lambda:LiveSession())
+    history_store.update_preferences({'language':'kn','dictionary':['Vellum']})
+    post=lambda audio,**data:client.post('/api/voice/dictation/partial',data=data,files={'audio':('a.wav',audio,'audio/wav')})
+    assert post(wav()).json()=={'status':'ready','text':'Live words','language':'kn','requested_language':'kn','local':True}
+    assert seen==[('kn',['Vellum'])] and history_store.history().total==0
+    assert post(wav(),language='xx').status_code==422
+    assert post(b'invalid').status_code==400
+    assert post(wav(31)).status_code==413
+    assert client.get('/api/capabilities').json()['features']['voice']['endpoints']['dictation_partial']=='/api/voice/dictation/partial'
+
+
+@pytest.mark.asyncio
+async def test_previews_do_not_queue_or_reset_the_worker(monkeypatch):
+    session=WhisperDictationSession()
+    monkeypatch.setattr(session,'status',lambda:DictationStatus(enabled=True,available=True,ready=True,state='ready'))
+    gate,calls=asyncio.Event(),[]
+    async def stream(audio,**kwargs):
+        calls.append(kwargs)
+        await gate.wait()
+        yield VoiceEvent('transcript',{'text':'hi','language':'en'})
+        yield VoiceEvent('completed',{})
+    monkeypatch.setattr(session,'stream_turn',stream)
+    first=asyncio.create_task(session.transcribe_partial(wav(),language='en',dictionary=['Vellum']))
+    await asyncio.sleep(0.01)
+    assert (await session.transcribe_partial(wav())).status=='busy'
+    first.cancel()
+    await asyncio.sleep(0)
+    assert not session._partial_task.done()
+    final=asyncio.create_task(session.transcribe(wav(),duration_seconds=0.1))
+    await asyncio.sleep(0.01)
+    assert (await session.transcribe_partial(wav())).status=='busy'
+    gate.set()
+    assert (await final).text=='hi'
+    assert calls[0]['partial'] is True and calls[0]['dictionary']==['Vellum'] and 'partial' not in calls[1]
+    await session.close()

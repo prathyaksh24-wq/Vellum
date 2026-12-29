@@ -1,20 +1,86 @@
 # Local voice and dictation
 
+## Speech models and providers
+
+Dictation's models, providers and settings follow T3 Code v0.1.18 (MIT; the notice is in
+`backend/agent/voice/T3_LICENSE.txt`). `backend/agent/voice/speech.py` owns model choice,
+downloads, the loaded model and live streams. Preferences stay in the existing dictation store.
+
+- **Local models.** The catalog and benchmarks in `speech_catalog.json` and
+  `speech_recommendation.json` rank models for a language on a CPU or GPU. Downloads come from
+  pinned Hugging Face revisions, resume, are checked by SHA-256 and live in
+  `data/voice/speech/models`. Matching files already on disk can be linked in place.
+  `transcribe-cpp` runs each model in a worker process, prefers a discrete GPU and retries on
+  the CPU if the GPU fails. The default is Parakeet Unified English.
+- **Latency.** Pointing at or focusing the microphone starts loading the model. It stays loaded
+  for the chosen idle time (15 minutes by default). The composer posts 16 kHz PCM16 to
+  `/api/voice/speech/stream/{id}?offset=N` and shows the reply. The final upload to
+  `/api/voice/dictation/transcribe` carries `stream_id` and reuses that stream; without a live
+  stream the whole recording is transcribed. Models that cannot stream use the batch preview.
+- **First use.** With no model installed, the microphone downloads the suggested model for the
+  saved or system language and shows progress above it. Cancelling stops the download.
+- **Cloud providers.** OpenAI, xAI, OpenRouter and ElevenLabs transcribe after recording stops.
+  Keys are the shared provider credentials. Choosing a provider needs the confirmed
+  `speech.consent` action. Local only and Ask before sharing block cloud transcription, and
+  OpenRouter requests require zero data retention.
+- **Cleanup.** Off by default and enabled through `speech.consent`. `POST /api/voice/speech/cleanup`
+  sends the transcript and nearby draft text, never audio. Cloud cleanup models follow the same
+  privacy limits and masking. Skip or any failure keeps the original text.
+- **Actions.** `speech.model.download|select|cancel|remove|link|unload`, `speech.consent` and
+  `speech.sign_in.status|finish`. Ordinary options save through `dictation.settings.update`.
+  Capabilities are the `speech_*` keys under the voice feature.
+- **Compatibility.** Until a model is chosen, the earlier dictation routes keep using the
+  Whisper install described below. That install remains selectable in the model list.
+- **Not included.** T3 Code's neural cleanup tagger. Filler words are
+  removed with per-language word lists. Raw audio is disabled because chat has no audio attachments.
+
+## Read aloud
+
+Off by default. Once a provider is chosen in Settings › Voice, a button beside Copy on each
+completed reply plays, pauses and stops it. `backend/agent/voice/read_aloud.py` owns synthesis;
+the player and Markdown-to-speech conversion live in `api/speech.js`.
+
+- **Providers.** System voices installed on this computer, downloadable local models, xAI
+  (Grok TTS), OpenRouter and ElevenLabs. OpenAI is left out, as in T3 Code.
+- **Local models.** `read_aloud_catalog.json` pins T3 Code's models and audio.cpp runtime. The
+  first download also fetches the runtime. Files live in `data/voice/speech/read-aloud`, and
+  `read_aloud_worker.py` runs the model in its own process until it has been idle for 10 minutes.
+- **Playback.** The player splits a reply into short pieces and requests each from
+  `POST /api/voice/read-aloud/speak`, fetching the next while one plays. The request must name
+  the saved provider. Speed is applied by the engine when it can, otherwise by the player.
+- **Privacy.** A cloud provider needs the confirmed `speech.consent` action with `read_aloud`.
+  Local only and Ask before sharing block it. Text with a hard-blocked secret is refused, the
+  whole reply is screened before the first piece leaves, and local folder paths are removed.
+  OpenRouter offers only zero-retention models. System voices exclude online voices.
+- **Actions.** `speech.read_aloud.download|cancel|remove|link`. Other options are the
+  `read_aloud_*` dictation preferences. Capabilities are `read_aloud_models|prepare|speak`.
+- **Not included.** Word highlighting, the word timing model, spoken math and the player bar
+  above the composer.
+
 ## Dictation into the composer
 
 The microphone button or the configured shortcut (Ctrl+Shift+D by default) records speech for an editable text prompt.
-The level bars reflect actual microphone audio. Pause/Resume retains the recording;
-Done runs local multilingual Whisper Large v3 Turbo and appends recognized text to the current
-draft. Cancel discards the recording or cancels transcription. No message is sent
-until the normal Send action. Typing during transcription is preserved. Whisper
-does not invoke tools, select the chat model, or write conversations or memory.
-The normal text field, placeholder and attachment button remain available while
-dictating. The waveform occupies the existing bottom toolbar between small cancel,
-pause/resume and square Stop controls, without an extra divider or recorder row.
-Stop ends capture and shows a centered “Transcribing…” status in that toolbar,
-then inserts the transcript into the current draft. Recording time remains
-available on waveform hover and to assistive technology. Existing and newly typed
-text, image attachments, file drop and paste remain usable during capture.
+While you speak, the same local Whisper model previews the recording and the words
+appear in the message box after any existing draft. An animated mound of characters
+sits under the text, and new words fly from it into the field. Pause/Resume retains
+the recording; Done runs the full-quality pass on the whole recording and replaces
+the preview in place. Cancel discards the recording and its preview. No message is
+sent until the normal Send action. Whisper does not invoke tools, select the chat
+model, or write conversations or memory.
+
+The normal text field remains available while dictating, with a “Listening…” hint
+aligned to its first line. The field eases open and the toolbar crossfades to
+cancel, the recording time, pause/resume and Stop. The composer opts in to
+`createDictation({immediate, onEmpty})`: the microphone opens alongside the
+availability checks and early audio is kept. Stop returns to the normal toolbar
+at once and keeps any preview in place during the final pass; only a slow pass
+pulses the microphone icon. Screen readers still receive each status. A silent
+recording returns to the normal composer without an error. Permission and
+engine failures stay visible above the toolbar. Other `createDictation` callers
+keep the original behavior. Edits made before the preview are kept. If you edit
+or continue the preview itself, that text becomes yours: later speech follows it,
+and neither the final pass nor Cancel rewrites it. If the final pass fails, the
+preview is left in the draft.
 The currently served development HTML does not hot-reload: after a source update,
 finish/cancel active recording and reload the Electron window with Ctrl+R.
 
@@ -35,12 +101,19 @@ chat model and normal disclosure settings apply.
 
 The existing `agent.voice.session` lifecycle also owns the Whisper worker, with
 serialized requests, startup/turn timeouts, cancellation cleanup, process-tree
-termination and parent-exit handling. `/api/voice/dictation/status`, `/prepare` and
-`/transcribe` are declared as additive endpoints in the existing voice capability.
+termination and parent-exit handling. `/api/voice/dictation/status`, `/prepare`,
+`/partial` and `/transcribe` are declared as additive endpoints in the existing voice capability.
 Status distinguishes installation from a warmed worker and reports the actual
 chosen device. WAV uploads are limited to 15 MiB and five minutes. Silence yields
 an empty transcript and the composer offers another recording. Active capture is
 limited to five minutes, with a fifteen-minute wall-clock limit including pauses.
+
+Whisper has no streaming mode, so `/partial` re-reads the unsettled tail of the
+recording (at most about 20 seconds from the client, 30 accepted) with greedy
+decoding. It applies the saved language and dictionary and never writes history.
+One preview runs at a time; others get `busy`, including while the model loads.
+A dropped or failed preview does not reset the worker. Clients that do not see the
+`dictation_partial` endpoint fall back to transcribing only at the end.
 
 Configuration: `DICTATION_ENABLED` (true), `DICTATION_MODEL_DIR`
 (`data/models/whisper-large-v3-turbo`) and `DICTATION_DEVICE` (`auto`, `cpu`, `cuda`).

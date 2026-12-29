@@ -26,6 +26,7 @@ dependencies = [
   "playwright>=1.56,<2",
   "numpy>=2.0.0",
   "moonshine-voice>=0.0.39",
+  "transcribe-cpp==0.6.0",
   "kokoro-onnx>=0.5.0; python_version < '3.14'",
   "keyring>=25.0.0",
   "onnxruntime>=1.20.0; python_version < '3.14'",
@@ -68,6 +69,7 @@ include = ["agent*", "evals*"]
 
 [tool.setuptools.package-data]
 "agent.knowledge" = ["*.ps1"]
+"agent.voice" = ["*.json", "*.txt"]
 "agent.plugins" = ["linear_mcp_tools.json", "google_discovery/*.json"]
 
 [tool.pytest.ini_options]

@@ -5,6 +5,7 @@ import {keymap} from 'prosemirror-keymap';
 import {baseKeymap} from 'prosemirror-commands';
 import {history,undo,redo} from 'prosemirror-history';
 import {referenceUrl,commandReference} from './composer-providers.js';
+import {acceptsNextPrompt,touchFirst} from './next-prompt.js';
 
 const suggestionKey=new PluginKey('vellum-composer-suggestion');
 const kinds=new Set(['file','page','chat','project','browser_tab','plugin','app','mcp','skill','agent']);
@@ -129,17 +130,28 @@ export function popupGeometry(anchor,bounds,preferred='up',surface=null){
   const height=Math.min(360,side==='up'?above:below);
   return {left:Math.max(bounds.left+edge,Math.min(surface?.left ?? anchor.left,bounds.right-edge-width)),top:side==='up'?top-gap:bottom+gap,width,maxHeight:height,transform:side==='up'?'translateY(-100%)':'none',side};
 }
+// Only bundled marks from the existing connector icon owner are used.
+const bundledLogo=source=>/^(?:assets\/plugins|assets\/brand|provider-icons)\/[a-zA-Z0-9._-]+$/.test(source||'');
+const monoLogo=source=>/\/(?:x|vercel|sentry|work-pets|designly|openai)\.svg$/.test(source);
 const components=new WeakMap();
 export function composerComponent(React,ReactDOM){
   if(components.has(React))return components.get(React);
   const {useEffect,useLayoutEffect,useState,useRef,useImperativeHandle}=React,h=React.createElement;
-  function ComposerEditor({value='',onChange,commands=[],providers=[],onCommand,onSubmit,onPasteFiles,onFocus,onBlur,referenceIcon,editorRef,preferred='up'}){
+  function ComposerEditor({value='',onChange,commands=[],providers=[],onCommand,onSubmit,onPasteFiles,onFocus,onBlur,referenceIcon,editorRef,preferred='up',prediction='',onDismissPrediction}){
+    const [failedLogos,setFailedLogos]=useState(()=>new Set());
     const host=useRef(null),viewRef=useRef(null),latest=useRef(null),mounted=useRef(false),frame=useRef(0),request=useRef(0),popup=useRef(null),composing=useRef(false);
     const navigation=useRef('query'),lastPointer=useRef(null);
     const [reveal,setReveal]=useState(0);
     const [token,setToken]=useState(null),[menu,setMenu]=useState({key:'',items:[],index:0,loading:false,error:''}),[geometry,setGeometry]=useState(null);
     const id=React.useId();
-    latest.current={value,onChange,commands,providers,onCommand,onSubmit,onPasteFiles,onFocus,onBlur,referenceIcon,token,menu,preferred};
+    latest.current={value,onChange,commands,providers,onCommand,onSubmit,onPasteFiles,onFocus,onBlur,referenceIcon,token,menu,preferred,prediction,onDismissPrediction};
+    function acceptPrediction(){
+      const view=viewRef.current,text=latest.current.prediction;
+      if(!view||!text||view.state.doc.firstChild.content.size)return false;
+      const tr=view.state.tr.insertText(text,1);
+      view.dispatch(tr.setSelection(TextSelection.atEnd(tr.doc)).setMeta(suggestionKey,{dismiss:true}).scrollIntoView());
+      return true;
+    }
     function dismiss(){const view=viewRef.current;if(view)view.dispatch(view.state.tr.setMeta(suggestionKey,{dismiss:true}));}
     function measure(){
       frame.current=0;const view=viewRef.current,current=latest.current.token;
@@ -206,6 +218,7 @@ export function composerComponent(React,ReactDOM){
         tr=tr.setSelection(TextSelection.atEnd(tr.doc));
         view.dispatch(tr.setMeta(suggestionKey,{dismiss:true}).scrollIntoView());view.focus();return true;
       },
+      acceptPrediction:()=>{const done=acceptPrediction();if(done)viewRef.current.focus();return done;},
       replaceActiveToken:text=>replaceToken(text),insertReference:reference=>replaceToken('',reference),dismissSuggestions:dismiss,
       getReferences:()=>{const rows=new Map();viewRef.current?.state.doc.descendants(node=>{if(node.type.name==='reference')rows.set(node.attrs.kind+':'+node.attrs.id,{...node.attrs});});return [...rows.values()];},
       setSelection:(from,to=from)=>{const view=viewRef.current;if(view){view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,documentPosition(view.state.doc,from),documentPosition(view.state.doc,to))));view.focus();}},
@@ -220,9 +233,9 @@ export function composerComponent(React,ReactDOM){
           const source=latest.current.referenceIcon?.(value.attrs) || '';
           dom.dataset.referenceBrand='';
           // Only bundled marks from the existing connector icon owner are used.
-          if(/^assets\/plugins\/[a-zA-Z0-9._-]+$/.test(source)){
+          if(bundledLogo(source)){
             dom.dataset.referenceBrand=source.split('/').at(-1).replace(/\.[^.]+$/,'');
-            const image=document.createElement('img');image.src=source;image.alt='';image.width=16;image.height=16;
+            const image=document.createElement('img');if(monoLogo(source))image.className='brand-monochrome';image.src=source;image.alt='';image.width=16;image.height=16;
             image.draggable=false;image.referrerPolicy='no-referrer';image.addEventListener('error',()=>{image.hidden=true;},{once:true});dom.append(image);
           }
           if(value.attrs.kind==='skill'){
@@ -249,6 +262,10 @@ export function composerComponent(React,ReactDOM){
           // Ctrl+K in the chat composer opens the command palette, as in T3 Code; other text fields keep it.
           if((event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&event.key.toLowerCase()==='k'){event.preventDefault();window.dispatchEvent(new Event('vellum:open-commands'));return true;}
           const current=latest.current,active=suggestionKey.getState(view.state).token;
+          if(current.prediction&&!view.state.doc.firstChild.content.size){
+            if(acceptsNextPrompt(event)){event.preventDefault();event.stopPropagation();return acceptPrediction();}
+            if(event.key==='Escape')current.onDismissPrediction?.();
+          }
           const ready=active && current.menu.key===active.key && !current.menu.loading;
           const items=ready?current.menu.items:active?.trigger==='/'?commandCandidates(active,current.commands):active?.trigger==='$'?skillCandidates(active,current.commands):[];
           const index=ready?current.menu.index:0;
@@ -268,6 +285,8 @@ export function composerComponent(React,ReactDOM){
           if(event.key==='Enter'){event.preventDefault();if(event.shiftKey){const before=view.state.selection.$from.parent.textBetween(0,view.state.selection.$from.parentOffset,'\n',node=>node.type.name==='hard_break'?'\n':node.type.name==='reference'?'@'+node.attrs.label:'\uFFFC');const list=numberedListBreak(before);if(list?.exit){const from=view.state.selection.from-list.clear;view.dispatch(view.state.tr.delete(from,view.state.selection.from).scrollIntoView());}else if(list?.marker){const tr=view.state.tr.replaceSelectionWith(schema.nodes.hard_break.create());tr.insertText(list.marker);view.dispatch(tr.scrollIntoView());}else view.dispatch(view.state.tr.replaceSelectionWith(schema.nodes.hard_break.create()).scrollIntoView());}else current.onSubmit?.({invert:!!(event.ctrlKey||event.metaKey)});return true;}
           return false;
         },
+        // Android keyboards often report key 229, so a lone space on a touch device is caught as text.
+        handleTextInput(_view,_from,_to,text){return text===' '&&touchFirst()?acceptPrediction():false;},
         handlePaste(_view,event){
           const files=event.clipboardData?.files;if(files?.length){event.preventDefault();latest.current.onPasteFiles?.(files);return true;}
           const text=event.clipboardData?.getData('text/plain');if(typeof text==='string'){event.preventDefault();view.dispatch(view.state.tr.replaceSelection(new Slice(textDocument(text).firstChild.content,0,0)).scrollIntoView());return true;}
@@ -319,6 +338,11 @@ export function composerComponent(React,ReactDOM){
       if(selected.top<bounds.top+5)box.scrollTop-=bounds.top+5-selected.top;
       else if(selected.bottom>bounds.bottom-5)box.scrollTop+=selected.bottom-bounds.bottom+5;
     },[Boolean(token&&geometry&&menu.key===token.key),menu.key,menu.index,menu.items[menu.index]?.id,reveal]);
+    useLayoutEffect(()=>{
+      const dom=viewRef.current?.dom;if(!dom)return;
+      if(prediction)dom.setAttribute('aria-description','Suggested next message: '+prediction+'. Press '+(touchFirst()?'Space':'Tab')+' to use it.');
+      else dom.removeAttribute('aria-description');
+    },[prediction]);
     useEffect(()=>()=>{window.dispatchEvent(new Event('vellum:composer-popup'));},[]);
     useEffect(()=>{
       if(!token)return;
@@ -327,18 +351,31 @@ export function composerComponent(React,ReactDOM){
     },[token?.key]);
     const open=token && geometry && menu.key===token.key;
     const icons={plugins:'M9 3v4m6-4v4M6 7h12v4a6 6 0 0 1-6 6v4m0-4a6 6 0 0 1-6-6',apps:'M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z',mcps:'M4 4h6v6H4zm10 10h6v6h-6zM10 7h7v7M7 10v7h7',skills:'M12 3 3.5 7.5v9L12 21l8.5-4.5v-9L12 3ZM3.5 7.5 12 12l8.5-4.5M12 12v9',chats:'M4 4h16v12H9l-5 4V4Z',files:'M5 3h9l5 5v13H5V3Zm9 0v5h5',projects:'M3 6h7l2 2h9v12H3V6Z',tabs:'M3 4h18v16H3V4Zm0 5h18',agents:'M4 8h16v12H4V8Zm8-5v5M8 12v3m8-3v3',commands:'m9 4-5 8 5 8m6-16 5 8-5 8'};
+    const glyph=(d,size=16)=>h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.7,strokeLinejoin:'round',strokeLinecap:'round','aria-hidden':true},h('path',{d}));
+    const commandIcons={context:'M12 3a9 9 0 1 0 9 9h-9V3ZM15 3.5A9 9 0 0 1 20.5 9H15V3.5Z',compact:'M12 4a8 8 0 1 1-8 8M12 8a4 4 0 1 1-4 4',files:'m20 11.5-8.2 8.2a5 5 0 0 1-7-7L13.5 4a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4L15 7',web:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3Z',learn:'M12 6c-2-1.5-5-2-9-2v14c4 0 7 .5 9 2 2-1.5 5-2 9-2V4c-4 0-7 .5-9 2Zm0 0v14',skills:icons.skills,plugins:icons.plugins};
+    const pluginIcons={local_music:'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm12-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z','agent-desktop':'M3 4h18v12H3V4Zm5 16h8m-4-4v4'};
     const iconFor=item=>{
-      if(item.reference?.kind==='agent' && window.VellumUI?.BotFace)return h(window.VellumUI.BotFace,{bot:item.reference.id,size:22});
+      if(item.reference?.kind==='agent' && window.VellumUI?.BotFace)return h(window.VellumUI.BotFace,{bot:item.reference.id,size:18});
+      if(item.kind==='agent' && item.raw?.user && window.VellumUI?.BotFace)return h(window.VellumUI.BotFace,{bot:item.raw.id,size:18});
       const source=item.reference?latest.current.referenceIcon?.(item.reference):'';
-      if(source && /^assets\/plugins\/[a-zA-Z0-9._-]+$/.test(source))return h('img',{src:source,alt:'',width:18,height:18,referrerPolicy:'no-referrer'});
-      if(item.ic)return h(item.ic,{size:18});
-      return h('svg',{width:18,height:18,viewBox:'0 0 24 24',fill:'none',stroke:'currentColor',strokeWidth:1.6,strokeLinejoin:'round',strokeLinecap:'round','aria-hidden':true},h('path',{d:icons[item.type==='scope'?item.scope:item.sectionId] || icons.files}));
+      if(bundledLogo(source) && !failedLogos.has(source))return h('img',{key:source,src:source,alt:'',width:16,height:16,className:monoLogo(source)?'brand-monochrome':undefined,referrerPolicy:'no-referrer',draggable:false,onError:()=>setFailedLogos(previous=>new Set(previous).add(source))});
+      if(item.type==='command' && typeof commandIcons[item.k]==='string')return glyph(commandIcons[item.k]);
+      const own=item.reference&&item.sectionId!=='skills'&&pluginIcons[item.reference.owner_plugin_id||item.reference.id];
+      if(typeof own==='string')return glyph(own);
+      if(item.sectionId==='skills' && item.type!=='scope')return glyph(icons.skills);
+      if(item.ic)return h(item.ic,{size:16});
+      return glyph(icons[item.type==='scope'?item.scope:item.sectionId] || icons.files);
     };
     const rows=[];let previousSection='';
     if(menu.loading || menu.error || !menu.items.length)rows.push(h('div',{key:'status',className:'composer-suggestion-status',role:'status'},menu.loading?'Searching…':menu.error || 'No matching '+(token?.trigger==='/'?'commands.':token?.trigger==='$'?'skills.':'references.')));
-    // Commands and skills read as T3 Code's: "/name  what it does", one line each.
+    // Commands and skills read as one line each: an icon, the name, then what it does.
     const listed=token?.trigger==='/'||token?.trigger==='$';
-    const nameOf=item=>!listed||item.type==='scope'?item.label:token.trigger==='$'?'$'+item.label:item.type==='command'?'/'+(item.k||item.id):item.sectionId==='skills'?'/skill:'+item.label:item.label;
+    const nameOf=item=>listed&&item.type==='command'?(item.label||item.k||item.id):item.label;
+    const same=(a,b)=>normalized(a).replace(/[-_\s]+/g,'')===normalized(b).replace(/[-_\s]+/g,'');
+    // The owner shows only when it adds something the row's name doesn't already say.
+    const trailing=item=>item.type==='scope'?h('span',{className:'composer-suggestion-more','aria-hidden':true},glyph('m9 6 6 6-6 6',14))
+      :item.reference?.kind==='agent'?h('span',{className:'composer-suggestion-kind'},'Bot')
+      :item.owner&&!same(item.owner,item.label)&&!(listed&&(item.sectionId==='projects'||(normalized(item.owner)==='vellum'&&['plugins','agents'].includes(item.sectionId))))?h('span',{className:'composer-suggestion-kind'},item.owner):null;
     for(const [index,item] of menu.items.entries()){
       if(item.section && item.section!==previousSection && !(token?.trigger==='$')){previousSection=item.section;rows.push(h('div',{key:'heading:'+item.section,id:id+'-section-'+item.sectionId,role:'presentation',className:'composer-suggestion-heading'},item.section));}
       rows.push(h('div',{
@@ -347,7 +384,7 @@ export function composerComponent(React,ReactDOM){
           const point={x:event.clientX,y:event.clientY};if(lastPointer.current?.x===point.x && lastPointer.current?.y===point.y)return;
           lastPointer.current=point;navigation.current='pointer';if(index!==menu.index)setMenu(current=>({...current,index}));
         },onPointerDown:event=>event.preventDefault(),onClick:()=>select(item),
-      },h('span',{className:'composer-suggestion-icon','aria-hidden':true},iconFor(item)),h('span',{className:'composer-suggestion-copy'},h('strong',null,nameOf(item)),h('small',null,item.description||'')),(item.type==='scope'||item.reference?.kind==='agent'||item.owner)&&h('span',{className:'composer-suggestion-kind'},item.type==='scope'?'Browse':item.reference?.kind==='agent'?'Bot':item.owner)));
+      },h('span',{className:'composer-suggestion-icon','aria-hidden':true},iconFor(item)),h('span',{className:'composer-suggestion-copy'},h('strong',null,nameOf(item)),h('small',null,item.description||'')),trailing(item)));
     }
     if(menu.notice)rows.push(h('div',{key:'notice',className:'composer-suggestion-status',role:'status'},menu.notice));
     const SharedRows=window.VellumUI?.SharedRowBackground;

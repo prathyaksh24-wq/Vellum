@@ -472,7 +472,7 @@
         <SetRow title="Keep threads with a PR" note="Inactivity does not settle threads with a pull request. Merge and close still do.">{toggle('keepPulls','Keep threads with a PR')}</SetRow>
       </SetSection>
       <SetSection title="Text generation" onReset={resetSection(['titleWriter','streaming','titleInstructions'])}>
-        <SetRow title="Text generation model" note="For thread titles. The memory model is the one Vellum learns with; a local model keeps titles on this computer.">
+        <SetRow title="Text generation model" note="For thread titles and next prompt suggestions. The memory model is the one Vellum learns with; a local model keeps them on this computer.">
           <SetSelect label="Text generation model" value={prefs.titleWriter} options={TITLE_WRITERS.map(([value,label])=>({value,label}))} onChange={value=>set({titleWriter:value})}/>
         </SetRow>
         <SetRow title="Response streaming" note="Live shows a reply as it is written. Finished paragraphs shows each paragraph once it is complete.">

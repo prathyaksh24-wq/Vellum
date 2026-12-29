@@ -75,6 +75,15 @@ print(f'Logs saved to: {output}')
             public_package=True,
         )
     gate.validate_generated(
+        [("references/desktop-build.md", "pointer `/root/children/[name=g][@id=headline]`")],
+        public_package=True,
+    )
+    with pytest.raises(SkillPrivacyError, match="private_path"):
+        gate.validate_generated(
+            [("examples/private.py", "open('/root/.ssh/id_rsa')")],
+            public_package=True,
+        )
+    gate.validate_generated(
         [
             ("LICENSE.txt", "Apache License, January 2004. http://www.apache.org/licenses/LICENSE-2.0"),
             ("examples/fixture.py", "#!/usr/bin/env python3\nopen('/tmp/output.png')\nprint('John Doe <john@example.com>')"),

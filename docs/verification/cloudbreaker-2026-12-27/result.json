@@ -1,0 +1,32 @@
+{
+  "static_options": 4,
+  "state": {
+    "background": "cloudbreaker",
+    "tone": "dark",
+    "accent": "#4e707f",
+    "accent2": "#7896a3",
+    "glass": "rgba(12,14,15,0.84)",
+    "base": "#000000",
+    "backgroundCover": "0%",
+    "backgroundSideCover": "0%",
+    "backgroundBlur": "0px",
+    "imageSrc": "assets/backgrounds/cloudbreaker-evening.png",
+    "imageLoaded": true,
+    "opacity": "1"
+  },
+  "selection_receipts": [
+    {
+      "patch": {
+        "background": "cloudbreaker",
+        "appearance": {
+          "light_theme": "default",
+          "dark_theme": "default"
+        }
+      },
+      "status": "applied",
+      "message": "Background changed to Cloudbreaker."
+    }
+  ],
+  "reload_persisted": "cloudbreaker",
+  "page_errors": []
+}

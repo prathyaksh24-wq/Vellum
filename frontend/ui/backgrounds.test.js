@@ -130,7 +130,7 @@ describe('React Bits background lifecycle', () => {
   });
 });
 
-test.each(['pattern-waves', 'particles', 'nimbus', 'daybreak', 'eclipse', 'dusk', 'meadow', 'stratosphere', 'cloudline', 'grotto', 'evergreen', 'sunset-ridge', 'orbit-ascii', 'twilight', 'riptide', 'seascape', 'bokeh'])('%s uses the existing device setting receipt and persists across reload', async id => {
+test.each(['pattern-waves', 'particles', 'nimbus', 'daybreak', 'eclipse', 'dusk', 'meadow', 'stratosphere', 'cloudline', 'grotto', 'evergreen', 'sunset-ridge', 'orbit-ascii', 'twilight', 'riptide', 'seascape', 'bokeh', 'cloudbreaker'])('%s uses the existing device setting receipt and persists across reload', async id => {
   vi.resetModules();
   await import('../../design/Velllum/uploads/components/app-action-runtime.js');
   const AppActions = window.VellumUI.AppActions;
@@ -141,6 +141,25 @@ test.each(['pattern-waves', 'particles', 'nimbus', 'daybreak', 'eclipse', 'dusk'
   await runtime.dispatch({background: id});
   expect(client.dispatch.mock.calls[0][0].arguments.patch.background).toBe(id);
   expect(AppActions.createDeviceSettingsRuntime({storage, client: {}}).snapshot().values.background).toBe(id);
+});
+
+test('Cloudbreaker static scene bundles its mountain photo and glass palette', () => {
+  const html = readFileSync(resolve(uploads, 'Vellum Default Re-designed.html'), 'utf8');
+  const registry = html.slice(html.indexOf('const BACKGROUND_REGISTRY = ['), html.indexOf('const BACKGROUND_INDEX'));
+  const entry = registry.slice(registry.indexOf("id:'cloudbreaker'"), registry.indexOf("id:'ambient'"));
+  expect(entry).toContain("kind:'image'");
+  expect(entry).toContain("src:'assets/backgrounds/cloudbreaker-evening.png'");
+  expect(entry).toContain("accent:'#4e707f'");
+  expect(entry).toContain("surfaceRgb:'12,14,15'");
+  expect(entry).toContain("muted:'#cbd0d2'");
+  const image = readFileSync(resolve(uploads, 'assets/backgrounds/cloudbreaker-evening.png'));
+  expect(image.length).toBeGreaterThan(100000);
+  expect(image.subarray(1, 4).toString()).toBe('PNG');
+  const provenance = JSON.parse(readFileSync(resolve(uploads, 'assets/backgrounds/cloudbreaker-provenance.json'), 'utf8'));
+  expect(provenance.source).toBe('https://github.com/Haaris-7/Cloudbreaker');
+  expect(provenance.license).toBe('MIT');
+  expect(provenance.image.sha256).toBe('800879d76b75dbcb2be409bf992856d43df8b9655910a4c2eee5869e809d3231');
+  expect(readFileSync(resolve(uploads, 'assets/backgrounds/CLOUDBREAKER-LICENSE.txt'), 'utf8')).toContain('Copyright (c) 2026 Haaris-7');
 });
 
 test('Appearance cards keep a thumbnail until focused and release the live renderer on blur',async()=>{

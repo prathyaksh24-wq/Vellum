@@ -357,6 +357,18 @@ def test_device_settings_return_revisioned_patch_for_client_owned_persistence() 
     }
 
 
+def test_suggest_next_prompt_is_a_boolean_device_setting() -> None:
+    runtime, *_ = make_runtime()
+    for value, applied in ((True, True), ("yes", False)):
+        receipt = runtime.dispatch(
+            AppActionRequest(action_id=DEVICE_SETTINGS_UPDATE_ACTION_ID, arguments={"patch": {"suggest_next_prompt": value}}),
+            context("ui"),
+        )
+        assert (receipt.status == "applied") is applied
+        if applied:
+            assert receipt.result["device_settings_patch"]["values"]["suggest_next_prompt"] is True
+
+
 @pytest.mark.parametrize("color", ["#12ABef", "#000000", "#ffffff", "#06a3ff"])
 def test_face_color_uses_revisioned_device_settings(color: str) -> None:
     runtime, *_ = make_runtime()
