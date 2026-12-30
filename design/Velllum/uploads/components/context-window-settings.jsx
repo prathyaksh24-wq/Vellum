@@ -37,16 +37,16 @@
       ...state.cloud_choices.map(value => ({value: String(value), label: 'Up to ' + tokens(value)}))];
     const pick = (key, value) => save({[key]: value === 'auto' || value === 'full' ? value : Number(value)});
     const model = state.model.replace(/^[^/]+\//, '');
-    return <section className="cfg-context" aria-label="Context window" aria-busy={busy}>
-      <div className="cfg-provider-heading"><div><h2>Context window</h2><p>How much of a chat the model keeps in view</p></div>
+    return <section className="cfg-context" aria-label={window.VellumI18n.t("Context window")} aria-busy={busy}>
+      <div className="cfg-provider-heading"><div><h2><T>Context window</T></h2><p><T>How much of a chat the model keeps in view</T></p></div>
         {state.active_window ? <span>{tokens(state.active_window)} · {model}</span> : null}</div>
-      <div className="set-row"><div>Local models<span className="sr-sub">{state.local_source === 'environment' ? SOURCES.environment : 'Automatic sizes each model to your GPU'}</span></div>
-        <span className="sr-end"><window.VellumUI.VSelect ariaLabel="Local model context window" value={String(state.preferences.local)} options={localOptions}
+      <div className="set-row"><div><T>Local models</T><span className="sr-sub">{state.local_source === 'environment' ? SOURCES.environment : 'Automatic sizes each model to your GPU'}</span></div>
+        <span className="sr-end"><window.VellumUI.VSelect ariaLabel={window.VellumI18n.t("Local model context window")} value={String(state.preferences.local)} options={localOptions}
           disabled={busy || state.local_source === 'environment'} onValueChange={value => pick('local', value)}/></span></div>
-      <div className="set-row"><div>Hosted models<span className="sr-sub">A cap keeps long chats affordable</span></div>
-        <span className="sr-end"><window.VellumUI.VSelect ariaLabel="Hosted model context cap" value={String(state.preferences.cloud)} options={cloudOptions}
+      <div className="set-row"><div><T>Hosted models</T><span className="sr-sub"><T>A cap keeps long chats affordable</T></span></div>
+        <span className="sr-end"><window.VellumUI.VSelect ariaLabel={window.VellumI18n.t("Hosted model context cap")} value={String(state.preferences.cloud)} options={cloudOptions}
           disabled={busy || state.cloud_source === 'environment' && !!state.cloud_cap} onValueChange={value => pick('cloud', value)}/></span></div>
-      <p className="cfg-key-help">Earlier parts of a chat are summarized and stay searchable. You can also ask in chat: “set the context to 64k”.</p>
+      <p className="cfg-key-help"><T>Earlier parts of a chat are summarized and stay searchable. You can also ask in chat: “set the context to 64k”.</T></p>
       {notice && <p className="cfg-key-help" role="status">{notice}</p>}
       {error && <p role="alert" className="plugins-error">{error}</p>}
     </section>;

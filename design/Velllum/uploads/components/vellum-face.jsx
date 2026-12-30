@@ -101,22 +101,22 @@
       catch{setMessage('Color could not be saved. Try again.');}finally{setSaving(false);}
     };
     return <section className="face-settings" aria-labelledby="face-settings-title">
-      <h2 id="face-settings-title">Vellum face</h2><p>Choose any color. Preview it here, then apply it to Vellum.</p>
-      <div className="face-live-preview" style={faceColorStyle(draft)} aria-label="Live Vellum appearance preview">
-        <div className="face-app-preview"><div className="face-preview-header"><VellumFace animated={false} interactive={false}/><span>Vellum</span></div><div className="face-preview-home"><VellumFace/><span>Vellum</span></div><div className="face-preview-composer"><span aria-hidden="true">↑</span></div></div>
+      <h2 id="face-settings-title"><T>Vellum face</T></h2><p><T>Choose any color. Preview it here, then apply it to Vellum.</T></p>
+      <div className="face-live-preview" style={faceColorStyle(draft)} aria-label={window.VellumI18n.t("Live Vellum appearance preview")}>
+        <div className="face-app-preview"><div className="face-preview-header"><VellumFace animated={false} interactive={false}/><span><T>Vellum</T></span></div><div className="face-preview-home"><VellumFace/><span><T>Vellum</T></span></div><div className="face-preview-composer"><span aria-hidden="true">↑</span></div></div>
         <figure className="face-icon-preview">
           {iconColor ? <img src={`assets/brand/vellum-icon-${iconColor}.png`} alt={`Glow ${iconColor} desktop icon`}/> : <VellumFace background animated={false} interactive={false}/>}
-          <figcaption>App icon preview</figcaption>
+          <figcaption><T>App icon preview</T></figcaption>
         </figure>
       </div>
       <div className="face-color-controls">
-        <label className="face-color-picker">Face color<input type="color" aria-label="Face color" value={draft} onChange={event=>choose(event.target.value)} disabled={saving}/></label>
-        <label className="face-hex-label">Hex color<input aria-label="Face hex color" value={hex} maxLength={7} spellCheck={false} aria-invalid={invalid} aria-describedby={invalid?'face-color-error':undefined} onChange={event=>choose(event.target.value)} disabled={saving}/></label>
-        <button type="button" className="btn" onClick={()=>choose(DEFAULT_COLOR)} disabled={saving||draft===DEFAULT_COLOR&&hex===DEFAULT_COLOR}>Reset to blue</button>
-        <button type="button" className="btn" aria-pressed={draft===ORANGE_COLOR&&!invalid} onClick={()=>choose(ORANGE_COLOR)} disabled={saving}>Glow Orange</button>
+        <label className="face-color-picker"><T>Face color</T><input type="color" aria-label={window.VellumI18n.t("Face color")} value={draft} onChange={event=>choose(event.target.value)} disabled={saving}/></label>
+        <label className="face-hex-label"><T>Hex color</T><input aria-label={window.VellumI18n.t("Face hex color")} value={hex} maxLength={7} spellCheck={false} aria-invalid={invalid} aria-describedby={invalid?'face-color-error':undefined} onChange={event=>choose(event.target.value)} disabled={saving}/></label>
+        <button type="button" className="btn" onClick={()=>choose(DEFAULT_COLOR)} disabled={saving||draft===DEFAULT_COLOR&&hex===DEFAULT_COLOR}><T>Reset to blue</T></button>
+        <button type="button" className="btn" aria-pressed={draft===ORANGE_COLOR&&!invalid} onClick={()=>choose(ORANGE_COLOR)} disabled={saving}><T>Glow Orange</T></button>
         <button type="button" className="btn" onClick={save} disabled={saving||invalid||!dirty||!onDeviceSettings}>{saving?'Applying…':'Apply color'}</button>
       </div>
-      {invalid&&<p id="face-color-error" role="alert">Enter a six-digit hex color, such as #06a3ff.</p>}
+      {invalid&&<p id="face-color-error" role="alert"><T>Enter a six-digit hex color, such as #06a3ff.</T></p>}
       <p className="face-save-status" role="status">{message||'The face updates throughout Vellum after applying. The installed desktop icon stays blue.'}</p>
     </section>;
   }

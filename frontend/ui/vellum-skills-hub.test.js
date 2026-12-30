@@ -97,7 +97,7 @@ describe("production Skills Hub", () => {
     expect(html).toContain("startInstallActivity(payload,onSkillAction)");
     expect(html).toContain("onSkillAction=skillActionDispatcher");
     expect(html).toContain("SKILL_RANKING_OPTIONS");
-    expect(html).toContain('ariaLabel="Discovery ranking"');
+    expect(html).toContain('ariaLabel={window.VellumI18n.t("Discovery ranking")}');
     expect(html).toContain("setInterval(()=>loadList(false,''),300000)");
     expect(html).toContain("item.author?` · by ${item.author}`:''");
   });

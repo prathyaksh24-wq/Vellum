@@ -32,7 +32,7 @@
       }
     }
     return <div className="youtube-history-controls" style={{display:'flex', alignItems:'center', gap:12, flexWrap:'wrap', padding:'10px 0'}}>
-      <button className="btn" onClick={refresh} disabled={busy} aria-label="Refresh history">{busy ? 'Refreshing…' : 'Refresh history'}</button>
+      <button className="btn" onClick={refresh} disabled={busy} aria-label={window.VellumI18n.t("Refresh history")}>{busy ? 'Refreshing…' : 'Refresh history'}</button>
       <span role={error ? 'alert' : 'status'} aria-live="polite" style={{fontSize:12, color:error ? 'var(--txt)' : 'var(--dim)', flex:'1 1 240px'}}>{message}</span>
     </div>;
   }

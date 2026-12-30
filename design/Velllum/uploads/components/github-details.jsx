@@ -61,31 +61,31 @@
     return <Dialog label={label} onClose={onClose} busy={busy}>
       <p className="gh-dialog-line"><Icon name="branch" size={14}/><code>{card.branch}</code>{base&&<span className="gh-amber">{request?'A pull request needs its own branch, so Vellum makes one.':push?'This goes straight to your default branch.':'This is your default branch.'}</span>}</p>
       {!files?<p className="gh-quiet">{error?'':'Looking at your changes…'}</p>:<div className="gh-pick"><label className="gh-pick-all"><input type="checkbox" checked={all} onChange={()=>setPicked(all?{}:{...picked,...Object.fromEntries(safe.map(file=>[file.path,true]))})}/>{plural(files.length,'file')}</label>
-        <ul>{files.map(file=><li key={file.path}><label title={file.path}><input type="checkbox" checked={!!picked[file.path]} disabled={busy} onChange={event=>setPicked({...picked,[file.path]:event.target.checked})}/><span><bdi>{file.path}</bdi></span>{file.secret?<em className="gh-amber">May hold a secret</em>:<em className={'gh-'+({added:'green',removed:'red'}[file.status]||'dim')}>{file.conflict?'conflict':file.status}</em>}</label></li>)}</ul></div>}
-      <label className="gh-field">Commit message (optional)<textarea rows={3} value={message} disabled={busy} placeholder="Leave empty to have Vellum write it" onChange={event=>setMessage(event.target.value)}/></label>
+        <ul>{files.map(file=><li key={file.path}><label title={file.path}><input type="checkbox" checked={!!picked[file.path]} disabled={busy} onChange={event=>setPicked({...picked,[file.path]:event.target.checked})}/><span><bdi>{file.path}</bdi></span>{file.secret?<em className="gh-amber"><T>May hold a secret</T></em>:<em className={'gh-'+({added:'green',removed:'red'}[file.status]||'dim')}>{file.conflict?'conflict':file.status}</em>}</label></li>)}</ul></div>}
+      <label className="gh-field"><T>Commit message (optional)</T><textarea rows={3} value={message} disabled={busy} placeholder={window.VellumI18n.t("Leave empty to have Vellum write it")} onChange={event=>setMessage(event.target.value)}/></label>
       {error&&<p className="gh-problem" role="alert">{error}</p>}
-      <div className="gh-dialog-actions"><button type="button" className="gh-button" disabled={busy} onClick={onClose}>Cancel</button>
+      <div className="gh-dialog-actions"><button type="button" className="gh-button" disabled={busy} onClick={onClose}><T>Cancel</T></button>
         {!(base&&request)&&<button type="button" className="gh-button" disabled={off} onClick={()=>go(true)}>{step==='commit'?'Commit on new branch':'Use a new branch'}</button>}
         <button type="button" className="gh-button primary" disabled={off} onClick={()=>go(base&&request)}>{busy?'Working…':label}</button></div></Dialog>;
   }
   function PublishDialog({card,run,onClose,onDone}){
     const [name,setName]=useState(card.name.replace(/[^\w.-]+/g,'-')),[hidden,setHidden]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState('');
     const go=async event=>{event.preventDefault();setBusy(true);setError('');try{onDone(await run('github.repository.publish',{path:card.home,name:name.trim(),private:hidden},'publish',true));}catch(failure){setError(problem(failure));setBusy(false);}};
-    return <Dialog label="Publish repository" onClose={onClose} busy={busy}><form onSubmit={go}><label className="gh-field">Name on GitHub<input value={name} disabled={busy} maxLength={100} onChange={event=>setName(event.target.value)}/></label>
-      <label className="gh-tick"><input type="checkbox" checked={hidden} disabled={busy} onChange={event=>setHidden(event.target.checked)}/>Private: only you can see it</label>
+    return <Dialog label={window.VellumI18n.t("Publish repository")} onClose={onClose} busy={busy}><form onSubmit={go}><label className="gh-field"><T>Name on GitHub</T><input value={name} disabled={busy} maxLength={100} onChange={event=>setName(event.target.value)}/></label>
+      <label className="gh-tick"><input type="checkbox" checked={hidden} disabled={busy} onChange={event=>setHidden(event.target.checked)}/><T>Private: only you can see it</T></label>
       {error&&<p className="gh-problem" role="alert">{error}</p>}
-      <div className="gh-dialog-actions"><button type="button" className="gh-button" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="gh-button primary" disabled={busy||!/^[\w.-]+$/.test(name.trim())}>{busy?'Publishing…':'Publish'}</button></div></form></Dialog>;
+      <div className="gh-dialog-actions"><button type="button" className="gh-button" disabled={busy} onClick={onClose}><T>Cancel</T></button><button type="submit" className="gh-button primary" disabled={busy||!/^[\w.-]+$/.test(name.trim())}>{busy?'Publishing…':'Publish'}</button></div></form></Dialog>;
   }
   function ScriptDialog({card,at,run,onClose,onDone}){
     const old=card.scripts[at],[name,setName]=useState(old?.name||''),[command,setCommand]=useState(old?.command||''),[busy,setBusy]=useState(false),[error,setError]=useState('');
     const save=async scripts=>{setBusy(true);try{await run('github.scripts.save',{path:card.home,scripts},'scripts');onDone();}catch(failure){setError(problem(failure));setBusy(false);}};
     const next={name:name.trim(),command:command.trim()};
     return <Dialog label={old?'Edit folder script':'Add folder script'} onClose={onClose} busy={busy}><form onSubmit={event=>{event.preventDefault();save(old?card.scripts.map((entry,index)=>index===at?next:entry):[...card.scripts,next]);}}>
-      <p className="gh-quiet">A command for {card.name} that you can run from here.</p>
-      <label className="gh-field">Name<input value={name} maxLength={60} placeholder="Dev server" onChange={event=>setName(event.target.value)}/></label>
-      <label className="gh-field">Command<input value={command} maxLength={1000} placeholder="npm run dev" className="gh-mono" spellCheck={false} onChange={event=>setCommand(event.target.value)}/></label>
+      <p className="gh-quiet"><T>A command for</T> {card.name} <T>that you can run from here.</T></p>
+      <label className="gh-field"><T>Name</T><input value={name} maxLength={60} placeholder={window.VellumI18n.t("Dev server")} onChange={event=>setName(event.target.value)}/></label>
+      <label className="gh-field"><T>Command</T><input value={command} maxLength={1000} placeholder={window.VellumI18n.t("npm run dev")} className="gh-mono" spellCheck={false} onChange={event=>setCommand(event.target.value)}/></label>
       {error&&<p className="gh-problem" role="alert">{error}</p>}
-      <div className="gh-dialog-actions">{old&&<><button type="button" className="gh-button" disabled={busy} onClick={()=>save(card.scripts.filter((_,index)=>index!==at))}>Delete</button><span className="gh-grow"/></>}<button type="button" className="gh-button" disabled={busy} onClick={onClose}>Cancel</button><button type="submit" className="gh-button primary" disabled={busy||!next.name||!next.command}>Save</button></div></form></Dialog>;
+      <div className="gh-dialog-actions">{old&&<><button type="button" className="gh-button" disabled={busy} onClick={()=>save(card.scripts.filter((_,index)=>index!==at))}><T>Delete</T></button><span className="gh-grow"/></>}<button type="button" className="gh-button" disabled={busy} onClick={onClose}><T>Cancel</T></button><button type="submit" className="gh-button primary" disabled={busy||!next.name||!next.command}><T>Save</T></button></div></form></Dialog>;
   }
 
   // Branches and worktrees of the chat's project.
@@ -99,18 +99,18 @@
     const names=data.branches.filter(name=>!taken.has(name)&&fits(name)).slice(0,80);
     const work=(...request)=>{close();act(...request);};
     const note=tree=>[tree.changes&&plural(tree.changes,'change'),ago(tree.committed_at)].filter(Boolean).join(' · ');
-    return <><label className="gh-search gh-pop-search"><Icon name="search" size={14}/><input value={text} placeholder="Search branches" aria-label="Search branches" onChange={event=>setText(event.target.value)}/></label>
+    return <><label className="gh-search gh-pop-search"><Icon name="search" size={14}/><input value={text} placeholder={window.VellumI18n.t("Search branches")} aria-label={window.VellumI18n.t("Search branches")} onChange={event=>setText(event.target.value)}/></label>
       <div className="gh-pop-scroll">
         {query&&!data.branches.includes(text.trim())&&<Option icon="plus" label={'Create branch '+text.trim()} onClick={()=>work('github.branch.switch',{path:card.folder,branch:text.trim(),create:true})}/>}
-        {!query&&<p className="gh-pop-head">Work in</p>}
-        {main&&fits('current checkout '+main.branch)&&<Option icon="folder" label="Current checkout" hint={main.branch} on={!card.worktree} title={main.path} onClick={()=>work('attach',main)}/>}
+        {!query&&<p className="gh-pop-head"><T>Work in</T></p>}
+        {main&&fits('current checkout '+main.branch)&&<Option icon="folder" label={window.VellumI18n.t("Current checkout")} hint={main.branch} on={!card.worktree} title={main.path} onClick={()=>work('attach',main)}/>}
         {trees.map(tree=><Option key={tree.path} icon="branch" label={tree.branch||tree.name} hint={tree.missing?'Its folder is gone':'Worktree'+(note(tree)?' · '+note(tree):'')} title={tree.path} on={card.worktree&&tree.path===card.folder} disabled={tree.missing} onClick={()=>work('attach',tree)}
-          end={!tree.locked&&<button type="button" className="gh-ghost" aria-label={'Remove worktree '+(tree.branch||tree.name)} title="Remove this worktree" onClick={()=>work('github.worktree.remove',{path:tree.path,discard_changes:tree.changes>0})}><Icon name="cross" size={12}/></button>}/>)}
-        {!query&&<Option icon="plus" label="New worktree" hint="A separate folder and branch for this chat" onClick={()=>work('worktree')}/>}
-        {names.length>0&&<p className="gh-pop-head">Switch branch</p>}
+          end={!tree.locked&&<button type="button" className="gh-ghost" aria-label={'Remove worktree '+(tree.branch||tree.name)} title={window.VellumI18n.t("Remove this worktree")} onClick={()=>work('github.worktree.remove',{path:tree.path,discard_changes:tree.changes>0})}><Icon name="cross" size={12}/></button>}/>)}
+        {!query&&<Option icon="plus" label={window.VellumI18n.t("New worktree")} hint="A separate folder and branch for this chat" onClick={()=>work('worktree')}/>}
+        {names.length>0&&<p className="gh-pop-head"><T>Switch branch</T></p>}
         {names.map(name=><Option key={name} icon="branch" label={name} onClick={()=>work('github.branch.switch',{path:card.folder,branch:name})}/>)}
       </div>
-      <hr/><Option icon="copy" label="Copy branch name" disabled={!card.branch} onClick={()=>{close();navigator.clipboard.writeText(card.branch).then(()=>host.toast('Copied.'),()=>{});}}/></>;
+      <hr/><Option icon="copy" label={window.VellumI18n.t("Copy branch name")} disabled={!card.branch} onClick={()=>{close();navigator.clipboard.writeText(card.branch).then(()=>host.toast('Copied.'),()=>{});}}/></>;
   }
 
   function ChatDetails({chat,host,pinned,onPin,onOpen,onClose}){
@@ -137,28 +137,28 @@
     };
     const choose=path=>act('attach',{path,main:true});
     const open=which=>{setApp(which);try{localStorage.setItem('vellum-github-open-in',which);}catch{}attempt(()=>run('github.folder.open',{path:card.folder,app:which}).then(()=>({})));};
-    const projectMenu=close=><>{(projects?.projects||[]).filter(entry=>!entry.error).map(entry=><Option key={entry.path} icon="folder" label={entry.name} hint={entry.repo||entry.path} title={entry.path} on={card?.home===entry.path} onClick={()=>{close();choose(entry.path);}}/>)}{projects?.projects.length>0&&<hr/>}<Option icon="plus" label="Add folder" onClick={()=>{close();setAdding(true);}}/></>;
+    const projectMenu=close=><>{(projects?.projects||[]).filter(entry=>!entry.error).map(entry=><Option key={entry.path} icon="folder" label={entry.name} hint={entry.repo||entry.path} title={entry.path} on={card?.home===entry.path} onClick={()=>{close();choose(entry.path);}}/>)}{projects?.projects.length>0&&<hr/>}<Option icon="plus" label={window.VellumI18n.t("Add folder")} onClick={()=>{close();setAdding(true);}}/></>;
     const busy=!!working,git=card?.folder?gitSteps(card):null,editors=card?.editors||[],editor=editors.find(entry=>entry.id===app)||editors[0];
     const tone=card?.pull?stateOf({...card.pull,kind:'pull'}):null;
-    return <section className="gh-card" aria-label="Chat details" aria-busy={busy}>{asking}{adding&&<AddProject host={host} onClose={path=>{setAdding(false);if(path)choose(path);}}/>}
+    return <section className="gh-card" aria-label={window.VellumI18n.t("Chat details")} aria-busy={busy}>{asking}{adding&&<AddProject host={host} onClose={path=>{setAdding(false);if(path)choose(path);}}/>}
       {dialog?.what.startsWith('commit')&&<CommitDialog card={card} step={dialog.what} run={run} id={id} onClose={()=>setDialog(null)} onDone={done}/>}
       {dialog?.what==='publish'&&<PublishDialog card={card} run={run} onClose={()=>setDialog(null)} onDone={done}/>}
       {dialog?.what==='script'&&<ScriptDialog card={card} at={dialog.at} run={run} onClose={()=>setDialog(null)} onDone={()=>done()}/>}
       <div className="gh-card-row gh-card-top"><Icon name="laptop"/><span title={card?.folder||''}>{card?.machine||projects?.machine||'This computer'}</span>
         <button type="button" className="gh-ghost" aria-label={pinned?'Unpin details':'Pin details'} aria-pressed={pinned} title={pinned?'Unpin':'Keep open'} onClick={onPin}><window.VellumUI.AppIcon name="Pin" size={15}/></button>
         {card?.folder&&<Popover name="Change folder" className="gh-ghost" width={270} title={card.name} label={<Icon name="folder"/>}>{projectMenu}</Popover>}</div>
-      {!card?!error&&<div className="gh-card-wait" role="status" aria-label="Reading the folder"><i/><i/><i/></div>:!card.folder?<Popover name="Choose a folder" className="gh-card-row" align="start" width={270} label={<><Icon name="folder"/><span>Choose a folder</span><Icon name="down" size={13}/></>}>{projectMenu}</Popover>
+      {!card?!error&&<div className="gh-card-wait" role="status" aria-label={window.VellumI18n.t("Reading the folder")}><i/><i/><i/></div>:!card.folder?<Popover name="Choose a folder" className="gh-card-row" align="start" width={270} label={<><Icon name="folder"/><span><T>Choose a folder</T></span><Icon name="down" size={13}/></>}>{projectMenu}</Popover>
       :<>
-        <div className="gh-card-pair"><button type="button" className="gh-card-row" onClick={()=>open(editor.id)}><Icon name="out"/><span>Open in {editor.name}</span></button>
+        <div className="gh-card-pair"><button type="button" className="gh-card-row" onClick={()=>open(editor.id)}><Icon name="out"/><span><T>Open in</T> {editor.name}</span></button>
           <Popover name="Open in" className="gh-card-more" width={200} label={<Icon name="down" size={13}/>}>{close=>editors.map(entry=><Option key={entry.id} label={entry.name} on={entry===editor} onClick={()=>{close();open(entry.id);}}/>)}</Popover></div>
         {card.scripts.map((script,index)=><div className="gh-card-pair" key={index}><button type="button" className="gh-card-row" title={script.command} onClick={()=>{if(!pinned)onClose();host.runScript({...script,cwd:card.folder});}}><Icon name="play"/><span>{script.name}</span></button><button type="button" className="gh-card-more" aria-label={'Edit '+script.name} onClick={()=>setDialog({what:'script',at:index})}><Icon name="pencil" size={13}/></button></div>)}
-        <button type="button" className="gh-card-row" onClick={()=>setDialog({what:'script',at:-1})}><Icon name="plus"/><span>Add folder script</span></button>
+        <button type="button" className="gh-card-row" onClick={()=>setDialog({what:'script',at:-1})}><Icon name="plus"/><span><T>Add folder script</T></span></button>
         <hr/>
         <Popover name="Branch" className="gh-card-row" align="end" width={284} title={card.folder} disabled={busy} label={<><Icon name="branch"/><span>{card.branch||'No branch'}</span><Icon name="down" size={13}/></>}>{close=><BranchMenu card={card} act={act} host={host} close={close}/>}</Popover>
         {tone&&<button type="button" className="gh-card-row" title={card.pull.title} onClick={()=>onOpen({kind:'pull',repo:card.pull.repo,number:card.pull.number})}><Icon name={tone[0]} className={'gh-'+tone[2]}/><span>#{card.pull.number} {card.pull.title}</span></button>}
         <div className="gh-card-pair"><button type="button" className="gh-card-row" disabled={busy||git.primary.disabled} onClick={()=>step(git.primary.id)}><Icon name={busy?'ring':'mark'} spin={busy}/><span>{busy?'Working…':git.primary.label}</span></button>
           <Popover name="More git actions" className="gh-card-more" width={200} disabled={busy} label={<Icon name="down" size={13}/>}>{close=>git.items.map(entry=><Option key={entry.id} label={entry.label} disabled={entry.disabled} onClick={()=>{close();step(entry.id);}}/>)}</Popover></div>
-        <button type="button" className="gh-card-row" onClick={()=>onOpen({kind:'changes',path:card.folder,branch:card.branch,base:card.compared,uncommitted:!card.compared})}><Icon name="file"/><span className="gh-card-label">Changes</span><small>{card.changes?'Uncommitted':card.compared?'vs '+card.compared:'None'}</small><Size additions={card.additions} deletions={card.deletions}/></button>
+        <button type="button" className="gh-card-row" onClick={()=>onOpen({kind:'changes',path:card.folder,branch:card.branch,base:card.compared,uncommitted:!card.compared})}><Icon name="file"/><span className="gh-card-label"><T>Changes</T></span><small>{card.changes?'Uncommitted':card.compared?'vs '+card.compared:'None'}</small><Size additions={card.additions} deletions={card.deletions}/></button>
       </>}
       {(error||card?.error)&&<p className="gh-problem" role="alert">{error||card.error}</p>}
     </section>;
@@ -169,13 +169,13 @@
     const {data}=useProjects(),[skipped,setSkipped]=useState(()=>sessionStorage.getItem('vellum-start-without')==='1'),[forced,setForced]=useState(()=>sessionStorage.getItem('vellum-show-start')==='1');
     if(!(forced&&allow)&&(!empty||skipped||!data||data.projects.length))return children;
     const skip=()=>{try{sessionStorage.setItem('vellum-start-without','1');sessionStorage.removeItem('vellum-show-start');}catch{}setSkipped(true);setForced(false);};
-    return <div className="gh-empty-start"><h1>What should we work on?</h1><p>Add a folder, or start without one.</p>
-      <div className="gh-empty-start-actions"><button type="button" className="gh-empty-primary" onClick={()=>{try{sessionStorage.removeItem('vellum-show-start');}catch{}setForced(false);window.dispatchEvent(new Event('vellum:add-project'));}}><Icon name="plus" size={15}/>Add folder</button>
-        <button type="button" className="gh-empty-secondary" onClick={skip}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.6" strokeDasharray="2.2 1.8"/></svg>Start without a folder</button></div></div>;
+    return <div className="gh-empty-start"><h1><T>What should we work on?</T></h1><p><T>Add a folder, or start without one.</T></p>
+      <div className="gh-empty-start-actions"><button type="button" className="gh-empty-primary" onClick={()=>{try{sessionStorage.removeItem('vellum-show-start');}catch{}setForced(false);window.dispatchEvent(new Event('vellum:add-project'));}}><Icon name="plus" size={15}/><T>Add folder</T></button>
+        <button type="button" className="gh-empty-secondary" onClick={skip}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.6" strokeDasharray="2.2 1.8"/></svg><T>Start without a folder</T></button></div></div>;
   }
     // ---- a new chat in a project (T3 Code's new thread) ----
   function NewThreadHero({folder,onLeave}){
-    return <div className="gh-hero"><h1>What should we build in <b>{folder.name}</b>?</h1><button type="button" className="gh-hero-skip" onClick={onLeave}>or start without a folder</button></div>;
+    return <div className="gh-hero"><h1><T>What should we build in</T> <b>{folder.name}</b>?</h1><button type="button" className="gh-hero-skip" onClick={onLeave}><T>or start without a folder</T></button></div>;
   }
   // Under the composer: where the chat will work, and on which branch. It spans the composer's width.
   // checkout: 'current', or 'worktree' / 'worktree:<base branch>' for a new worktree.
@@ -195,8 +195,8 @@
     const branchLabel=worktree?(base?'From '+base:'New branch'):project?.branch||'No branch';
     return <div className="gh-newbar" ref={bar}>
       <Popover name="Where this chat works" className="gh-newbar-item" align="start" width={280} label={<><Icon name={worktree?'branch':'folder'} size={14}/><span>{worktree?'New worktree':'Current checkout'}</span><Icon name="down" size={12}/></>}>{close=><>
-        <Option icon="folder" label="Current checkout" hint="Work in the folder's own checkout." on={!worktree} onClick={()=>{onCheckout('current');close();}}/>
-        <Option icon="branch" label="New worktree" hint="A separate folder and branch, so your checkout is left alone." on={worktree} onClick={()=>{onCheckout('worktree');close();}}/></>}</Popover>
+        <Option icon="folder" label={window.VellumI18n.t("Current checkout")} hint="Work in the folder's own checkout." on={!worktree} onClick={()=>{onCheckout('current');close();}}/>
+        <Option icon="branch" label={window.VellumI18n.t("New worktree")} hint="A separate folder and branch, so your checkout is left alone." on={worktree} onClick={()=>{onCheckout('worktree');close();}}/></>}</Popover>
       <span className="gh-grow"/>
       {problemText&&<span className="gh-newbar-problem" role="alert" title={problemText}>{problemText}</span>}
       <Popover name="Branch" className="gh-newbar-item gh-newbar-branch" align="end" width={284} title={worktree?'The branch the new worktree starts from':'Switch the folder to another branch'} label={<><Icon name="branch" size={14}/><span>{branchLabel}</span><Icon name="down" size={12}/></>}>{close=><BranchPicker path={folder.path} current={worktree?base:project?.branch||''} worktree={worktree} onPick={(branch,create)=>{close();switchTo(branch,create);}}/>}</Popover>
@@ -219,8 +219,8 @@
     };
     return <>
       <Popover name="Where this chat works" className={className} align="start" width={280} label={<><Icon name={worktree?'branch':'folder'} size={14}/><span>{worktree?'New worktree':'Current checkout'}</span><Icon name="down" size={12}/></>}>{close=><>
-        <Option icon="folder" label="Current checkout" hint="Work in the folder itself." on={!worktree} onClick={()=>{onCheckout('current');close();}}/>
-        <Option icon="branch" label="New worktree" hint="Its own folder and branch, so your checkout is left alone." on={worktree} onClick={()=>{onCheckout('worktree');close();}}/></>}</Popover>
+        <Option icon="folder" label={window.VellumI18n.t("Current checkout")} hint="Work in the folder itself." on={!worktree} onClick={()=>{onCheckout('current');close();}}/>
+        <Option icon="branch" label={window.VellumI18n.t("New worktree")} hint="Its own folder and branch, so your checkout is left alone." on={worktree} onClick={()=>{onCheckout('worktree');close();}}/></>}</Popover>
       <Popover name="Branch" className={className} align="start" width={284} title={worktree?'The branch the new worktree starts from':'Switch the folder to another branch'} label={<><Icon name="branch" size={14}/><span>{worktree?(base?'From '+base:'From default branch'):project.branch||'No branch'}</span><Icon name="down" size={12}/></>}>{close=><BranchPicker path={project.path} current={worktree?base:project.branch||''} worktree={worktree} onPick={(branch,create)=>{close();switchTo(branch,create);}}/>}</Popover>
       {problemText&&<span className="gh-newbar-problem" role="alert" title={problemText}>{problemText}</span>}
       {dialog}
@@ -231,13 +231,13 @@
     useEffect(()=>{api().branchMenu(path).then(setData,failure=>setError(problem(failure)));},[path]);
     if(!data)return <p className="gh-quiet gh-pop-note">{error||'Loading branches…'}</p>;
     const query=text.trim(),names=data.branches.filter(name=>name.toLowerCase().includes(query.toLowerCase())).slice(0,80);
-    return <><label className="gh-search gh-pop-search"><Icon name="search" size={14}/><input autoFocus value={text} placeholder="Search branches" aria-label="Search branches" onChange={event=>setText(event.target.value)}/></label>
+    return <><label className="gh-search gh-pop-search"><Icon name="search" size={14}/><input autoFocus value={text} placeholder={window.VellumI18n.t("Search branches")} aria-label={window.VellumI18n.t("Search branches")} onChange={event=>setText(event.target.value)}/></label>
       <div className="gh-pop-scroll">
         {!worktree&&query&&!data.branches.includes(query)&&<Option icon="plus" label={'Create branch '+query} onClick={()=>onPick(query,true)}/>}
         <p className="gh-pop-head">{worktree?'Start the worktree from':'Switch branch'}</p>
-        {worktree&&!query&&<Option icon="branch" label="The default branch" on={!current} onClick={()=>onPick('')}/>}
+        {worktree&&!query&&<Option icon="branch" label={window.VellumI18n.t("The default branch")} on={!current} onClick={()=>onPick('')}/>}
         {names.map(name=><Option key={name} icon="branch" label={name} on={name===current} onClick={()=>onPick(name)}/>)}
-        {!names.length&&<p className="gh-quiet gh-pop-note">No branch matches.</p>}
+        {!names.length&&<p className="gh-quiet gh-pop-note"><T>No branch matches.</T></p>}
       </div></>;
   }
   // Start the new chat where the user chose, before its first message runs there.
@@ -253,7 +253,7 @@
   // The sidebar's new-chat button: with projects, it asks where (T3 Code's project picker); without, it starts one.
   function NewThreadButton({className,onNew,onPick,children}){
     const {data}=useProjects(),folders=(data?.projects||[]).filter(entry=>!entry.error),asks=folders.length>0&&!!onPick;
-    return <button type="button" className={className} data-command="chat.new" title="New chat" aria-haspopup={asks?'dialog':undefined} onClick={()=>asks?onPick():onNew(null)}>{children}</button>;
+    return <button type="button" className={className} data-command="chat.new" title={window.VellumI18n.t("New chat")} aria-haspopup={asks?'dialog':undefined} onClick={()=>asks?onPick():onNew(null)}>{children}</button>;
   }
   // The header's "Project / Chat": the chat's project folder, or No project.
   // A chat in a Vellum project with no folder shows the project's name (projectName); clicking it opens the project.
@@ -261,7 +261,7 @@
     // A chat in a plain (non-git) folder shows that folder's name, as the sidebar's Folders section does.
     const card=useChatCard(chatId),folderName=chatId?(card?.folder?card.name:card?'':null):draft?.name,name=folderName||(chatId&&card?(projectName||plainFolder):folderName);
     if(name===null||(chatId&&!card))return null;
-    return <><button type="button" className="gh-crumb" title={folderName?'Folder: '+name:name?'Project: '+name:'This chat has no folder'} onClick={!folderName&&projectName&&onOpenProject?onOpenProject:onOpen} disabled={!chatId}><Icon name={name?'folder':'none'} size={14}/><span>{name||'No folder'}</span></button><span className="gh-crumb-slash" aria-hidden="true">/</span></>;
+    return <><button type="button" className="gh-crumb" title={folderName?'Folder: '+name:name?'Project: '+name:'This chat has no folder'} onClick={!folderName&&projectName&&onOpenProject?onOpenProject:onOpen} disabled={!chatId}><Icon name={name?'folder':'none'} size={14}/><span>{name||window.VellumI18n.t('No folder')}</span></button><span className="gh-crumb-slash" aria-hidden="true">/</span></>;
   }
   // ---- Resume after usage limits (T3 Code): a reply a usage limit stopped runs again once the limit resets ----
   const limitHit=message=>message?.role==='assistant'&&message.responseStatus==='error'&&/usage limit|plan_exhausted/i.test(String(message.error||'')+' '+String(message.text||''));
@@ -306,12 +306,12 @@
   // Snooze in a chat's menu: hover for the choices, as with Move to project.
   function SnoozeItems({chatId,onDone,side='right'}){
     const prefs=window.VellumUI.useThreadPrefs(),snoozes=useSnoozes(),[open,setOpen]=useState(false);
-    if(chatId in snoozes)return <div className="ctx-item" onClick={()=>{unsnoozeChat(chatId);onDone?.();}}><span className="sb-ic"><Icon name="clock" size={14}/></span>Unsnooze</div>;
+    if(chatId in snoozes)return <div className="ctx-item" onClick={()=>{unsnoozeChat(chatId);onDone?.();}}><span className="sb-ic"><Icon name="clock" size={14}/></span><T>Unsnooze</T></div>;
     return <div className="ctx-item" style={{position:'relative'}} onMouseEnter={()=>setOpen(true)} onMouseLeave={()=>setOpen(false)} onClick={()=>setOpen(true)}>
-      <span className="sb-ic"><Icon name="clock" size={14}/></span>Snooze<span className="p-arr"><Icon name="next" size={13}/></span>
+      <span className="sb-ic"><Icon name="clock" size={14}/></span><T>Snooze</T><span className="p-arr"><Icon name="next" size={13}/></span>
       {open&&<div className="plus-sub gh-snooze-sub" style={side==='left'?{left:'auto',right:'calc(100% - 4px)'}:undefined}>
         {snoozeChoices(prefs).map(choice=><div key={choice.label+choice.at} className="plus-item" onClick={event=>{event.stopPropagation();snoozeChat(chatId,choice.at);onDone?.();}}><span>{choice.label}</span><small>{choice.when}</small></div>)}
-        <div className="plus-item" onClick={event=>{event.stopPropagation();snoozeChat(chatId,0);onDone?.();}}><span>Indefinitely</span></div>
+        <div className="plus-item" onClick={event=>{event.stopPropagation();snoozeChat(chatId,0);onDone?.();}}><span><T>Indefinitely</T></span></div>
       </div>}
     </div>;
   }
@@ -368,8 +368,8 @@
     if(!entry)return null;
     const when=entry.at?(window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(entry.at) : new Date(entry.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})):'';
     return <div className="gh-resume-note" role="status"><Icon name="ring" size={14}/><span>{when?'Usage limit reached. This thread resumes at '+when+'.':'Usage limit reached. Checking when it resets…'}</span>
-      <button type="button" className="gh-ghost" onClick={entry.run}>Resume now</button>
-      <button type="button" className="gh-ghost" onClick={()=>{entry.cancelled=true;clearTimeout(entry.timer);tellResumes();}}>Cancel auto-resume</button></div>;
+      <button type="button" className="gh-ghost" onClick={entry.run}><T>Resume now</T></button>
+      <button type="button" className="gh-ghost" onClick={()=>{entry.cancelled=true;clearTimeout(entry.timer);tellResumes();}}><T>Cancel auto-resume</T></button></div>;
   }
   // Settings › Threads, after T3 Code's: where new projects go, and when sidebar chats settle.
   const TITLE_WRITERS=[['model','Memory model'],['local','Local model only'],['words','Key words, no model']];
@@ -389,18 +389,18 @@
     const kindOf=option=>option.kind==='day'?'day:'+(option.day??1):option.kind;
     const setKind=(index,value)=>{const [kind,day]=value.split(':');change(index,kind==='in'?{kind,n:options[index].n||1,unit:options[index].unit||'hour'}:{kind,day:day===undefined?undefined:Number(day),at:options[index].at||'09:00'});};
     const shown=options.map(option=>{const at=snoozeTime(option);return {at,label:snoozeName(option,at)};});
-    return <SetRow stack title="Snooze options" note="Choices in every snooze menu, listed soonest first. Weekdays mean the next one after today.">
+    return <SetRow stack title={window.VellumI18n.t("Snooze options")} note={window.VellumI18n.t("Choices in every snooze menu, listed soonest first. Weekdays mean the next one after today.")}>
       <div className="t3s-snooze">
         {options.map((option,index)=><div key={index} className="t3s-snooze-row">
-          <SetSelect label="When" value={kindOf(option)} width={170} options={OPTION_KINDS} onChange={value=>setKind(index,value)}/>
-          {option.kind==='in'?<><span className="t3s-stepper"><button type="button" aria-label="Fewer" onClick={()=>change(index,{n:Math.max(1,(option.n||1)-1)})}>−</button><b>{option.n||1}</b><button type="button" aria-label="More" onClick={()=>change(index,{n:Math.min(99,(option.n||1)+1)})}>+</button></span>
-            <SetSelect label="Unit" value={option.unit||'hour'} width={150} options={OPTION_UNITS} onChange={value=>change(index,{unit:value})}/></>
-            :<><span className="t3s-at">at</span><input className="t3s-input t3s-time" type="time" value={option.at||'09:00'} aria-label="Time" onChange={event=>change(index,{at:event.target.value})}/></>}
+          <SetSelect label={window.VellumI18n.t("When")} value={kindOf(option)} width={170} options={OPTION_KINDS} onChange={value=>setKind(index,value)}/>
+          {option.kind==='in'?<><span className="t3s-stepper"><button type="button" aria-label={window.VellumI18n.t("Fewer")} onClick={()=>change(index,{n:Math.max(1,(option.n||1)-1)})}>−</button><b>{option.n||1}</b><button type="button" aria-label={window.VellumI18n.t("More")} onClick={()=>change(index,{n:Math.min(99,(option.n||1)+1)})}>+</button></span>
+            <SetSelect label={window.VellumI18n.t("Unit")} value={option.unit||'hour'} width={150} options={OPTION_UNITS} onChange={value=>change(index,{unit:value})}/></>
+            :<><span className="t3s-at"><T>at</T></span><input className="t3s-input t3s-time" type="time" value={option.at||'09:00'} aria-label={window.VellumI18n.t("Time")} onChange={event=>change(index,{at:event.target.value})}/></>}
           <span className="t3s-snooze-when"><b>{shown[index].label}</b> {whenText(shown[index].at)}</span>
-          <button type="button" className="t3s-reset" aria-label="Remove this option" onClick={()=>save(options.filter((_,i)=>i!==index))}><Icon name="cross" size={14}/></button>
+          <button type="button" className="t3s-reset" aria-label={window.VellumI18n.t("Remove this option")} onClick={()=>save(options.filter((_,i)=>i!==index))}><Icon name="cross" size={14}/></button>
         </div>)}
-        <p className="t3s-menu-now">Menu now: {[...snoozeChoices(prefs).map(choice=>choice.label),'Indefinitely'].join(' · ')}</p>
-        <button type="button" className="t3s-add" disabled={options.length>=8} onClick={()=>save([...options,{kind:'in',n:2,unit:'hour'}])}><Icon name="plus" size={14}/>Add option</button>
+        <p className="t3s-menu-now"><T>Menu now:</T> {[...snoozeChoices(prefs).map(choice=>choice.label),'Indefinitely'].join(' · ')}</p>
+        <button type="button" className="t3s-add" disabled={options.length>=8} onClick={()=>save([...options,{kind:'in',n:2,unit:'hour'}])}><Icon name="plus" size={14}/><T>Add option</T></button>
       </div>
     </SetRow>;
   }
@@ -428,59 +428,59 @@
     const toggle=(key,label)=><SetSwitch on={prefs[key]} label={label} onChange={on=>set({[key]:on})}/>;
     return <div className="t3s-page thread-settings">
       <window.VellumUI.T3Set.ScopeBar project={prefs.scope} projects={projects} onProject={value=>set({scope:value})}>
-        {scope&&<p>Overrides for {scope.name}. Anything you leave alone follows All folders.</p>}
+        {scope&&<p><T>Overrides for</T> {scope.name}<T>. Anything you leave alone follows All folders.</T></p>}
       </window.VellumUI.T3Set.ScopeBar>
-      <SetSection title="New folders" onReset={resetSection(['baseDirectory','hostFolders'])}>
-        <SetRow title="Base directory for new folders" note={(data?.new_root?'Leave empty to use '+data.new_root:'Leave empty to use Vellum Projects in Documents')+' when Add folder makes or clones one.'}
-          reset="Reset base directory for new folders" onReset={prefs.baseDirectory?()=>set({baseDirectory:''}):null}>
-          <input className="t3s-input" value={folder} placeholder={data?.new_root||'Folder on this computer'} aria-label="Base directory for new folders" spellCheck={false} onChange={event=>setFolder(event.target.value)} onBlur={()=>set({baseDirectory:folder.trim()})} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>
+      <SetSection title={window.VellumI18n.t("New folders")} onReset={resetSection(['baseDirectory','hostFolders'])}>
+        <SetRow title={window.VellumI18n.t("Base directory for new folders")} note={(data?.new_root?'Leave empty to use '+data.new_root:'Leave empty to use Vellum Projects in Documents')+' when Add folder makes or clones one.'}
+          reset={window.VellumI18n.t("Reset base directory for new folders")} onReset={prefs.baseDirectory?()=>set({baseDirectory:''}):null}>
+          <input className="t3s-input" value={folder} placeholder={data?.new_root||'Folder on this computer'} aria-label={window.VellumI18n.t("Base directory for new folders")} spellCheck={false} onChange={event=>setFolder(event.target.value)} onBlur={()=>set({baseDirectory:folder.trim()})} onKeyDown={event=>{if(event.key==='Enter')event.currentTarget.blur();}}/>
         </SetRow>
-        <SetRow title="Clone into host folders" note="Clones go to github.com/owner/repo under the folder above, like ghq.">{toggle('hostFolders','Clone into host folders')}</SetRow>
+        <SetRow title={window.VellumI18n.t("Clone into host folders")} note={window.VellumI18n.t("Clones go to github.com/owner/repo under the folder above, like ghq.")}>{toggle('hostFolders','Clone into host folders')}</SetRow>
       </SetSection>
-      <SetSection title="New threads" onReset={resetSection(['effort','fallbackModel','checkout'])}>
-        <SetRow title="Model" note={models.length?'Default model and reasoning effort for new threads. You can switch both in the message box for any thread.':'Default model for new threads. Connect a provider under Providers to choose one.'}
-          reset="Reset default effort to default" onReset={prefs.effort?()=>set({effort:''}):null}>
-          <ModelChip label="Default model" value={model} disabled={!onModel||!models.length} none={models.length?undefined:'No models yet'} options={modelOptions(models)} onChange={onModel}/>
-          <EffortChip label="Default effort" value={prefs.effort} options={EFFORTS} onChange={value=>set({effort:value})}/>
+      <SetSection title={window.VellumI18n.t("New threads")} onReset={resetSection(['effort','fallbackModel','checkout'])}>
+        <SetRow title={window.VellumI18n.t("Model")} note={models.length?'Default model and reasoning effort for new threads. You can switch both in the message box for any thread.':'Default model for new threads. Connect a provider under Providers to choose one.'}
+          reset={window.VellumI18n.t("Reset default effort to default")} onReset={prefs.effort?()=>set({effort:''}):null}>
+          <ModelChip label={window.VellumI18n.t("Default model")} value={model} disabled={!onModel||!models.length} none={models.length?undefined:'No models yet'} options={modelOptions(models)} onChange={onModel}/>
+          <EffortChip label={window.VellumI18n.t("Default effort")} value={prefs.effort} options={EFFORTS} onChange={value=>set({effort:value})}/>
         </SetRow>
-        <SetRow title="Fallback model" note="Used for new threads when the default model's account is out of usage." reset="Reset fallback model to default" onReset={prefs.fallbackModel?()=>set({fallbackModel:''}):null}>
-          <ModelChip label="Fallback model" value={prefs.fallbackModel} none="None" disabled={!models.length} options={modelOptions(models.filter(entry=>entry.id!==model))} onChange={value=>set({fallbackModel:value})}/>
+        <SetRow title={window.VellumI18n.t("Fallback model")} note={window.VellumI18n.t("Used for new threads when the default model's account is out of usage.")} reset={window.VellumI18n.t("Reset fallback model to default")} onReset={prefs.fallbackModel?()=>set({fallbackModel:''}):null}>
+          <ModelChip label={window.VellumI18n.t("Fallback model")} value={prefs.fallbackModel} none="None" disabled={!models.length} options={modelOptions(models.filter(entry=>entry.id!==model))} onChange={value=>set({fallbackModel:value})}/>
         </SetRow>
-        <SetRow title="Permissions" note={approvalError||'Whether threads ask before running commands on this computer.'}>
-          <SetSelect label="Permissions" value={approval} width={220} options={APPROVALS} onChange={chooseApproval}/>
+        <SetRow title={window.VellumI18n.t("Permissions")} note={approvalError||'Whether threads ask before running commands on this computer.'}>
+          <SetSelect label={window.VellumI18n.t("Permissions")} value={approval} width={220} options={APPROVALS} onChange={chooseApproval}/>
         </SetRow>
-        <SetRow title="Workspace" note="Where new threads in a folder start. You can change it under the message box before sending.">
-          <SetSelect label="Workspace" value={prefs.checkout} width={200} options={[{value:'current',label:'Current checkout'},{value:'worktree',label:'New worktree'}]} onChange={value=>set({checkout:value})}/>
+        <SetRow title={window.VellumI18n.t("Workspace")} note={window.VellumI18n.t("Where new threads in a folder start. You can change it under the message box before sending.")}>
+          <SetSelect label={window.VellumI18n.t("Workspace")} value={prefs.checkout} width={200} options={[{value:'current',label:'Current checkout'},{value:'worktree',label:'New worktree'}]} onChange={value=>set({checkout:value})}/>
         </SetRow>
-        {prefs.checkout==='worktree'&&<SetRow title="New worktrees start from remote" note="Start from the latest commit of the base branch on its remote, so new work doesn't begin from a stale local branch.">
-          <SetSwitch on={shared.startFromRemote} label="New worktrees start from remote" onChange={on=>setShared({startFromRemote:on})}/>
+        {prefs.checkout==='worktree'&&<SetRow title={window.VellumI18n.t("New worktrees start from remote")} note={window.VellumI18n.t("Start from the latest commit of the base branch on its remote, so new work doesn't begin from a stale local branch.")}>
+          <SetSwitch on={shared.startFromRemote} label={window.VellumI18n.t("New worktrees start from remote")} onChange={on=>setShared({startFromRemote:on})}/>
         </SetRow>}
       </SetSection>
-      <SetSection title="Snooze" onReset={resetSection(['snoozeOptions'])}><SnoozeOptions prefs={prefs} set={set}/></SetSection>
-      <SetSection title="Usage limits" onReset={resetSection(['resumeAfterLimits','snoozeAtLimits'])}>
-        <SetRow title="Resume after usage limits" note="Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.">{toggle('resumeAfterLimits','Resume after usage limits')}</SetRow>
-        <SetRow title="Snooze until limits reset" note="Snooze threads until their usage limits reset. Turn on auto-resume to continue the agent after the reset.">{toggle('snoozeAtLimits','Snooze until limits reset')}</SetRow>
+      <SetSection title={window.VellumI18n.t("Snooze")} onReset={resetSection(['snoozeOptions'])}><SnoozeOptions prefs={prefs} set={set}/></SetSection>
+      <SetSection title={window.VellumI18n.t("Usage limits")} onReset={resetSection(['resumeAfterLimits','snoozeAtLimits'])}>
+        <SetRow title={window.VellumI18n.t("Resume after usage limits")} note={window.VellumI18n.t("Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.")}>{toggle('resumeAfterLimits','Resume after usage limits')}</SetRow>
+        <SetRow title={window.VellumI18n.t("Snooze until limits reset")} note={window.VellumI18n.t("Snooze threads until their usage limits reset. Turn on auto-resume to continue the agent after the reset.")}>{toggle('snoozeAtLimits','Snooze until limits reset')}</SetRow>
       </SetSection>
-      <SetSection title="Auto-settle" onReset={resetSection(['settleOnMerge','settleAfterDays','keepPulls'])}>
-        <SetRow title="Auto-settle merged threads" note="Settle a thread when its pull request merges. Closed pull requests still settle automatically.">{toggle('settleOnMerge','Auto-settle merged threads')}</SetRow>
-        <SetRow title="Auto-settle inactive threads" note="Sidebar threads with no activity for this long settle automatically.">
-          <SetSwitch on={prefs.settleAfterDays>0} label="Auto-settle inactive threads" onChange={on=>set({settleAfterDays:on?7:0})}/>
+      <SetSection title={window.VellumI18n.t("Auto-settle")} onReset={resetSection(['settleOnMerge','settleAfterDays','keepPulls'])}>
+        <SetRow title={window.VellumI18n.t("Auto-settle merged threads")} note={window.VellumI18n.t("Settle a thread when its pull request merges. Closed pull requests still settle automatically.")}>{toggle('settleOnMerge','Auto-settle merged threads')}</SetRow>
+        <SetRow title={window.VellumI18n.t("Auto-settle inactive threads")} note={window.VellumI18n.t("Sidebar threads with no activity for this long settle automatically.")}>
+          <SetSwitch on={prefs.settleAfterDays>0} label={window.VellumI18n.t("Auto-settle inactive threads")} onChange={on=>set({settleAfterDays:on?7:0})}/>
         </SetRow>
-        {prefs.settleAfterDays>0&&<SetRow title="Days of inactivity before auto-settle" note="Any new activity un-settles a thread automatically.">
-          <input className="t3s-input t3s-number" type="number" min={1} max={365} value={prefs.settleAfterDays} aria-label="Days of inactivity before auto-settle" onChange={event=>{const days=Math.max(1,Math.min(365,parseInt(event.target.value,10)||1));set({settleAfterDays:days});}}/>
+        {prefs.settleAfterDays>0&&<SetRow title={window.VellumI18n.t("Days of inactivity before auto-settle")} note={window.VellumI18n.t("Any new activity un-settles a thread automatically.")}>
+          <input className="t3s-input t3s-number" type="number" min={1} max={365} value={prefs.settleAfterDays} aria-label={window.VellumI18n.t("Days of inactivity before auto-settle")} onChange={event=>{const days=Math.max(1,Math.min(365,parseInt(event.target.value,10)||1));set({settleAfterDays:days});}}/>
         </SetRow>}
-        <SetRow title="Keep threads with a PR" note="Inactivity does not settle threads with a pull request. Merge and close still do.">{toggle('keepPulls','Keep threads with a PR')}</SetRow>
+        <SetRow title={window.VellumI18n.t("Keep threads with a PR")} note={window.VellumI18n.t("Inactivity does not settle threads with a pull request. Merge and close still do.")}>{toggle('keepPulls','Keep threads with a PR')}</SetRow>
       </SetSection>
-      <SetSection title="Text generation" onReset={resetSection(['titleWriter','streaming','titleInstructions'])}>
-        <SetRow title="Text generation model" note="For thread titles and next prompt suggestions. The memory model is the one Vellum learns with; a local model keeps them on this computer.">
-          <SetSelect label="Text generation model" value={prefs.titleWriter} options={TITLE_WRITERS.map(([value,label])=>({value,label}))} onChange={value=>set({titleWriter:value})}/>
+      <SetSection title={window.VellumI18n.t("Text generation")} onReset={resetSection(['titleWriter','streaming','titleInstructions'])}>
+        <SetRow title={window.VellumI18n.t("Text generation model")} note={window.VellumI18n.t("For thread titles and next prompt suggestions. The memory model is the one Vellum learns with; a local model keeps them on this computer.")}>
+          <SetSelect label={window.VellumI18n.t("Text generation model")} value={prefs.titleWriter} options={TITLE_WRITERS.map(([value,label])=>({value,label}))} onChange={value=>set({titleWriter:value})}/>
         </SetRow>
-        <SetRow title="Response streaming" note="Live shows a reply as it is written. Finished paragraphs shows each paragraph once it is complete.">
-          <SetSelect label="Response streaming" value={prefs.streaming} options={[{value:'live',label:'Live'},{value:'paragraphs',label:'Show finished paragraphs'}]} onChange={value=>set({streaming:value})}/>
+        <SetRow title={window.VellumI18n.t("Response streaming")} note={window.VellumI18n.t("Live shows a reply as it is written. Finished paragraphs shows each paragraph once it is complete.")}>
+          <SetSelect label={window.VellumI18n.t("Response streaming")} value={prefs.streaming} options={[{value:'live',label:'Live'},{value:'paragraphs',label:'Show finished paragraphs'}]} onChange={value=>set({streaming:value})}/>
         </SetRow>
-        <button type="button" className="t3s-advanced" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}><window.VellumUI.AppIcon name={advanced?'ChevronDown':'ChevronRight'} size={13}/>Advanced</button>
-        {advanced&&<SetRow stack title="Thread title instructions" note="Added to what the model is asked when it names a thread." reset="Reset thread title instructions" onReset={prefs.titleInstructions?()=>set({titleInstructions:''}):null}>
-          <textarea className="t3s-input t3s-textarea" value={instructions} maxLength={300} rows={2} aria-label="Thread title instructions" placeholder="Keep titles to a few words. Lead with the main subject." onChange={event=>setInstructions(event.target.value)} onBlur={()=>set({titleInstructions:instructions.trim()})}/>
+        <button type="button" className="t3s-advanced" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}><window.VellumUI.AppIcon name={advanced?'ChevronDown':'ChevronRight'} size={13}/><T>Advanced</T></button>
+        {advanced&&<SetRow stack title={window.VellumI18n.t("Thread title instructions")} note={window.VellumI18n.t("Added to what the model is asked when it names a thread.")} reset={window.VellumI18n.t("Reset thread title instructions")} onReset={prefs.titleInstructions?()=>set({titleInstructions:''}):null}>
+          <textarea className="t3s-input t3s-textarea" value={instructions} maxLength={300} rows={2} aria-label={window.VellumI18n.t("Thread title instructions")} placeholder={window.VellumI18n.t("Keep titles to a few words. Lead with the main subject.")} onChange={event=>setInstructions(event.target.value)} onBlur={()=>set({titleInstructions:instructions.trim()})}/>
         </SetRow>}
       </SetSection>
     </div>;
@@ -490,10 +490,10 @@
     const prefs=window.VellumUI.useThreadPrefs(),pulls=window.VellumUI.useChatPullMap(),[open,setOpen]=useState(false);
     const snoozes=useSnoozes(),snoozed=chats.filter(chat=>!chat.archived&&chat.id in snoozes);
     const settled=chats.filter(chat=>!chat.archived&&chat.id!==activeId&&!(chat.id in snoozes)&&window.VellumUI.settledChat(chat,prefs,pulls[chat.thread_id]||pulls[chat.id]));
-    return <section className="sb-settled" aria-label="Settled chats">
-      <button type="button" className="sb-settled-head" aria-expanded={open} onClick={()=>setOpen(!open)}><span>Settled</span><span className="sb-settled-count">{settled.length+snoozed.length}</span><Icon name="down" size={13}/></button>
-      {open&&<div className="sb-settled-list">{settled.length?settled.map(chat=>renderRow(chat)):<p className="sb-empty">Nothing has settled yet.</p>}
-        {snoozed.length>0&&<><h4 className="sb-snoozed-h">Snoozed</h4>{snoozed.map(chat=><div key={chat.id} className="sb-snoozed-row">{renderRow(chat)}<small>{snoozes[chat.id]?'until '+whenText(snoozes[chat.id]):'indefinitely'}</small></div>)}</>}</div>}
+    return <section className="sb-settled" aria-label={window.VellumI18n.t("Settled chats")}>
+      <button type="button" className="sb-settled-head" aria-expanded={open} onClick={()=>setOpen(!open)}><span><T>Settled</T></span><span className="sb-settled-count">{settled.length+snoozed.length}</span><Icon name="down" size={13}/></button>
+      {open&&<div className="sb-settled-list">{settled.length?settled.map(chat=>renderRow(chat)):<p className="sb-empty"><T>Nothing has settled yet.</T></p>}
+        {snoozed.length>0&&<><h4 className="sb-snoozed-h"><T>Snoozed</T></h4>{snoozed.map(chat=><div key={chat.id} className="sb-snoozed-row">{renderRow(chat)}<small>{snoozes[chat.id]?'until '+whenText(snoozes[chat.id]):'indefinitely'}</small></div>)}</>}</div>}
     </section>;
   }
   // Which chats are settled, so the lists above can leave them out.

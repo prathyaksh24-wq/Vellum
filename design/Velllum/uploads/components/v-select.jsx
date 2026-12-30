@@ -177,7 +177,7 @@
           ref={triggerRef}
           type="button"
           role="combobox"
-          aria-label={ariaLabel}
+          aria-label={window.VellumI18n?.t ? window.VellumI18n.t(ariaLabel) : ariaLabel}
           aria-haspopup="listbox"
           aria-expanded={open}
           aria-controls={`${controlId}-list`}
@@ -188,14 +188,14 @@
           onKeyDown={onTriggerKeyDown}
         >
           {selected?.icon && (typeof selected.icon !== "string" ? selected.icon : (selected.icon.includes('google-deepmind') || selected.icon.includes('ollama-color')) ? <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${selected.icon})`,WebkitMaskImage:`url(${selected.icon})`}} aria-hidden="true"/> : <img className="model-vendor-icon" src={selected.icon} alt=""/>)}
-          <span className={`v-select-value ${selected ? "" : "placeholder"}`}>{displayValue ?? selected?.label ?? placeholder}</span>
+          <span className={`v-select-value ${selected ? "" : "placeholder"}`}>{window.VellumI18n?.t ? window.VellumI18n.t(displayValue ?? selected?.label ?? placeholder) : (displayValue ?? selected?.label ?? placeholder)}</span>
           <span className="v-select-chevron"><ChevronIcon size={14} /></span>
         </button>
         <div
           ref={contentRef}
           id={`${controlId}-list`}
           role="listbox"
-          aria-label={ariaLabel}
+          aria-label={window.VellumI18n?.t ? window.VellumI18n.t(ariaLabel) : ariaLabel}
           aria-hidden={!open}
           popover={floating ? "manual" : undefined}
           className="v-select-content"
@@ -221,8 +221,8 @@
               >
                 {item.icon && (typeof item.icon !== "string" ? item.icon : (item.icon.includes('google-deepmind') || item.icon.includes('ollama-color')) ? <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${item.icon})`,WebkitMaskImage:`url(${item.icon})`}} aria-hidden="true"/> : <img className="model-vendor-icon" src={item.icon} alt=""/>)}
                 <span className="v-select-option-copy">
-                  <span>{item.label}</span>
-                  {item.sub && <span className="v-select-option-sub">{item.sub}</span>}
+                  <span>{window.VellumI18n?.t ? window.VellumI18n.t(item.label) : item.label}</span>
+                  {item.sub && <span className="v-select-option-sub">{window.VellumI18n?.t ? window.VellumI18n.t(item.sub) : item.sub}</span>}
                 </span>
                 <span className="v-select-check"><CheckIcon size={14} /></span>
               </button>

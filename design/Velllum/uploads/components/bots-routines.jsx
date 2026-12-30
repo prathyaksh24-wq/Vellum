@@ -257,8 +257,8 @@
   function RoutineList({routines, bots, onOpen, onLogs, onToggle}) {
     useMinuteTick();
     const sorted = [...routines].sort((a, b) => Number(b.enabled) - Number(a.enabled) || (nextRunAt(a) ?? Infinity) - (nextRunAt(b) ?? Infinity) || a.name.localeCompare(b.name));
-    return <div className="om-space-3" aria-label="Routines">
-      {sorted.length === 0 && <div className="om-empty-dash"><Ic n="repeat" s={20} className="om-empty-ic"/>No schedules yet.</div>}
+    return <div className="om-space-3" aria-label={window.VellumI18n.t("Routines")}>
+      {sorted.length === 0 && <div className="om-empty-dash"><Ic n="repeat" s={20} className="om-empty-ic"/><T>No schedules yet.</T></div>}
       {sorted.map(routine => {
         const bot = bots?.find(b => b.id === routine.botId), next = nextRunAt(routine), done = finished(routine);
         const last = (routine.runs || []).slice(-1)[0];
@@ -269,12 +269,12 @@
               <span className="om-routine-sub">{bot && bot.name + ' · '}{whenLabel(routine.schedule)}</span>
             </button>
             {!done ? <Switch checked={routine.enabled} label={'Run ' + routine.name + ' on its schedule'} onClick={() => onToggle(routine)}/>
-              : <span className="om-chip-state">Done</span>}
+              : <span className="om-chip-state"><T>Done</T></span>}
           </div>
           {!done && <div className="om-routine-next">{routine.enabled ? (next != null ? 'Next ' + relDay(next) : routine.schedule?.type === 'limit_reset' ? 'Runs when the limit resets' : 'No upcoming run') : 'Paused'}</div>}
           <div className="om-row-between mt1">
-            <div className="om-min om-12">{last ? <><span>{'Latest: ' + last.status}</span><span className="om-block om-11 om-dim">{relDay(last.at)}</span></> : <span className="om-dim">Not run yet</span>}</div>
-            <button type="button" onClick={() => onLogs(routine)} aria-label={'Run logs for ' + routine.name} className="om-logs-btn"><Ic n="file" s={12}/>Run logs</button>
+            <div className="om-min om-12">{last ? <><span>{'Latest: ' + last.status}</span><span className="om-block om-11 om-dim">{relDay(last.at)}</span></> : <span className="om-dim"><T>Not run yet</T></span>}</div>
+            <button type="button" onClick={() => onLogs(routine)} aria-label={'Run logs for ' + routine.name} className="om-logs-btn"><Ic n="file" s={12}/><T>Run logs</T></button>
           </div>
         </article>;
       })}
@@ -287,7 +287,7 @@
     const Face = UI.BotFace;
     const filtered = bots.filter(bot => (bot.name + ' ' + (bot.title || '')).toLowerCase().includes(query.toLowerCase()));
     return <div className="om-botpicker">
-      {!locked && bots.length > 5 && <label className="om-botpicker-search"><Ic n="search" s={14}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a bot"/></label>}
+      {!locked && bots.length > 5 && <label className="om-botpicker-search"><Ic n="search" s={14}/><input value={query} onChange={e => setQuery(e.target.value)} placeholder={window.VellumI18n.t("Find a bot")}/></label>}
       <div className="om-botpicker-grid">
         {filtered.map(bot => {
           const active = selected.includes(bot.id);
@@ -305,13 +305,13 @@
   function ResultsDestination({bot, threads, value, allowCurrent, onChange}) {
     const tasks = (threads || []).filter(t => t && t.id);
     return <div className="om-min om-space-15">
-      <label htmlFor="om-results" className="om-label-12">Post results to</label>
+      <label htmlFor="om-results" className="om-label-12"><T>Post results to</T></label>
       <Select className="om-w-full" id="om-results" disabled={!bot} value={value === undefined ? (allowCurrent ? 'current' : 'new') : value === null ? 'new' : value} onChange={e => onChange(e.target.value === 'new' ? null : e.target.value === 'current' ? undefined : e.target.value)}>
-        {allowCurrent && <option value="current">Keep current destination</option>}
-        <option value="new">The bot's main thread</option>
-        {tasks.length > 0 && <optgroup label="No folder">{tasks.map(t => <option key={t.id} value={t.id}>{t.title || 'Untitled thread'}</option>)}</optgroup>}
+        {allowCurrent && <option value="current"><T>Keep current destination</T></option>}
+        <option value="new"><T>The bot's main thread</T></option>
+        {tasks.length > 0 && <optgroup label={window.VellumI18n.t("No folder")}>{tasks.map(t => <option key={t.id} value={t.id}>{t.title || 'Untitled thread'}</option>)}</optgroup>}
       </Select>
-      <p className="om-help">Each run starts with fresh context. Dated results collect here, in the bot's main thread unless you choose another; full execution details stay in Run logs.</p>
+      <p className="om-help"><T>Each run starts with fresh context. Dated results collect here, in the bot's main thread unless you choose another; full execution details stay in Run logs.</T></p>
     </div>;
   }
 
@@ -386,111 +386,111 @@
     const selectRecurrence = value => { setRecurrence(value); if (value === 'custom' && !weekdays.length) setWeekdays([new Date(at).getDay()]); };
 
     const whenControls = recurrence !== 'interval' && recurrence !== 'limit_reset' && !isCron(recurrence) && <div className="om-wrap-row">
-      {recurrence === 'none' && <span className="om-12 om-medium om-dim">Starts</span>}
-      {recurrence === 'weekly' && <span className="om-12 om-medium om-dim">On</span>}
+      {recurrence === 'none' && <span className="om-12 om-medium om-dim"><T>Starts</T></span>}
+      {recurrence === 'weekly' && <span className="om-12 om-medium om-dim"><T>On</T></span>}
       {(recurrence === 'none' || recurrence === 'weekly') && <input type="date" value={date} onChange={e => setDate(e.target.value)} className="om-field"/>}
       <input type="time" step={300} value={startTime} onChange={e => setStartTime(e.target.value)} className="om-field"/>
     </div>;
     const repeatSelect = <div className="om-wrap-row">
       <Ic n="repeat" s={14} className="om-dim"/>
-      <Select aria-label="Repeat" value={recurrence} onChange={e => selectRecurrence(e.target.value)}>
-        <option value="none">Does not repeat</option>
-        <option value="interval">Every X minutes</option>
-        <option value="daily">Daily</option>
-        <option value="weekdays">Every weekday (Monday to Friday)</option>
+      <Select aria-label={window.VellumI18n.t("Repeat")} value={recurrence} onChange={e => selectRecurrence(e.target.value)}>
+        <option value="none"><T>Does not repeat</T></option>
+        <option value="interval"><T>Every X minutes</T></option>
+        <option value="daily"><T>Daily</T></option>
+        <option value="weekdays"><T>Every weekday (Monday to Friday)</T></option>
         <option value="weekly">{'Weekly on ' + dayName(new Date(at).getDay())}</option>
-        <option value="custom">Selected weekdays</option>
-        <option value="monthly">Monthly</option>
-        <option value="yearly">Yearly</option>
-        <option value="cron">Custom cron (advanced)</option>
-        <option value="limit_reset">When my AI limit resets</option>
+        <option value="custom"><T>Selected weekdays</T></option>
+        <option value="monthly"><T>Monthly</T></option>
+        <option value="yearly"><T>Yearly</T></option>
+        <option value="cron"><T>Custom cron (advanced)</T></option>
+        <option value="limit_reset"><T>When my AI limit resets</T></option>
       </Select>
     </div>;
-    const scheduleNote = <p className="om-help">{'Runs while ' + APP + ' is open on this computer. It can’t wake a sleeping computer; a run missed by less than 12 hours happens when the app is back. '}<button type="button" className="om-note-link" onClick={() => setError('Running routines 24/7 needs a Cloud, which ' + APP + ' doesn’t have yet.')}>To run routines 24/7, add a Cloud.</button></p>;
+    const scheduleNote = <p className="om-help">{'Runs while ' + APP + ' is open on this computer. It can’t wake a sleeping computer; a run missed by less than 12 hours happens when the app is back. '}<button type="button" className="om-note-link" onClick={() => setError('Running routines 24/7 needs a Cloud, which ' + APP + ' doesn’t have yet.')}><T>To run routines 24/7, add a Cloud.</T></button></p>;
     const dayChips = (selected, toggle, label) => <div role="group" aria-label={label} className="om-day-chips">{ALL_DAYS.map(day => <button key={day} type="button" aria-pressed={selected.includes(day)} aria-label={dayName(day, 'long') + (selected.includes(day) ? ', selected' : ', not selected')} onClick={() => toggle(day)} className={cx('om-day-chip', selected.includes(day) && 'on')}>{dayName(day, 'narrow')}</button>)}</div>;
     const repeatDetails = <>
       {recurrence === 'limit_reset' && <div className="om-space-2 om-13">
-        <div className="om-wrap-row"><span className="om-medium">Which AI</span>
-          <Select aria-label="Which AI" value={limitReset.engine} onChange={e => setLimitReset(v => ({...v, engine:e.target.value}))}>{['vellum', 'claude', 'codex'].map(id => <option key={id} value={id}>{engineName(id)}</option>)}</Select>
-          <Select aria-label="How often" value={limitReset.repeat} onChange={e => setLimitReset(v => ({...v, repeat:e.target.value}))}><option value="once">Once</option><option value="every_reset">Every time it resets</option></Select></div>
-        <div className="om-12 om-dim">The reset time isn't known yet. It runs as soon as it is.</div>
+        <div className="om-wrap-row"><span className="om-medium"><T>Which AI</T></span>
+          <Select aria-label={window.VellumI18n.t("Which AI")} value={limitReset.engine} onChange={e => setLimitReset(v => ({...v, engine:e.target.value}))}>{['vellum', 'claude', 'codex'].map(id => <option key={id} value={id}>{engineName(id)}</option>)}</Select>
+          <Select aria-label={window.VellumI18n.t("How often")} value={limitReset.repeat} onChange={e => setLimitReset(v => ({...v, repeat:e.target.value}))}><option value="once"><T>Once</T></option><option value="every_reset"><T>Every time it resets</T></option></Select></div>
+        <div className="om-12 om-dim"><T>The reset time isn't known yet. It runs as soon as it is.</T></div>
       </div>}
       {isCron(recurrence) && <div className="om-space-3">
-        {recurrence === 'cron' ? <label className="om-block om-space-15 om-12 om-dim"><span>Cron expression</span>
+        {recurrence === 'cron' ? <label className="om-block om-space-15 om-12 om-dim"><span><T>Cron expression</T></span>
           <input value={cron.expression} onChange={e => setCron(v => ({...v, expression:e.target.value}))} placeholder="0 9 1 * *" spellCheck={false} autoComplete="off" className="om-field om-w-full om-mono"/>
-          <span className="om-block om-11">Five fields: minute, hour, day of month, month, day of week.</span></label>
+          <span className="om-block om-11"><T>Five fields: minute, hour, day of month, month, day of week.</T></span></label>
         : <div className="om-wrap-row om-items-end">
-          {recurrence === 'yearly' && <label className="om-space-15 om-12 om-dim"><span className="om-block">Month</span><Select value={cron.month} onChange={e => setCron(v => ({...v, month:e.target.value}))}>{monthNames().map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}</Select></label>}
-          <label className="om-space-15 om-12 om-dim"><span className="om-block">Day of the month</span><Select value={cron.day} onChange={e => setCron(v => ({...v, day:e.target.value}))}>{Array.from({length:31}, (_, i) => <option key={i} value={String(i + 1)}>{i + 1}</option>)}<option value="L">Last day</option></Select></label>
-          <label className="om-space-15 om-12 om-dim"><span className="om-block">Time</span><input type="time" step={60} value={cron.time} onChange={e => setCron(v => ({...v, time:e.target.value}))} className="om-field"/></label>
+          {recurrence === 'yearly' && <label className="om-space-15 om-12 om-dim"><span className="om-block"><T>Month</T></span><Select value={cron.month} onChange={e => setCron(v => ({...v, month:e.target.value}))}>{monthNames().map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}</Select></label>}
+          <label className="om-space-15 om-12 om-dim"><span className="om-block"><T>Day of the month</T></span><Select value={cron.day} onChange={e => setCron(v => ({...v, day:e.target.value}))}>{Array.from({length:31}, (_, i) => <option key={i} value={String(i + 1)}>{i + 1}</option>)}<option value="L"><T>Last day</T></option></Select></label>
+          <label className="om-space-15 om-12 om-dim"><span className="om-block"><T>Time</T></span><input type="time" step={60} value={cron.time} onChange={e => setCron(v => ({...v, time:e.target.value}))} className="om-field"/></label>
         </div>}
-        {recurrence !== 'cron' && Number(cron.day) > 28 && <p className="om-11 om-dim">Months without that day are skipped.</p>}
-        <label className="om-block om-space-15 om-12 om-dim"><span>Time zone</span><input value={cron.timeZone} onChange={e => setCron(v => ({...v, timeZone:e.target.value}))} placeholder="America/New_York" spellCheck={false} className="om-field om-w-full"/></label>
+        {recurrence !== 'cron' && Number(cron.day) > 28 && <p className="om-11 om-dim"><T>Months without that day are skipped.</T></p>}
+        <label className="om-block om-space-15 om-12 om-dim"><span><T>Time zone</T></span><input value={cron.timeZone} onChange={e => setCron(v => ({...v, timeZone:e.target.value}))} placeholder={window.VellumI18n.t("America/New_York")} spellCheck={false} className="om-field om-w-full"/></label>
       </div>}
       {recurrence === 'custom' && dayChips(weekdays, day => setWeekdays(cur => cur.includes(day) ? (cur.length === 1 ? cur : cur.filter(v => v !== day)) : [...cur, day].sort()), 'Selected weekdays')}
       {recurrence === 'interval' && <div className="om-space-3">
         <div className="om-wrap-row om-13">
-          <span className="om-medium">Runs every</span>
-          <Select aria-label="How often this routine runs" value={INTERVAL_PRESETS.includes(intervalMinutes) ? String(intervalMinutes) : 'custom'} onChange={e => setIntervalMinutes(e.target.value === 'custom' ? 0 : Number(e.target.value))}>{INTERVAL_PRESETS.map(m => <option key={m} value={m}>{m}</option>)}<option value="custom">Custom…</option></Select>
-          {!INTERVAL_PRESETS.includes(intervalMinutes) && <input type="number" min={5} max={1440} step={1} value={intervalMinutes || ''} onChange={e => setIntervalMinutes(Number(e.target.value))} aria-label="Custom interval in minutes" aria-invalid={intervalInvalid} autoFocus className={cx('om-field om-w-20 om-tabular', intervalInvalid && 'bad')}/>}
-          <span>minutes</span>
+          <span className="om-medium"><T>Runs every</T></span>
+          <Select aria-label={window.VellumI18n.t("How often this routine runs")} value={INTERVAL_PRESETS.includes(intervalMinutes) ? String(intervalMinutes) : 'custom'} onChange={e => setIntervalMinutes(e.target.value === 'custom' ? 0 : Number(e.target.value))}>{INTERVAL_PRESETS.map(m => <option key={m} value={m}>{m}</option>)}<option value="custom"><T>Custom…</T></option></Select>
+          {!INTERVAL_PRESETS.includes(intervalMinutes) && <input type="number" min={5} max={1440} step={1} value={intervalMinutes || ''} onChange={e => setIntervalMinutes(Number(e.target.value))} aria-label={window.VellumI18n.t("Custom interval in minutes")} aria-invalid={intervalInvalid} autoFocus className={cx('om-field om-w-20 om-tabular', intervalInvalid && 'bad')}/>}
+          <span><T>minutes</T></span>
         </div>
         <div className="om-wrap-row om-13">
-          <span className="om-nowrap-row"><span className="om-medium">On</span><Select aria-label="Days this interval runs" value={intervalDays} onChange={e => setIntervalDays(e.target.value)}><option value="every-day">Every day</option><option value="weekdays">Weekdays</option><option value="custom">Custom…</option></Select></span>
+          <span className="om-nowrap-row"><span className="om-medium"><T>On</T></span><Select aria-label={window.VellumI18n.t("Days this interval runs")} value={intervalDays} onChange={e => setIntervalDays(e.target.value)}><option value="every-day"><T>Every day</T></option><option value="weekdays"><T>Weekdays</T></option><option value="custom"><T>Custom…</T></option></Select></span>
           <span aria-hidden="true" className="om-dim">·</span>
-          <span className="om-nowrap-row"><span className="om-medium">During</span><Select aria-label="Hours this interval runs" value={intervalWindow} onChange={e => setIntervalWindow(e.target.value)}><option value="all-day">All day</option><option value="custom">Custom hours…</option></Select></span>
+          <span className="om-nowrap-row"><span className="om-medium"><T>During</T></span><Select aria-label={window.VellumI18n.t("Hours this interval runs")} value={intervalWindow} onChange={e => setIntervalWindow(e.target.value)}><option value="all-day"><T>All day</T></option><option value="custom"><T>Custom hours…</T></option></Select></span>
           <span aria-hidden="true" className="om-dim">·</span>
-          <span className="om-nowrap-row"><span className="om-medium">Ends</span><Select aria-label="When this interval ends" value={intervalEnd} onChange={e => setIntervalEnd(e.target.value)}><option value="never">Never</option><option value="on-date">On a date…</option></Select></span>
+          <span className="om-nowrap-row"><span className="om-medium"><T>Ends</T></span><Select aria-label={window.VellumI18n.t("When this interval ends")} value={intervalEnd} onChange={e => setIntervalEnd(e.target.value)}><option value="never"><T>Never</T></option><option value="on-date"><T>On a date…</T></option></Select></span>
         </div>
-        {intervalDays === 'custom' && <div><div className="om-11 om-medium om-dim om-mb2">Choose the days</div>{dayChips(intervalWeekdays, day => setIntervalWeekdays(cur => cur.includes(day) ? cur.filter(v => v !== day) : [...cur, day].sort()), 'Custom interval days')}</div>}
-        {intervalWindow === 'custom' && <div className="om-wrap-row om-12"><span className="om-medium om-dim">Run between</span><input aria-label="Interval window start" type="time" step={300} value={windowStart} onChange={e => setWindowStart(e.target.value)} className={cx('om-field', intervalWindowInvalid && 'bad')}/><span className="om-dim">and</span><input aria-label="Interval window end" type="time" step={300} value={windowEnd} onChange={e => setWindowEnd(e.target.value)} className={cx('om-field', intervalWindowInvalid && 'bad')}/></div>}
-        {intervalEnd === 'on-date' && <label className="om-wrap-row om-12"><span className="om-medium om-dim">Stop scheduling after</span><input aria-label="Interval end date" type="date" min={toDateInput(Date.now())} value={intervalEndDate} onChange={e => setIntervalEndDate(e.target.value)} className={cx('om-field', intervalEndInvalid && 'bad')}/></label>}
-        {intervalInvalid && <div className="om-11 om-danger">Choose a whole number from 5 to 1,440 minutes.</div>}
-        {intervalDaysInvalid && <div className="om-11 om-danger">Choose at least one day.</div>}
+        {intervalDays === 'custom' && <div><div className="om-11 om-medium om-dim om-mb2"><T>Choose the days</T></div>{dayChips(intervalWeekdays, day => setIntervalWeekdays(cur => cur.includes(day) ? cur.filter(v => v !== day) : [...cur, day].sort()), 'Custom interval days')}</div>}
+        {intervalWindow === 'custom' && <div className="om-wrap-row om-12"><span className="om-medium om-dim"><T>Run between</T></span><input aria-label={window.VellumI18n.t("Interval window start")} type="time" step={300} value={windowStart} onChange={e => setWindowStart(e.target.value)} className={cx('om-field', intervalWindowInvalid && 'bad')}/><span className="om-dim"><T>and</T></span><input aria-label={window.VellumI18n.t("Interval window end")} type="time" step={300} value={windowEnd} onChange={e => setWindowEnd(e.target.value)} className={cx('om-field', intervalWindowInvalid && 'bad')}/></div>}
+        {intervalEnd === 'on-date' && <label className="om-wrap-row om-12"><span className="om-medium om-dim"><T>Stop scheduling after</T></span><input aria-label={window.VellumI18n.t("Interval end date")} type="date" min={toDateInput(Date.now())} value={intervalEndDate} onChange={e => setIntervalEndDate(e.target.value)} className={cx('om-field', intervalEndInvalid && 'bad')}/></label>}
+        {intervalInvalid && <div className="om-11 om-danger"><T>Choose a whole number from 5 to 1,440 minutes.</T></div>}
+        {intervalDaysInvalid && <div className="om-11 om-danger"><T>Choose at least one day.</T></div>}
         {intervalWindowInvalid && <div className="om-11 om-danger">{'Choose a same-day window at least ' + (intervalMinutes || 5) + ' minutes long.'}</div>}
-        {intervalEndInvalid && <div className="om-11 om-danger">Choose an end date after the first run.</div>}
+        {intervalEndInvalid && <div className="om-11 om-danger"><T>Choose an end date after the first run.</T></div>}
         <div className="om-help">{overlap === 'queue' ? 'Keep one scheduled run waiting until this routine finishes. Skip further occurrences until it starts. Manual runs are separate.' : 'Skip scheduled occurrences while this routine is working. Manual runs are separate.'}</div>
       </div>}
     </>;
     const runLimitControls = <details className="om-details">
       <summary>{timeoutMinutes == null ? 'Advanced · stops after ' + durationLabel(DEFAULT_RUN_LIMIT) + ' of work' : 'Advanced · ' + durationLabel(timeoutMinutes) + ' run limit'}</summary>
       <div className="om-details-body">
-        <label className="om-wrap-row om-12"><span>Stop if still running after</span>
-          <Select aria-label="Routine safety limit" value={timeoutMinutes ?? ''} onChange={e => setTimeoutMinutes(e.target.value ? Number(e.target.value) : null)}><option value="">{'Default (' + durationLabel(DEFAULT_RUN_LIMIT) + ' of work)'}</option>{RUN_LIMIT_OPTIONS.map(m => <option key={m} value={m}>{durationLabel(m)}</option>)}</Select></label>
+        <label className="om-wrap-row om-12"><span><T>Stop if still running after</T></span>
+          <Select aria-label={window.VellumI18n.t("Routine safety limit")} value={timeoutMinutes ?? ''} onChange={e => setTimeoutMinutes(e.target.value ? Number(e.target.value) : null)}><option value="">{'Default (' + durationLabel(DEFAULT_RUN_LIMIT) + ' of work)'}</option>{RUN_LIMIT_OPTIONS.map(m => <option key={m} value={m}>{durationLabel(m)}</option>)}</Select></label>
         <div className="om-help mt15">{'A run with no limit of its own stops after ' + durationLabel(DEFAULT_RUN_LIMIT) + ' of work; the time it waits on you is not counted. A limit set here counts from when the run starts.'}</div>
         {recurrence !== 'none' && <div className="mt3">
-          <label className="om-wrap-row om-12"><span>If the previous run is still working</span><Select aria-label="If the previous run is still working" value={overlap} onChange={e => setOverlap(e.target.value === 'queue' ? 'queue' : 'skip')}><option value="skip">Skip this occurrence</option><option value="queue">Queue one run</option></Select></label>
+          <label className="om-wrap-row om-12"><span><T>If the previous run is still working</T></span><Select aria-label={window.VellumI18n.t("If the previous run is still working")} value={overlap} onChange={e => setOverlap(e.target.value === 'queue' ? 'queue' : 'skip')}><option value="skip"><T>Skip this occurrence</T></option><option value="queue"><T>Queue one run</T></option></Select></label>
           <p className="om-help mt15">{overlap === 'queue' ? 'Keep one scheduled run waiting until this routine finishes. Skip further occurrences until it starts. Manual runs are separate.' : 'Skip scheduled occurrences while this routine is working. Manual runs are separate.'}</p>
         </div>}
         {recurrence !== 'none' && <label className="om-check-row mt3"><input type="checkbox" checked={runOnStartup} onChange={e => setRunOnStartup(e.target.checked)}/>
-          <span><span className="om-block">{'Also run when ' + APP + ' starts'}</span><span className="om-help om-block mt1">Runs once each time the app opens, for a computer that is often off at the scheduled time. The schedule keeps running as usual.</span></span></label>}
+          <span><span className="om-block">{'Also run when ' + APP + ' starts'}</span><span className="om-help om-block mt1"><T>Runs once each time the app opens, for a computer that is often off at the scheduled time. The schedule keeps running as usual.</T></span></span></label>}
       </div>
     </details>;
     const continuityControl = recurrence !== 'none' && <label className={cx('om-continuity', advanced && 'ml8')}><input type="checkbox" checked={continuity} onChange={e => setContinuity(e.target.checked)}/>
-      <span><span className="om-block om-13 om-medium">Remember the last run</span><span className="om-help om-block mt1">Each run starts with the previous run's report, so the bot knows what it found last time. Good for checks like QA or monitoring.</span></span></label>;
+      <span><span className="om-block om-13 om-medium"><T>Remember the last run</T></span><span className="om-help om-block mt1"><T>Each run starts with the previous run's report, so the bot knows what it found last time. Good for checks like QA or monitoring.</T></span></span></label>;
     const resultsControl = <div className={cx(advanced && 'ml8')}><ResultsDestination bot={bot} threads={bot && threadsFor ? threadsFor(bot.id) : []} value={resultsThreadId} allowCurrent={Boolean(existing)} onChange={setResultsThreadId}/></div>;
     const attachmentsRow = <div className="om-ed-row">
       <Ic n="clip" s={18} className="om-ed-ic"/>
       <div className="om-min om-grow om-space-2">
         <input ref={fileInput} type="file" multiple hidden onChange={e => { pickFiles(e.target.files); e.target.value = ''; }}/>
-        <button type="button" onClick={() => fileInput.current?.click()} className="om-btn-outline">Add attachment</button>
+        <button type="button" onClick={() => fileInput.current?.click()} className="om-btn-outline"><T>Add attachment</T></button>
         {attachments.length > 0 && <div className="om-chips">{attachments.map(a => <div key={a.id} className="om-attach"><Ic n="file" s={14} className="om-accent"/><span className="om-trunc om-grow">{a.name}</span><button type="button" onClick={() => setAttachments(cur => cur.filter(x => x.id !== a.id))} aria-label={'Remove ' + a.name}><Ic n="x" s={12}/></button></div>)}</div>}
-        <div className="om-help">Attachments are passed to each local routine run and excluded from shared team files.</div>
+        <div className="om-help"><T>Attachments are passed to each local routine run and excluded from shared team files.</T></div>
       </div>
     </div>;
     const runOnRow = <div className="om-ed-row">
       <Ic n={runOn === 'cloud' ? 'cloud' : 'laptop'} s={18} className="om-ed-ic"/>
       <div className="om-min om-grow">
         <div className="om-grid2">
-          <button type="button" onClick={() => setRunOn('maus')} className={cx('om-choice', runOn === 'maus' && 'on')}><div className="om-13 om-medium">Bot’s current setup</div><div className="om-11 om-dim mt1">Keeps its model and configured computer, including a self-hosted VPS.</div></button>
-          <button type="button" disabled className={cx('om-choice', runOn === 'cloud' && 'on')}><div className="om-13 om-medium">Cloud desktop</div><div className="om-11 om-dim mt1">{'Runs the whole job on the bot’s cloud desktop while ' + APP + ' is open.'}</div></button>
+          <button type="button" onClick={() => setRunOn('maus')} className={cx('om-choice', runOn === 'maus' && 'on')}><div className="om-13 om-medium"><T>Bot’s current setup</T></div><div className="om-11 om-dim mt1"><T>Keeps its model and configured computer, including a self-hosted VPS.</T></div></button>
+          <button type="button" disabled className={cx('om-choice', runOn === 'cloud' && 'on')}><div className="om-13 om-medium"><T>Cloud desktop</T></div><div className="om-11 om-dim mt1">{'Runs the whole job on the bot’s cloud desktop while ' + APP + ' is open.'}</div></button>
         </div>
         {runOn === 'maus' && <div className="mt3 om-min om-space-15">
-          <label htmlFor="om-computer" className="om-label-12">Computer</label>
+          <label htmlFor="om-computer" className="om-label-12"><T>Computer</T></label>
           <Select className="om-w-full" id="om-computer" value={computer} onChange={e => setComputer(e.target.value)}>
-            <option value="">The bot's Works on setting</option><option value="local">This computer</option><option value="vm">The bot's private desktop</option><option value="browser">The built-in browser</option>
+            <option value=""><T>The bot's Works on setting</T></option><option value="local"><T>This computer</T></option><option value="vm"><T>The bot's private desktop</T></option><option value="browser"><T>The built-in browser</T></option>
           </Select>
-          <p className="om-help">A run that starts a new conversation works on this computer; one that continues a conversation keeps that conversation's computer. A routine this bot makes in a chat keeps the computer you chose for that chat.</p>
+          <p className="om-help"><T>A run that starts a new conversation works on this computer; one that continues a conversation keeps that conversation's computer. A routine this bot makes in a chat keeps the computer you chose for that chat.</T></p>
         </div>}
       </div>
     </div>;
@@ -499,11 +499,11 @@
 
     return <div className="om-scrim om-scrim-dark" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-label={existing ? 'Edit calendar event' : 'Create calendar event'} tabIndex={-1} className="om-dialog om-pop-in">
-        <div className="om-dialog-head"><div className="om-15 om-semibold">{title}</div><button type="button" onClick={onClose} className="om-round-x" aria-label="Close"><Ic n="x" s={18}/></button></div>
+        <div className="om-dialog-head"><div className="om-15 om-semibold">{title}</div><button type="button" onClick={onClose} className="om-round-x" aria-label={window.VellumI18n.t("Close")}><Ic n="x" s={18}/></button></div>
         <div className="om-dialog-body">
           <div className="om-ed-row">
             <span className="om-swatch"/>
-            <input value={name} onChange={e => setName(e.target.value)} aria-label="Title" placeholder={advanced ? 'Add title' : 'What should happen?'} className="om-title-input"/>
+            <input value={name} onChange={e => setName(e.target.value)} aria-label={window.VellumI18n.t("Title")} placeholder={advanced ? 'Add title' : 'What should happen?'} className="om-title-input"/>
           </div>
           {advanced ? <div className="om-ed-row">
             <Ic n="clock" s={18} className="om-ed-ic"/>
@@ -511,10 +511,10 @@
           </div> : <div className="om-ed-row">
             <Ic n="clock" s={18} className="om-ed-ic"/>
             <div className="om-min om-grow om-space-3">
-              <div className="om-13 om-medium">When</div>
+              <div className="om-13 om-medium"><T>When</T></div>
               {whenControls}
-              <div role="group" aria-label="Repeat" className="om-chips">{repeatChoices.map(([choice, label]) => <button key={choice} type="button" aria-pressed={recurrence === choice} onClick={() => selectRecurrence(choice)} className={cx('om-pill', recurrence === choice && 'on')}>{label}</button>)}</div>
-              {!repeatChoices.some(([c]) => c === recurrence) && <div className="om-12 om-dim">This routine uses a custom repeat. Change it under More options.</div>}
+              <div role="group" aria-label={window.VellumI18n.t("Repeat")} className="om-chips">{repeatChoices.map(([choice, label]) => <button key={choice} type="button" aria-pressed={recurrence === choice} onClick={() => selectRecurrence(choice)} className={cx('om-pill', recurrence === choice && 'on')}>{label}</button>)}</div>
+              {!repeatChoices.some(([c]) => c === recurrence) && <div className="om-12 om-dim"><T>This routine uses a custom repeat. Change it under More options.</T></div>}
             </div>
           </div>}
           <div className="om-ed-row">
@@ -523,14 +523,14 @@
               <div className="om-13 om-medium om-mb2">{advanced ? 'Assign a bot' : 'Who does it'}</div>
               {bots.length > 0 ? <>
                 <BotPicker bots={bots} selected={botIds} locked={Boolean(lockedBotId)} onChange={setBotIds}/>
-                <div className="om-12 om-dim mt2">This bot owns each scheduled run.</div>
-              </> : <div className="om-first-bot"><div className="om-13 om-medium om-accent">Create your first bot</div><div className="om-12 om-dim mt1">A calendar event needs at least one bot.</div></div>}
+                <div className="om-12 om-dim mt2"><T>This bot owns each scheduled run.</T></div>
+              </> : <div className="om-first-bot"><div className="om-13 om-medium om-accent"><T>Create your first bot</T></div><div className="om-12 om-dim mt1"><T>A calendar event needs at least one bot.</T></div></div>}
             </div>
           </div>
           {advanced && resultsControl}
           <div className="om-ed-row">
             <Ic n="file" s={18} className="om-ed-ic"/>
-            <textarea value={description} onChange={e => setDescription(e.target.value)} rows={5} aria-label="Description" placeholder={advanced ? 'Add instructions for the bot' : 'Tell the bot what to do each time'} className="om-textarea"/>
+            <textarea value={description} onChange={e => setDescription(e.target.value)} rows={5} aria-label={window.VellumI18n.t("Description")} placeholder={advanced ? 'Add instructions for the bot' : 'Tell the bot what to do each time'} className="om-textarea"/>
           </div>
           {continuityControl}
           {advanced && attachmentsRow}
@@ -545,8 +545,8 @@
           {error && <div className="om-error-box"><Ic n="circleAlert" s={15}/>{error}</div>}
         </div>
         <div className="om-dialog-foot">
-          <button type="button" onClick={onClose} className="om-btn-ghost">Cancel</button>
-          <button type="button" onClick={save} disabled={!valid} className="om-btn-primary">Save</button>
+          <button type="button" onClick={onClose} className="om-btn-ghost"><T>Cancel</T></button>
+          <button type="button" onClick={save} disabled={!valid} className="om-btn-primary"><T>Save</T></button>
         </div>
       </div>
     </div>;
@@ -561,16 +561,16 @@
     const send = () => { const request = text.trim(); if (!request || !bot) return; onAsk(bot.id, request); onClose(); };
     const choice = (value, label, icon, disabled) => <button type="button" role="radio" aria-checked={kind === value} disabled={disabled} onClick={() => setKind(value)} className={cx('om-radio-card', kind === value && 'on')}><Ic n={icon} s={16} className="om-accent"/>{label}</button>;
     return <div className="om-scrim om-scrim-blur" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="What should happen?" className="om-newbox om-pop-in">
-        <div className="om-row-between gap3"><h2 className="om-17 om-semibold">{yourself ? 'When' : 'What should happen?'}</h2><button type="button" onClick={onClose} aria-label="Cancel" className="om-round-x sm"><Ic n="x" s={16}/></button></div>
+      <div role="dialog" aria-modal="true" aria-label={window.VellumI18n.t("What should happen?")} className="om-newbox om-pop-in">
+        <div className="om-row-between gap3"><h2 className="om-17 om-semibold">{yourself ? 'When' : 'What should happen?'}</h2><button type="button" onClick={onClose} aria-label={window.VellumI18n.t("Cancel")} className="om-round-x sm"><Ic n="x" s={16}/></button></div>
         {yourself ? <>
-          <div role="radiogroup" aria-label="When" className="om-space-2 mt4">{choice('schedule', 'On a schedule', 'calendarClock')}{choice('app', 'When something happens in an app', 'appWindow', true)}{choice('webhook', 'When another app sends something', 'share', true)}</div>
-          <div className="om-row-between mt5"><button type="button" onClick={() => setYourself(false)} className="om-btn-ghost sm">Back</button><button type="button" onClick={() => onSetUpYourself(kind, bot?.id || '')} className="om-btn-primary rounded-xl">Continue</button></div>
+          <div role="radiogroup" aria-label={window.VellumI18n.t("When")} className="om-space-2 mt4">{choice('schedule', 'On a schedule', 'calendarClock')}{choice('app', 'When something happens in an app', 'appWindow', true)}{choice('webhook', 'When another app sends something', 'share', true)}</div>
+          <div className="om-row-between mt5"><button type="button" onClick={() => setYourself(false)} className="om-btn-ghost sm"><T>Back</T></button><button type="button" onClick={() => onSetUpYourself(kind, bot?.id || '')} className="om-btn-primary rounded-xl"><T>Continue</T></button></div>
         </> : <>
-          <textarea autoFocus value={text} onChange={e => setText(e.target.value)} rows={3} aria-label="What should happen?" placeholder="e.g. every morning at 9, send me a summary of my inbox" onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} className="om-newbox-text"/>
-          {bots.length === 0 && <p className="om-13 om-warn mt2">Create a bot first, then come back here.</p>}
-          {bots.length > 1 && <label className="om-wrap-row om-13 om-dim mt3">Who should do it?<Select size="sm" value={botId} onChange={e => setBotId(e.target.value)} aria-label="Who should do it?" className="om-maxw-220">{bots.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></label>}
-          <div className="om-row-between mt4"><button type="button" onClick={() => setYourself(true)} className="om-btn-ghost sm underline">Set it up yourself</button><button type="button" disabled={!text.trim() || !bot} onClick={send} className="om-btn-primary rounded-xl"><Ic n="send" s={14}/>Set it up</button></div>
+          <textarea autoFocus value={text} onChange={e => setText(e.target.value)} rows={3} aria-label={window.VellumI18n.t("What should happen?")} placeholder={window.VellumI18n.t("e.g. every morning at 9, send me a summary of my inbox")} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} className="om-newbox-text"/>
+          {bots.length === 0 && <p className="om-13 om-warn mt2"><T>Create a bot first, then come back here.</T></p>}
+          {bots.length > 1 && <label className="om-wrap-row om-13 om-dim mt3"><T>Who should do it?</T><Select size="sm" value={botId} onChange={e => setBotId(e.target.value)} aria-label={window.VellumI18n.t("Who should do it?")} className="om-maxw-220">{bots.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select></label>}
+          <div className="om-row-between mt4"><button type="button" onClick={() => setYourself(true)} className="om-btn-ghost sm underline"><T>Set it up yourself</T></button><button type="button" disabled={!text.trim() || !bot} onClick={send} className="om-btn-primary rounded-xl"><Ic n="send" s={14}/><T>Set it up</T></button></div>
         </>}
       </div>
     </div>;
@@ -583,25 +583,25 @@
     const problem = problemRun(routine);
     useEffect(() => { if (problem && rapi()) rapi().seen(problem.id).then(() => refresh(), () => {}); }, [problem && problem.id]);
     const runs = (routine.runs || []).slice(-20).reverse();
-    return <aside aria-label="Automation" className="om-drawer om-panel-in">
+    return <aside aria-label={window.VellumI18n.t("Automation")} className="om-drawer om-panel-in">
       <div className="om-drawer-head">
         <div className="om-min om-grow"><h2 className="om-16 om-semibold om-snug">{name || sentence}</h2>{name && <p className="om-13 om-dim mt05">{botName + ' · ' + whenLabel(routine.schedule)}</p>}</div>
-        <button type="button" onClick={onClose} className="om-round-x sm" aria-label="Close"><Ic n="x" s={16}/></button>
+        <button type="button" onClick={onClose} className="om-round-x sm" aria-label={window.VellumI18n.t("Close")}><Ic n="x" s={16}/></button>
       </div>
       <div className="om-drawer-body">
         <div className="om-wrap-row om-13"><StatusMark status={status}/><span className={cx('om-medium', status.state === 'needs-you' && 'om-warn')}>{STATUS_WORD[status.state]}</span>{status.reason && <span className="om-min om-dim">{status.reason}</span>}</div>
         {name && routine.description && <p className="om-pre om-13 om-relaxed">{routine.description}</p>}
         <section>
-          <h3 className="om-caps">Recent runs</h3>
-          {runs.length === 0 ? <p className="om-13 om-dim">It hasn't run yet.</p> : <ul className="om-space-1">{runs.map(run => <li key={run.id}><div className="om-run-line" title={(run.run && (run.run.error || run.run.attention)) || ''}><span className="om-dim">{relDay(run.at)}</span><span className={run.status === 'Done' ? 'om-success' : run.status === 'Running' || run.status === 'Starting' ? 'om-dim' : 'om-danger'}>{run.status === 'Done' ? '✓' : run.status === 'Running' || run.status === 'Starting' ? '…' : '✗'}</span><span className="om-trunc">{run.run && run.run.skipped && run.run.skipped.count > 1 ? run.run.error : run.status === 'Done' && run.run && run.run.report && run.run.report.state === 'quiet' ? 'Done · nothing new' : (run.run && run.status !== 'Done' && run.run.error) || run.status}</span></div></li>)}</ul>}
+          <h3 className="om-caps"><T>Recent runs</T></h3>
+          {runs.length === 0 ? <p className="om-13 om-dim"><T>It hasn't run yet.</T></p> : <ul className="om-space-1">{runs.map(run => <li key={run.id}><div className="om-run-line" title={(run.run && (run.run.error || run.run.attention)) || ''}><span className="om-dim">{relDay(run.at)}</span><span className={run.status === 'Done' ? 'om-success' : run.status === 'Running' || run.status === 'Starting' ? 'om-dim' : 'om-danger'}>{run.status === 'Done' ? '✓' : run.status === 'Running' || run.status === 'Starting' ? '…' : '✗'}</span><span className="om-trunc">{run.run && run.run.skipped && run.run.skipped.count > 1 ? run.run.error : run.status === 'Done' && run.run && run.run.report && run.run.report.state === 'quiet' ? 'Done · nothing new' : (run.run && run.status !== 'Done' && run.run.error) || run.status}</span></div></li>)}</ul>}
         </section>
         {notice && <p role="status" className="om-notice">{notice}</p>}
       </div>
       <div className="om-drawer-foot">
-        <button type="button" onClick={onRunNow} className="om-dbtn primary"><Ic n="play" s={14}/>Run now</button>
+        <button type="button" onClick={onRunNow} className="om-dbtn primary"><Ic n="play" s={14}/><T>Run now</T></button>
         {status.state !== 'done' && <button type="button" onClick={() => store.patch(routine.id, {enabled:!routine.enabled})} className="om-dbtn control">{routine.enabled ? <Ic n="pause" s={14}/> : <Ic n="play" s={14}/>}{routine.enabled ? 'Pause' : 'Resume'}</button>}
-        <button type="button" onClick={onEdit} className="om-dbtn"><Ic n="pencil" s={14}/>Edit</button>
-        <button type="button" onClick={() => { if (window.confirm('Delete this automation? “' + sentence + '”')) { store.remove(routine.id); onClose(); } }} className="om-dbtn danger"><Ic n="trash" s={14}/>Delete</button>
+        <button type="button" onClick={onEdit} className="om-dbtn"><Ic n="pencil" s={14}/><T>Edit</T></button>
+        <button type="button" onClick={() => { if (window.confirm('Delete this automation? “' + sentence + '”')) { store.remove(routine.id); onClose(); } }} className="om-dbtn danger"><Ic n="trash" s={14}/><T>Delete</T></button>
       </div>
     </aside>;
   }
@@ -613,9 +613,9 @@
     useEffect(() => { const d = new Date(anchor); setMonth(new Date(d.getFullYear(), d.getMonth(), 1).getTime()); }, [anchor]);
     const first = new Date(month), start = addDays(month, -first.getDay()), today = startOfDay(Date.now()), selected = startOfDay(anchor);
     const shift = n => setMonth(m => { const d = new Date(m); return new Date(d.getFullYear(), d.getMonth() + n, 1).getTime(); });
-    return <section aria-label="Mini calendar" className="om-mini">
+    return <section aria-label={window.VellumI18n.t("Mini calendar")} className="om-mini">
       <div className="om-row-between om-mb2 om-px1"><div className="om-13 om-semibold">{first.toLocaleDateString(undefined, {month:'long', year:'numeric'})}</div>
-        <div className="om-flex gap05"><button type="button" onClick={() => shift(-1)} aria-label="Previous month" className="om-mini-nav"><Ic n="left" s={15}/></button><button type="button" onClick={() => shift(1)} aria-label="Next month" className="om-mini-nav"><Ic n="right" s={15}/></button></div></div>
+        <div className="om-flex gap05"><button type="button" onClick={() => shift(-1)} aria-label={window.VellumI18n.t("Previous month")} className="om-mini-nav"><Ic n="left" s={15}/></button><button type="button" onClick={() => shift(1)} aria-label={window.VellumI18n.t("Next month")} className="om-mini-nav"><Ic n="right" s={15}/></button></div></div>
       <div className="om-grid7" aria-hidden="true">{ALL_DAYS.map(d => <div key={d} className="om-mini-dow">{dayName(d, 'narrow')}</div>)}</div>
       <div className="om-grid7 gapy05">{Array.from({length:42}, (_, i) => { const day = addDays(start, i), d = new Date(day), inMonth = d.getMonth() === first.getMonth();
         return <button key={day} type="button" onClick={() => onSelect(day)} className="om-mini-cell"><span className={cx('om-mini-day', !inMonth && 'out', day === today && 'today', day === selected && day !== today && 'sel')}>{d.getDate()}</span></button>; })}</div>
@@ -625,22 +625,22 @@
     const [query, setQuery] = useState('');
     const Face = UI.BotFace;
     const filtered = bots.filter(b => (b.name + ' ' + (b.title || '')).toLowerCase().includes(query.trim().toLowerCase()));
-    return <aside aria-label="Schedule sidebar" className="om-cal-side">
+    return <aside aria-label={window.VellumI18n.t("Schedule sidebar")} className="om-cal-side">
       <MiniMonth anchor={anchor} onSelect={onSelectDate}/>
       <div className="om-hr mx4"/>
       <section className="om-cal-bots">
-        <div className="om-row-between om-mb2 om-px1"><div className="om-cal-bots-head"><Ic n="userPlus" s={13}/>My bots</div><span className="om-count-pill">{bots.length}</span></div>
-        <label className="om-cal-search"><Ic n="search" s={13}/><input value={query} onChange={e => setQuery(e.target.value)} type="search" placeholder="Search bots" aria-label="Search bots"/></label>
-        <div role="list" aria-label="Bots available to schedule" className="om-cal-bot-list">
+        <div className="om-row-between om-mb2 om-px1"><div className="om-cal-bots-head"><Ic n="userPlus" s={13}/><T>My bots</T></div><span className="om-count-pill">{bots.length}</span></div>
+        <label className="om-cal-search"><Ic n="search" s={13}/><input value={query} onChange={e => setQuery(e.target.value)} type="search" placeholder={window.VellumI18n.t("Search bots")} aria-label={window.VellumI18n.t("Search bots")}/></label>
+        <div role="list" aria-label={window.VellumI18n.t("Bots available to schedule")} className="om-cal-bot-list">
           {filtered.map(bot => <div key={bot.id} draggable role="listitem" onDragStart={e => { e.dataTransfer.effectAllowed = 'copy'; e.dataTransfer.setData(BOT_DRAG, bot.id); e.dataTransfer.setData('text/plain', bot.id); }} className="om-cal-bot" title={'Drag ' + bot.name + ' onto the schedule'}>
             <Ic n="grip" s={13} className="om-grip"/>
             {Face ? <Face bot={bot.id} face={bot.face} size={27} state="idle"/> : <span className="om-face-fallback sm"/>}
             <div className="om-min om-grow"><div className="om-trunc om-12 om-medium">{bot.name}</div><div className="om-trunc om-10 om-ink3">{bot.title || 'Bot'}</div></div>
-            <span className="om-drag-tag">Drag</span>
+            <span className="om-drag-tag"><T>Drag</T></span>
           </div>)}
           {filtered.length === 0 && <div className="om-cal-none">{bots.length === 0 ? 'Create a bot to schedule work.' : 'No bots match your search.'}</div>}
         </div>
-        <p className="om-10 om-ink3 mt2 om-px2 om-relaxed">Drag a bot onto any time to schedule it.</p>
+        <p className="om-10 om-ink3 mt2 om-px2 om-relaxed"><T>Drag a bot onto any time to schedule it.</T></p>
       </section>
     </aside>;
   }
@@ -681,7 +681,7 @@
         {starts.map(start => { const d = new Date(start), isToday = start === today;
           return <div key={start} role="columnheader" className={cx('om-cal-colhead', isToday && 'today')}><div className="om-cal-dow">{dayName(d.getDay())}</div><div className="om-cal-date">{d.getDate()}</div></div>; })}
       </div>
-      <div role="grid" aria-label="Routine calendar" onDragEnd={() => setPreview(null)} className="om-cal-body" style={{height:HOUR_HEIGHT * 24, gridTemplateColumns:cols, minWidth}}>
+      <div role="grid" aria-label={window.VellumI18n.t("Routine calendar")} onDragEnd={() => setPreview(null)} className="om-cal-body" style={{height:HOUR_HEIGHT * 24, gridTemplateColumns:cols, minWidth}}>
         <div className="om-cal-hours">{Array.from({length:24}, (_, h) => <div key={h} className="om-cal-hour" style={{top:h * HOUR_HEIGHT}}>{h === 0 ? '' : (window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(new Date(2000, 0, 1, h), {hour:'numeric'}) : new Date(2000, 0, 1, h).toLocaleTimeString(undefined, {hour:'numeric'}))}</div>)}</div>
         {starts.map(start => {
           const dayItems = items.filter(item => startOfDay(item.at) === start), sel = selection?.day === start ? selection : null, pre = preview?.day === start ? preview : null;
@@ -705,17 +705,17 @@
     const valid = name.trim() && botId;
     const pos = seed.anchor ? {left:Math.min(seed.anchor.x + 12, window.innerWidth - 442), top:Math.max(12, Math.min(seed.anchor.y - 40, window.innerHeight - 520))} : null;
     const save = () => { if (!valid) return; store.save({id:'rt_' + Date.now().toString(36), createdAt:Date.now(), enabled:true, runs:[], botId, name:name.trim(), description, schedule:{type:'once', at:seed.at}, resultsThreadId, overlap:'skip'}); onClose(); };
-    return <div role="dialog" aria-label="Quick create" style={pos || undefined} className={cx('om-quick om-pop-in', !pos && 'centered')}>
-      <div className="om-quick-head"><div className="om-12 om-medium om-dim">New calendar event</div><button type="button" onClick={onClose} className="om-round-x sm" aria-label="Close"><Ic n="x" s={16}/></button></div>
+    return <div role="dialog" aria-label={window.VellumI18n.t("Quick create")} style={pos || undefined} className={cx('om-quick om-pop-in', !pos && 'centered')}>
+      <div className="om-quick-head"><div className="om-12 om-medium om-dim"><T>New calendar event</T></div><button type="button" onClick={onClose} className="om-round-x sm" aria-label={window.VellumI18n.t("Close")}><Ic n="x" s={16}/></button></div>
       <div className="om-space-3 om-p4">
-        <input autoFocus value={name} onChange={e => setName(e.target.value)} aria-label="Title" placeholder="Add title" onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) save(); }} className="om-title-input sm"/>
+        <input autoFocus value={name} onChange={e => setName(e.target.value)} aria-label={window.VellumI18n.t("Title")} placeholder={window.VellumI18n.t("Add title")} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) save(); }} className="om-title-input sm"/>
         <div className="om-row-start gap3 om-13"><Ic n="clock" s={16} className="om-dim mt05"/><div><div>{niceDate(seed.at)}</div><div className="om-dim mt05">{niceTime(seed.at)}</div></div></div>
-        <div className="om-row-start gap3"><Ic n="userPlus" s={16} className="om-dim mt25"/>{bots.length === 0 ? <div className="om-first-bot om-grow"><div className="om-12 om-medium om-accent">Create your first bot</div><div className="om-11 om-dim mt05">Then come back to schedule it.</div></div>
-          : <Select value={botId} onChange={e => setBotId(e.target.value)} className="om-grow"><option value="">Assign a bot</option>{bots.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}</div>
-        <div className="om-row-start gap3"><Ic n="file" s={16} className="om-dim mt25"/><textarea value={description} onChange={e => setDescription(e.target.value)} rows={3} aria-label="Description" placeholder="What should the bot do?" className="om-textarea sm"/></div>
+        <div className="om-row-start gap3"><Ic n="userPlus" s={16} className="om-dim mt25"/>{bots.length === 0 ? <div className="om-first-bot om-grow"><div className="om-12 om-medium om-accent"><T>Create your first bot</T></div><div className="om-11 om-dim mt05"><T>Then come back to schedule it.</T></div></div>
+          : <Select value={botId} onChange={e => setBotId(e.target.value)} className="om-grow"><option value=""><T>Assign a bot</T></option>{bots.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}</div>
+        <div className="om-row-start gap3"><Ic n="file" s={16} className="om-dim mt25"/><textarea value={description} onChange={e => setDescription(e.target.value)} rows={3} aria-label={window.VellumI18n.t("Description")} placeholder={window.VellumI18n.t("What should the bot do?")} className="om-textarea sm"/></div>
         <ResultsDestination bot={bots.find(b => b.id === botId)} value={resultsThreadId} onChange={v => setResultsThreadId(v ?? null)}/>
       </div>
-      <div className="om-quick-foot"><button type="button" onClick={() => onMore({...seed, name, description, botIds:botId ? [botId] : [], resultsThreadId})} title="Choose repeating schedules and other options" className="om-btn-link">More options</button><button type="button" onClick={save} disabled={!valid} className="om-btn-primary sm">Save</button></div>
+      <div className="om-quick-foot"><button type="button" onClick={() => onMore({...seed, name, description, botIds:botId ? [botId] : [], resultsThreadId})} title={window.VellumI18n.t("Choose repeating schedules and other options")} className="om-btn-link"><T>More options</T></button><button type="button" onClick={save} disabled={!valid} className="om-btn-primary sm"><T>Save</T></button></div>
     </div>;
   }
   function AutomationsCalendar({routines, bots, selectedId, onOpen, onEditSeed}) {
@@ -732,11 +732,11 @@
     const seg = on => cx('om-seg-btn sm', on && 'on');
     return <div className="om-cal">
       <div className="om-cal-bar">
-        <button type="button" onClick={() => setAnchor(a => addDays(a, -days))} className="om-icon-btn" aria-label="Previous dates"><Ic n="left" s={16}/></button>
-        <button type="button" onClick={() => setAnchor(a => addDays(a, days))} className="om-icon-btn" aria-label="Next dates"><Ic n="right" s={16}/></button>
+        <button type="button" onClick={() => setAnchor(a => addDays(a, -days))} className="om-icon-btn" aria-label={window.VellumI18n.t("Previous dates")}><Ic n="left" s={16}/></button>
+        <button type="button" onClick={() => setAnchor(a => addDays(a, days))} className="om-icon-btn" aria-label={window.VellumI18n.t("Next dates")}><Ic n="right" s={16}/></button>
         <div className="om-trunc om-14 om-medium om-px1" aria-live="polite">{label}</div>
-        <button type="button" onClick={() => setAnchor(startOfDay(Date.now()))} className="om-today-btn">Today</button>
-        <div role="group" aria-label="Schedule view" className="om-seg ml-auto"><button type="button" aria-pressed={days === 1} onClick={() => setDays(1)} className={seg(days === 1)}>Day</button><button type="button" aria-pressed={days === 7} onClick={() => setDays(7)} className={seg(days === 7)}>Week</button></div>
+        <button type="button" onClick={() => setAnchor(startOfDay(Date.now()))} className="om-today-btn"><T>Today</T></button>
+        <div role="group" aria-label={window.VellumI18n.t("Schedule view")} className="om-seg ml-auto"><button type="button" aria-pressed={days === 1} onClick={() => setDays(1)} className={seg(days === 1)}><T>Day</T></button><button type="button" aria-pressed={days === 7} onClick={() => setDays(7)} className={seg(days === 7)}><T>Week</T></button></div>
       </div>
       <div className="om-cal-main">
         {!selectedId && <div className="om-cal-side-wrap"><CalendarSidebar bots={bots} anchor={anchor} onSelectDate={day => setAnchor(day)}/></div>}
@@ -778,26 +778,26 @@
     const runNow = () => { if (!open) return; setNotice('Starting…');
       store.runNow(open.id).then(() => setNotice('Started. ' + botName(open.botId) + ' posts the report in its chat.'),
         err => setNotice(String(err?.detail?.message || err?.message || 'It didn’t start.'))); };
-    return <main className="om-page om-workspace-in" aria-label="Automations">
+    return <main className="om-page om-workspace-in" aria-label={window.VellumI18n.t("Automations")}>
       <header className="om-page-head">
-        <button type="button" ref={backRef} onClick={onBack} aria-label="Back" title="Back" className="om-page-back"><Ic n="back" s={18}/></button>
-        <h1 className="om-page-title">Automations</h1>
+        <button type="button" ref={backRef} onClick={onBack} aria-label={window.VellumI18n.t("Back")} title={window.VellumI18n.t("Back")} className="om-page-back"><Ic n="back" s={18}/></button>
+        <h1 className="om-page-title"><T>Automations</T></h1>
         <div className="om-page-actions">
-          {showFilter && view === 'list' && <Select size="sm" aria-label="All bots" value={botFilter} onChange={e => setBotFilter(e.target.value)} className="om-maxw-180"><option value="all">All bots</option>{bots.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}
+          {showFilter && view === 'list' && <Select size="sm" aria-label={window.VellumI18n.t("All bots")} value={botFilter} onChange={e => setBotFilter(e.target.value)} className="om-maxw-180"><option value="all"><T>All bots</T></option>{bots.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>}
           {setAllOffer && view === 'list' && <button type="button" className="om-btn-outline sm" onClick={() => store.setAll(setAllOffer === 'resume', showFilter && botFilter !== 'all' ? botFilter : null)}><Ic n={setAllOffer === 'pause' ? 'pause' : 'play'} s={14}/>{setAllOffer === 'pause' ? 'Pause all' : 'Resume all'}</button>}
-          <div role="group" aria-label="Show as" className="om-seg">{['list', 'calendar'].map(option => <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)} className={cx('om-seg-btn', view === option && 'on')}>{option === 'list' ? 'List' : 'Calendar'}</button>)}</div>
-          <button type="button" onClick={() => setNewText('')} className="om-new-btn"><Ic n="plus" s={15}/>New</button>
+          <div role="group" aria-label={window.VellumI18n.t("Show as")} className="om-seg">{['list', 'calendar'].map(option => <button key={option} type="button" aria-pressed={view === option} onClick={() => setView(option)} className={cx('om-seg-btn', view === option && 'on')}>{option === 'list' ? 'List' : 'Calendar'}</button>)}</div>
+          <button type="button" onClick={() => setNewText('')} className="om-new-btn"><Ic n="plus" s={15}/><T>New</T></button>
         </div>
       </header>
       <div className="om-page-body">
         {store.error() && <p role="alert" className="om-notice">{store.error()}</p>}
         {view === 'calendar' ? <AutomationsCalendar routines={routines} bots={bots} selectedId={openId} onOpen={r => setOpenId(r.id)} onEditSeed={seed => setEditing({seed})}/> : <div className="om-page-scroll"><div className="om-page-inner">
-          {routines.length === 0 ? <section aria-label="Your bots can do things on their own." className="om-auto-empty">
+          {routines.length === 0 ? <section aria-label={window.VellumI18n.t("Your bots can do things on their own.")} className="om-auto-empty">
             <div className="om-auto-empty-ic"><Ic n="zap" s={22}/></div>
-            <h2 className="om-17 om-semibold">Your bots can do things on their own.</h2>
-            <button type="button" onClick={() => setNewText('every morning, summarize my inbox')} className="om-try">Try: every morning, summarize my inbox</button>
-            <div><button type="button" onClick={() => setNewText('')} className="om-new-btn lg"><Ic n="plus" s={15}/>New</button></div>
-          </section> : <ul aria-label="Automations" className="om-auto-list">
+            <h2 className="om-17 om-semibold"><T>Your bots can do things on their own.</T></h2>
+            <button type="button" onClick={() => setNewText('every morning, summarize my inbox')} className="om-try"><T>Try: every morning, summarize my inbox</T></button>
+            <div><button type="button" onClick={() => setNewText('')} className="om-new-btn lg"><Ic n="plus" s={15}/><T>New</T></button></div>
+          </section> : <ul aria-label={window.VellumI18n.t("Automations")} className="om-auto-list">
             {listed.map(r => { const status = statusOf(r), name = r.name.trim();
               return <li key={r.id} className={cx('om-auto-row', openId === r.id && 'on')}>
                 <StatusMark status={status} className="om-mt5"/>
@@ -809,7 +809,7 @@
                 {status.state !== 'done' && <Switch checked={r.enabled} label={'Turn “' + r.name + '” on or off'} onClick={() => store.patch(r.id, {enabled:!r.enabled})} className="om-auto-switch"/>}
               </li>; })}
           </ul>}
-          <div className="om-wake"><span>Keep this computer awake for scheduled automations</span><Switch checked={awake} label="Keep this computer awake for scheduled automations" onClick={() => { setAwake(v => { localStorage.setItem(AWAKE_KEY, String(!v)); return !v; }); }}/></div>
+          <div className="om-wake"><span><T>Keep this computer awake for scheduled automations</T></span><Switch checked={awake} label={window.VellumI18n.t("Keep this computer awake for scheduled automations")} onClick={() => { setAwake(v => { localStorage.setItem(AWAKE_KEY, String(!v)); return !v; }); }}/></div>
         </div></div>}
         {open && <div className="om-drawer-wrap"><AutomationPanel key={open.id} routine={open} botName={botName(open.botId)} notice={notice} onRunNow={runNow} onClose={() => { setOpenId(null); setNotice(''); }} onEdit={() => setEditing({id:open.id})}/></div>}
       </div>

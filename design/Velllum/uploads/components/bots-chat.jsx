@@ -147,9 +147,9 @@
     };
     return <div ref={root} className={'bc-tray ' + side + (open ? ' open' : '')}>
       {(quick || []).map(q => <button key={q.key} type="button" className="bc-more bc-quick" aria-label={q.label} title={q.label} onClick={q.onSelect}><Ic n={q.icon} s={15}/></button>)}
-      {shown.length > 0 && <button ref={more} type="button" className={'bc-more' + (open ? ' on' : '')} aria-label="Message actions" title="Message actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}><Ic n="dots" s={17}/></button>}
+      {shown.length > 0 && <button ref={more} type="button" className={'bc-more' + (open ? ' on' : '')} aria-label={window.VellumI18n.t("Message actions")} title={window.VellumI18n.t("Message actions")} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(v => !v)}><Ic n="dots" s={17}/></button>}
       {time ? <span className="bc-time">{fmtTime(time)}</span> : null}
-      {open && <div ref={menu} role="menu" aria-label="Message actions" className={'bc-menu' + (above ? ' above' : '') + (flip ? ' flip' : '')} onKeyDown={moveFocus}>
+      {open && <div ref={menu} role="menu" aria-label={window.VellumI18n.t("Message actions")} className={'bc-menu' + (above ? ' above' : '') + (flip ? ' flip' : '')} onKeyDown={moveFocus}>
         {shown.map(item => <button key={item.key} type="button" role="menuitem" disabled={item.disabled} onClick={() => { setOpen(false); item.onSelect(); more.current?.focus(); }}>
           <span className="bc-mi-ic"><Ic n={item.icon}/></span><span className="bc-mi-t">{item.label}</span>
         </button>)}
@@ -159,10 +159,10 @@
 
   /* ---------- the version switch under a message with more than one version ---------- */
   function VersionSwitch({count, index, busy, onSwitch}) {
-    return <div className="bc-ver" role="group" aria-label="Message versions">
-      <button type="button" disabled={index <= 0 || busy} title="Previous version" aria-label="Previous version" onClick={() => onSwitch(index - 1)}><Ic n="left" s={14} w={2}/></button>
+    return <div className="bc-ver" role="group" aria-label={window.VellumI18n.t("Message versions")}>
+      <button type="button" disabled={index <= 0 || busy} title={window.VellumI18n.t("Previous version")} aria-label={window.VellumI18n.t("Previous version")} onClick={() => onSwitch(index - 1)}><Ic n="left" s={14} w={2}/></button>
       <span>{index + 1}/{count}</span>
-      <button type="button" disabled={index >= count - 1 || busy} title="Next version" aria-label="Next version" onClick={() => onSwitch(index + 1)}><Ic n="right" s={14} w={2}/></button>
+      <button type="button" disabled={index >= count - 1 || busy} title={window.VellumI18n.t("Next version")} aria-label={window.VellumI18n.t("Next version")} onClick={() => onSwitch(index + 1)}><Ic n="right" s={14} w={2}/></button>
     </div>;
   }
 
@@ -174,9 +174,9 @@
     useLayoutEffect(() => { const el = ta.current; if (!el) return; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 260) + 'px'; }, [text]);
     const send = () => { const value = text.trim(); if (value && value !== initial.trim()) onSubmit(value); else onCancel(); };
     return <div className="bc-editor">
-      <textarea ref={ta} value={text} aria-label="Edit message" onChange={e => setText(e.target.value)}
+      <textarea ref={ta} value={text} aria-label={window.VellumI18n.t("Edit message")} onChange={e => setText(e.target.value)}
         onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); onCancel(); } else if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}/>
-      <div className="bc-editor-row"><button type="button" className="bc-btn" onClick={onCancel}>Cancel</button><button type="button" className="bc-btn primary" disabled={!text.trim()} onClick={send}>Send</button></div>
+      <div className="bc-editor-row"><button type="button" className="bc-btn" onClick={onCancel}><T>Cancel</T></button><button type="button" className="bc-btn primary" disabled={!text.trim()} onClick={send}><T>Send</T></button></div>
     </div>;
   }
 
@@ -270,7 +270,7 @@
             ? <button type="button" key={i} className="bc-att-img" onClick={() => onViewImage && onViewImage(a.url)}><img src={a.url} alt={a.name}/></button>
             : <span key={i} className="bc-att-file">{a.name}</span>)}</div>}
           {text && <div className="bc-text">{text}</div>}
-          {m.steered && <div className="bc-note">Sent while it was working</div>}
+          {m.steered && <div className="bc-note"><T>Sent while it was working</T></div>}
         </div>
       </div>
       {versions > 0 && <VersionSwitch count={versions} index={m.fork || 0} busy={busy} onSwitch={onSwitch}/>}
@@ -282,7 +282,7 @@
     const text = String(m.text || '');
     const cancelled = m.responseStatus === 'cancelled';
     const failed = !cancelled && (m.error || m.responseStatus === 'error');
-    if (m.phase === 'queued') return <div className="bc-row bot" data-message-row=""><div className="bc-pill">Queued. It runs after the current reply.</div></div>;
+    if (m.phase === 'queued') return <div className="bc-row bot" data-message-row=""><div className="bc-pill"><T>Queued. It runs after the current reply.</T></div></div>;
     if (m.streaming && !text) return null;
     const replyCopy = [...(onReply && text.trim() ? [{key:'reply', icon:'reply', label:'Reply', onSelect:() => onReply(text)}] : []), ...(text.trim() ? [{key:'copy', icon:'copy', label:'Copy message', onSelect:() => copy(text)}] : [])];
     const items = [
@@ -308,7 +308,7 @@
         {!m.streaming && <Tray side="bot" items={items} quick={advanced ? replyCopy : null} time={at(m)} busy={busy}/>}
       </div> : null}
       {(failed || (cancelled && typeof m.error === 'string' && m.error)) && <div className="bc-error" role="alert"><Ic n="info" s={15}/><span>{typeof m.error === 'string' && m.error ? m.error : 'Something went wrong.'}</span></div>}
-      {(failed || cancelled) && !m.streaming && <div className="bc-stopped">{cancelled ? <span>You stopped this.</span> : null}{onRetry && <button type="button" className="bc-chip" disabled={busy} onClick={onRetry}><Ic n="retry" s={14}/>Retry</button>}</div>}
+      {(failed || cancelled) && !m.streaming && <div className="bc-stopped">{cancelled ? <span><T>You stopped this.</T></span> : null}{onRetry && <button type="button" className="bc-chip" disabled={busy} onClick={onRetry}><Ic n="retry" s={14}/><T>Retry</T></button>}</div>}
     </div>;
   }
 
@@ -335,9 +335,9 @@
       </summary>
       <div className="bc-step-body">
         <div className={'bc-step-status' + (state === 'failed' ? ' failed' : '')}>{status}</div>
-        {label !== name && <div><div className="bc-step-k">Tool</div><p className="bc-step-mono">{name}</p></div>}
-        <div><div className="bc-step-k">Input</div><pre>{input || summary || name}</pre></div>
-        <div><div className="bc-step-k">Output</div>{output ? <pre>{output}</pre> : <p className="bc-step-none">{state === 'running' ? 'Waiting for the result…' : 'Nothing was returned.'}</p>}</div>
+        {label !== name && <div><div className="bc-step-k"><T>Tool</T></div><p className="bc-step-mono">{name}</p></div>}
+        <div><div className="bc-step-k"><T>Input</T></div><pre>{input || summary || name}</pre></div>
+        <div><div className="bc-step-k"><T>Output</T></div>{output ? <pre>{output}</pre> : <p className="bc-step-none">{state === 'running' ? 'Waiting for the result…' : 'Nothing was returned.'}</p>}</div>
       </div>
     </details>;
   }
@@ -367,14 +367,14 @@
     return <div className="bc-send" role="group" aria-label={item.title} data-bot-send={item.id}>
       <div className="bc-send-head">{item.title}</div>
       {d.description && <div className="bc-send-sub">{d.description}</div>}
-      {(d.calls || []).map((c, i) => <div key={i} className="bc-send-call"><span>{c.tool}</span><pre tabIndex={0} aria-label="What it will send">{c.arguments}</pre></div>)}
+      {(d.calls || []).map((c, i) => <div key={i} className="bc-send-call"><span>{c.tool}</span><pre tabIndex={0} aria-label={window.VellumI18n.t("What it will send")}>{c.arguments}</pre></div>)}
       {d.more > 0 && <div className="bc-send-sub">{'+' + d.more + ' more'}</div>}
       {error && <div className="bc-send-err" role="alert">{error}</div>}
       <div className="bc-send-actions">
-        <button type="button" className="bc-send-quiet" disabled={busy} onClick={() => answer(() => window.VellumHarness.decide(item.id, false))}>Don't send</button>
+        <button type="button" className="bc-send-quiet" disabled={busy} onClick={() => answer(() => window.VellumHarness.decide(item.id, false))}><T>Don't send</T></button>
         {keys.length > 0 && <button type="button" className="bc-send-quiet" disabled={busy} title={'Stop asking ' + (d.bot_name || 'this bot') + ' about ' + keys.join(', ') + '. Remove it in its settings \u203a Access \u203a Always allowed.'}
-          onClick={() => answer(() => window.VellumBotSends.alwaysAllow(item))}>Always allow</button>}
-        <button type="button" className="bc-send-primary" disabled={busy} onClick={() => answer(() => window.VellumHarness.decide(item.id, true))}>Send</button>
+          onClick={() => answer(() => window.VellumBotSends.alwaysAllow(item))}><T>Always allow</T></button>}
+        <button type="button" className="bc-send-primary" disabled={busy} onClick={() => answer(() => window.VellumHarness.decide(item.id, true))}><T>Send</T></button>
       </div>
     </div>;
   }
@@ -413,7 +413,7 @@
     return <div className={'bc-transcript ' + (advanced ? 'adv' : 'simple')} data-busy={busy ? 'true' : undefined}>
       {rows.map(({m, hidden, stamped, unread, join}) => <React.Fragment key={m.id}>
         {stamped && !hidden && <div className="bc-day">{dayLabel(at(m))} {fmtTime(at(m))}</div>}
-        {unread && !hidden && <div role="separator" aria-label="New messages" className={'bc-new' + (fading ? ' fading' : '')}><div><span className="l"/><b>New</b><span className="r"/></div></div>}
+        {unread && !hidden && <div role="separator" aria-label={window.VellumI18n.t("New messages")} className={'bc-new' + (fading ? ' fading' : '')}><div><span className="l"/><b><T>New</T></b><span className="r"/></div></div>}
         {m.role === 'user'
           ? <UserRow m={m} join={join} busy={busy} advanced={advanced} onReply={onReply ? text => onReply(quote(text)) : null} editing={editing === m.id} onViewImage={onViewImage}
               onStartEdit={() => setEditing(m.id)} onCancelEdit={() => setEditing(null)}
@@ -485,20 +485,20 @@
     const L = Logo || (() => null);
     const label = current ? current.label || current.id : 'Choose a model';
     return <div className="bc-model" ref={root}>
-      <button type="button" className={'bc-model-chip' + (open ? ' on' : '')} aria-haspopup="dialog" aria-expanded={open} title="Model" onClick={() => setOpen(v => !v)}>
+      <button type="button" className={'bc-model-chip' + (open ? ' on' : '')} aria-haspopup="dialog" aria-expanded={open} title={window.VellumI18n.t("Model")} onClick={() => setOpen(v => !v)}>
         {current && <L model={current}/>}<span className="t">{label}</span><Ic n="down" s={12} w={2}/>
       </button>
-      {open && <div className="bc-model-menu" role="dialog" aria-label="Choose a model">
-        {providerSources.length > 0 && onProviderChange && <div className="bc-model-accounts" role="group" aria-label="AI accounts">
+      {open && <div className="bc-model-menu" role="dialog" aria-label={window.VellumI18n.t("Choose a model")}>
+        {providerSources.length > 0 && onProviderChange && <div className="bc-model-accounts" role="group" aria-label={window.VellumI18n.t("AI accounts")}>
           {providerSources.map(source => <button type="button" key={source.value} className={'bc-acct' + (source.value === modelProvider ? ' on' : '') + (source.available ? ' ok' : '')} aria-pressed={source.value === modelProvider} title={source.label + (source.available ? '' : ' · Not connected')} onClick={() => changeProvider(source)}>
             <span className={'bc-ring' + (switching === source.value ? ' spin' : '')}/>{source.label}
           </button>)}
         </div>}
-        <label className="bc-model-search"><Ic n="search" s={15}/><input ref={search} value={q} placeholder="Search models" aria-label="Search models" onChange={e => setQ(e.target.value)}
+        <label className="bc-model-search"><Ic n="search" s={15}/><input ref={search} value={q} placeholder={window.VellumI18n.t("Search models")} aria-label={window.VellumI18n.t("Search models")} onChange={e => setQ(e.target.value)}
           onKeyDown={e => { if (e.key !== 'Enter') return; const first = appGroups[0]?.items[0]; if (first) pickApp(first.app, first.id); else if (hits[0]) pickVellum(hits[0].id); }}/></label>
         <div className="bc-model-list">
           {current && !query && <button type="button" className="bc-model-cur" onClick={() => setOpen(false)}>
-            <L model={current}/><span className="bc-mc-t"><b>{label}</b><small>{botName}'s model, used in all its chats</small></span><Ic n="check" s={16} w={2}/>
+            <L model={current}/><span className="bc-mc-t"><b>{label}</b><small>{botName}<T>'s model, used in all its chats</T></small></span><Ic n="check" s={16} w={2}/>
           </button>}
           {appGroups.map(g => <div key={g.key} className="bc-model-group">
             <div className="bc-model-h"><L model={g.icon}/>{g.label}</div>
@@ -506,19 +506,19 @@
           </div>)}
           {groups.map(g => <div key={g.key} className="bc-model-group">
             {g.local ? <div className="bc-model-sub">{g.label}</div> : <div className="bc-model-h"><L model={g.icon}/>{g.label}</div>}
-            {g.items.map(m => <button type="button" key={m.id} className="bc-model-row with-mark" onClick={() => pickVellum(m.id)}><span className="bc-mark"><L model={m}/></span>{m.label || m.id}{(m.free || /:free$/i.test(m.id)) && <span className="bc-tag">Free</span>}</button>)}
+            {g.items.map(m => <button type="button" key={m.id} className="bc-model-row with-mark" onClick={() => pickVellum(m.id)}><span className="bc-mark"><L model={m}/></span>{m.label || m.id}{(m.free || /:free$/i.test(m.id)) && <span className="bc-tag"><T>Free</T></span>}</button>)}
           </div>)}
-          {switching && <div className="bc-model-note" role="status">Loading models…</div>}
-          {!switching && !groups.length && !appGroups.length && query && <div className="bc-model-note">No models match.</div>}
+          {switching && <div className="bc-model-note" role="status"><T>Loading models…</T></div>}
+          {!switching && !groups.length && !appGroups.length && query && <div className="bc-model-note"><T>No models match.</T></div>}
           {err && <div className="bc-model-note err" role="alert">{err}</div>}
         </div>
         {onReasoningChange && <div className="bc-model-foot">
           <div className="bc-think">
-            <button type="button" className="bc-model-line" aria-expanded={thinkOpen} onClick={() => setThinkOpen(v => !v)}><Ic n="bulb" s={16}/><span>Thinking</span><span className="v">{(THINKING.find(x => x[0] === (reasoningMode || '')) || THINKING[0])[1]}</span><Ic n="down" s={14} w={2}/></button>
-            {thinkOpen && <div className="bc-think-opts" role="group" aria-label="Thinking">{THINKING.map(([value, name]) => <button type="button" key={name} aria-pressed={(reasoningMode || '') === value} onClick={() => { onReasoningChange(value); setThinkOpen(false); }}>{name}</button>)}</div>}
+            <button type="button" className="bc-model-line" aria-expanded={thinkOpen} onClick={() => setThinkOpen(v => !v)}><Ic n="bulb" s={16}/><span><T>Thinking</T></span><span className="v">{(THINKING.find(x => x[0] === (reasoningMode || '')) || THINKING[0])[1]}</span><Ic n="down" s={14} w={2}/></button>
+            {thinkOpen && <div className="bc-think-opts" role="group" aria-label={window.VellumI18n.t("Thinking")}>{THINKING.map(([value, name]) => <button type="button" key={name} aria-pressed={(reasoningMode || '') === value} onClick={() => { onReasoningChange(value); setThinkOpen(false); }}>{name}</button>)}</div>}
           </div>
         </div>}
-        {onManage && <div className="bc-model-foot"><button type="button" className="bc-model-line" onClick={() => { setOpen(false); onManage(); }}><Ic n="gear" s={16}/><span>Manage AI accounts</span><Ic n="right" s={14} w={2}/></button></div>}
+        {onManage && <div className="bc-model-foot"><button type="button" className="bc-model-line" onClick={() => { setOpen(false); onManage(); }}><Ic n="gear" s={16}/><span><T>Manage AI accounts</T></span><Ic n="right" s={14} w={2}/></button></div>}
       </div>}
     </div>;
   }

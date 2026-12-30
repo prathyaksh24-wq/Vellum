@@ -114,7 +114,7 @@
     useDismiss(true, onClose, ref);
     return <div className="mp-dialog-scrim">
       <div className={'mp-dialog' + (wide ? ' is-wide' : '')} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
-        <div className="mp-dialog-head"><h2>{title}</h2><button type="button" className="mp-icon-button" aria-label="Close" onClick={onClose}><Icon name="close"/></button></div>
+        <div className="mp-dialog-head"><h2>{title}</h2><button type="button" className="mp-icon-button" aria-label={window.VellumI18n.t("Close")} onClick={onClose}><Icon name="close"/></button></div>
         <div className="mp-dialog-body">{children}</div>
         {footer && <div className="mp-dialog-foot">{footer}</div>}
       </div>
@@ -164,50 +164,50 @@
     };
     const verb = {add:'Added', update:'Updated', suppress:'Stopped using'};
     return <React.Fragment>
-      {turns.length > 0 && <section className="mp-thread" aria-label="Memory conversation" aria-live="polite">
+      {turns.length > 0 && <section className="mp-thread" aria-label={window.VellumI18n.t("Memory conversation")} aria-live="polite">
         {turns.map(({id, question:asking, result, error}) => <div key={id} className="mp-turn">
           <p className="mp-turn-question">{asking}</p>
           <div className="mp-turn-answer">
-            {!result && !error && <span className="mp-shimmer">Thinking</span>}
+            {!result && !error && <span className="mp-shimmer"><T>Thinking</T></span>}
             {error && <p className="mp-error">{error}</p>}
             {result && result.reply && <p>{result.reply}</p>}
             {result && (result.applied || []).map((entry, index) => <p key={index} className="mp-ask-applied"><b>{verb[entry.op] || 'Changed'}</b> {entry.memory && (entry.memory.title || entry.memory.text)}</p>)}
             {result && (result.needs_confirmation || []).map(item => <div key={item.memory_id} className="mp-ask-confirm">
-              <span>Delete “{item.text}”?</span>
-              <button type="button" className="btn" onClick={() => confirmDelete({id, result}, item)}>Delete</button>
+              <span><T>Delete “</T>{item.text}”?</span>
+              <button type="button" className="btn" onClick={() => confirmDelete({id, result}, item)}><T>Delete</T></button>
             </div>)}
           </div>
         </div>)}
-        {!busy && <button type="button" className="mp-text-button" onClick={() => setTurns([])}>Clear</button>}
+        {!busy && <button type="button" className="mp-text-button" onClick={() => setTurns([])}><T>Clear</T></button>}
         <div className="mp-thread-end" ref={end}/>
       </section>}
       <div className="mp-ask">
         <form className="mp-ask-form" onSubmit={submit}>
           <input aria-label={placeholder} placeholder={placeholder} value={text} onChange={event => setText(event.target.value)}/>
-          <button type="submit" className="mp-send" aria-label="Send" disabled={busy || !text.trim()}><Icon name="send"/></button>
+          <button type="submit" className="mp-send" aria-label={window.VellumI18n.t("Send")} disabled={busy || !text.trim()}><Icon name="send"/></button>
         </form>
       </div>
     </React.Fragment>;
   }
 
   function Generating() {
-    return <div className="mp-generating" role="status"><Icon name="book" size={28}/><span className="mp-shimmer">Generating</span></div>;
+    return <div className="mp-generating" role="status"><Icon name="book" size={28}/><span className="mp-shimmer"><T>Generating</T></span></div>;
   }
 
   function SummaryBody({summary, onAsk}) {
     const label = {new:'New', updated:'Updated', done:'Done', outdated:'No longer true'};
     return <React.Fragment>
       {Array.isArray(summary.changes) && <section className="mp-summary-section mp-changes">
-        <h3>New this week</h3>
+        <h3><T>New this week</T></h3>
         {summary.changes.length ? <ul>{summary.changes.map((change, index) => <li key={index}><b>{label[change.kind] || 'Changed'}</b> {change.text}</li>)}</ul>
-          : <p className="mp-muted">Nothing new in the last 7 days.</p>}
+          : <p className="mp-muted"><T>Nothing new in the last 7 days.</T></p>}
       </section>}
       {(summary.sections || []).map((section, index) => <section key={index} className="mp-summary-section">
         {section.title && <h3>{section.title}</h3>}
         {section.body && <p>{section.body}</p>}
       </section>)}
       {(summary.dive_deeper || []).length > 0 && <section className="mp-dive">
-        <h3>Dive deeper</h3>
+        <h3><T>Dive deeper</T></h3>
         {summary.dive_deeper.map(prompt => <button key={prompt} type="button" className="mp-dive-link" onClick={() => onAsk(prompt)}><span aria-hidden="true">↳</span><span>{prompt}</span></button>)}
       </section>}
     </React.Fragment>;
@@ -286,8 +286,8 @@
     const showing = phase === 'ready' && summary ? summary : draft ? parseSummaryMarkdown(draft) : phase === 'loading' ? summary : null;
     return <div className="mp-about">
       <header className="mp-about-head">
-        <div><h2>About you</h2>{summary && summary.updated_at && phase === 'ready' && <span className="mp-updated">Updated {relativeTime(summary.updated_at)}</span>}</div>
-        <Menu label="Summary options" icon="more" items={[
+        <div><h2><T>About you</T></h2>{summary && summary.updated_at && phase === 'ready' && <span className="mp-updated"><T>Updated</T> {relativeTime(summary.updated_at)}</span>}</div>
+        <Menu label={window.VellumI18n.t("Summary options")} icon="more" items={[
           {label:'About memory', icon:'info', onSelect:() => setAboutOpen(true)},
           {label:'Refresh', icon:'refresh', onSelect:() => load(true)},
           {label:'Export', icon:'download', onSelect:() => downloadExport().catch(err => setNotice(err.message))},
@@ -297,24 +297,24 @@
       {notice && <p className="mp-notice" role="status">{notice}</p>}
       <article className="mp-summary" ref={article} onMouseUp={select}>
         {showing ? <SummaryBody summary={showing} onAsk={text => setQuestion({text})}/> : phase === 'error' ? null : <Generating/>}
-        {phase === 'error' && <div className="mp-error-block"><p className="mp-error">{error || 'The summary could not be loaded.'}</p><button type="button" className="btn" onClick={() => load(false)}>Try again</button></div>}
-        {phase === 'ready' && summary && summary.generated_by === 'fallback' && <p className="mp-footnote">Written without the local model, which was unavailable. Refresh to try again.</p>}
+        {phase === 'error' && <div className="mp-error-block"><p className="mp-error">{error || 'The summary could not be loaded.'}</p><button type="button" className="btn" onClick={() => load(false)}><T>Try again</T></button></div>}
+        {phase === 'ready' && summary && summary.generated_by === 'fallback' && <p className="mp-footnote"><T>Written without the local model, which was unavailable. Refresh to try again.</T></p>}
         {chip && <div className="mp-chip" ref={chipRef} style={{top:chip.top, left:chip.left}}>
           {chip.mode === 'menu' && <React.Fragment>
-            <span className="mp-chip-label">Make a correction</span>
-            <button type="button" disabled={chip.busy} onClick={() => setChip({...chip, mode:'correct'})}>Correct</button>
-            <button type="button" disabled={chip.busy} onClick={suppress}>Don’t mention this again</button>
+            <span className="mp-chip-label"><T>Make a correction</T></span>
+            <button type="button" disabled={chip.busy} onClick={() => setChip({...chip, mode:'correct'})}><T>Correct</T></button>
+            <button type="button" disabled={chip.busy} onClick={suppress}><T>Don’t mention this again</T></button>
           </React.Fragment>}
           {chip.mode === 'correct' && <form className="mp-chip-form" onSubmit={correct}>
-            <input autoFocus aria-label="Correction" placeholder="What should it say instead?" value={chip.draft} disabled={chip.busy} onChange={event => setChip({...chip, draft:event.target.value})}/>
-            <button type="submit" disabled={chip.busy || !chip.draft.trim()}>Save</button>
+            <input autoFocus aria-label={window.VellumI18n.t("Correction")} placeholder={window.VellumI18n.t("What should it say instead?")} value={chip.draft} disabled={chip.busy} onChange={event => setChip({...chip, draft:event.target.value})}/>
+            <button type="submit" disabled={chip.busy || !chip.draft.trim()}><T>Save</T></button>
           </form>}
         </div>}
       </article>
-      <AskBar placeholder="Ask or update" question={question} onMemoryAction={onMemoryAction} onChanged={() => load(false)}/>
-      {aboutOpen && <Dialog title="About memory" onClose={() => setAboutOpen(false)}>
-        <p>Vellum writes this summary from what you’ve told it, what it has inferred from your chats, and what you’ve imported. It stays on this device and is written by your local model.</p>
-        <p>Select any text to correct it or tell Vellum not to bring it up again. Things you tell Vellum directly are kept; guesses are archived after 30 days and removed after 90 if automatic management is on.</p>
+      <AskBar placeholder={window.VellumI18n.t("Ask or update")} question={question} onMemoryAction={onMemoryAction} onChanged={() => load(false)}/>
+      {aboutOpen && <Dialog title={window.VellumI18n.t("About memory")} onClose={() => setAboutOpen(false)}>
+        <p><T>Vellum writes this summary from what you’ve told it, what it has inferred from your chats, and what you’ve imported. It stays on this device and is written by your local model.</T></p>
+        <p><T>Select any text to correct it or tell Vellum not to bring it up again. Things you tell Vellum directly are kept; guesses are archived after 30 days and removed after 90 if automatic management is on.</T></p>
       </Dialog>}
     </div>;
   }
@@ -331,21 +331,21 @@
     };
     return <li className={'mp-item' + (item.suppressed || archived ? ' is-dim' : '') + (item.kind === 'correction' ? ' is-correction' : '')}>
       {editing === null ? <p className="mp-item-text">{item.text}</p>
-        : <form className="mp-item-edit" onSubmit={save}><textarea aria-label="Edit memory" value={editing} onChange={event => setEditing(event.target.value)}/><div><button type="submit" className="btn">Save</button><button type="button" className="mp-text-button" onClick={() => setEditing(null)}>Cancel</button></div></form>}
+        : <form className="mp-item-edit" onSubmit={save}><textarea aria-label={window.VellumI18n.t("Edit memory")} value={editing} onChange={event => setEditing(event.target.value)}/><div><button type="submit" className="btn"><T>Save</T></button><button type="button" className="mp-text-button" onClick={() => setEditing(null)}><T>Cancel</T></button></div></form>}
       <div className="mp-item-meta">
         <span>{ORIGINS[item.origin] || 'Inferred'}</span>
-        {item.kind === 'correction' && <span>Correction</span>}
+        {item.kind === 'correction' && <span><T>Correction</T></span>}
         {item.created_at && <span>{shortDate(item.created_at)}</span>}
-        {!!item.pinned && <span>Pinned</span>}
-        {!!item.suppressed && <span className="mp-flag">Not used</span>}
-        {archived && <span className="mp-flag">Archived</span>}
+        {!!item.pinned && <span><T>Pinned</T></span>}
+        {!!item.suppressed && <span className="mp-flag"><T>Not used</T></span>}
+        {archived && <span className="mp-flag"><T>Archived</T></span>}
       </div>
       {editing === null && <div className="mp-item-actions">
-        <button type="button" className="mp-text-button" onClick={() => setEditing(item.text)}>Edit</button>
+        <button type="button" className="mp-text-button" onClick={() => setEditing(item.text)}><T>Edit</T></button>
         <button type="button" className="mp-text-button" onClick={() => run('memory.entry.pin', {memory_id:item.id, pinned:!item.pinned})}>{item.pinned ? 'Unpin' : 'Pin'}</button>
         <button type="button" className="mp-text-button" onClick={() => run('memory.entry.suppress', {memory_id:item.id, suppressed:!item.suppressed})}>{item.suppressed ? 'Use again' : 'Stop using'}</button>
-        {!archived && <button type="button" className="mp-text-button" onClick={() => run('memory.entry.archive', {memory_id:item.id})}>Archive</button>}
-        <button type="button" className="mp-text-button is-danger" onClick={() => run('memory.entry.delete', {memory_id:item.id})}>Delete</button>
+        {!archived && <button type="button" className="mp-text-button" onClick={() => run('memory.entry.archive', {memory_id:item.id})}><T>Archive</T></button>}
+        <button type="button" className="mp-text-button is-danger" onClick={() => run('memory.entry.delete', {memory_id:item.id})}><T>Delete</T></button>
       </div>}
     </li>;
   }
@@ -370,14 +370,14 @@
     const topic = open && topics && topics.find(card => card.topic === open);
     return <div className="mp-topics">
       {error && <p className="mp-error">{error}</p>}
-      {!topics && !error && <p className="mp-muted" role="status">Loading topics…</p>}
+      {!topics && !error && <p className="mp-muted" role="status"><T>Loading topics…</T></p>}
       {topic ? <section className="mp-topic-detail">
-        <button type="button" className="mp-text-button mp-back" onClick={() => setOpen('')}><Icon name="back"/>All topics</button>
+        <button type="button" className="mp-text-button mp-back" onClick={() => setOpen('')}><Icon name="back"/><T>All topics</T></button>
         <h2>{topic.topic}</h2>
         <ul className="mp-items">{topic.items.map(item => <TopicItem key={item.id} item={item} onMemoryAction={onMemoryAction}/>)}</ul>
         <form className="mp-add" onSubmit={add}>
-          <input aria-label="Add a memory" placeholder="Add something Vellum should remember" value={adding} onChange={event => setAdding(event.target.value)}/>
-          <button type="submit" className="btn" disabled={!adding.trim()}>Add</button>
+          <input aria-label={window.VellumI18n.t("Add a memory")} placeholder={window.VellumI18n.t("Add something Vellum should remember")} value={adding} onChange={event => setAdding(event.target.value)}/>
+          <button type="submit" className="btn" disabled={!adding.trim()}><T>Add</T></button>
         </form>
       </section>
       : topics && (topics.length ? <div className="mp-topic-grid">{topics.map(card => <button key={card.topic} type="button" className="mp-topic-card" onClick={() => setOpen(card.topic)}>
@@ -385,8 +385,8 @@
           <span className="mp-topic-count">{card.count} {card.count === 1 ? 'memory' : 'memories'}{card.last_learned ? ' · learned ' + shortDate(card.last_learned) : ''}</span>
           <span className="mp-origins">{Object.keys(card.origins || {}).map(origin => <span key={origin} className="mp-origin">{ORIGINS[origin] || origin} {card.origins[origin]}</span>)}</span>
         </button>)}</div>
-        : <p className="mp-empty">No topics yet. As you chat, what Vellum learns is grouped here.</p>)}
-      <AskBar placeholder="Tell Vellum what to change" onMemoryAction={onMemoryAction} onChanged={onChanged}/>
+        : <p className="mp-empty"><T>No topics yet. As you chat, what Vellum learns is grouped here.</T></p>)}
+      <AskBar placeholder={window.VellumI18n.t("Tell Vellum what to change")} onMemoryAction={onMemoryAction} onChanged={onChanged}/>
     </div>;
   }
 
@@ -429,16 +429,16 @@
     const sent = (creators.creators || []).reduce((sum, item) => sum + (item.notifications_sent || 0), 0);
     const watched = (creators.creators || []).reduce((sum, item) => sum + (item.notifications_watched || 0), 0);
     return <section className="mp-growth-card mp-youtube">
-      <h3>Learned from YouTube <span className="mp-muted">{history && history.last_success_at
+      <h3><T>Learned from YouTube</T> <span className="mp-muted">{history && history.last_success_at
         ? `watch history saved ${relativeTime(history.last_success_at)}` : 'watch history not saved yet'}</span></h3>
       {history && history.status && !['ready', 'empty'].includes(history.status) && <p className="mp-notice" role="status">{history.message}</p>}
       {ranked.length ? <div className="av-layers">{ranked.map((item, index) => <div className="av-layer-row mp-yt-row" key={item.channel_id} title={item.reason}>
         <span>{item.name}</span>
         <span className="av-layer-bar"><i className="av-fill" style={{width: (item.score / max * 100) + '%', background: TOPIC_TONES[index % TOPIC_TONES.length], '--slot': index}}/></span>
-        <span className="av-layer-v">{item.recent_days}d{item.notifications_sent ? ` · ${item.notifications_watched}/${item.notifications_sent} pings watched` : ''}</span>
+        <span className="av-layer-v">{item.recent_days}<T>d</T>{item.notifications_sent ? ` · ${item.notifications_watched}/${item.notifications_sent} pings watched` : ''}</span>
       </div>)}</div>
-        : <p className="mp-muted">No channel watched on several recent days yet.</p>}
-      <p className="mp-footnote">Ranked by days you watched each channel in the last 3 weeks. {sent
+        : <p className="mp-muted"><T>No channel watched on several recent days yet.</T></p>}
+      <p className="mp-footnote"><T>Ranked by days you watched each channel in the last 3 weeks.</T> {sent
         ? `You watched ${watched} of ${sent} upload notifications; channels whose notifications you watch rank higher.`
         : 'Notification feedback starts once watch history covers the days after notifications.'}</p>
     </section>;
@@ -446,10 +446,10 @@
 
   function MostRecalled({recall}) {
     const top = (recall && recall.top) || [];
-    if (!top.length) return <p className="mp-muted">Nothing has been recalled in a reply yet.</p>;
+    if (!top.length) return <p className="mp-muted"><T>Nothing has been recalled in a reply yet.</T></p>;
     return <ol className="mp-recalled">{top.map((item, index) => <li key={item.id} className="av-enter" style={{'--slot': index}}>
       <span className="mp-recalled-text">{item.title}</span>
-      <span className="mp-recalled-meta">{item.topic ? item.topic + ' · ' : ''}used {item.use_count}× · {relativeTime(item.last_used_at)}</span>
+      <span className="mp-recalled-meta">{item.topic ? item.topic + ' · ' : ''}<T>used</T> {item.use_count}× · {relativeTime(item.last_used_at)}</span>
     </li>)}</ol>;
   }
 
@@ -465,7 +465,7 @@
       try { await onMemoryAction('memory.dreaming.run', {undo:true}); } finally { setBusy(false); }
     };
     return <section className="mp-growth-card mp-dreams">
-      <h3>Dream journal <span className="mp-muted">What Vellum tidied overnight and learned from your feedback</span></h3>
+      <h3><T>Dream journal</T> <span className="mp-muted"><T>What Vellum tidied overnight and learned from your feedback</T></span></h3>
       {dreams.length ? <ol>{dreams.map((dream, index) => <li key={dream.id} className={'av-enter' + (dream.undone ? ' mp-dream-undone' : '')} style={{'--slot': Math.min(index, 14)}}>
         <span className="mp-day">{shortDate(dream.created_at)}</span>
         <div>
@@ -474,7 +474,7 @@
           {dream.can_undo && onMemoryAction && <button type="button" className="btn btn-ghost" disabled={busy} onClick={undo}>{busy ? 'Undoing…' : dream.counts?.from_feedback ? (dream.counts?.retired && !dream.counts?.lessons ? 'Bring it back' : 'Undo') : 'Undo this night'}</button>}
         </div>
       </li>)}</ol>
-        : <p className="mp-muted">After each night’s dream, Vellum writes here what it merged, set aside and learned from its mistakes.</p>}
+        : <p className="mp-muted"><T>After each night’s dream, Vellum writes here what it merged, set aside and learned from its mistakes.</T></p>}
     </section>;
   }
 
@@ -488,7 +488,7 @@
     const solo = skills.filter(skill => skill.status === 'solo');
     const learning = skills.filter(skill => skill.status === 'learning');
     return <section className="mp-growth-card mp-handoffs">
-      <h3>What {local} can do on its own <span className="mp-muted">fewer hand-offs as it learns</span></h3>
+      <h3><T>What</T> {local} <T>can do on its own</T> <span className="mp-muted"><T>fewer hand-offs as it learns</T></span></h3>
       <div className="mp-handoff-bars" role="img" aria-label={weeks.map(week => `Week of ${shortDate(week.week)}: ${week.solo} on its own, ${week.handed_off} handed off`).join('; ')}>
         {weeks.map(week => <div key={week.week} className="mp-handoff-week">
           <span className="mp-handoff-stack">
@@ -498,9 +498,9 @@
           <span className="mp-muted">{shortDate(week.week)}</span>
         </div>)}
       </div>
-      <p className="mp-muted mp-handoff-key"><span className="solo"/>{local} on its own <span className="cloud"/>handed to a cloud model</p>
-      {solo.length > 0 && <ul className="mp-handoff-skills">{solo.map(skill => <li key={skill.name}><span>{skill.title}</span><span className="mp-muted">on its own since {shortDate(skill.graduated_at || skill.created_at)}</span></li>)}</ul>}
-      {learning.length > 0 && <ul className="mp-handoff-skills">{learning.map(skill => <li key={skill.name}><span>{skill.title}</span><span className="mp-muted">learning · {skill.worked} of {skill.needed} wins</span></li>)}</ul>}
+      <p className="mp-muted mp-handoff-key"><span className="solo"/>{local} <T>on its own</T> <span className="cloud"/><T>handed to a cloud model</T></p>
+      {solo.length > 0 && <ul className="mp-handoff-skills">{solo.map(skill => <li key={skill.name}><span>{skill.title}</span><span className="mp-muted"><T>on its own since</T> {shortDate(skill.graduated_at || skill.created_at)}</span></li>)}</ul>}
+      {learning.length > 0 && <ul className="mp-handoff-skills">{learning.map(skill => <li key={skill.name}><span>{skill.title}</span><span className="mp-muted"><T>learning ·</T> {skill.worked} <T>of</T> {skill.needed} <T>wins</T></span></li>)}</ul>}
     </section>;
   }
 
@@ -514,8 +514,8 @@
       return () => { live = false; };
     }, [revision]);
     if (error) return <p className="mp-error">{error}</p>;
-    if (!growth) return <p className="mp-muted" role="status">Loading…</p>;
-    if (!growth.day_number) return <div className="mp-empty-state"><h2>Vellum is just getting to know you.</h2><p>As you chat, what it learns shows up here day by day: what you’ve told it, what it has picked up, and what you’ve corrected.</p></div>;
+    if (!growth) return <p className="mp-muted" role="status"><T>Loading…</T></p>;
+    if (!growth.day_number) return <div className="mp-empty-state"><h2><T>Vellum is just getting to know you.</T></h2><p><T>As you chat, what it learns shows up here day by day: what you’ve told it, what it has picked up, and what you’ve corrected.</T></p></div>;
     const counts = growth.counts || {};
     const recall = growth.recall || {total: counts.recalls || 0, used: 0, top: []};
     const topics = growth.topics || (counts.topics || []).map(topic => ({topic, count: 0}));
@@ -523,29 +523,29 @@
     const added = series.reduce((sum, point) => sum + (point.added || 0), 0);
     const Analytics = window.VellumUI.Analytics;
     return <div className="mp-growth">
-      <header><h2>Day {growth.day_number}</h2><span className="mp-updated">Since {shortDate(growth.first_day)}</span></header>
+      <header><h2><T>Day</T> {growth.day_number}</h2><span className="mp-updated"><T>Since</T> {shortDate(growth.first_day)}</span></header>
       <dl className="mp-stats">
-        <div><dt>Known</dt><dd><Num value={counts.known || 0} slot={0}/></dd>{growth.week_delta > 0 && <span className="mp-stat-note">+{growth.week_delta} this week</span>}</div>
-        <div><dt>Topics</dt><dd><Num value={topics.length} slot={1}/></dd></div>
-        <div><dt>Recalled</dt><dd><Num value={recall.total || 0} slot={2}/></dd>{recall.used > 0 && <span className="mp-stat-note">{recall.used} {recall.used === 1 ? 'memory' : 'memories'} used</span>}</div>
-        <div><dt>Archived</dt><dd><Num value={counts.archived || 0} slot={3}/></dd><span className="mp-stat-note">still recallable</span></div>
+        <div><dt><T>Known</T></dt><dd><Num value={counts.known || 0} slot={0}/></dd>{growth.week_delta > 0 && <span className="mp-stat-note">+{growth.week_delta} <T>this week</T></span>}</div>
+        <div><dt><T>Topics</T></dt><dd><Num value={topics.length} slot={1}/></dd></div>
+        <div><dt><T>Recalled</T></dt><dd><Num value={recall.total || 0} slot={2}/></dd>{recall.used > 0 && <span className="mp-stat-note">{recall.used} {recall.used === 1 ? 'memory' : 'memories'} <T>used</T></span>}</div>
+        <div><dt><T>Archived</T></dt><dd><Num value={counts.archived || 0} slot={3}/></dd><span className="mp-stat-note"><T>still recallable</T></span></div>
       </dl>
       <section className="mp-growth-card">
-        <h3>How it built up <span className="mp-muted">{added ? `${added} learned in the last ${series.length} days` : ''}</span></h3>
+        <h3><T>How it built up</T> <span className="mp-muted">{added ? `${added} learned in the last ${series.length} days` : ''}</span></h3>
         {Analytics ? <Analytics.GrowthChart series={series}/> : null}
       </section>
       <div className="mp-growth-cols">
-        <section className="mp-growth-card"><h3>What it knows</h3>{topics.length ? <TopicBars topics={topics}/> : <p className="mp-muted">No topics yet.</p>}</section>
-        <section className="mp-growth-card"><h3>Most recalled</h3><MostRecalled recall={recall}/></section>
+        <section className="mp-growth-card"><h3><T>What it knows</T></h3>{topics.length ? <TopicBars topics={topics}/> : <p className="mp-muted"><T>No topics yet.</T></p>}</section>
+        <section className="mp-growth-card"><h3><T>Most recalled</T></h3><MostRecalled recall={recall}/></section>
       </div>
       <HandoffGrowth handoffs={growth.handoffs}/>
       <DreamJournal dreams={growth.dreams || []} onMemoryAction={onMemoryAction}/>
       <YouTubeLearning revision={revision}/>
-      {Analytics && growth.ledger && <Analytics.ChangeLedger rows={growth.ledger} title="Ledger" subtitle="What changed in memory"/>}
+      {Analytics && growth.ledger && <Analytics.ChangeLedger rows={growth.ledger} title={window.VellumI18n.t("Ledger")} subtitle="What changed in memory"/>}
       <section>
-        <h3>Milestones</h3>
-        {(growth.milestones || []).length ? <ol className="mp-milestones">{growth.milestones.map((milestone, index) => <li key={index} className="av-enter" style={{'--slot': Math.min(index, 14)}}><span className="mp-day">Day {milestone.day_number}</span><span>{milestone.text}</span></li>)}</ol>
-          : <p className="mp-muted">Milestones appear as Vellum learns more.</p>}
+        <h3><T>Milestones</T></h3>
+        {(growth.milestones || []).length ? <ol className="mp-milestones">{growth.milestones.map((milestone, index) => <li key={index} className="av-enter" style={{'--slot': Math.min(index, 14)}}><span className="mp-day"><T>Day</T> {milestone.day_number}</span><span>{milestone.text}</span></li>)}</ol>
+          : <p className="mp-muted"><T>Milestones appear as Vellum learns more.</T></p>}
       </section>
     </div>;
   }
@@ -580,11 +580,11 @@
       setDeleting(null); refresh();
     };
     const tabs = [['about', 'About you'], ['topics', 'Topics'], ['growth', 'Growth']];
-    return <section className="mp-page" aria-label="Memory">
+    return <section className="mp-page" aria-label={window.VellumI18n.t("Memory")}>
       <header className="mp-head">
-        <h1>Memory</h1>
-        <nav className="mp-tabs" role="tablist" aria-label="Memory views">{tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
-        <Menu label="Memory settings" icon="gear" items={[
+        <h1><T>Memory</T></h1>
+        <nav className="mp-tabs" role="tablist" aria-label={window.VellumI18n.t("Memory views")}>{tabs.map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}</nav>
+        <Menu label={window.VellumI18n.t("Memory settings")} icon="gear" items={[
           onOpenSettings && {label:'Memory settings', onSelect:onOpenSettings},
           {label:'Consolidate memories now', onSelect:() => act('memory.dreaming.run', {})},
           {label:'Index past chats for search', onSelect:() => act('memory.conversations.import', {})},
@@ -595,11 +595,11 @@
         {tab === 'topics' && <Topics onMemoryAction={act} revision={revision} onChanged={refresh}/>}
         {tab === 'growth' && <Growth revision={revision} onMemoryAction={act}/>}
       </div>
-      {deleting && <Dialog title="Delete and turn off memory" onClose={() => !deleting.busy && setDeleting(null)} footer={<React.Fragment>
-        <button type="button" className="btn" disabled={deleting.busy} onClick={() => setDeleting(null)}>Cancel</button>
+      {deleting && <Dialog title={window.VellumI18n.t("Delete and turn off memory")} onClose={() => !deleting.busy && setDeleting(null)} footer={<React.Fragment>
+        <button type="button" className="btn" disabled={deleting.busy} onClick={() => setDeleting(null)}><T>Cancel</T></button>
         <button type="button" className="btn mp-danger" disabled={deleting.busy} onClick={deleteAll}>{deleting.busy ? 'Deleting…' : 'Delete and turn off'}</button>
       </React.Fragment>}>
-        <p>This turns memory off and permanently deletes {deleting.ids.length} saved {deleting.ids.length === 1 ? 'memory' : 'memories'}. It can’t be undone.</p>
+        <p><T>This turns memory off and permanently deletes</T> {deleting.ids.length} <T>saved</T> {deleting.ids.length === 1 ? 'memory' : 'memories'}. It can’t be undone.</p>
         {deleting.error && <p className="mp-error">{deleting.error}</p>}
       </Dialog>}
     </section>;
@@ -630,11 +630,11 @@
     const chain = (choices?.chain || []).map(row => row.label);
     const description = chain.length ? 'Tried in this order: ' + chain.join(', then ') + '.' : 'Which model finishes what your local model can’t.';
     const VSelect = window.VellumUI.VSelect;
-    return <SettingRow title="Hand-off model" description={description}
+    return <SettingRow title={window.VellumI18n.t("Hand-off model")} description={description}
       more="If the model you pick fails (an error, a rate limit, or tool calls that keep failing), the next one in the list takes over. If every one fails, Vellum says what it tried instead of guessing.">
       {VSelect
-        ? <VSelect ariaLabel="Hand-off model" className="pdrop-select" value={value} options={options} onValueChange={onChange}/>
-        : <select aria-label="Hand-off model" value={value} onChange={event => onChange(event.target.value)}>{options.map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select>}
+        ? <VSelect ariaLabel={window.VellumI18n.t("Hand-off model")} className="pdrop-select" value={value} options={options} onValueChange={onChange}/>
+        : <select aria-label={window.VellumI18n.t("Hand-off model")} value={value} onChange={event => onChange(event.target.value)}>{options.map(row => <option key={row.value} value={row.value}>{row.label}</option>)}</select>}
     </SettingRow>;
   }
 
@@ -642,7 +642,7 @@
     const [open, setOpen] = useState(false);
     return <div className="set-row mp-set-row">
       <div className="mp-set-copy">{title}
-        <span className="sr-sub">{description} {more && <button type="button" className="mp-learn" aria-expanded={open} onClick={() => setOpen(!open)}>Learn more</button>}</span>
+        <span className="sr-sub">{description} {more && <button type="button" className="mp-learn" aria-expanded={open} onClick={() => setOpen(!open)}><T>Learn more</T></button>}</span>
         {open && <span className="sr-sub mp-set-more">{more}</span>}
       </div>
       <span className="sr-end">{children}</span>
@@ -665,14 +665,14 @@
           {key === 'handoff_enabled' && on && <HandoffModelRow value={values.handoff_model || ''} onChange={value => toggle('handoff_model', value)}/>}
         </React.Fragment>;
       })}
-      <SettingRow title="Your memory" description="See, correct, or delete what Vellum knows about you.">
-        <button type="button" className="btn" onClick={onOpenMemory}>Open</button>
+      <SettingRow title={window.VellumI18n.t("Your memory")} description="See, correct, or delete what Vellum knows about you.">
+        <button type="button" className="btn" onClick={onOpenMemory}><T>Open</T></button>
       </SettingRow>
-      <SettingRow title="Import memory from other AI providers" description="Bring what another assistant knows about you into Vellum.">
-        <button type="button" className="btn" onClick={() => setImporting(true)}>Start import</button>
+      <SettingRow title={window.VellumI18n.t("Import memory from other AI providers")} description="Bring what another assistant knows about you into Vellum.">
+        <button type="button" className="btn" onClick={() => setImporting(true)}><T>Start import</T></button>
       </SettingRow>
-      <SettingRow title="Export memory" description={exportError || 'Download your memory as a .zip of Markdown files.'}>
-        <button type="button" className="btn" onClick={() => { setExportError(''); downloadExport().catch(err => setExportError(err.message)); }}>Export</button>
+      <SettingRow title={window.VellumI18n.t("Export memory")} description={exportError || 'Download your memory as a .zip of Markdown files.'}>
+        <button type="button" className="btn" onClick={() => { setExportError(''); downloadExport().catch(err => setExportError(err.message)); }}><T>Export</T></button>
       </SettingRow>
       {importing && <ImportDialog onMemoryAction={onMemoryAction} onClose={() => setImporting(false)}/>}
     </div>;
@@ -707,28 +707,28 @@
       else setError((receipt && receipt.message) || 'The import could not be applied.');
     };
     const skipped = plan ? Object.entries(plan.dropped || {}).filter(([, count]) => count > 0) : [];
-    const footer = saved !== null ? <button type="button" className="btn" onClick={onClose}>Done</button>
+    const footer = saved !== null ? <button type="button" className="btn" onClick={onClose}><T>Done</T></button>
       : plan ? <React.Fragment>
-        <button type="button" className="btn" disabled={busy} onClick={() => setPlan(null)}>Back</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => setPlan(null)}><T>Back</T></button>
         <button type="button" className="btn mp-strong" disabled={busy || !plan.count} onClick={apply}>{busy ? 'Adding…' : `Add ${plan.count} to memory`}</button>
       </React.Fragment>
       : <React.Fragment>
-        <button type="button" className="btn" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn" onClick={onClose}><T>Cancel</T></button>
         <button type="button" className="btn mp-strong" disabled={busy || !text.trim()} onClick={review}>{busy ? 'Reading…' : 'Add to memory'}</button>
       </React.Fragment>;
-    return <Dialog title="Import memory to Vellum" onClose={onClose} footer={footer} wide>
-      {saved !== null ? <p role="status">Added {saved} {saved === 1 ? 'memory' : 'memories'}. They’re marked Imported in Topics.</p>
+    return <Dialog title={window.VellumI18n.t("Import memory to Vellum")} onClose={onClose} footer={footer} wide>
+      {saved !== null ? <p role="status"><T>Added</T> {saved} {saved === 1 ? 'memory' : 'memories'}. They’re marked Imported in Topics.</p>
       : plan ? <div className="mp-import-review">
-        <p><b>{plan.count}</b> {plan.count === 1 ? 'memory' : 'memories'} will be added.</p>
-        {plan.items.length > 0 && <ul className="mp-import-items">{plan.items.slice(0, 12).map((item, index) => <li key={index}><span className="mp-origin">{item.category}</span>{item.text}</li>)}{plan.items.length > 12 && <li className="mp-muted">and {plan.items.length - 12} more</li>}</ul>}
-        {skipped.length > 0 && <div className="mp-import-skipped"><p>Skipped</p><ul>{skipped.map(([reason, count]) => <li key={reason}>{count} {DROP_REASONS[reason] || reason}</li>)}</ul></div>}
-        {plan.truncated && <p className="mp-muted">Only the first 64 KB were read.</p>}
+        <p><b>{plan.count}</b> {plan.count === 1 ? 'memory' : 'memories'} <T>will be added.</T></p>
+        {plan.items.length > 0 && <ul className="mp-import-items">{plan.items.slice(0, 12).map((item, index) => <li key={index}><span className="mp-origin">{item.category}</span>{item.text}</li>)}{plan.items.length > 12 && <li className="mp-muted"><T>and</T> {plan.items.length - 12} <T>more</T></li>}</ul>}
+        {skipped.length > 0 && <div className="mp-import-skipped"><p><T>Skipped</T></p><ul>{skipped.map(([reason, count]) => <li key={reason}>{count} {DROP_REASONS[reason] || reason}</li>)}</ul></div>}
+        {plan.truncated && <p className="mp-muted"><T>Only the first 64 KB were read.</T></p>}
       </div>
       : <ol className="mp-import-steps">
-        <li><p>Copy this prompt into a chat with your other AI provider</p>
+        <li><p><T>Copy this prompt into a chat with your other AI provider</T></p>
           <div className="mp-prompt"><pre>{prompt || 'Loading…'}</pre><button type="button" className="btn" disabled={!prompt} onClick={copy}><Icon name="copy"/>{copied ? 'Copied' : 'Copy'}</button></div></li>
-        <li><p>Paste the results below to add them to Vellum’s memory</p>
-          <textarea aria-label="Paste your memory details" placeholder="Paste your memory details here" value={text} onChange={event => setText(event.target.value)}/></li>
+        <li><p><T>Paste the results below to add them to Vellum’s memory</T></p>
+          <textarea aria-label={window.VellumI18n.t("Paste your memory details")} placeholder={window.VellumI18n.t("Paste your memory details here")} value={text} onChange={event => setText(event.target.value)}/></li>
       </ol>}
       {error && <p className="mp-error">{error}</p>}
     </Dialog>;

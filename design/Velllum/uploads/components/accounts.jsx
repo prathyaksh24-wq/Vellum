@@ -89,38 +89,38 @@
       {!waiting && ['google','github'].map(id => {
         const provider = state.providers.find(p => p.id === id);
         return <React.Fragment key={id}>
-          <button className="account-provider" disabled={busy || !provider?.available} aria-describedby={!provider?.available ? `account-${id}-reason` : undefined} onClick={() => start(id)}><ProviderIcon provider={id}/>Continue with {providerName(id)}</button>
+          <button className="account-provider" disabled={busy || !provider?.available} aria-describedby={!provider?.available ? `account-${id}-reason` : undefined} onClick={() => start(id)}><ProviderIcon provider={id}/><T>Continue with</T> {providerName(id)}</button>
           {provider && !provider.available && <p id={`account-${id}-reason`}>{provider.reason}</p>}
         </React.Fragment>;
       })}
-      {!waiting && <div className="account-separator">or use email</div>}
+      {!waiting && <div className="account-separator"><T>or use email</T></div>}
       {!waiting && <form className="account-email-form" onSubmit={submitEmail}>
-        <label htmlFor="account-email">Email</label>
+        <label htmlFor="account-email"><T>Email</T></label>
         <input id="account-email" type="email" autoComplete="username" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} required disabled={busy}/>
-        <label htmlFor="account-password">Password</label>
+        <label htmlFor="account-password"><T>Password</T></label>
         <input id="account-password" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} minLength={mode === 'signup' ? 8 : 1} maxLength={1024} value={password} onChange={event => setPassword(event.target.value)} required disabled={busy} aria-describedby={mode === 'signup' ? 'account-password-help' : undefined}/>
         {mode === 'signup' && <React.Fragment>
-          <p id="account-password-help" className="account-field-help">Use at least 8 characters.</p>
-          <label htmlFor="account-confirm-password">Confirm password</label>
+          <p id="account-password-help" className="account-field-help"><T>Use at least 8 characters.</T></p>
+          <label htmlFor="account-confirm-password"><T>Confirm password</T></label>
           <input id="account-confirm-password" type="password" autoComplete="new-password" maxLength={1024} value={confirmPassword} onChange={event => setConfirmPassword(event.target.value)} required disabled={busy}/>
         </React.Fragment>}
         <button type="submit" className="account-primary" disabled={busy || !state.email_auth_available}>{busy ? mode === 'signup' ? 'Creating account…' : 'Signing in…' : mode === 'signup' ? 'Create account' : 'Sign in'}</button>
         {!state.email_auth_available && <p className="account-field-help">{state.email_auth_reason || 'Email sign-in is not available yet.'}</p>}
       </form>}
       {waiting && <div className="account-feedback" role="status">
-        {flow.provider === 'email' ? flow.message : flow.user_code ? <React.Fragment>Enter this code on GitHub, then authorize Vellum.<strong className="account-code">{flow.user_code}</strong></React.Fragment> : 'Complete sign-in in your browser. Vellum will open when you finish.'}
+        {flow.provider === 'email' ? flow.message : flow.user_code ? <React.Fragment><T>Enter this code on GitHub, then authorize Vellum.</T><strong className="account-code">{flow.user_code}</strong></React.Fragment> : 'Complete sign-in in your browser. Vellum will open when you finish.'}
         {flow.authorization_url && <a className="account-link" href={flow.authorization_url} target="_blank" rel="noopener noreferrer">{flow.browser_opened ? 'Open sign-in again' : 'Open sign-in in your browser'}</a>}
-        <p>Waiting for {providerName(flow.provider)}…</p>
+        <p><T>Waiting for</T> {providerName(flow.provider)}…</p>
         <button className="account-secondary" onClick={async () => {await cancel(); if (flow.provider === 'email') setMode('signin');}} disabled={busy}>{flow.provider === 'email' ? 'Back to sign in' : 'Cancel sign-in'}</button>
       </div>}
-      {(failure || error) && <div className="account-feedback" role="alert">{failure || error}<button className="account-secondary" onClick={async () => {await cancel(); await onRefresh();}}>Try again</button></div>}
+      {(failure || error) && <div className="account-feedback" role="alert">{failure || error}<button className="account-secondary" onClick={async () => {await cancel(); await onRefresh();}}><T>Try again</T></button></div>}
       {!waiting && <React.Fragment>
         {/* Sign-in is required. Local use remains only as a fallback when no sign-in method works, so nobody is locked out of their own device. */}
-        {!adding && !canSignIn && <button className="account-mode account-guest" onClick={onLocal} disabled={busy}>Sign-in is unavailable · continue on this device</button>}
-        {adding && <button className="account-secondary" onClick={onLocal} disabled={busy}>Back to Vellum</button>}
+        {!adding && !canSignIn && <button className="account-mode account-guest" onClick={onLocal} disabled={busy}><T>Sign-in is unavailable · continue on this device</T></button>}
+        {adding && <button className="account-secondary" onClick={onLocal} disabled={busy}><T>Back to Vellum</T></button>}
         {(!adding || !state.active_account_id) && <p>{mode === 'signup' ? 'Already have an account?' : 'New to Vellum?'} <button className="account-mode" onClick={changeMode} disabled={busy}>{mode === 'signup' ? 'Sign in instead' : 'Sign up'}</button></p>}
       </React.Fragment>}
-      <p className="account-note">Sign-in saves your identity on this device. Your chats and memory stay in this local workspace. Switching accounts does not move or separate that data.</p>
+      <p className="account-note"><T>Sign-in saves your identity on this device. Your chats and memory stay in this local workspace. Switching accounts does not move or separate that data.</T></p>
     </div>;
   }
 
@@ -131,20 +131,20 @@
     const accountRow = (account, current) => <div className={'account-list-row'+(current?' current':'')} key={account.id}>
       <div className="account-identity-mark" aria-hidden="true">{account.provider==='email' ? '@' : <ProviderIcon provider={account.provider}/>}</div>
       <div className="account-list-meta"><strong>{account.display_name}</strong><small>{account.email || '@' + account.username}</small><small>{providerName(account.provider)} · {current?'Active':'Saved'}</small></div>
-      <div className="account-list-actions">{!current && <button className="btn" disabled={context.busy} onClick={()=>context.select(account.id)} aria-label={`Switch to ${account.email || account.display_name}`}>Switch</button>}
-      <button className="btn" disabled={context.busy} onClick={()=>context.signOut(account.id)} aria-label={`Remove ${account.display_name} from this device`}>Remove account</button></div>
+      <div className="account-list-actions">{!current && <button className="btn" disabled={context.busy} onClick={()=>context.select(account.id)} aria-label={`Switch to ${account.email || account.display_name}`}><T>Switch</T></button>}
+      <button className="btn" disabled={context.busy} onClick={()=>context.signOut(account.id)} aria-label={`Remove ${account.display_name} from this device`}><T>Remove account</T></button></div>
     </div>;
-    return <section aria-label="Accounts" className="account-list">
-      {details || <h2>Accounts</h2>}
-      {details && <h3 className="account-signin-title">Sign-in</h3>}
-      <p className="account-note">Your Vellum sign-in is shown first. Other accounts are saved on this device and stay inactive until you switch to them.</p>
+    return <section aria-label={window.VellumI18n.t("Accounts")} className="account-list">
+      {details || <h2><T>Accounts</T></h2>}
+      {details && <h3 className="account-signin-title"><T>Sign-in</T></h3>}
+      <p className="account-note"><T>Your Vellum sign-in is shown first. Other accounts are saved on this device and stay inactive until you switch to them.</T></p>
       {context.error && <p role="alert">{context.error}</p>}
-      {active ? <section className="account-current" aria-label="Signed-in account"><h3>Signed in as</h3>{accountRow(active,true)}</section> : <div className="account-guest"><h3>Using Vellum as a guest</h3><p className="account-note">No account is currently signed in.</p></div>}
-      {saved.length>0 && <section className="account-saved" aria-label="Saved accounts"><h3>Saved on this device</h3>{saved.map(account=>accountRow(account,false))}</section>}
+      {active ? <section className="account-current" aria-label={window.VellumI18n.t("Signed-in account")}><h3><T>Signed in as</T></h3>{accountRow(active,true)}</section> : <div className="account-guest"><h3><T>Using Vellum as a guest</T></h3><p className="account-note"><T>No account is currently signed in.</T></p></div>}
+      {saved.length>0 && <section className="account-saved" aria-label={window.VellumI18n.t("Saved accounts")}><h3><T>Saved on this device</T></h3>{saved.map(account=>accountRow(account,false))}</section>}
       <div className="account-settings-actions">
-        <button className="btn" disabled={context.busy} onClick={context.logOut}>Log out</button>
+        <button className="btn" disabled={context.busy} onClick={context.logOut}><T>Log out</T></button>
       </div>
-      <p className="account-note">Accounts share this device’s local chats and memory. Google Calendar, YouTube, and other connected services can use different accounts. Log out returns to the sign-in screen, including from guest use; your chats and memory stay on this device. Remove account only forgets that saved identity.</p>
+      <p className="account-note"><T>Accounts share this device’s local chats and memory. Google Calendar, YouTube, and other connected services can use different accounts. Log out returns to the sign-in screen, including from guest use; your chats and memory stay on this device. Remove account only forgets that saved identity.</T></p>
     </section>;
   }
 
@@ -232,10 +232,10 @@
     const active = state.accounts.find(a => a.id === state.active_account_id);
     const showWelcome = !active && (!local || state.logged_out);
     return <Context.Provider value={context}>
-      {loading ? <main className="account-welcome"><p role="status">Opening Vellum…</p></main> : showWelcome ?
-        <main className="account-welcome"><div className="account-layout"><div className="account-intro"><div className="account-wordmark">Vellum</div><h1>A place for everything<br/>you’re learning.</h1><p>Your conversations, knowledge, and ideas. Kept together, on your device.</p></div><SignIn state={state} initialMode={state.logged_out ? 'signin' : 'signup'} error={error} onRefresh={() => refresh().catch(() => {})} onComplete={completeSignIn} onLocal={chooseLocal}/></div></main> : children(context)}
-      {adding && <dialog ref={dialog} className="account-dialog" aria-label="Add account" onCancel={event => {event.preventDefault(); setAdding(false);}} onClose={() => setAdding(false)}>
-        <button className="account-dialog-close" onClick={() => setAdding(false)} autoFocus>Close</button>
+      {loading ? <main className="account-welcome"><p role="status"><T>Opening Vellum…</T></p></main> : showWelcome ?
+        <main className="account-welcome"><div className="account-layout"><div className="account-intro"><div className="account-wordmark"><T>Vellum</T></div><h1><T>A place for everything</T><br/><T>you’re learning.</T></h1><p><T>Your conversations, knowledge, and ideas. Kept together, on your device.</T></p></div><SignIn state={state} initialMode={state.logged_out ? 'signin' : 'signup'} error={error} onRefresh={() => refresh().catch(() => {})} onComplete={completeSignIn} onLocal={chooseLocal}/></div></main> : children(context)}
+      {adding && <dialog ref={dialog} className="account-dialog" aria-label={window.VellumI18n.t("Add account")} onCancel={event => {event.preventDefault(); setAdding(false);}} onClose={() => setAdding(false)}>
+        <button className="account-dialog-close" onClick={() => setAdding(false)} autoFocus><T>Close</T></button>
         <SignIn adding initialMode="signin" state={state} error={error} onRefresh={() => refresh().catch(() => {})} onComplete={async () => {await completeSignIn(); setAdding(false);}} onLocal={() => setAdding(false)}/>
       </dialog>}
     </Context.Provider>;

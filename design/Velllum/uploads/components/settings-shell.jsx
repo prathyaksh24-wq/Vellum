@@ -111,19 +111,19 @@
   function Group({title, adv, advanced, note, action, children}) {
     if (adv && !advanced) return null;
     return <>
-      <h2 className="ss-sec">{title}{adv && <span className="ss-adv">Advanced</span>}{action && <span className="ss-sec-act">{action}</span>}</h2>
+      <h2 className="ss-sec">{title}{adv && <span className="ss-adv"><T>Advanced</T></span>}{action && <span className="ss-sec-act">{action}</span>}</h2>
       {note && <p className="ss-note">{note}</p>}
       <div className="ss-group-card">{children}</div>
     </>;
   }
   const Head = ({title, sub, forComputer}) => <div className="ss-h"><h1>{title}</h1>
-    {forComputer && <p className={'ss-for' + (sub ? ' tight' : '')}><Ic n="laptop" s={14}/>For <b>This computer</b></p>}{sub && <p>{sub}</p>}</div>;
+    {forComputer && <p className={'ss-for' + (sub ? ' tight' : '')}><Ic n="laptop" s={14}/><T>For</T> <b><T>This computer</T></b></p>}{sub && <p>{sub}</p>}</div>;
   const Logo = ({src, n}) => <span className="ss-logo">{src ? <img src={'provider-icons/' + src} alt=""/> : <Ic n={n || 'sparkle'} s={15}/>}</span>;
   function SidebarColor({custom = true}) {
     const [tint, setTint] = useTint();
     return <span className="ss-swatches">
-      {custom && <label className="ss-pick" title="Pick any color"><Ic n="pencil" s={13}/><input type="color" value={tint || '#14a38f'} onChange={e => setTint(e.target.value)}/></label>}
-      <button type="button" className={'ss-none' + (!tint ? ' on' : '')} aria-label="No color" aria-pressed={!tint} onClick={() => setTint('')}/>
+      {custom && <label className="ss-pick" title={window.VellumI18n.t("Pick any color")}><Ic n="pencil" s={13}/><input type="color" value={tint || '#14a38f'} onChange={e => setTint(e.target.value)}/></label>}
+      <button type="button" className={'ss-none' + (!tint ? ' on' : '')} aria-label={window.VellumI18n.t("No color")} aria-pressed={!tint} onClick={() => setTint('')}/>
       {TINTS.map(c => <button key={c} type="button" style={{background:c}} className={tint === c ? 'on' : ''} aria-label={'Color ' + c} aria-pressed={tint === c} onClick={() => setTint(c)}/>)}</span>;
   }
   function useEngines() {
@@ -240,18 +240,18 @@
     }, [advanced]);
     const pick = () => choose('image/png,image/jpeg,image/webp,image/gif', file => pictureFrom(file, 640, false).then(url => { setPicture(url); setError(''); }).catch(err => setError(errorText(err))));
     return <div className="ss-page">
-      <Head title="This computer" sub="Vellum · Updates with the app"/>
-      {!seen && <div className="ss-banner">Settings are now grouped: This computer, your account and this app.<button type="button" className="bm-ib small" aria-label="Dismiss" onClick={() => setSeen(true)}><Ic n="x" s={14}/></button></div>}
-      <Group title="At a glance">
-        <Row title="Devices" onClick={() => go('devices')}><Chevron text="Not set up"/></Row>
-        <Row title="AI" onClick={() => go('ai')}><Chevron text={engines == null ? '' : ready ? ready + ' ready' : 'Add a key to start'}/></Row>
-        {advanced && <Row title="Apps" onClick={onConnectApps}><span className="ss-v">{connected == null ? '' : connected ? connected + ' connected' : 'None yet'} ↗</span></Row>}
+      <Head title={window.VellumI18n.t("This computer")} sub="Vellum · Updates with the app"/>
+      {!seen && <div className="ss-banner"><T>Settings are now grouped: This computer, your account and this app.</T><button type="button" className="bm-ib small" aria-label={window.VellumI18n.t("Dismiss")} onClick={() => setSeen(true)}><Ic n="x" s={14}/></button></div>}
+      <Group title={window.VellumI18n.t("At a glance")}>
+        <Row title={window.VellumI18n.t("Devices")} onClick={() => go('devices')}><Chevron text="Not set up"/></Row>
+        <Row title={window.VellumI18n.t("AI")} onClick={() => go('ai')}><Chevron text={engines == null ? '' : ready ? ready + ' ready' : 'Add a key to start'}/></Row>
+        {advanced && <Row title={window.VellumI18n.t("Apps")} onClick={onConnectApps}><span className="ss-v">{connected == null ? '' : connected ? connected + ' connected' : 'None yet'} ↗</span></Row>}
       </Group>
-      <Group title="In the sidebar">
-        <Row title="Sidebar color" sub="Tints the top of the sidebar and This computer's circle."><SidebarColor/></Row>
-        <Row title="Sidebar picture" sub="An image faded into the top of the sidebar.">
-          <span className="ss-actions">{picture && <img className="ss-thumb" src={picture} alt=""/>}<Btn kind="ghost" onClick={pick}>{picture ? 'Change image' : 'Choose image'}</Btn>{picture && <Btn kind="ghost" onClick={() => setPicture('')}>Remove</Btn>}</span></Row>
-        <Row title="Show Vellum in the sidebar" sub="Your helper. Hidden, it keeps working and search still finds it."><Switch on={helper} onChange={setHelper} label="Show Vellum in the sidebar"/></Row>
+      <Group title={window.VellumI18n.t("In the sidebar")}>
+        <Row title={window.VellumI18n.t("Sidebar color")} sub="Tints the top of the sidebar and This computer's circle."><SidebarColor/></Row>
+        <Row title={window.VellumI18n.t("Sidebar picture")} sub="An image faded into the top of the sidebar.">
+          <span className="ss-actions">{picture && <img className="ss-thumb" src={picture} alt=""/>}<Btn kind="ghost" onClick={pick}>{picture ? 'Change image' : 'Choose image'}</Btn>{picture && <Btn kind="ghost" onClick={() => setPicture('')}><T>Remove</T></Btn>}</span></Row>
+        <Row title={window.VellumI18n.t("Show Vellum in the sidebar")} sub="Your helper. Hidden, it keeps working and search still finds it."><Switch on={helper} onChange={setHelper} label={window.VellumI18n.t("Show Vellum in the sidebar")}/></Row>
       </Group>
       <Problem text={error}/>
     </div>;
@@ -265,8 +265,8 @@
       : state === 'not_installed' ? 'Tailscale is a free app that connects your computers privately. Install it on this computer and sign in; this page checks again when you come back.'
       : state === 'signed_out' ? 'Tailscale is installed. Sign in to it on this computer, then check again.' : 'Tailscale is installed but not running. Open it, then check again.';
     return <div className="ss-row"><span className="ss-row-ic"><Ic n="network" s={16}/></span>
-      <span className="ss-row-t"><b>Private network <span className={'ss-state' + (ok ? ' ok' : ' warn')}>{ok ? '●' : '!'} {NETWORK_TEXT[state] || state}</span></b><small>{line}</small></span>
-      {!ok && <span className="ss-actions">{state === 'not_installed' && <Btn kind="ghost" onClick={() => window.open('https://tailscale.com/download', '_blank', 'noopener')}>Get Tailscale</Btn>}<Btn kind="ghost" onClick={onCheck}>Check again</Btn></span>}</div>;
+      <span className="ss-row-t"><b><T>Private network</T> <span className={'ss-state' + (ok ? ' ok' : ' warn')}>{ok ? '●' : '!'} {NETWORK_TEXT[state] || state}</span></b><small>{line}</small></span>
+      {!ok && <span className="ss-actions">{state === 'not_installed' && <Btn kind="ghost" onClick={() => window.open('https://tailscale.com/download', '_blank', 'noopener')}><T>Get Tailscale</T></Btn>}<Btn kind="ghost" onClick={onCheck}><T>Check again</T></Btn></span>}</div>;
   }
   function Devices({advanced, roster}) {
     const [tab, setTab] = useState('devices'), [view, setView] = useState('list');
@@ -276,11 +276,11 @@
     const network = computer?.privateNetwork, peers = network?.peers || [];
     useEffect(() => { const back = () => { if (document.visibilityState === 'visible') reload(); }; document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back); }, []);
     const desktop = !!window.VellumDesktop?.invoke;
-    const banner = network && network.state !== 'connected' && <div className="ss-callout"><Ic n="alert" s={15}/><span><button type="button" className="ss-link" onClick={() => setTab('computer')}>Private network</button>: {NETWORK_TEXT[network.state] || network.state}</span></div>;
+    const banner = network && network.state !== 'connected' && <div className="ss-callout"><Ic n="alert" s={15}/><span><button type="button" className="ss-link" onClick={() => setTab('computer')}><T>Private network</T></button>: {NETWORK_TEXT[network.state] || network.state}</span></div>;
     const notYet = what => <p className="ss-note" role="status">{what}</p>;
     return <div className="ss-page">
-      <div className="ss-h ss-h-row"><div><h1>Devices</h1><p className="ss-for"><Ic n="laptop" s={14}/>For <b>{place?.computer?.name || 'This computer'}</b></p></div>
-        <span className="ss-actions"><Btn kind="ghost" onClick={() => setAdding('device')}>Add a device</Btn></span></div>
+      <div className="ss-h ss-h-row"><div><h1><T>Devices</T></h1><p className="ss-for"><Ic n="laptop" s={14}/><T>For</T> <b>{place?.computer?.name || 'This computer'}</b></p></div>
+        <span className="ss-actions"><Btn kind="ghost" onClick={() => setAdding('device')}><T>Add a device</T></Btn></span></div>
       <div className="ss-tabs-row"><span className="ss-seg">{[['devices', 'Your devices'], ['computer', 'This computer']].map(([id, label]) =>
         <button key={id} type="button" className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => setTab(id)}>{label}</button>)}</span>
         {tab === 'devices' && <span className="ss-seg">{[['list', 'List'], ['map', 'Map']].map(([id, label]) =>
@@ -289,35 +289,35 @@
         : adding === 'cloud' ? 'Vellum Cloud isn’t available yet. Your bots run on this computer.' : 'Other computers join through your private network: install Tailscale on both, sign in with the same account, and they show up here.')}
       {banner}
       {tab === 'devices' ? (view === 'map'
-        ? <div className="ss-map"><span className="ss-map-here"><Ic n="laptop" s={18}/>{place?.computer?.name || 'This computer'}<small>You’re here</small></span>
+        ? <div className="ss-map"><span className="ss-map-here"><Ic n="laptop" s={18}/>{place?.computer?.name || 'This computer'}<small><T>You’re here</T></small></span>
             {peers.map(p => <span key={p.name} className={'ss-map-peer' + (p.online ? ' on' : '')}><Ic n="laptop" s={15}/>{p.name}<small>{p.online ? 'Online' : 'Offline'}</small></span>)}
-            {!peers.length && <p>Nothing else is connected yet. Add a phone, a computer or your own server.</p>}</div>
+            {!peers.length && <p><T>Nothing else is connected yet. Add a phone, a computer or your own server.</T></p>}</div>
         : <>
-          <Group title="Phones and tablets"><Row title="No phones yet"><button type="button" className="ss-link" onClick={() => setAdding('phone')}>Add a phone</button></Row></Group>
-          <Group title="Computers">{peers.length ? peers.map(p => <Row key={p.name} icon={<span className="ss-row-ic"><Ic n="laptop" s={15}/></span>} title={p.name} sub={(p.online ? 'Online' : 'Offline') + (p.os ? ' · ' + p.os : '') + ' · on your private network'}/>)
-            : <Row title="No other computers yet"><button type="button" className="ss-link" onClick={() => setAdding('computer')}>Add a computer</button></Row>}</Group>
-          <Group title="Clouds and your own servers"><Row title="No Clouds or own servers yet"><button type="button" className="ss-link" onClick={() => setAdding('cloud')}>Add a Cloud or own server</button></Row></Group>
+          <Group title={window.VellumI18n.t("Phones and tablets")}><Row title={window.VellumI18n.t("No phones yet")}><button type="button" className="ss-link" onClick={() => setAdding('phone')}><T>Add a phone</T></button></Row></Group>
+          <Group title={window.VellumI18n.t("Computers")}>{peers.length ? peers.map(p => <Row key={p.name} icon={<span className="ss-row-ic"><Ic n="laptop" s={15}/></span>} title={p.name} sub={(p.online ? 'Online' : 'Offline') + (p.os ? ' · ' + p.os : '') + ' · on your private network'}/>)
+            : <Row title={window.VellumI18n.t("No other computers yet")}><button type="button" className="ss-link" onClick={() => setAdding('computer')}><T>Add a computer</T></button></Row>}</Group>
+          <Group title={window.VellumI18n.t("Clouds and your own servers")}><Row title={window.VellumI18n.t("No Clouds or own servers yet")}><button type="button" className="ss-link" onClick={() => setAdding('cloud')}><T>Add a Cloud or own server</T></button></Row></Group>
         </>)
       : <>
-        <Group title="You’re here">
-          <Row icon={<span className="ss-row-ic"><Ic n="laptop" s={16}/></span>} title={place?.computer?.name || 'This computer'} sub={<span className="ss-online">● Online{computer?.hostname ? ' · ' + computer.hostname : ''}</span>}>
+        <Group title={window.VellumI18n.t("You’re here")}>
+          <Row icon={<span className="ss-row-ic"><Ic n="laptop" s={16}/></span>} title={place?.computer?.name || 'This computer'} sub={<span className="ss-online"><T>● Online</T>{computer?.hostname ? ' · ' + computer.hostname : ''}</span>}>
             <span className="ss-v">{roster.bots.length === 1 ? '1 bot uses this' : roster.bots.length + ' bots use this'}</span></Row>
           <PrivateNetworkRow network={network} onCheck={reload}/>
-          <div className="ss-row block"><PText section="computer" k="name" label="This computer’s name" placeholder="e.g. Office PC"/>
-            <small className="ss-hint">What your phone and other computers call this computer. Leave it empty to use the default.</small></div>
+          <div className="ss-row block"><PText section="computer" k="name" label={window.VellumI18n.t("This computer’s name")} placeholder={window.VellumI18n.t("e.g. Office PC")}/>
+            <small className="ss-hint"><T>What your phone and other computers call this computer. Leave it empty to use the default.</T></small></div>
         </Group>
-        <h2 className="ss-sec">How your phone reaches this computer</h2>
+        <h2 className="ss-sec"><T>How your phone reaches this computer</T></h2>
         <div className="ss-group-card">{reach ? <>
-          <Row title="Same Wi-Fi" sub="Works when your phone is on the same Wi-Fi as this computer. Needs Vellum’s phone app, which isn’t available yet."><Soon/></Row>
-          <Row title="Anywhere, through Vellum" sub="Works away from home too. Needs Vellum’s phone app, which isn’t available yet."><Soon/></Row>
-          <Row title="Keep this computer awake" sub="So scheduled work and your bots can still run while you are away. The screen may still turn off."><PSwitch section="computer" k="keepAwake" label="Keep this computer awake"/></Row>
+          <Row title={window.VellumI18n.t("Same Wi-Fi")} sub="Works when your phone is on the same Wi-Fi as this computer. Needs Vellum’s phone app, which isn’t available yet."><Soon/></Row>
+          <Row title={window.VellumI18n.t("Anywhere, through Vellum")} sub="Works away from home too. Needs Vellum’s phone app, which isn’t available yet."><Soon/></Row>
+          <Row title={window.VellumI18n.t("Keep this computer awake")} sub="So scheduled work and your bots can still run while you are away. The screen may still turn off."><PSwitch section="computer" k="keepAwake" label={window.VellumI18n.t("Keep this computer awake")}/></Row>
           {computer?.keepAwakeError && <Problem text={computer.keepAwakeError}/>}
         </> : <Row title={place?.computer?.keepAwake ? 'Kept awake · No phone yet' : 'Off · Adding a phone turns these on'} onClick={() => setReach(true)}><Chevron/></Row>}</div>
-        <Group title="Always-on home" note="A spare computer, like a Mac mini, that runs your bots all day: your own Cloud at home, reachable from your laptop and phone.">
+        <Group title={window.VellumI18n.t("Always-on home")} note={window.VellumI18n.t("A spare computer, like a Mac mini, that runs your bots all day: your own Cloud at home, reachable from your laptop and phone.")}>
           <AlwaysOnRow desktop={desktop}/>
-          <Row title="Add a Mac mini or other always-on computer" sub="Your bots keep running there while this computer sleeps or travels." onClick={() => setAdding('computer')}><Chevron/></Row>
+          <Row title={window.VellumI18n.t("Add a Mac mini or other always-on computer")} sub="Your bots keep running there while this computer sleeps or travels." onClick={() => setAdding('computer')}><Chevron/></Row>
         </Group>
-        <Group title="Who can use this computer"><Row title="No other computer or browser can use this one." sub="Vellum only listens on this computer (127.0.0.1)."/></Group>
+        <Group title={window.VellumI18n.t("Who can use this computer")}><Row title={window.VellumI18n.t("No other computer or browser can use this one.")} sub="Vellum only listens on this computer (127.0.0.1)."/></Group>
       </>}
     </div>;
   }
@@ -326,7 +326,7 @@
     const [place, save] = usePlace(), [error, track] = useSaved();
     const on = !!place?.computer?.alwaysOn;
     const set = next => track(save('computer', {alwaysOn:next}).then(() => desktop ? window.VellumDesktop.invoke('login_item', {open:next}) : null));
-    return <><Row title="Use this computer as an always-on home" sub={desktop ? 'Opens at login and stays awake while it’s on.' : 'Stays awake while it’s on. Opening at login needs the desktop app.'}><Switch on={on} onChange={set} label="Use this computer as an always-on home"/></Row><Problem text={error}/></>;
+    return <><Row title={window.VellumI18n.t("Use this computer as an always-on home")} sub={desktop ? 'Opens at login and stays awake while it’s on.' : 'Stays awake while it’s on. Opening at login needs the desktop app.'}><Switch on={on} onChange={set} label={window.VellumI18n.t("Use this computer as an always-on home")}/></Row><Problem text={error}/></>;
   }
 
   // ---------- AI, after OpenMausBot's AI page ----------
@@ -400,12 +400,12 @@
   function CliPath({provider, info, onChanged}) {
     const [path, setPath] = useState(info?.custom_path || ''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
     const save = value => { setBusy(true); setMsg(''); act('ai.providers.cli_path', {provider, path:value}).then(r => { setMsg(r.message); onChanged?.(); }).catch(err => setMsg(errorText(err))).finally(() => setBusy(false)); };
-    return <details className="ss-details"><summary>CLI path and updates</summary>
-      <p className="ss-hint">Set CLI points a model provider at a specific executable: a versioned build, a wrapper script, or an absolute path.</p>
+    return <details className="ss-details"><summary><T>CLI path and updates</T></summary>
+      <p className="ss-hint"><T>Set CLI points a model provider at a specific executable: a versioned build, a wrapper script, or an absolute path.</T></p>
       <div className="ss-cli"><span>{BIN[provider]}</span><span className="ss-dim">{info?.installed ? (info.version || 'installed') + ' · ' + info.path : 'Not found'}</span></div>
       <div className="ss-inline"><input className="ss-input" placeholder={'Full path to ' + BIN[provider]} value={path} onChange={e => setPath(e.target.value)}/>
-        <Btn disabled={busy || !path.trim()} onClick={() => save(path.trim())}>Set CLI…</Btn>
-        {info?.custom_path && <Btn kind="ghost" disabled={busy} onClick={() => { setPath(''); save(''); }}>Use automatic</Btn>}</div>
+        <Btn disabled={busy || !path.trim()} onClick={() => save(path.trim())}><T>Set CLI…</T></Btn>
+        {info?.custom_path && <Btn kind="ghost" disabled={busy} onClick={() => { setPath(''); save(''); }}><T>Use automatic</T></Btn>}</div>
       {msg && <p className="ss-hint" role="status">{msg}</p>}
     </details>;
   }
@@ -420,27 +420,27 @@
     const missing = !info.installed, here = info.install?.here, command = info.install?.command;
     return <div className="ss-setup">
       {missing && <div className="ss-setup-card">
-        <div className="ss-setup-h"><Ic n="download" s={16}/><span><b>Set up {p.n}</b>
+        <div className="ss-setup-h"><Ic n="download" s={16}/><span><b><T>Set up</T> {p.n}</b>
           <small>{here ? (info.install?.download_mb ? `Vellum downloads ${p.n}'s own build and checks it before installing. No terminal needed; sign-in may follow.`
             : 'Vellum installs the command-line app on the machine it runs on, as its own user, in its own folder. No terminal needed; sign-in may follow.')
             : 'Install the command-line app once. Models will appear here as soon as it’s ready; sign-in may follow.'}</small></span></div>
-        <p className="ss-error">`{BIN[p.id]}` isn't installed, or isn't on this app's PATH. Install it for the user running Vellum or use Set CLI, then check again.</p>
+        <p className="ss-error">`{BIN[p.id]}<T>` isn't installed, or isn't on this app's PATH. Install it for the user running Vellum or use Set CLI, then check again.</T></p>
         {here ? <>
           <button type="button" className="ss-wide primary" disabled={busy} onClick={install}><Ic n={busy ? 'refresh' : 'download'} s={14}/>{busy ? 'Installing. This can take a minute.' : `Install ${p.n} here`}</button>
-          {info.install?.download_mb && !busy && <p className="ss-hint">About {info.install.download_mb} MB download. Vellum checks it before installing.</p>}
-        </> : <p className="ss-hint">There isn't a one-line installer for this platform. Use the setup guide below.</p>}
+          {info.install?.download_mb && !busy && <p className="ss-hint"><T>About</T> {info.install.download_mb} <T>MB download. Vellum checks it before installing.</T></p>}
+        </> : <p className="ss-hint"><T>There isn't a one-line installer for this platform. Use the setup guide below.</T></p>}
         {msg && <p className={msg.ok ? 'ss-ok-text' : 'ss-error'} role="status">{msg.text}</p>}
-        {command && <details className="ss-details boxed"><summary>Prefer a terminal?</summary><CommandBox command={command} provider={p.id} kind="install" label="Open install in Terminal"/></details>}
+        {command && <details className="ss-details boxed"><summary><T>Prefer a terminal?</T></summary><CommandBox command={command} provider={p.id} kind="install" label={window.VellumI18n.t("Open install in Terminal")}/></details>}
       </div>}
       {!missing && info.status !== 'ready' && info.sign_in_command && <div className="ss-setup-card">
-        <div className="ss-setup-h"><Ic n="user" s={16}/><span><b>Sign in to {p.n}</b><small>Finish the account sign-in in Terminal. Come back afterward and choose Check again.</small></span></div>
-        <CommandBox command={info.sign_in_command} provider={p.id} kind="sign_in" label="Open sign-in in Terminal"/>
+        <div className="ss-setup-h"><Ic n="user" s={16}/><span><b><T>Sign in to</T> {p.n}</b><small><T>Finish the account sign-in in Terminal. Come back afterward and choose Check again.</T></small></span></div>
+        <CommandBox command={info.sign_in_command} provider={p.id} kind="sign_in" label={window.VellumI18n.t("Open sign-in in Terminal")}/>
       </div>}
-      {!missing && info.status === 'ready' && <p className="ss-ok-text">Ready{info.version ? ' · ' + info.version : ''}. Choose {p.n} for a bot in its Model settings.</p>}
-      <p className="ss-hint">Install and sign in on the computer running Vellum, as the same user. Then choose Check again. No app restart needed.</p>
-      {missing && <p className="ss-hint">Already installed but still not detected? Expand CLI path and updates below and use Set CLI to choose the executable.</p>}
+      {!missing && info.status === 'ready' && <p className="ss-ok-text"><T>Ready</T>{info.version ? ' · ' + info.version : ''}. Choose {p.n} <T>for a bot in its Model settings.</T></p>}
+      <p className="ss-hint"><T>Install and sign in on the computer running Vellum, as the same user. Then choose Check again. No app restart needed.</T></p>
+      {missing && <p className="ss-hint"><T>Already installed but still not detected? Expand CLI path and updates below and use Set CLI to choose the executable.</T></p>}
       <div className="ss-inline"><button type="button" className="ss-link strong" disabled={checking} onClick={check}>{checking ? 'Checking…' : 'Check again'}</button></div>
-      <a className="ss-guide" href={info.docs} target="_blank" rel="noreferrer"><Ic n="right" s={13}/>View setup guide</a>
+      <a className="ss-guide" href={info.docs} target="_blank" rel="noreferrer"><Ic n="right" s={13}/><T>View setup guide</T></a>
       <CliPath provider={p.id} info={info} onChanged={ai.loadClis}/>
     </div>;
   }
@@ -451,20 +451,20 @@
     if (e && e.status !== 'missing' && ES.EngineCard) return <div className="ss-setup"><ES.EngineCard engine={e} onChanged={next => next && ai.setEngines(list => (list || []).map(x => x.id === next.id ? next : x))}/></div>;
     const command = ES.INSTALL?.[p.id];
     return <div className="ss-setup"><div className="ss-setup-card">
-      <div className="ss-setup-h"><Ic n="download" s={16}/><span><b>Set up {p.n}</b><small>Install the command-line app once, then sign in with your account. Models will appear here as soon as it’s ready.</small></span></div>
-      <p className="ss-error">`{p.id}` isn't installed, or isn't on this app's PATH.</p>
+      <div className="ss-setup-h"><Ic n="download" s={16}/><span><b><T>Set up</T> {p.n}</b><small><T>Install the command-line app once, then sign in with your account. Models will appear here as soon as it’s ready.</T></small></span></div>
+      <p className="ss-error">`{p.id}<T>` isn't installed, or isn't on this app's PATH.</T></p>
       {command && <CommandBox command={command}/>}
     </div>
-      <p className="ss-hint">Install and sign in on the computer running Vellum, as the same user. Then choose Check again. No app restart needed.</p>
-      <button type="button" className="ss-link strong" onClick={() => ai.loadEngines(false)}>Check again</button></div>;
+      <p className="ss-hint"><T>Install and sign in on the computer running Vellum, as the same user. Then choose Check again. No app restart needed.</T></p>
+      <button type="button" className="ss-link strong" onClick={() => ai.loadEngines(false)}><T>Check again</T></button></div>;
   }
 
   function OllamaSetup({ai}) {
     const n = ollamaModels(ai.ollama);
     return <div className="ss-setup"><p className="ss-hint">{ai.ollama?.running || n ? `Ollama is running${n ? ' with ' + n + (n === 1 ? ' model' : ' models') : ''}. Its models are in the model picker.` :
       'Ollama runs models on this computer or your network. No key needed. Install it from ollama.com, pull a model, then choose Check again.'}</p>
-      <div className="ss-inline"><button type="button" className="ss-link strong" onClick={() => ai.all(false)}>Check again</button></div>
-      <a className="ss-guide" href="https://ollama.com/download" target="_blank" rel="noreferrer"><Ic n="right" s={13}/>View setup guide</a></div>;
+      <div className="ss-inline"><button type="button" className="ss-link strong" onClick={() => ai.all(false)}><T>Check again</T></button></div>
+      <a className="ss-guide" href="https://ollama.com/download" target="_blank" rel="noreferrer"><Ic n="right" s={13}/><T>View setup guide</T></a></div>;
   }
 
   // One key: paste it and it saves and checks itself (provider.credential.configure, then ai.keys.check).
@@ -478,13 +478,13 @@
       .then(() => act('ai.keys.check', {key:entry.id})).then(() => { setMsg('Cleared.'); onChanged(); }).catch(err => setMsg(errorText(err))).finally(() => setBusy('')); };
     const recheck = () => { setBusy('check'); check().then(onChanged).catch(err => setMsg(errorText(err))).finally(() => setBusy('')); };
     if (entry.kind === 'none') return <p className="ss-hint">{entry.purpose}</p>;
-    if (entry.kind === 'elsewhere') return <div className="ss-inline"><span className="ss-dim">Set up in {entry.where === 'devices' ? 'Devices' : 'Desktops & browser'}</span>
-      <button type="button" className="ss-link strong" onClick={() => go(entry.where)}>Open</button></div>;
+    if (entry.kind === 'elsewhere') return <div className="ss-inline"><span className="ss-dim"><T>Set up in</T> {entry.where === 'devices' ? 'Devices' : 'Desktops & browser'}</span>
+      <button type="button" className="ss-link strong" onClick={() => go(entry.where)}><T>Open</T></button></div>;
     const state = entry.check?.state;
     return <div className="ss-keyfield">
       {entry.configured && !replacing ? <div className="ss-inline">
         <span className={'ss-saved ' + (state === 'rejected' ? 'bad' : state === 'works' ? 'good' : '')}>{entry.kind === 'url' ? 'Address saved' : 'Key saved'}{state ? ' · ' + CHECK_TEXT[state] : ''}</span>
-        <Btn kind="ghost" disabled={!!busy} onClick={() => setReplacing(true)}>Replace</Btn>
+        <Btn kind="ghost" disabled={!!busy} onClick={() => setReplacing(true)}><T>Replace</T></Btn>
         {entry.checkable && <Btn kind="ghost" disabled={!!busy} onClick={recheck}>{busy === 'check' ? 'Checking…' : 'Check'}</Btn>}
         <Btn kind="ghost" disabled={!!busy} onClick={clear}>{busy === 'clear' ? 'Clearing…' : 'Clear'}</Btn>
       </div> : <div className="ss-inline">
@@ -492,7 +492,7 @@
           placeholder={entry.kind === 'url' ? 'http://localhost:1234' : 'Paste key'} aria-label={entry.label} value={value}
           onChange={e => setValue(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && value.trim()) save(); }}/>
         <Btn kind="primary" disabled={!value.trim() || !!busy} onClick={save}>{busy === 'save' ? 'Saving…' : 'Save'}</Btn>
-        {replacing && <Btn kind="ghost" onClick={() => { setReplacing(false); setValue(''); }}>Cancel</Btn>}
+        {replacing && <Btn kind="ghost" onClick={() => { setReplacing(false); setValue(''); }}><T>Cancel</T></Btn>}
       </div>}
       {msg && <p className="ss-hint" role="status">{msg}</p>}
     </div>;
@@ -502,7 +502,7 @@
     return rows.map(entry => <div key={entry.id} className="ss-keyrow" data-key-row={entry.id}>
       <div className="ss-row"><Logo src={entry.logo} n={entry.kind === 'elsewhere' ? 'monitor' : 'lock'}/>
         <span className="ss-row-t"><b>{entry.label}</b><small>{entry.purpose}</small></span>
-        {entry.configured && <span className="ss-connected"><i className="ss-ok"/>Connected</span>}</div>
+        {entry.configured && <span className="ss-connected"><i className="ss-ok"/><T>Connected</T></span>}</div>
       <div className="ss-keybody"><KeyField entry={entry} onChanged={onChanged} go={go}/></div>
     </div>);
   }
@@ -514,12 +514,12 @@
     const connected = id => rowsFor(id).filter(k => k.configured).length;
     const [open, setOpen] = useState(() => new Set());
     useEffect(() => { if (ai.keys) setOpen(new Set(sections.filter(s => connected(s.id) > 0).map(s => s.id))); }, [!!ai.keys]);
-    if (!ai.keys) return <div className="ss-row"><span className="ss-dim">Loading…</span></div>;
+    if (!ai.keys) return <div className="ss-row"><span className="ss-dim"><T>Loading…</T></span></div>;
     const toggle = id => setOpen(cur => { const next = new Set(cur); next.has(id) ? next.delete(id) : next.add(id); return next; });
     return sections.map(s => <div key={s.id} className="ss-fold" data-keys-section={s.id}>
       <button type="button" className="ss-row click" aria-expanded={open.has(s.id)} onClick={() => toggle(s.id)}>
         <span className="ss-row-t"><b>{s.title}</b><small>{s.purpose}</small></span>
-        {connected(s.id) > 0 && <span className="ss-v">{connected(s.id)} connected</span>}
+        {connected(s.id) > 0 && <span className="ss-v">{connected(s.id)} <T>connected</T></span>}
         <Ic n="right" s={14} className={'ss-chev' + (open.has(s.id) ? ' open' : '')}/></button>
       {open.has(s.id) && <div className="ss-fold-body"><KeyRows rows={rowsFor(s.id)} onChanged={ai.loadKeys} go={go}/></div>}
     </div>);
@@ -535,37 +535,37 @@
     const moreRows = MORE_PROVIDERS.map(([id, n, logo]) => ({id, n, logo, entry:keyRow(ai, MORE_KEY[id] || id)})).filter(r => r.entry);
     const keysBlock = <div className="ss-group-card"><KeySections ai={ai} go={go}/></div>;
     return <div className="ss-page">
-      <Head title="AI" forComputer/>
-      <h2 className="ss-sec">Providers<span className="ss-sec-act"><button type="button" className="ss-link" disabled={checking} onClick={check}>{checking ? 'Checking…' : 'Check again'}</button></span></h2>
+      <Head title={window.VellumI18n.t("AI")} forComputer/>
+      <h2 className="ss-sec"><T>Providers</T><span className="ss-sec-act"><button type="button" className="ss-link" disabled={checking} onClick={check}>{checking ? 'Checking…' : 'Check again'}</button></span></h2>
       <div className="ss-group-card">
         {PROVIDERS.map(p => { const st = providerStatus(p, ai), isOpen = open === p.id;
           return <div key={p.id} className={'ss-prov' + (isOpen ? ' open' : '')}>
-            <Row icon={<Logo src={p.logo}/>} title={p.n} sub={<>{st.ready && <i className="ss-ok"/>}{st.attention && <i className="ss-ok warn"/>}{st.text}{st.update && <span className="ss-warn"> · Update available</span>}</>}>
+            <Row icon={<Logo src={p.logo}/>} title={p.n} sub={<>{st.ready && <i className="ss-ok"/>}{st.attention && <i className="ss-ok warn"/>}{st.text}{st.update && <span className="ss-warn"> <T>· Update available</T></span>}</>}>
               <Btn onClick={() => setOpen(isOpen ? null : p.id)}>{isOpen ? 'Close' : st.ready ? 'Manage' : 'Set up'}</Btn></Row>
             {isOpen && panel(p)}
           </div>; })}
-        <button type="button" className="ss-row click" aria-expanded={more} onClick={() => setMore(!more)}><span className="ss-row-t"><b>More providers</b></span>
+        <button type="button" className="ss-row click" aria-expanded={more} onClick={() => setMore(!more)}><span className="ss-row-t"><b><T>More providers</T></b></span>
           <span className="ss-v">{moreRows.length}</span><Ic n="right" s={14} className={'ss-chev' + (more ? ' open' : '')}/></button>
         {more && <div className="ss-fold-body"><KeyRows rows={moreRows.map(r => ({...r.entry, label:r.n, logo:r.logo || r.entry.logo}))} onChanged={ai.loadKeys} go={go}/></div>}
       </div>
       {advanced ? <>
-        <h2 className="ss-sec">Other services</h2>
-        <p className="ss-note">Keys for voices, computers, apps and helpers, beyond your main models.</p>
+        <h2 className="ss-sec"><T>Other services</T></h2>
+        <p className="ss-note"><T>Keys for voices, computers, apps and helpers, beyond your main models.</T></p>
         {keysBlock}
       </> : <div className="ss-group-card">
         <button type="button" className="ss-row click" aria-expanded={keysOpen} onClick={() => setKeysOpen(!keysOpen)}>
-          <span className="ss-row-t"><b>Other services</b><small>Keys for voices, computers, apps and helpers, beyond your main models.</small></span>
+          <span className="ss-row-t"><b><T>Other services</T></b><small><T>Keys for voices, computers, apps and helpers, beyond your main models.</T></small></span>
           <span className="ss-v">{sectionCount}</span><Ic n="right" s={14} className={'ss-chev' + (keysOpen ? ' open' : '')}/></button>
         {keysOpen && <div className="ss-fold-body"><KeySections ai={ai} go={go}/></div>}
       </div>}
-      <Group title="Backup model" adv advanced={advanced}>
-        <Row title="Automatic recovery" sub="If a provider fails before it starts, try a backup once."><Soon/></Row>
+      <Group title={window.VellumI18n.t("Backup model")} adv advanced={advanced}>
+        <Row title={window.VellumI18n.t("Automatic recovery")} sub="If a provider fails before it starts, try a backup once."><Soon/></Row>
       </Group>
-      <Group title="Routing and extraction" adv advanced={advanced}>
-        <Row title="Decision model" sub="The small model that routes and extracts."><Soon/></Row>
+      <Group title={window.VellumI18n.t("Routing and extraction")} adv advanced={advanced}>
+        <Row title={window.VellumI18n.t("Decision model")} sub="The small model that routes and extracts."><Soon/></Row>
       </Group>
-      <Group title="Images" adv advanced={advanced}>
-        <Row title="Image generation"><Soon/></Row>
+      <Group title={window.VellumI18n.t("Images")} adv advanced={advanced}>
+        <Row title={window.VellumI18n.t("Image generation")}><Soon/></Row>
       </Group>
     </div>;
   }
@@ -577,7 +577,7 @@
     const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
     const pick = () => choose('image/png,image/jpeg,image/webp', file => track(pictureFrom(file, 256, true).then(url => save('profile', {photo:url}))));
     return <div className="ss-photo">{photo ? <img src={photo} alt=""/> : <span className="ss-avatar">{initials}</span>}
-      <Btn kind="ghost" onClick={pick}>{photo ? 'Change photo' : 'Choose photo'}</Btn>{photo && <Btn kind="ghost" onClick={() => track(save('profile', {photo:''}))}>Remove</Btn>}<Problem text={error}/></div>;
+      <Btn kind="ghost" onClick={pick}>{photo ? 'Change photo' : 'Choose photo'}</Btn>{photo && <Btn kind="ghost" onClick={() => track(save('profile', {photo:''}))}><T>Remove</T></Btn>}<Problem text={error}/></div>;
   }
   function BotsPage({advanced}) {
     const roster = Bots().useBotRoster();
@@ -585,40 +585,40 @@
     const paused = roster.bots.filter(b => b.paused);
     const run = promise => promise.then(() => setError('')).catch(err => setError(errorText(err)));
     return <div className="ss-page">
-      <Head title="You and your bots" forComputer sub="What bots on This computer know about you, and settings for all of them."/>
-      {paused.length > 0 && <Group title="Paused bots" note="A paused bot doesn’t answer or run its routines until you resume it.">
-        {paused.map(bot => <Row key={bot.id} title={bot.name} sub="Paused"><Btn kind="ghost" onClick={() => run(roster.update(bot.id, {paused:false}))}>Resume</Btn></Row>)}
-        {paused.length > 1 && <Row title="Every paused bot"><Btn kind="ghost" onClick={() => run(roster.pauseAll(false))}>Resume all</Btn></Row>}
+      <Head title={window.VellumI18n.t("You and your bots")} forComputer sub="What bots on This computer know about you, and settings for all of them."/>
+      {paused.length > 0 && <Group title={window.VellumI18n.t("Paused bots")} note={window.VellumI18n.t("A paused bot doesn’t answer or run its routines until you resume it.")}>
+        {paused.map(bot => <Row key={bot.id} title={bot.name} sub="Paused"><Btn kind="ghost" onClick={() => run(roster.update(bot.id, {paused:false}))}><T>Resume</T></Btn></Row>)}
+        {paused.length > 1 && <Row title={window.VellumI18n.t("Every paused bot")}><Btn kind="ghost" onClick={() => run(roster.pauseAll(false))}><T>Resume all</T></Btn></Row>}
       </Group>}
-      <h2 className="ss-sec">About you</h2>
+      <h2 className="ss-sec"><T>About you</T></h2>
       <div className="ss-group-card ss-card-pad">
         <ProfilePhoto/>
-        <PText section="profile" k="name" label="Your name" placeholder="Your name"/>
-        <PText section="profile" k="email" label="Email" placeholder="you@example.com" type="email"/>
-        <PText section="profile" k="aboutMe" label="About me" placeholder="Shared with every bot in private and group chats. Saved automatically." multiline rows={5}/>
-        <PText section="profile" k="rules" label="Rules for every bot" placeholder="Every bot follows these. A bot's own instructions win where they differ." multiline rows={4}/>
+        <PText section="profile" k="name" label={window.VellumI18n.t("Your name")} placeholder={window.VellumI18n.t("Your name")}/>
+        <PText section="profile" k="email" label={window.VellumI18n.t("Email")} placeholder={window.VellumI18n.t("you@example.com")} type="email"/>
+        <PText section="profile" k="aboutMe" label={window.VellumI18n.t("About me")} placeholder={window.VellumI18n.t("Shared with every bot in private and group chats. Saved automatically.")} multiline rows={5}/>
+        <PText section="profile" k="rules" label={window.VellumI18n.t("Rules for every bot")} placeholder={window.VellumI18n.t("Every bot follows these. A bot's own instructions win where they differ.")} multiline rows={4}/>
       </div>
-      <p className="ss-foot">Every bot on This computer reads these before it answers.</p>
-      <Group title="New bots">
-        <Row title="Effort for new bots" sub="How hard a new bot thinks from its first message. A bot can change its own level.">
-          <PSelect section="newBots" k="effort" label="Effort for new bots" options={[[null, 'Provider default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]}/></Row>
+      <p className="ss-foot"><T>Every bot on This computer reads these before it answers.</T></p>
+      <Group title={window.VellumI18n.t("New bots")}>
+        <Row title={window.VellumI18n.t("Effort for new bots")} sub="How hard a new bot thinks from its first message. A bot can change its own level.">
+          <PSelect section="newBots" k="effort" label={window.VellumI18n.t("Effort for new bots")} options={[[null, 'Provider default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']]}/></Row>
       </Group>
-      <Group title="Teammates on other servers" adv advanced={advanced}>
-        <Row title="No teammates on other servers yet."/>
-        <Row title="Add a teammate" sub="A bot on another server that your bots may hand work to. Vellum bots can’t reach other servers yet."><Btn kind="ghost" disabled>Add</Btn></Row>
+      <Group title={window.VellumI18n.t("Teammates on other servers")} adv advanced={advanced}>
+        <Row title={window.VellumI18n.t("No teammates on other servers yet.")}/>
+        <Row title={window.VellumI18n.t("Add a teammate")} sub="A bot on another server that your bots may hand work to. Vellum bots can’t reach other servers yet."><Btn kind="ghost" disabled><T>Add</T></Btn></Row>
       </Group>
-      <Group title="Limits" adv advanced={advanced}>
-        <Row title="Stop a group turn after" sub="A group conversation stops when no bot makes progress for this long."><PNumber section="limits" k="groupTurnMinutes" label="Stop a group turn after"/></Row>
-        <Row title="Tool time limit" sub="How long one app tool may run before it is stopped."><PNumber section="limits" k="toolMinutes" label="Tool time limit"/></Row>
-        <Row title="Parallel threads" sub="How many of a bot's threads can run at once. Extra messages wait for a free slot.">
-          <PSelect section="limits" k="parallel" label="Parallel threads" options={[1, 2, 3, 4, 5, 6, 8, 10, 12, 16].map(n => [n, String(n)])}/></Row>
-        <Row title="Keep prompt cache warm" sub="Keeps long threads quick to answer after a pause. Each ping counts toward usage."><Soon/></Row>
-        <Row title="Lead bot can change teammates' skills" sub="When the lead bot (Chief of Staff) turns its teammates' skills on or off. Ask me first shows you a card every time."><Soon/></Row>
+      <Group title={window.VellumI18n.t("Limits")} adv advanced={advanced}>
+        <Row title={window.VellumI18n.t("Stop a group turn after")} sub="A group conversation stops when no bot makes progress for this long."><PNumber section="limits" k="groupTurnMinutes" label={window.VellumI18n.t("Stop a group turn after")}/></Row>
+        <Row title={window.VellumI18n.t("Tool time limit")} sub="How long one app tool may run before it is stopped."><PNumber section="limits" k="toolMinutes" label={window.VellumI18n.t("Tool time limit")}/></Row>
+        <Row title={window.VellumI18n.t("Parallel threads")} sub="How many of a bot's threads can run at once. Extra messages wait for a free slot.">
+          <PSelect section="limits" k="parallel" label={window.VellumI18n.t("Parallel threads")} options={[1, 2, 3, 4, 5, 6, 8, 10, 12, 16].map(n => [n, String(n)])}/></Row>
+        <Row title={window.VellumI18n.t("Keep prompt cache warm")} sub="Keeps long threads quick to answer after a pause. Each ping counts toward usage."><Soon/></Row>
+        <Row title={window.VellumI18n.t("Lead bot can change teammates' skills")} sub="When the lead bot (Chief of Staff) turns its teammates' skills on or off. Ask me first shows you a card every time."><Soon/></Row>
       </Group>
-      <Group title="Early features" adv advanced={advanced} note="Early features may change while we test them.">
-        <Row title={<>Bots may write their own skills <span className="ss-adv">Early</span></>} sub="Save a verification run as a skill, or ask a bot to make one. Each change shows in the chat with Undo."><Soon/></Row>
-        <Row title={<>Learn skills automatically <span className="ss-adv">Early</span></>} sub="After enough steps, a bot reviews the conversation and may improve its own skills. It uses the bot's AI."><Soon/></Row>
-        <Row title={<>Watch and take over the USB phone <span className="ss-adv">Early</span></>} sub="Shows the bots' USB Android phone live in the Screen panel and lets you take it over."><Soon/></Row>
+      <Group title={window.VellumI18n.t("Early features")} adv advanced={advanced} note={window.VellumI18n.t("Early features may change while we test them.")}>
+        <Row title={<><T>Bots may write their own skills</T> <span className="ss-adv"><T>Early</T></span></>} sub="Save a verification run as a skill, or ask a bot to make one. Each change shows in the chat with Undo."><Soon/></Row>
+        <Row title={<><T>Learn skills automatically</T> <span className="ss-adv"><T>Early</T></span></>} sub="After enough steps, a bot reviews the conversation and may improve its own skills. It uses the bot's AI."><Soon/></Row>
+        <Row title={<><T>Watch and take over the USB phone</T> <span className="ss-adv"><T>Early</T></span></>} sub="Shows the bots' USB Android phone live in the Screen panel and lets you take it over."><Soon/></Row>
       </Group>
       <Problem text={error}/>
     </div>;
@@ -635,22 +635,22 @@
     const engine = Object.values(status)[0];
     const engineText = !engine ? 'Checking…' : engine.engine === 'running' ? 'Ready' : engine.engine === 'installing' ? 'Setting up…' : 'Not set up';
     return <div className="ss-page">
-      <Head title="Desktops & browser" sub="Where your bots open websites and use apps."/>
-      <Group title="Browser">
-        <Row title="Built-in browser" sub="Ready. Bots browse in their own browser you can watch and take over; sign-ins stay separate from yours."><span className="ss-v">On</span></Row>
-        <Row title="Close unused browsers after" sub="An unused bot browser closes after this."><Soon/></Row>
-        <Row title="SOCKS5 proxy" sub="Optional, unauthenticated SOCKS5 proxy for public websites in the built-in browser."><Soon/></Row>
+      <Head title={window.VellumI18n.t("Desktops & browser")} sub="Where your bots open websites and use apps."/>
+      <Group title={window.VellumI18n.t("Browser")}>
+        <Row title={window.VellumI18n.t("Built-in browser")} sub="Ready. Bots browse in their own browser you can watch and take over; sign-ins stay separate from yours."><span className="ss-v"><T>On</T></span></Row>
+        <Row title={window.VellumI18n.t("Close unused browsers after")} sub="An unused bot browser closes after this."><Soon/></Row>
+        <Row title={window.VellumI18n.t("SOCKS5 proxy")} sub="Optional, unauthenticated SOCKS5 proxy for public websites in the built-in browser."><Soon/></Row>
       </Group>
-      <Group title="Desktops">
-        <Row title="Private desktops" sub="Your bots get their own desktop on this computer, kept apart from yours (WSL2 + Podman on Windows)."><span className="ss-v">{engineText}</span></Row>
+      <Group title={window.VellumI18n.t("Desktops")}>
+        <Row title={window.VellumI18n.t("Private desktops")} sub="Your bots get their own desktop on this computer, kept apart from yours (WSL2 + Podman on Windows)."><span className="ss-v">{engineText}</span></Row>
         {roster.bots.map(bot => { const s = status[bot.id], state = s?.state;
           return <Row key={bot.id} title={bot.name} sub={!s ? 'Checking…' : DESKTOP_STATE[state] || 'Unavailable'}>
             {s && s.engine === 'running' && <Btn kind="ghost" disabled={busy === bot.id} onClick={() => act(bot.id, state === 'on' ? 'stop' : 'start')}>{busy === bot.id ? '…' : state === 'on' ? 'Stop' : 'Start'}</Btn>}</Row>; })}
-        <Row title="Cloud desktops" sub="Your bots get a desktop online, so nothing runs on this computer."><Soon/></Row>
-        <Row title="Your own servers" sub="A Linux server of yours, reached over SSH."><Soon/></Row>
+        <Row title={window.VellumI18n.t("Cloud desktops")} sub="Your bots get a desktop online, so nothing runs on this computer."><Soon/></Row>
+        <Row title={window.VellumI18n.t("Your own servers")} sub="A Linux server of yours, reached over SSH."><Soon/></Row>
       </Group>
-      <Group title="Automation" adv advanced={advanced}>
-        <Row title="Repeat computer tasks without AI" sub="Saved steps replay without spending tokens."><Soon/></Row>
+      <Group title={window.VellumI18n.t("Automation")} adv advanced={advanced}>
+        <Row title={window.VellumI18n.t("Repeat computer tasks without AI")} sub="Saved steps replay without spending tokens."><Soon/></Row>
       </Group>
       {error && <p className="bm-error" role="alert">{error}</p>}
     </div>;
@@ -659,16 +659,16 @@
   function VaultPage({go}) {
     const [said, setSaid] = useState('');
     return <div className="ss-page">
-      <Head title="Vault" forComputer sub="Passwords and logins your bots can use."/>
-      <Group title="Saved logins and secrets" action={<Btn kind="ghost" onClick={() => setSaid('Vellum’s bots can’t use saved logins yet. Sign in to a site in a bot’s own browser instead; the sign-in stays in that browser.')}>Add</Btn>}>
-        <Row title="Nothing saved yet."/>
+      <Head title={window.VellumI18n.t("Vault")} forComputer sub="Passwords and logins your bots can use."/>
+      <Group title={window.VellumI18n.t("Saved logins and secrets")} action={<Btn kind="ghost" onClick={() => setSaid('Vellum’s bots can’t use saved logins yet. Sign in to a site in a bot’s own browser instead; the sign-in stays in that browser.')}><T>Add</T></Btn>}>
+        <Row title={window.VellumI18n.t("Nothing saved yet.")}/>
       </Group>
-      <p className="ss-foot">Bots get passwords typed into the page, never as text.</p>
+      <p className="ss-foot"><T>Bots get passwords typed into the page, never as text.</T></p>
       {said && <p className="ss-note" role="status">{said}</p>}
-      <Group title="More">
-        <Row title="AI and app keys" sub="Keys Vellum uses itself are in AI › Other services." onClick={() => go('ai')}><Chevron/></Row>
-        <Row title="Connect a password manager" sub="Let bots use logins from your password manager's vaults."><Soon/></Row>
-        <Row title="Bitwarden" sub="Let bots use logins and secrets from a Bitwarden account."><Soon/></Row>
+      <Group title={window.VellumI18n.t("More")}>
+        <Row title={window.VellumI18n.t("AI and app keys")} sub="Keys Vellum uses itself are in AI › Other services." onClick={() => go('ai')}><Chevron/></Row>
+        <Row title={window.VellumI18n.t("Connect a password manager")} sub="Let bots use logins from your password manager's vaults."><Soon/></Row>
+        <Row title={window.VellumI18n.t("Bitwarden")} sub="Let bots use logins and secrets from a Bitwarden account."><Soon/></Row>
       </Group>
     </div>;
   }
@@ -690,24 +690,24 @@
     useEffect(() => { setData(null); window.VellumApi?.botsPlace?.spending(days).then(d => { setData(d); setError(''); }).catch(err => setError(errorText(err))); }, [days]);
     const csv = () => { const url = window.VellumApi?.botsPlace?.spendingCsvUrl(days); if (url) { const a = document.createElement('a'); a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); } };
     return <div className="ss-page">
-      <Head title="Spending" forComputer/>
-      <div className="ss-tabs-row"><span className="ss-actions"><Pick label="Period" value={days} onChange={setDays} options={[[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']]}/>
+      <Head title={window.VellumI18n.t("Spending")} forComputer/>
+      <div className="ss-tabs-row"><span className="ss-actions"><Pick label={window.VellumI18n.t("Period")} value={days} onChange={setDays} options={[[7, 'Last 7 days'], [30, 'Last 30 days'], [90, 'Last 90 days']]}/>
         <span className="ss-seg">{[['cost', 'Spend'], ['tokens', 'Tokens']].map(([id, label]) => <button key={id} type="button" className={metric === id ? 'on' : ''} aria-pressed={metric === id} onClick={() => setMetric(id)}>{label}</button>)}</span></span>
-        <Btn kind="ghost" onClick={csv}>Export CSV</Btn></div>
+        <Btn kind="ghost" onClick={csv}><T>Export CSV</T></Btn></div>
       <Problem text={error}/>
       <div className="ss-group-card ss-card-pad">
-        {!data ? <p className="ss-dim">Adding it up…</p> : <>
+        {!data ? <p className="ss-dim"><T>Adding it up…</T></p> : <>
           <small className="ss-dim">{metric === 'cost' ? 'Total spend' : 'Total tokens'}</small>
           <div className="ss-big">{metric === 'cost' ? money(data.cost) : tokensText(data.tokens).replace(' tokens', '')}</div>
-          <small className="ss-dim">{data.turns} turns · {data.days} days{metric === 'cost' ? ' · ' + tokensText(data.tokens) : ''}</small>
+          <small className="ss-dim">{data.turns} <T>turns ·</T> {data.days} <T>days</T>{metric === 'cost' ? ' · ' + tokensText(data.tokens) : ''}</small>
           <div className="ss-providers">{data.providers.length ? data.providers.map(p => <div key={p.provider} className="ss-prov-row"><span className="ss-dot" data-p={p.provider}/>
-            <span className="ss-row-t"><b>{p.provider}</b><small>{p.turns} turns · {tokensText(p.tokens)}{p.cost === 0 && p.tokens ? ' · not billed by Vellum' : ''}</small></span>
-            <span className="ss-v">{metric === 'cost' ? money(p.cost) : tokensText(p.tokens)}</span></div>) : <p className="ss-dim">Nothing counted in this period.</p>}</div>
-          <h3 className="ss-sub-h">Daily {metric === 'cost' ? 'spend' : 'tokens'}</h3>
+            <span className="ss-row-t"><b>{p.provider}</b><small>{p.turns} <T>turns ·</T> {tokensText(p.tokens)}{p.cost === 0 && p.tokens ? ' · not billed by Vellum' : ''}</small></span>
+            <span className="ss-v">{metric === 'cost' ? money(p.cost) : tokensText(p.tokens)}</span></div>) : <p className="ss-dim"><T>Nothing counted in this period.</T></p>}</div>
+          <h3 className="ss-sub-h"><T>Daily</T> {metric === 'cost' ? 'spend' : 'tokens'}</h3>
           <SpendChart daily={data.daily} metric={metric}/>
         </>}
       </div>
-      <p className="ss-foot">Counted from every reply on This computer. Accounts you sign in to (Claude, Codex) bill on their own plans, so their turns show as $0.</p>
+      <p className="ss-foot"><T>Counted from every reply on This computer. Accounts you sign in to (Claude, Codex) bill on their own plans, so their turns show as $0.</T></p>
     </div>;
   }
 
@@ -720,10 +720,10 @@
     return <div className="ss-dialog-scrim" onClick={e => e.target === e.currentTarget && !busy && onClose()}><div className="ss-dialog" role="dialog" aria-label={title}>
       <div className="ss-dialog-h"><b>{title}</b></div>
       <p className="ss-note">{making ? 'Choose a password. You need it to bring this backup back; Vellum can’t open it without it. Saved logins are not included.' : 'Type the password this backup was made with. What is here now is kept beside it first.'}</p>
-      <input className="ss-input" type="password" autoFocus aria-label="Password" placeholder="Password" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && !making && go()}/>
-      {making && <input className="ss-input" type="password" aria-label="Password again" placeholder="Password again" value={again} onChange={e => setAgain(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()}/>}
+      <input className="ss-input" type="password" autoFocus aria-label={window.VellumI18n.t("Password")} placeholder={window.VellumI18n.t("Password")} value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === 'Enter' && !making && go()}/>
+      {making && <input className="ss-input" type="password" aria-label={window.VellumI18n.t("Password again")} placeholder={window.VellumI18n.t("Password again")} value={again} onChange={e => setAgain(e.target.value)} onKeyDown={e => e.key === 'Enter' && go()}/>}
       <Problem text={error}/>
-      <div className="ss-dialog-f"><Btn kind="ghost" disabled={busy} onClick={onClose}>Cancel</Btn><Btn kind="primary" disabled={busy || password.length < (making ? 8 : 1)} onClick={go}>{busy ? 'Working…' : action}</Btn></div>
+      <div className="ss-dialog-f"><Btn kind="ghost" disabled={busy} onClick={onClose}><T>Cancel</T></Btn><Btn kind="primary" disabled={busy || password.length < (making ? 8 : 1)} onClick={go}>{busy ? 'Working…' : action}</Btn></div>
     </div></div>;
   }
   function TransferPage({go}) {
@@ -734,14 +734,14 @@
       setDone('Backup saved to your Downloads. Keep the password somewhere safe.'); });
     const importIt = file => password => api.restore(file, password).then(r => { setDone('Brought back ' + r.restored + ' files. Reopen Bots to see them; what was here before is kept in ' + r.keptAt + '.'); window.dispatchEvent(new Event('vellum-bots-changed')); });
     return <div className="ss-page">
-      <Head title="Import & export" forComputer/>
-      <Group title="Bring things in">
-        <Row icon={<Logo src="grok.svg"/>} title="Move from Grok Bot" sub="Bring a bot over with its skills, routines, memories, apps and chats."><Soon/></Row>
-        <Row title="From your AI apps" sub="Skills and tools from other AI apps on this computer. Tools arrive switched off."><Soon/></Row>
-        <Row title="Import backup" sub="Bring back bots and conversations from a backup file."><Btn kind="ghost" onClick={() => choose('.vellumbackup,application/octet-stream', file => setDialog({file}))}>Choose file…</Btn></Row>
+      <Head title={window.VellumI18n.t("Import & export")} forComputer/>
+      <Group title={window.VellumI18n.t("Bring things in")}>
+        <Row icon={<Logo src="grok.svg"/>} title={window.VellumI18n.t("Move from Grok Bot")} sub="Bring a bot over with its skills, routines, memories, apps and chats."><Soon/></Row>
+        <Row title={window.VellumI18n.t("From your AI apps")} sub="Skills and tools from other AI apps on this computer. Tools arrive switched off."><Soon/></Row>
+        <Row title={window.VellumI18n.t("Import backup")} sub="Bring back bots and conversations from a backup file."><Btn kind="ghost" onClick={() => choose('.vellumbackup,application/octet-stream', file => setDialog({file}))}><T>Choose file…</T></Btn></Row>
       </Group>
-      <Group title="Take things out">
-        <Row title="Export full backup" sub="Password-protected. Your bots, their settings, memory, routines, group chats and files. Saved logins are not included."><Btn kind="ghost" onClick={() => setDialog({})}>Export…</Btn></Row>
+      <Group title={window.VellumI18n.t("Take things out")}>
+        <Row title={window.VellumI18n.t("Export full backup")} sub="Password-protected. Your bots, their settings, memory, routines, group chats and files. Saved logins are not included."><Btn kind="ghost" onClick={() => setDialog({})}><T>Export…</T></Btn></Row>
       </Group>
       {done && <p className="ss-note" role="status">{done}</p>}
       {dialog && <PasswordDialog title={dialog.file ? 'Import backup' : 'Export full backup'} action={dialog.file ? 'Bring it back' : 'Export'} file={dialog.file}
@@ -753,25 +753,25 @@
     const [files, setFiles] = useState(null);
     useEffect(() => { window.VellumApi?.botsPlace?.files().then(setFiles).catch(() => setFiles(null)); }, []);
     return <div className="ss-page">
-      <Head title="Data" forComputer/>
-      <Group title="Storage">
-        <Row title="Bots' files" sub={files ? sizeText(files.bytes) + ' in ' + files.files + ' files your bots keep on this computer' : 'Adding it up…'}/>
+      <Head title={window.VellumI18n.t("Data")} forComputer/>
+      <Group title={window.VellumI18n.t("Storage")}>
+        <Row title={window.VellumI18n.t("Bots' files")} sub={files ? sizeText(files.bytes) + ' in ' + files.files + ' files your bots keep on this computer' : 'Adding it up…'}/>
       </Group>
-      {advanced && <Group title="Event log cleanup" note="Routine run logs. Routines and their chats stay.">
-        <Row title="Delete old event logs" sub="Remove the logs of runs that finished more than 30 days ago."><PSwitch section="data" k="deleteOldLogs" label="Delete old event logs"/></Row>
-        <Row title="Limit each event log" sub="Keep the newest 50 run logs of each routine."><PSwitch section="data" k="limitLogs" label="Limit each event log"/></Row>
+      {advanced && <Group title={window.VellumI18n.t("Event log cleanup")} note={window.VellumI18n.t("Routine run logs. Routines and their chats stay.")}>
+        <Row title={window.VellumI18n.t("Delete old event logs")} sub="Remove the logs of runs that finished more than 30 days ago."><PSwitch section="data" k="deleteOldLogs" label={window.VellumI18n.t("Delete old event logs")}/></Row>
+        <Row title={window.VellumI18n.t("Limit each event log")} sub="Keep the newest 50 run logs of each routine."><PSwitch section="data" k="limitLogs" label={window.VellumI18n.t("Limit each event log")}/></Row>
       </Group>}
     </div>;
   }
 
   function FeaturesPage({advanced}) {
     return <div className="ss-page">
-      <Head title="Features" forComputer/>
+      <Head title={window.VellumI18n.t("Features")} forComputer/>
       <div className="ss-group-card">
-        <Row title="Skill Burger" sub="Save a bot's run as steps you can run again"><Soon/></Row>
-        <Row title="Thread tabs" sub="Show a bot's threads as tabs above the chat"><Soon/></Row>
-        <Row title="Suggested replies" sub="After a bot replies, suggest what you might say next. The bot's own AI writes it with its smallest model, which uses a little of your plan or API credit."><Soon/></Row>
-        {advanced && <Row title="Skills library" sub="Show the Skills section in Settings, where you can browse, import and assign skills to bots"><Soon/></Row>}
+        <Row title={window.VellumI18n.t("Skill Burger")} sub="Save a bot's run as steps you can run again"><Soon/></Row>
+        <Row title={window.VellumI18n.t("Thread tabs")} sub="Show a bot's threads as tabs above the chat"><Soon/></Row>
+        <Row title={window.VellumI18n.t("Suggested replies")} sub="After a bot replies, suggest what you might say next. The bot's own AI writes it with its smallest model, which uses a little of your plan or API credit."><Soon/></Row>
+        {advanced && <Row title={window.VellumI18n.t("Skills library")} sub="Show the Skills section in Settings, where you can browse, import and assign skills to bots"><Soon/></Row>}
       </div>
     </div>;
   }
@@ -781,18 +781,18 @@
     const [place] = usePlace();
     const signedIn = !!profile?.email;
     return <div className="ss-page">
-      <Head title="Your account" sub="Your Vellum account"/>
-      <div className="ss-group-card"><Row title="Your name, photo and about you" onClick={() => go('bots')}><Chevron text={place?.profile?.name || 'You'}/></Row></div>
-      <Group title="Vellum account">
+      <Head title={window.VellumI18n.t("Your account")} sub="Your Vellum account"/>
+      <div className="ss-group-card"><Row title={window.VellumI18n.t("Your name, photo and about you")} onClick={() => go('bots')}><Chevron text={place?.profile?.name || 'You'}/></Row></div>
+      <Group title={window.VellumI18n.t("Vellum account")}>
         <Row icon={<span className="ss-row-ic"><Ic n="user" s={15}/></span>} title={signedIn ? (profile.displayName || profile.email) : 'Not signed in'} sub={signedIn ? profile.email : 'Bots run on this computer without an account.'}/>
       </Group>
-      <Group title="Organization"><Row title="Sign in with your organization" sub="Sign in with your work email in your browser."><Soon/></Row></Group>
+      <Group title={window.VellumI18n.t("Organization")}><Row title={window.VellumI18n.t("Sign in with your organization")} sub="Sign in with your work email in your browser."><Soon/></Row></Group>
     </div>;
   }
   function PlanPage() {
     return <div className="ss-page">
-      <Head title="Plan & billing" sub="Your Vellum account"/>
-      <Group title="Plan"><Row title="No plan needed" sub="Vellum is free: your bots run on this computer with your own AI accounts and keys."/></Group>
+      <Head title={window.VellumI18n.t("Plan & billing")} sub="Your Vellum account"/>
+      <Group title={window.VellumI18n.t("Plan")}><Row title={window.VellumI18n.t("No plan needed")} sub="Vellum is free: your bots run on this computer with your own AI accounts and keys."/></Group>
     </div>;
   }
 
@@ -810,77 +810,77 @@
     const [state, setState] = useState(null);
     useEffect(() => { if (!updates) return; updates.get().then(setState).catch(() => {}); return updates.subscribe?.(setState); }, []);
     const ready = state?.status === 'ready' || state?.available;
-    return <Group title="Updates">
+    return <Group title={window.VellumI18n.t("Updates")}>
       <Row title={updates ? (ready ? 'An update is ready' : state?.status === 'installing' ? 'Installing the update…' : 'You’re on the latest version') : 'Updates come with the desktop app'}
         sub={updates ? (ready ? 'Install it now; Vellum restarts on its own.' : 'Vellum checks on its own and shows Update available in the rail.') : 'This window isn’t the desktop app.'}>
-        {ready && <Btn kind="primary" onClick={() => updates.install()}>Install and restart</Btn>}</Row>
+        {ready && <Btn kind="primary" onClick={() => updates.install()}><T>Install and restart</T></Btn>}</Row>
     </Group>;
   }
   function NotificationRows() {
     const [onDevice, setOnDevice] = Bots().useStored(NOTIFY_DEVICE_KEY, true);
     const test = () => window.VellumNotify?.push({title:'Notifications are on', body:'This is how Vellum tells you a bot finished or needs you.', kind:'info', native:'always'});
     return <>
-      <Row title="Notifications are on" sub="Send a test to see one now."><Btn kind="ghost" onClick={test}>Send a test</Btn></Row>
-      <Row title="Notifications on this device" sub="Only while the app is open. Questions, approvals and warnings always show."><Switch on={onDevice} onChange={setOnDevice} label="Notifications on this device"/></Row>
+      <Row title={window.VellumI18n.t("Notifications are on")} sub="Send a test to see one now."><Btn kind="ghost" onClick={test}><T>Send a test</T></Btn></Row>
+      <Row title={window.VellumI18n.t("Notifications on this device")} sub="Only while the app is open. Questions, approvals and warnings always show."><Switch on={onDevice} onChange={setOnDevice} label={window.VellumI18n.t("Notifications on this device")}/></Row>
     </>;
   }
   function AppPage({advanced, onShortcuts}) {
     return <div className="ss-page">
-      <Head title="This app" sub="Vellum on this device · Updates, language, notifications and help. Looks are in Appearance."/>
+      <Head title={window.VellumI18n.t("This app")} sub="Vellum on this device · Updates, language, notifications and help. Looks are in Appearance."/>
       <UpdatesGroup/>
-      {!advanced && <Group title="Language and notifications">
-        <Row title="Language"><Pick label="Language" value="en" onChange={() => {}} options={[['en', 'English']]}/></Row>
+      {!advanced && <Group title={window.VellumI18n.t("Language and notifications")}>
+        <Row title={window.VellumI18n.t("Language")}><Pick label={window.VellumI18n.t("Language")} value="en" onChange={() => {}} options={[['en', 'English']]}/></Row>
         <NotificationRows/>
       </Group>}
-      <Group title="Your computers" note="Switching places doesn't move your bots or conversations.">
-        <Row icon={<span className="ss-row-ic"><Ic n="laptop" s={15}/></span>} title="This computer" sub="Local bots and conversations"><span className="ss-v">Current</span></Row>
-        <Row title="Connect to another computer" sub="Vellum can’t open bots on another computer yet."><Soon/></Row>
+      <Group title={window.VellumI18n.t("Your computers")} note={window.VellumI18n.t("Switching places doesn't move your bots or conversations.")}>
+        <Row icon={<span className="ss-row-ic"><Ic n="laptop" s={15}/></span>} title={window.VellumI18n.t("This computer")} sub="Local bots and conversations"><span className="ss-v"><T>Current</T></span></Row>
+        <Row title={window.VellumI18n.t("Connect to another computer")} sub="Vellum can’t open bots on another computer yet."><Soon/></Row>
       </Group>
-      <Group title="Help">
-        <Row title="Keyboard shortcuts" onClick={onShortcuts}><Chevron/></Row>
-        <Row title="About Vellum" sub="Bots mode layout and settings adapted from OpenMausBot (Apache-2.0, Copyright 2026 Milind Soni and OpenMausBot contributors)."/>
+      <Group title={window.VellumI18n.t("Help")}>
+        <Row title={window.VellumI18n.t("Keyboard shortcuts")} onClick={onShortcuts}><Chevron/></Row>
+        <Row title={window.VellumI18n.t("About Vellum")} sub="Bots mode layout and settings adapted from OpenMausBot (Apache-2.0, Copyright 2026 Milind Soni and OpenMausBot contributors)."/>
       </Group>
     </div>;
   }
   function GeneralPage() {
     const login = useLoginItem();
     return <div className="ss-page">
-      <Head title="General" sub="Vellum on this device"/>
-      <Group title="Language and typing">
-        <Row title="Language"><Pick label="Language" value="en" onChange={() => {}} options={[['en', 'English']]}/></Row>
-        <Row title="Send messages with" sub="Pick Shift+Enter or Ctrl+Enter if Enter confirms typed text, as in Japanese input."><Soon/></Row>
+      <Head title={window.VellumI18n.t("General")} sub="Vellum on this device"/>
+      <Group title={window.VellumI18n.t("Language and typing")}>
+        <Row title={window.VellumI18n.t("Language")}><Pick label={window.VellumI18n.t("Language")} value="en" onChange={() => {}} options={[['en', 'English']]}/></Row>
+        <Row title={window.VellumI18n.t("Send messages with")} sub="Pick Shift+Enter or Ctrl+Enter if Enter confirms typed text, as in Japanese input."><Soon/></Row>
       </Group>
-      <Group title="Notifications"><NotificationRows/>
-        <Row title="Notification sounds" sub="Plays a sound when a bot finishes or needs you."><Soon/></Row></Group>
-      <p className="ss-foot">Away emails: This computer › You and your bots</p>
-      <Group title="Startup"><Row title="Open at login" sub={login.available ? 'Starts when you sign in, so your bots are ready.' : 'Needs the desktop app.'}>
-        {login.available ? <Switch on={!!login.on} onChange={login.set} label="Open at login"/> : <Soon text="Desktop app only"/>}</Row><Problem text={login.error}/></Group>
+      <Group title={window.VellumI18n.t("Notifications")}><NotificationRows/>
+        <Row title={window.VellumI18n.t("Notification sounds")} sub="Plays a sound when a bot finishes or needs you."><Soon/></Row></Group>
+      <p className="ss-foot"><T>Away emails: This computer › You and your bots</T></p>
+      <Group title={window.VellumI18n.t("Startup")}><Row title={window.VellumI18n.t("Open at login")} sub={login.available ? 'Starts when you sign in, so your bots are ready.' : 'Needs the desktop app.'}>
+        {login.available ? <Switch on={!!login.on} onChange={login.set} label={window.VellumI18n.t("Open at login")}/> : <Soon text="Desktop app only"/>}</Row><Problem text={login.error}/></Group>
     </div>;
   }
   function AppearancePage({theme, onTheme, advanced}) {
     const [themes, setThemes] = useState(false);
     const skins = window.VellumUI.AppThemeSkins?.list?.() || [];
     return <div className="ss-page">
-      <Head title="Appearance" sub="Vellum on this device"/>
-      <Group title="Look">
-        <Row title="Light or dark">{onTheme && <span className="ss-seg">{[['light', 'Light'], ['dark', 'Dark']].map(([id, label]) =>
+      <Head title={window.VellumI18n.t("Appearance")} sub="Vellum on this device"/>
+      <Group title={window.VellumI18n.t("Look")}>
+        <Row title={window.VellumI18n.t("Light or dark")}>{onTheme && <span className="ss-seg">{[['light', 'Light'], ['dark', 'Dark']].map(([id, label]) =>
           <button key={id} type="button" className={theme === id ? 'on' : ''} aria-pressed={theme === id} onClick={() => theme !== id && onTheme(id)}>{label}</button>)}</span>}</Row>
-        <Row title="Theme" sub="Color themes for the whole app."><Btn kind="ghost" onClick={() => setThemes(!themes)}>{themes ? 'Hide themes' : 'Browse themes'}</Btn></Row>
+        <Row title={window.VellumI18n.t("Theme")} sub="Color themes for the whole app."><Btn kind="ghost" onClick={() => setThemes(!themes)}>{themes ? 'Hide themes' : 'Browse themes'}</Btn></Row>
         {themes && <div className="ss-row block"><small className="ss-hint">{skins.length ? 'Pick a theme.' : 'Themes are in Vellum mode Settings › Appearance for now.'}</small></div>}
-        <Row title="Use the bot's color for my messages"><Soon/></Row>
-        <Row title="Sidebar color"><SidebarColor custom={false}/></Row>
+        <Row title={window.VellumI18n.t("Use the bot's color for my messages")}><Soon/></Row>
+        <Row title={window.VellumI18n.t("Sidebar color")}><SidebarColor custom={false}/></Row>
       </Group>
-      <Group title="Chat">
-        <Row title="Tool calls" sub="Show each tool a bot runs in the chat. Errors always show."><Soon/></Row>
-        <Row title="Chat width"><Soon/></Row>
+      <Group title={window.VellumI18n.t("Chat")}>
+        <Row title={window.VellumI18n.t("Tool calls")} sub="Show each tool a bot runs in the chat. Errors always show."><Soon/></Row>
+        <Row title={window.VellumI18n.t("Chat width")}><Soon/></Row>
       </Group>
     </div>;
   }
   function PrivacyPage() {
     return <div className="ss-page">
-      <Head title="Privacy" sub="Vellum on this device"/>
-      <Group title="Privacy">
-        <Row icon={<span className="ss-row-ic"><Ic n="lock" s={15}/></span>} title="Off the grid" sub="Vellum sends nothing about you or how you use it: no usage data, no daily check-in. Only the AI providers and apps you set up see what your bots send them."><span className="ss-v">Always</span></Row>
+      <Head title={window.VellumI18n.t("Privacy")} sub="Vellum on this device"/>
+      <Group title={window.VellumI18n.t("Privacy")}>
+        <Row icon={<span className="ss-row-ic"><Ic n="lock" s={15}/></span>} title={window.VellumI18n.t("Off the grid")} sub="Vellum sends nothing about you or how you use it: no usage data, no daily check-in. Only the AI providers and apps you set up see what your bots send them."><span className="ss-v"><T>Always</T></span></Row>
       </Group>
     </div>;
   }
@@ -889,10 +889,10 @@
     const q = query.trim().toLowerCase();
     const hits = INDEX.filter(([page, title, section]) => [title, section, labelOf(page)].some(w => w && w.toLowerCase().includes(q)));
     return <div className="ss-page">
-      <div className="ss-h"><h1>Settings</h1><p>Results for “{query}”</p></div>
+      <div className="ss-h"><h1><T>Settings</T></h1><p><T>Results for “</T>{query}”</p></div>
       {hits.length ? <div className="ss-group-card">{hits.map(([page, title, section, adv]) => <Row key={page + title} title={title}
         sub={labelOf(page) + (section ? ' › ' + section : '') + ((adv || advancedPage(page)) && !advanced ? ' · Advanced' : '')} onClick={() => go(page, adv)}><Chevron/></Row>)}</div>
-        : <p className="settings-search-empty" role="status">Nothing matches “{query}”</p>}
+        : <p className="settings-search-empty" role="status"><T>Nothing matches “</T>{query}”</p>}
     </div>;
   }
 
@@ -919,19 +919,19 @@
       : <Overview {...props} onConnectApps={onConnectApps}/>;
     // A click on the dimmed app around the window closes Settings, as in OpenMausBot.
     return <><div className="ss-scrim" aria-hidden="true" onMouseDown={e => { if (e.button === 0 && !document.querySelector('.ss-dialog')) onClose?.(); }}/>
-    <section className="settings-page mb-settings" aria-label="Settings" data-ui-reference="settings">
+    <section className="settings-page mb-settings" aria-label={window.VellumI18n.t("Settings")} data-ui-reference="settings">
       <div className="set-nav">
-        <label className="settings-search ss-search"><Ic n="search" s={15}/><input type="search" aria-label="Search settings" placeholder="Search settings" value={query} onChange={e => setQuery(e.target.value)}/><kbd>/</kbd></label>
-        <nav aria-label="Settings sections">{PAGES.map(g => <div className="ss-group" key={g.page}>
+        <label className="settings-search ss-search"><Ic n="search" s={15}/><input type="search" aria-label={window.VellumI18n.t("Search settings")} placeholder={window.VellumI18n.t("Search settings")} value={query} onChange={e => setQuery(e.target.value)}/><kbd>/</kbd></label>
+        <nav aria-label={window.VellumI18n.t("Settings sections")}>{PAGES.map(g => <div className="ss-group" key={g.page}>
           <button type="button" className={'ss-owner' + (page === g.page && !searching ? ' on' : '')} aria-current={page === g.page && !searching ? 'page' : undefined} onClick={() => go(g.page)}>
             <span className="ss-owner-ic"><Ic n={g.icon} s={15}/></span><span><b>{g.owner}</b><small>{subFor(g)}</small></span></button>
           {g.items.filter(([, , , adv]) => advanced || !adv).map(([key, label, icon]) => <button type="button" key={key} className={'set-item ss-item' + (page === key && !searching ? ' on' : '')} aria-current={page === key && !searching ? 'page' : undefined} onClick={() => go(key)}>
             <span className="sb-ic"><Ic n={icon} s={16}/></span>{label}</button>)}
         </div>)}</nav>
-        <div className="ss-adv-row" title="More tools in the sidebar and every setting here."><span>Advanced mode</span><Switch on={advanced} onChange={setAdvanced} label="Advanced mode"/></div>
+        <div className="ss-adv-row" title={window.VellumI18n.t("More tools in the sidebar and every setting here.")}><span><T>Advanced mode</T></span><Switch on={advanced} onChange={setAdvanced} label={window.VellumI18n.t("Advanced mode")}/></div>
       </div>
       <div className="set-body">
-        <button type="button" className="settings-back ss-close" aria-label="Close settings" title="Close  Esc" onClick={onClose}><Ic n="x" s={16}/></button>
+        <button type="button" className="settings-back ss-close" aria-label={window.VellumI18n.t("Close settings")} title={window.VellumI18n.t("Close  Esc")} onClick={onClose}><Ic n="x" s={16}/></button>
         <div className="settings-content" key={page + (searching ? ':q' : '')}>{body}</div>
       </div>
     </section></>;

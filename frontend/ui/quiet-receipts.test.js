@@ -42,7 +42,7 @@ describe('quiet workspace transitions', () => {
     const appearance = source.split("{tab === 'Appearance' && (")[1].split("{tab === '")[0];
     expect(appearance).not.toContain('Workspace layout controls');
     expect(appearance).not.toContain('Adaptive UI');
-    expect(appearance).toContain('Live &amp; animated');
+    expect(appearance).toContain('Live & animated');
     expect(appearance).toContain('Static scenes');
   });
 

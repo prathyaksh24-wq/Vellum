@@ -117,9 +117,9 @@
     const enter=action=>event=>{if(event.key==='Enter' && !event.nativeEvent?.isComposing){event.preventDefault();void action();}};
     return <div className="speech-dictionary">
       <div className="speech-inline">
-        <input className="speech-input" aria-label={'Add to '+label} placeholder="Add words, separated by commas" value={draft} maxLength={5100} disabled={disabled}
+        <input className="speech-input" aria-label={'Add to '+label} placeholder={window.VellumI18n.t("Add words, separated by commas")} value={draft} maxLength={5100} disabled={disabled}
           onChange={event=>{setDraft(event.target.value);setError('');}} onKeyDown={enter(addTerms)}/>
-        <Button disabled={disabled || !draft.trim() || entries.length>=MAX_TERMS} onClick={()=>void addTerms()}><Icon name="plus"/>Add</Button>
+        <Button disabled={disabled || !draft.trim() || entries.length>=MAX_TERMS} onClick={()=>void addTerms()}><Icon name="plus"/><T>Add</T></Button>
       </div>
       {error && <p className="speech-error" role="alert">{error}</p>}
       {entries.length>0 && <ul className="speech-chips" aria-label={label+' entries'}>{entries.map(entry=><li className="speech-chip" key={entry.term}>
@@ -128,12 +128,12 @@
           <IconButton icon="x" label={'Remove alias '+item} disabled={disabled} onClick={()=>void update(entry.term,list=>list.filter(other=>other!==item))}/></span>)}
         {alias?.term===entry.term
           ? <span className="speech-alias-edit">
-              <input className="speech-input" autoFocus aria-label={'Alias for '+entry.term} placeholder="Common misspelling" maxLength={MAX_CHARS} value={alias.value}
+              <input className="speech-input" autoFocus aria-label={'Alias for '+entry.term} placeholder={window.VellumI18n.t("Common misspelling")} maxLength={MAX_CHARS} value={alias.value}
                 onChange={event=>{setAlias({term:entry.term,value:event.target.value});setError('');}}
                 onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();setAlias(null);setError('');}else enter(addAlias)(event);}}/>
-              <button type="button" className="speech-link" disabled={disabled || !alias.value.trim()} onClick={()=>void addAlias()}>Add alias</button>
+              <button type="button" className="speech-link" disabled={disabled || !alias.value.trim()} onClick={()=>void addAlias()}><T>Add alias</T></button>
             </span>
-          : entry.aliases.length<MAX_ALIASES && <button type="button" className="speech-link" aria-label={'Add an alias for '+entry.term} title="Add a common misspelling" disabled={disabled}
+          : entry.aliases.length<MAX_ALIASES && <button type="button" className="speech-link" aria-label={'Add an alias for '+entry.term} title={window.VellumI18n.t("Add a common misspelling")} disabled={disabled}
               onClick={()=>{setAlias({term:entry.term,value:''});setError('');}}>+ Alias</button>}
         <IconButton icon="x" label={'Remove '+entry.term} disabled={disabled} onClick={()=>void onCommit(entries.filter(item=>item.term!==entry.term))}/>
       </li>)}</ul>}
@@ -161,8 +161,8 @@
       ? <button type="button" className="dictation-shortcut" aria-label={'Change '+title.toLowerCase()} disabled={disabled} onClick={()=>setDraft(value || '')}><span>{value || 'Off'}</span><Icon name="edit"/></button>
       : <div className="speech-inline speech-wrap">
           <input className="speech-input speech-chord" data-shortcut-capture="true" autoFocus readOnly value={draft || 'Press shortcut'} aria-label={title+' keys'} onKeyDown={capture}/>
-          <Button disabled={disabled} onClick={async()=>{if(await onCommit(draft))close();}}>Save</Button>
-          <Button onClick={close}>Cancel</Button>
+          <Button disabled={disabled} onClick={async()=>{if(await onCommit(draft))close();}}><T>Save</T></Button>
+          <Button onClick={close}><T>Cancel</T></Button>
         </div>}>
       {error && <p className="speech-error" role="alert">{error}</p>}
     </Row>;
@@ -205,12 +205,12 @@
     const finish=()=>run('speech.sign_in.finish',{state:flow.state,code:code.trim()},{where,title:'Finish signing in to OpenRouter?',failure:'That sign-in code did not work.',
       then:receipt=>{const outcome=signInOutcome(receipt);settle(outcome==='pending'?'signed-in':outcome);}});
     return <div className="speech-signin">
-      {!flow?<Button disabled={disabled || starting} onClick={()=>void start()}>Sign in with OpenRouter</Button>:<>
-        <p className="speech-note" role="status">Finish signing in in your browser. <a href={flow.url} target="_blank" rel="noopener noreferrer">Open the sign-in page again</a></p>
+      {!flow?<Button disabled={disabled || starting} onClick={()=>void start()}><T>Sign in with OpenRouter</T></Button>:<>
+        <p className="speech-note" role="status"><T>Finish signing in in your browser.</T> <a href={flow.url} target="_blank" rel="noopener noreferrer"><T>Open the sign-in page again</T></a></p>
         <form className="speech-inline" onSubmit={event=>{event.preventDefault();if(code.trim())void finish();}}>
-          <input className="speech-input" aria-label="OpenRouter sign-in code" placeholder="Or paste the code OpenRouter shows" autoComplete="off" spellCheck={false} maxLength={4096} value={code} onChange={event=>setCode(event.target.value)}/>
-          <Button type="submit" disabled={disabled || !code.trim()}>Finish sign-in</Button>
-          <Button onClick={()=>{setFlow(null);setCode('');}}>Cancel</Button>
+          <input className="speech-input" aria-label={window.VellumI18n.t("OpenRouter sign-in code")} placeholder={window.VellumI18n.t("Or paste the code OpenRouter shows")} autoComplete="off" spellCheck={false} maxLength={4096} value={code} onChange={event=>setCode(event.target.value)}/>
+          <Button type="submit" disabled={disabled || !code.trim()}><T>Finish sign-in</T></Button>
+          <Button onClick={()=>{setFlow(null);setCode('');}}><T>Cancel</T></Button>
         </form>
       </>}
       {error && <p className="speech-error" role="alert">{error}</p>}
@@ -237,8 +237,8 @@
         <form className="speech-inline" autoComplete="off" onSubmit={submit}>
           <input className="speech-input" type="password" aria-label={name+' API key'} placeholder={saved?'Enter a new API key':'Enter API key'} autoComplete="new-password" spellCheck={false} maxLength={4096}
             value={secret} disabled={disabled} onChange={event=>setSecret(event.target.value)}/>
-          <Button type="submit" disabled={disabled || !secret.trim()}>Save key</Button>
-          {saved && <Button kind="danger" disabled={disabled} onClick={()=>{setSecret('');void configure({provider:provider.id,clear:true},'Remove the '+name+' API key?');}}>Remove key</Button>}
+          <Button type="submit" disabled={disabled || !secret.trim()}><T>Save key</T></Button>
+          {saved && <Button kind="danger" disabled={disabled} onClick={()=>{setSecret('');void configure({provider:provider.id,clear:true},'Remove the '+name+' API key?');}}><T>Remove key</T></Button>}
         </form>
       </div>}
     </Row>;
@@ -260,8 +260,8 @@
       <audio ref={audio} src={src} preload="metadata" onPlay={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onEnded={()=>setPlaying(false)}
         onTimeUpdate={()=>setPosition(audio.current?.currentTime || 0)} onError={()=>setFailed(true)}/>
       <IconButton icon={playing?'pause':'play'} label={playing?'Pause recording':'Play recording'} onClick={()=>void toggle()}/>
-      {failed?<span className="speech-error speech-grow" role="alert">Could not play this recording. Try recording again.</span>
-        :<input className="speech-seek speech-grow" type="range" aria-label="Recording playback position" min={0} max={duration} step={0.01} value={shown}
+      {failed?<span className="speech-error speech-grow" role="alert"><T>Could not play this recording. Try recording again.</T></span>
+        :<input className="speech-seek speech-grow" type="range" aria-label={window.VellumI18n.t("Recording playback position")} min={0} max={duration} step={0.01} value={shown}
           onChange={event=>{const next=Number(event.target.value);audio.current.currentTime=next;setPosition(next);}}/>}
       <span className="speech-note speech-recording">{clock(shown)} / {clock(duration)}</span>
     </>;
@@ -326,17 +326,17 @@
       }
     };
     const capturing=phase==='recording' || phase==='starting';
-    return <Row title="Test microphone" note="Record ten seconds and play it back. The audio stays on this device."
-      control={capturing?<Button aria-label="Stop recording" disabled={phase!=='recording'} onClick={stop}><Icon name="stop"/>Stop</Button>
+    return <Row title={window.VellumI18n.t("Test microphone")} note={window.VellumI18n.t("Record ten seconds and play it back. The audio stays on this device.")}
+      control={capturing?<Button aria-label={window.VellumI18n.t("Stop recording")} disabled={phase!=='recording'} onClick={stop}><Icon name="stop"/><T>Stop</T></Button>
         :<Button onClick={()=>void start()}><Icon name={phase==='ready'?'again':'mic'}/>{phase==='ready'?'Record again':'Record'}</Button>}>
       {(phase!=='idle' || error) && <div className="speech-mic-test">
-        {phase==='starting' && <span className="speech-note speech-grow" role="status">Opening microphone…</span>}
+        {phase==='starting' && <span className="speech-note speech-grow" role="status"><T>Opening microphone…</T></span>}
         {phase==='recording' && <>
           <span className="speech-rec-dot" aria-hidden="true"/>
-          <span className="speech-levels speech-grow" role="meter" aria-label="Microphone input level" aria-valuemin={0} aria-valuemax={1} aria-valuenow={Math.round((levels[levels.length-1] || 0)*100)/100}>
+          <span className="speech-levels speech-grow" role="meter" aria-label={window.VellumI18n.t("Microphone input level")} aria-valuemin={0} aria-valuemax={1} aria-valuenow={Math.round((levels[levels.length-1] || 0)*100)/100}>
             {Array.from({length:16},(_,i)=><i key={i} style={{height:Math.max(3,(levels[levels.length-16+i] || 0)*22)+'px'}}/>)}
           </span>
-          <span className="speech-note speech-recording" aria-label="Recording time">{clock(elapsed)} / {clock(MIC_SECONDS)}</span>
+          <span className="speech-note speech-recording" aria-label={window.VellumI18n.t("Recording time")}>{clock(elapsed)} / {clock(MIC_SECONDS)}</span>
         </>}
         {phase==='ready' && clip && <MicPlayback key={clip.url} src={clip.url} duration={clip.duration}/>}
         {error && <span className="speech-error speech-grow" role="alert">{error}</span>}
@@ -367,21 +367,21 @@
     const move=(index,step)=>{const next=order.slice();[next[index],next[index+step]]=[next[index+step],next[index]];void commit(next);};
     const forget=async entry=>{if(await commit(order.filter(item=>api.micKey(item)!==api.micKey(entry))))setForgotten(list=>[...list,entry.device_id]);};
     return <>
-      <Row title="Microphone priority" note="Dictation uses the first connected microphone in this list."
-        control={<Button aria-label="Refresh microphones" onClick={()=>{setForgotten([]);void load();}}>Refresh</Button>}>
-        <ol className="speech-list" aria-label="Microphones, preferred first">{order.map((entry,index)=>{
+      <Row title={window.VellumI18n.t("Microphone priority")} note={window.VellumI18n.t("Dictation uses the first connected microphone in this list.")}
+        control={<Button aria-label={window.VellumI18n.t("Refresh microphones")} onClick={()=>{setForgotten([]);void load();}}><T>Refresh</T></Button>}>
+        <ol className="speech-list" aria-label={window.VellumI18n.t("Microphones, preferred first")}>{order.map((entry,index)=>{
           const isDefault=entry.kind==='default',device=devices.find(item=>item.deviceId===entry.device_id);
           const name=isDefault?'System default':entry.label || device?.label || 'Saved microphone';
           const active=isDefault?!inUse:inUse===entry.device_id;
           return <li className="speech-mic" key={api.micKey(entry)}>
             <span className="speech-mic-rank">{index+1}</span><span className="speech-mic-name">{name}</span>
-            {active?<span className="speech-badge">In use</span>:!isDefault && known && !device && <span className="speech-note">Not connected</span>}
+            {active?<span className="speech-badge"><T>In use</T></span>:!isDefault && known && !device && <span className="speech-note"><T>Not connected</T></span>}
             <IconButton icon="up" label={'Move '+name+' up'} disabled={disabled || index===0} onClick={()=>move(index,-1)}/>
             <IconButton icon="down" label={'Move '+name+' down'} disabled={disabled || index===order.length-1} onClick={()=>move(index,1)}/>
             {isDefault?<span className="speech-icon"/>:<IconButton icon="x" label={'Remove '+name} disabled={disabled} onClick={()=>void forget(entry)}/>}
           </li>;
         })}</ol>
-        {!devices.some(device=>device.label) && <p className="speech-note">Test your microphone once to see the names of connected microphones.</p>}
+        {!devices.some(device=>device.label) && <p className="speech-note"><T>Test your microphone once to see the names of connected microphones.</T></p>}
         {error && <p className="speech-error" role="alert">{error}</p>}
       </Row>
       <MicTest deviceId={inUse} onAccess={load}/>
@@ -412,7 +412,7 @@
     return <div className="speech-test">
       <p className={take.error?'speech-error':take.text?'speech-test-text':'speech-note'} role={take.error?'alert':'status'}>{take.error || take.text || (listening?'Listening…':take.state==='processing'?'Finishing…':'No speech heard.')}</p>
       <div className="speech-actions">
-        {listening && <Button kind="primary" onClick={test.stop}>Stop</Button>}
+        {listening && <Button kind="primary" onClick={test.stop}><T>Stop</T></Button>}
         <IconButton icon="x" label={listening?'Discard test':'Close test'} onClick={test.close}/>
       </div>
     </div>;
@@ -452,21 +452,21 @@
     }).sort((a,b)=>(score(a)-score(b)) || rank(a)-rank(b));
     const locked=disabled || downloading;
     const activeShown=shown.some(model=>model.active && model.state==='installed');
-    const testButton=onTest?<Button disabled={status.state!=='ready'} onClick={()=>onTest()}>Test model</Button>:null;
+    const testButton=onTest?<Button disabled={status.state!=='ready'} onClick={()=>onTest()}><T>Test model</T></Button>:null;
     return <div className="speech-browser">
       {!speechModels && <div className="speech-row-main">
-        <p className="speech-note">Grades and speeds come from benchmarks on a reference {hardware}. Results on your computer may differ.</p>
+        <p className="speech-note"><T>Grades and speeds come from benchmarks on a reference</T> {hardware}. Results on your computer may differ.</p>
         {!activeShown && testButton}
       </div>}
       {testView}
       <div className="speech-toolbar">
-        <input className="speech-input" type="search" aria-label={speechModels?'Search read-aloud models':'Search models'} placeholder="Search models" value={search} onChange={event=>setSearch(event.target.value)}/>
+        <input className="speech-input" type="search" aria-label={speechModels?'Search read-aloud models':'Search models'} placeholder={window.VellumI18n.t("Search models")} value={search} onChange={event=>setSearch(event.target.value)}/>
         <Pick label={speechModels?'Filter read-aloud models by language':'Filter models by language'} value={language} onPick={setFilter} options={[['','All languages'],...available.map(code=>[code,languageName(code)])]}/>
         <Pick label={speechModels?'Sort read-aloud models':'Sort models'} value={sort} onPick={setSort} options={speechModels?SORTS.slice(0,2):SORTS} width={180}/>
-        <label className="speech-check"><input type="checkbox" checked={installedOnly} onChange={event=>setInstalledOnly(event.target.checked)}/>Downloaded only</label>
+        <label className="speech-check"><input type="checkbox" checked={installedOnly} onChange={event=>setInstalledOnly(event.target.checked)}/><T>Downloaded only</T></label>
       </div>
       <div className="speech-list speech-models" role="region" aria-label={speechModels?'Read-aloud models':'Transcription models'} tabIndex={0}>
-        {!shown.length && <p className="speech-note speech-empty">No models match these filters.</p>}
+        {!shown.length && <p className="speech-note speech-empty"><T>No models match these filters.</T></p>}
         {shown.map(model=>{
           const langs=model.languages || [],role=ROLES[roleOf(model)],seconds=speed(model);
           const code=language || (accuracy(model,scored)?scored:langs.find(item=>accuracy(model,item)));
@@ -478,14 +478,14 @@
               <div className="speech-model-text">
                 <div className="speech-model-head"><strong>{model.name}</strong>
                   {role && <span className="speech-badge accent" title={role[1]}>{role[0]}</span>}
-                  {model.supports_streaming && <span className="speech-badge" title="Transcribes while you record.">Streaming</span>}
-                  {model.supports_translation && <span className="speech-badge" title="Can translate speech into English.">Translate</span>}
+                  {model.supports_streaming && <span className="speech-badge" title={window.VellumI18n.t("Transcribes while you record.")}><T>Streaming</T></span>}
+                  {model.supports_translation && <span className="speech-badge" title={window.VellumI18n.t("Can translate speech into English.")}><T>Translate</T></span>}
                 </div>
                 {model.description && <p className="speech-note">{model.description}</p>}
-                {model.linked_from && <p className="speech-note speech-path">Using your file at {model.linked_from}</p>}
+                {model.linked_from && <p className="speech-note speech-path"><T>Using your file at</T> {model.linked_from}</p>}
                 <div className="speech-facts">
-                  {grade?<span>{languageName(code)}: <b>{grade.grade}</b> ({round(grade.error_percent)}% error)</span>:code && model.benchmark && <span>{languageName(code)}: not benchmarked</span>}
-                  {seconds!=null && <span><b>{round(seconds)} s</b> per 30 s on reference {hardware}</span>}
+                  {grade?<span>{languageName(code)}: <b>{grade.grade}</b> ({round(grade.error_percent)}<T>% error)</T></span>:code && model.benchmark && <span>{languageName(code)}: not benchmarked</span>}
+                  {seconds!=null && <span><b>{round(seconds)} <T>s</T></b> <T>per 30 s on reference</T> {hardware}</span>}
                   <span>{langs.length===1?languageName(langs[0]):langs.length+' languages'}</span>
                   {model.size>0 && <span>{size(model.size)}</span>}
                   {model.license && <span>{model.license}</span>}
@@ -494,24 +494,24 @@
                 {failure && <p className="speech-error" role="alert">{failure}</p>}
               </div>
               <div className="speech-actions">
-                {busyState(model.state)?<Button disabled={disabled} onClick={()=>void actions.cancel(model.id,'models')}>Cancel</Button>
-                  :model.state==='downloadable'?<Button disabled={locked} onClick={()=>void actions.download(model.id,false,'models')}>Download</Button>
-                  :model.active?<>{testButton}<Button disabled>Selected</Button></>
-                  :<Button disabled={locked} onClick={()=>void actions.select(model.id,'models')}>Use model</Button>}
+                {busyState(model.state)?<Button disabled={disabled} onClick={()=>void actions.cancel(model.id,'models')}><T>Cancel</T></Button>
+                  :model.state==='downloadable'?<Button disabled={locked} onClick={()=>void actions.download(model.id,false,'models')}><T>Download</T></Button>
+                  :model.active?<>{testButton}<Button disabled><T>Selected</T></Button></>
+                  :<Button disabled={locked} onClick={()=>void actions.select(model.id,'models')}><T>Use model</T></Button>}
                 {model.state==='installed' && !model.legacy && <Button kind="quiet" aria-label={(model.linked_from?'Stop using ':'Delete ')+model.name} disabled={locked} onClick={()=>setRemoving(model.id)}>{model.linked_from?'Stop using':'Delete'}</Button>}
               </div>
             </div>
             {removing===model.id && <div className="speech-confirm" role="alertdialog" aria-label={question}>
               <strong>{question}</strong>
-              <div className="speech-actions"><Button onClick={()=>setRemoving('')}>Keep</Button>
+              <div className="speech-actions"><Button onClick={()=>setRemoving('')}><T>Keep</T></Button>
                 <Button kind="danger" disabled={disabled} onClick={async()=>{await actions.remove(model.id);setRemoving('');}}>{model.linked_from?'Stop using file':'Delete model'}</Button></div>
             </div>}
           </article>;
         })}
       </div>
       {status.supported!==false && <form className="speech-inline" onSubmit={async event=>{event.preventDefault();const target=path.trim().replace(/^"(.*)"$/,'$1');if(target && await actions.link(target))setPath('');}}>
-        <input className="speech-input" aria-label={speechModels?'Path to an existing read-aloud model':'Path to an existing model'} placeholder="Already have a model? Paste its file or folder path" spellCheck={false} maxLength={4096} value={path} onChange={event=>setPath(event.target.value)}/>
-        <Button type="submit" disabled={locked || !path.trim()}>Use existing</Button>
+        <input className="speech-input" aria-label={speechModels?'Path to an existing read-aloud model':'Path to an existing model'} placeholder={window.VellumI18n.t("Already have a model? Paste its file or folder path")} spellCheck={false} maxLength={4096} value={path} onChange={event=>setPath(event.target.value)}/>
+        <Button type="submit" disabled={locked || !path.trim()}><T>Use existing</T></Button>
       </form>}
     </div>;
   }
@@ -525,18 +525,18 @@
     const options=withCurrent([{value:'',label:'Same as chat'},...(catalog.data?.models || []).filter(model=>model.id).map(model=>({value:model.id,label:model.name || model.id,sub:model.local?'On this computer':'Cloud'}))],settings.cleanup_model);
     const saveCue=()=>{const next=clean(cue);if(next!==(settings.correction_cue || ''))void save({correction_cue:next},'cleanup');};
     return <>
-      <Row title="Instructions" note={custom?'Your own instructions for cleaning up transcripts.':'Fixes punctuation, numbers, lists and spoken corrections.'}
-        control={<Pick label="Cleanup instructions" value={custom?'custom':'default'} disabled={disabled} width={160} options={[['default','Built-in'],['custom','Custom']]}
+      <Row title={window.VellumI18n.t("Instructions")} note={custom?'Your own instructions for cleaning up transcripts.':'Fixes punctuation, numbers, lists and spoken corrections.'}
+        control={<Pick label={window.VellumI18n.t("Cleanup instructions")} value={custom?'custom':'default'} disabled={disabled} width={160} options={[['default','Built-in'],['custom','Custom']]}
           onPick={mode=>void save(mode==='custom' && !settings.cleanup_instructions?.trim()?{cleanup_mode:mode,cleanup_instructions:fallback || ''}:{cleanup_mode:mode},'cleanup')}/>}>
         {custom && <div className="speech-stack">
-          <textarea className="speech-input" rows={8} aria-label="Custom cleanup instructions" maxLength={10000} value={text} onChange={event=>setText(event.target.value)}/>
-          <div className="speech-actions"><Button disabled={disabled || !text.trim() || text===settings.cleanup_instructions} onClick={()=>void save({cleanup_instructions:text},'cleanup')}>Save instructions</Button></div>
+          <textarea className="speech-input" rows={8} aria-label={window.VellumI18n.t("Custom cleanup instructions")} maxLength={10000} value={text} onChange={event=>setText(event.target.value)}/>
+          <div className="speech-actions"><Button disabled={disabled || !text.trim() || text===settings.cleanup_instructions} onClick={()=>void save({cleanup_instructions:text},'cleanup')}><T>Save instructions</T></Button></div>
         </div>}
       </Row>
-      <Row title="Cleanup model" note={catalog.failed?'Cleanup models could not be loaded.':'Choose the model that cleans up transcripts, such as a faster or cheaper one.'}
-        control={<>{catalog.failed && <Button onClick={catalog.retry}>Retry</Button>}<Pick label="Cleanup model" value={settings.cleanup_model || ''} options={options} disabled={disabled} width={280} onPick={cleanup_model=>void save({cleanup_model},'cleanup')}/></>}/>
-      <Row title="Correction cue" note="The phrase you say to fix a mistake, such as “scratch that”."
-        control={<input className="speech-input speech-cue" aria-label="Correction cue" placeholder="sorry" maxLength={50} value={cue} disabled={disabled}
+      <Row title={window.VellumI18n.t("Cleanup model")} note={catalog.failed?'Cleanup models could not be loaded.':'Choose the model that cleans up transcripts, such as a faster or cheaper one.'}
+        control={<>{catalog.failed && <Button onClick={catalog.retry}><T>Retry</T></Button>}<Pick label={window.VellumI18n.t("Cleanup model")} value={settings.cleanup_model || ''} options={options} disabled={disabled} width={280} onPick={cleanup_model=>void save({cleanup_model},'cleanup')}/></>}/>
+      <Row title={window.VellumI18n.t("Correction cue")} note={window.VellumI18n.t("The phrase you say to fix a mistake, such as “scratch that”.")}
+        control={<input className="speech-input speech-cue" aria-label={window.VellumI18n.t("Correction cue")} placeholder={window.VellumI18n.t("sorry")} maxLength={50} value={cue} disabled={disabled}
           onChange={event=>setCue(event.target.value)} onBlur={saveCue} onKeyDown={event=>{if(event.key==='Enter')saveCue();}}/>}/>
     </>;
   }
@@ -565,7 +565,7 @@
         onPointerEnter={()=>void api.warm()} onFocus={()=>void api.warm()} onClick={()=>void api.toggle(key,text)}>
         <Icon name={state==='playing'?'pause':state==='paused'?'play':'volume'}/>
       </button>
-      {(state==='playing' || state==='paused') && <button type="button" className="act-btn" title="Stop reading" aria-label="Stop reading" onClick={api.stop}><Icon name="stop"/></button>}
+      {(state==='playing' || state==='paused') && <button type="button" className="act-btn" title={window.VellumI18n.t("Stop reading")} aria-label={window.VellumI18n.t("Stop reading")} onClick={api.stop}><Icon name="stop"/></button>}
       {state==='error' && <span className="read-aloud-error" role="alert">{now.error}</span>}
     </>;
   }
@@ -574,7 +574,7 @@
     const [draft,setDraft]=useState(value);
     useEffect(()=>setDraft(value),[value]);
     const commit=()=>{const next=draft.trim();if(next!==value)onCommit(next);};
-    return <input className="speech-input speech-cue" aria-label="Read-aloud voice" placeholder="Default voice" maxLength={300} value={draft} disabled={disabled}
+    return <input className="speech-input speech-cue" aria-label={window.VellumI18n.t("Read-aloud voice")} placeholder={window.VellumI18n.t("Default voice")} maxLength={300} value={draft} disabled={disabled}
       onChange={event=>setDraft(event.target.value)} onBlur={commit} onKeyDown={event=>{if(event.key==='Enter')commit();}}/>;
   }
 
@@ -657,31 +657,31 @@
       :system?'Read completed replies with the play button beside Copy, using voices installed on this computer.'
       :local?'Read completed replies with the play button beside Copy. The text stays on this computer.'
       :'Read completed replies with the play button beside Copy. Hosted providers receive the reply text; a local model runs on this computer.';
-    return <Group title="Read aloud">
-      <Row title="Speech provider" note={note}
-        control={<Pick label="Read-aloud provider" value={provider} disabled={disabled || !status} onPick={choose} width={240} options={options}/>}>
-        {problem && <div className="speech-inline speech-wrap"><p className="speech-error" role="alert">{problem}</p>{!(cloud && blocked) && <Button onClick={()=>setAttempt(n=>n+1)}>Retry</Button>}</div>}
+    return <Group title={window.VellumI18n.t("Read aloud")}>
+      <Row title={window.VellumI18n.t("Speech provider")} note={note}
+        control={<Pick label={window.VellumI18n.t("Read-aloud provider")} value={provider} disabled={disabled || !status} onPick={choose} width={240} options={options}/>}>
+        {problem && <div className="speech-inline speech-wrap"><p className="speech-error" role="alert">{problem}</p>{!(cloud && blocked) && <Button onClick={()=>setAttempt(n=>n+1)}><T>Retry</T></Button>}</div>}
         {notice('reader')}
       </Row>
       {cloud && status && !blocked && <CloudKey key={cloud.id} provider={cloud} saved={hasKey} disabled={disabled} run={run} where="reader" purpose="read aloud with"
         refresh={()=>{speech().changed?.();return refresh();}}/>}
-      {local && (models.length>0?<Row title="Models" note="Downloaded once to this computer, which reads replies without the text leaving it.">
+      {local && (models.length>0?<Row title={window.VellumI18n.t("Models")} note={window.VellumI18n.t("Downloaded once to this computer, which reads replies without the text leaving it.")}>
         <ModelBrowser speechModels models={models} policy={{}} status={{download_error:catalog.download_error}} intent="auto" disabled={disabled} downloading={downloading} actions={actions}/>
-      </Row>:!catalog && <Row title="Models" note="Loading models…"/>)}
-      {cloud && provider!=='xai' && list.length>0 && <Row title="Model" note={'The '+cloud.name+' model that reads replies aloud.'}
-        control={<Pick label="Read-aloud model" value={modelId} disabled={disabled} width={300} onPick={id=>void pickModel(id)}
+      </Row>:!catalog && <Row title={window.VellumI18n.t("Models")} note={window.VellumI18n.t("Loading models…")}/>)}
+      {cloud && provider!=='xai' && list.length>0 && <Row title={window.VellumI18n.t("Model")} note={'The '+cloud.name+' model that reads replies aloud.'}
+        control={<Pick label={window.VellumI18n.t("Read-aloud model")} value={modelId} disabled={disabled} width={300} onPick={id=>void pickModel(id)}
           options={withCurrent(list.map(item=>({value:item.id,label:item.name || item.id})),modelId)}/>}/>}
-      {(system || model) && <Row title="Voice" note="An empty value uses the provider’s default voice."
-        control={choices.length || !cloud?<Pick label="Read-aloud voice" value={settings.read_aloud_voice} disabled={disabled} width={280} onPick={read_aloud_voice=>void change({read_aloud_voice})}
+      {(system || model) && <Row title={window.VellumI18n.t("Voice")} note={window.VellumI18n.t("An empty value uses the provider’s default voice.")}
+        control={choices.length || !cloud?<Pick label={window.VellumI18n.t("Read-aloud voice")} value={settings.read_aloud_voice} disabled={disabled} width={280} onPick={read_aloud_voice=>void change({read_aloud_voice})}
           options={withCurrent([{value:'',label:'Default'},...choices],settings.read_aloud_voice)}/>
           :<VoiceId value={settings.read_aloud_voice} disabled={disabled} onCommit={read_aloud_voice=>void change({read_aloud_voice})}/>}/>}
       {provider!=='off' && <>
-        <Row title="Speed" note="Playback speed."
-          control={<Pick label="Read-aloud speed" value={String(settings.read_aloud_speed)} disabled={disabled} width={140} options={speeds.map(s=>[String(s),s+'×'])}
+        <Row title={window.VellumI18n.t("Speed")} note={window.VellumI18n.t("Playback speed.")}
+          control={<Pick label={window.VellumI18n.t("Read-aloud speed")} value={String(settings.read_aloud_speed)} disabled={disabled} width={140} options={speeds.map(s=>[String(s),s+'×'])}
             onPick={s=>void change({read_aloud_speed:Number(s)})}/>}/>
-        <Row title="Skip code blocks" note="Read the prose and inline identifiers without narrating fenced code blocks."
-          control={<Toggle label="Skip code blocks when reading" on={settings.read_aloud_skip_code} disabled={disabled} onToggle={read_aloud_skip_code=>void change({read_aloud_skip_code})}/>}/>
-        <Row title="Preview" note="Play a short sample using the selected speech provider."
+        <Row title={window.VellumI18n.t("Skip code blocks")} note={window.VellumI18n.t("Read the prose and inline identifiers without narrating fenced code blocks.")}
+          control={<Toggle label={window.VellumI18n.t("Skip code blocks when reading")} on={settings.read_aloud_skip_code} disabled={disabled} onToggle={read_aloud_skip_code=>void change({read_aloud_skip_code})}/>}/>
+        <Row title={window.VellumI18n.t("Preview")} note={window.VellumI18n.t("Play a short sample using the selected speech provider.")}
           control={<Button disabled={!previewing && (disabled || !ready)} onPointerEnter={()=>void api.warm()}
             onClick={()=>previewing?api.stop():void api.start(PREVIEW,'This is Vellum. Your reply is ready to read aloud.',settings)}>{previewing?'Stop preview':'Play preview'}</Button>}>
           {now.id===PREVIEW && now.error && <p className="speech-error" role="alert">{now.error}</p>}
@@ -696,7 +696,7 @@
     const Legacy=window.VellumUI?.Dictation?.Settings,ref=useRef(null);
     useEffect(()=>{const inner=ref.current?.querySelector('.dictation-advanced');if(inner)inner.open=true;},[]);
     if(!Legacy)return null;
-    return <details className="speech-disclosure" ref={ref}><summary>Recordings and history</summary><div className="speech-history"><Legacy {...props}/></div></details>;
+    return <details className="speech-disclosure" ref={ref}><summary><T>Recordings and history</T></summary><div className="speech-history"><Legacy {...props}/></div></details>;
   }
 
   function Page({onAction,onConfirm,onCancel,onTest}) {
@@ -845,7 +845,7 @@
       {pending?.options.where===where && <div className="speech-confirm speech-notice" role="alertdialog" aria-label={pending.options.title}>
         <strong>{pending.options.title}</strong>
         {pending.options.note && <p className="speech-note">{pending.options.note}</p>}
-        <div className="speech-actions"><Button disabled={busy} onClick={()=>void decide(false)}>Cancel</Button><Button kind="primary" disabled={busy} onClick={()=>void decide(true)}>{pending.options.confirm || 'Confirm'}</Button></div>
+        <div className="speech-actions"><Button disabled={busy} onClick={()=>void decide(false)}><T>Cancel</T></Button><Button kind="primary" disabled={busy} onClick={()=>void decide(true)}>{pending.options.confirm || 'Confirm'}</Button></div>
       </div>}
     </>:null;
 
@@ -888,81 +888,81 @@
     const hardware=withCurrent([{value:'auto',label:'Auto'},{value:'cpu',label:'CPU'},...(status?.gpu_devices || []).map(gpu=>({value:'gpu:'+gpu.id,label:gpu.name || gpu.id}))],settings.acceleration,'Selected GPU (unavailable)');
     const memory={loaded:'A model is in memory. Unloading frees that memory and keeps the download.',busy:'The model is in use right now.',unloaded:'No model is in memory.'}[status?.load_state] || 'Model memory status is unavailable.';
 
-    return <section className="speech-settings" aria-label="Voice settings">
-      <h2 className="set-title">Voice</h2>
-      {loadError && <div className="speech-inline speech-notice"><p className="speech-error" role="alert">{loadError}</p><Button onClick={()=>{setLoadError('');void refresh().then(loadPrefs);}}>Retry</Button></div>}
-      <Group title="Transcription">
-        <Row title="Transcribe with" note={provider==='off'?'Dictation is turned off.':cloud?'Your recordings are sent to '+(cloud.name || cloud.label)+'.':'Your audio stays on this computer.'}
-          control={<Pick label="Transcribe with" value={provider} disabled={disabled || !status} onPick={choose} width={240}
+    return <section className="speech-settings" aria-label={window.VellumI18n.t("Voice settings")}>
+      <h2 className="set-title"><T>Voice</T></h2>
+      {loadError && <div className="speech-inline speech-notice"><p className="speech-error" role="alert">{loadError}</p><Button onClick={()=>{setLoadError('');void refresh().then(loadPrefs);}}><T>Retry</T></Button></div>}
+      <Group title={window.VellumI18n.t("Transcription")}>
+        <Row title={window.VellumI18n.t("Transcribe with")} note={provider==='off'?'Dictation is turned off.':cloud?'Your recordings are sent to '+(cloud.name || cloud.label)+'.':'Your audio stays on this computer.'}
+          control={<Pick label={window.VellumI18n.t("Transcribe with")} value={provider} disabled={disabled || !status} onPick={choose} width={240}
             options={[{value:'off',label:'Off',icon:<Icon name="micOff" size={16}/>},device,...(api.PROVIDERS || []).map(item=>({value:item.id,label:item.label,icon:<Logo id={item.id}/>}))]}/>}>
           {problem && <p className="speech-error" role="alert">{problem}</p>}
           {notice('top')}
         </Row>
         {cloud && status && <CloudKey key={cloud.id} provider={cloud} saved={!!status.cloud_keys?.[cloud.id]} disabled={disabled} run={run} refresh={()=>{api.changed?.();return refresh();}}/>}
-        {provider==='openrouter' && <Row title="Model" note={cloudCatalog.failed?'OpenRouter models could not be loaded.':'The OpenRouter model that transcribes your speech.'}
-          control={<>{cloudCatalog.failed && <Button onClick={cloudCatalog.retry}>Retry</Button>}<Pick label="OpenRouter model" value={cloudValue} options={cloudOptions} disabled={disabled || !cloudOptions.length} width={300} onPick={cloud_model=>void save({cloud_model})}/></>}/>}
-        {local && status && (status.supported===false && !status.legacy?<Row title="Model" note={status.reason || 'This computer cannot run local transcription.'}/>
-          :<Row className="speech-summary" title="Model" note={<span aria-live="polite">{summary?[summary.name,size(summary.size),summaryState].filter(Boolean).join(' · '):'Choose a model under Advanced.'}</span>}
-            control={summary?.id && (summary.state==='downloadable'?<Button disabled={disabled || downloading} onClick={()=>void actions.download(summary.id,true,'top')}>Download</Button>
-              :busyState(summary.state)?<Button disabled={disabled} onClick={()=>void actions.cancel(summary.id,'top')}>Cancel</Button>
-              :!summary.active && <Button disabled={disabled || downloading} onClick={()=>void actions.select(summary.id,'top')}>Use model</Button>)}>
+        {provider==='openrouter' && <Row title={window.VellumI18n.t("Model")} note={cloudCatalog.failed?'OpenRouter models could not be loaded.':'The OpenRouter model that transcribes your speech.'}
+          control={<>{cloudCatalog.failed && <Button onClick={cloudCatalog.retry}><T>Retry</T></Button>}<Pick label={window.VellumI18n.t("OpenRouter model")} value={cloudValue} options={cloudOptions} disabled={disabled || !cloudOptions.length} width={300} onPick={cloud_model=>void save({cloud_model})}/></>}/>}
+        {local && status && (status.supported===false && !status.legacy?<Row title={window.VellumI18n.t("Model")} note={status.reason || 'This computer cannot run local transcription.'}/>
+          :<Row className="speech-summary" title={window.VellumI18n.t("Model")} note={<span aria-live="polite">{summary?[summary.name,size(summary.size),summaryState].filter(Boolean).join(' · '):'Choose a model under Advanced.'}</span>}
+            control={summary?.id && (summary.state==='downloadable'?<Button disabled={disabled || downloading} onClick={()=>void actions.download(summary.id,true,'top')}><T>Download</T></Button>
+              :busyState(summary.state)?<Button disabled={disabled} onClick={()=>void actions.cancel(summary.id,'top')}><T>Cancel</T></Button>
+              :!summary.active && <Button disabled={disabled || downloading} onClick={()=>void actions.select(summary.id,'top')}><T>Use model</T></Button>)}>
             {summary && busyState(summary.state) && <Progress model={summary}/>}
             {downloadError?.message && <p className="speech-error" role="alert">{downloadError.message}</p>}
           </Row>)}
-        {provider!=='off' && <Row title="Language" note={status?languageNote:'Checking available languages…'}
-          control={status && <Pick label="Transcription language" value={intent} shown={languageShown} disabled={disabled || !languages.length} onPick={language=>void save({language})} options={languageOptions}/>}/>}
-        <Row title="Your dictionary" note="Names and terms to spell your way. Add common misspellings as aliases.">
-          <Dictionary label="your dictionary" entries={personal} disabled={disabled} onCommit={next=>save({dictionary:next.map(entry=>entry.term),
+        {provider!=='off' && <Row title={window.VellumI18n.t("Language")} note={status?languageNote:'Checking available languages…'}
+          control={status && <Pick label={window.VellumI18n.t("Transcription language")} value={intent} shown={languageShown} disabled={disabled || !languages.length} onPick={language=>void save({language})} options={languageOptions}/>}/>}
+        <Row title={window.VellumI18n.t("Your dictionary")} note={window.VellumI18n.t("Names and terms to spell your way. Add common misspellings as aliases.")}>
+          <Dictionary label={window.VellumI18n.t("your dictionary")} entries={personal} disabled={disabled} onCommit={next=>save({dictionary:next.map(entry=>entry.term),
             dictionary_aliases:Object.fromEntries(next.filter(entry=>entry.aliases.length).map(entry=>[entry.term,entry.aliases]))})}/>
         </Row>
-        <Row title="Clean up transcripts" note="Off by default. Sends each transcript and nearby draft text, never audio, to a cleanup model."
-          control={<Toggle label="Clean up transcripts" on={settings.cleanup_enabled} disabled={disabled} onToggle={next=>void setCleanup(next)}/>}/>
-        <Row title="Raw audio" note="Vellum's chat models do not accept audio attachments yet." control={<Toggle label="Raw audio" on={false} disabled onToggle={()=>{}}/>}/>
+        <Row title={window.VellumI18n.t("Clean up transcripts")} note={window.VellumI18n.t("Off by default. Sends each transcript and nearby draft text, never audio, to a cleanup model.")}
+          control={<Toggle label={window.VellumI18n.t("Clean up transcripts")} on={settings.cleanup_enabled} disabled={disabled} onToggle={next=>void setCleanup(next)}/>}/>
+        <Row title={window.VellumI18n.t("Raw audio")} note={window.VellumI18n.t("Vellum's chat models do not accept audio attachments yet.")} control={<Toggle label={window.VellumI18n.t("Raw audio")} on={false} disabled onToggle={()=>{}}/>}/>
       </Group>
 
       <details className="speech-disclosure" onToggle={event=>{if(event.target===event.currentTarget)setAdvanced(event.currentTarget.open);}}>
-        <summary>Advanced</summary>
+        <summary><T>Advanced</T></summary>
         {advanced && <div className="speech-advanced">
-          <Group title="Microphone">
+          <Group title={window.VellumI18n.t("Microphone")}>
             {notice('mic')}
             <Microphones saved={settings.microphones?.length?settings.microphones:status?.microphones} disabled={disabled} onCommit={microphones=>save({microphones},'mic')}>
-              <Row title="Dictation shortcut" note={(MODES[settings.shortcut_mode] || MODES.auto)[1]+' Shortcuts work while Vellum is focused.'}
-                control={<Pick label="Dictation shortcut mode" value={settings.shortcut_mode} disabled={disabled} width={260} options={Object.entries(MODES).map(([id,[label,hint]])=>[id,label,hint])} onPick={shortcut_mode=>void save({shortcut_mode},'mic')}/>}/>
-              <ShortcutRow title="Shortcut keys" note="Press Backspace while editing to clear a shortcut." value={settings.toggle_shortcut} disabled={disabled} onCommit={toggle_shortcut=>save({toggle_shortcut},'mic')}/>
-              <ShortcutRow title="Second shortcut" note="Optional extra keys that work the same way." value={settings.hold_shortcut} disabled={disabled} onCommit={hold_shortcut=>save({hold_shortcut},'mic')}/>
+              <Row title={window.VellumI18n.t("Dictation shortcut")} note={(MODES[settings.shortcut_mode] || MODES.auto)[1]+' Shortcuts work while Vellum is focused.'}
+                control={<Pick label={window.VellumI18n.t("Dictation shortcut mode")} value={settings.shortcut_mode} disabled={disabled} width={260} options={Object.entries(MODES).map(([id,[label,hint]])=>[id,label,hint])} onPick={shortcut_mode=>void save({shortcut_mode},'mic')}/>}/>
+              <ShortcutRow title={window.VellumI18n.t("Shortcut keys")} note={window.VellumI18n.t("Press Backspace while editing to clear a shortcut.")} value={settings.toggle_shortcut} disabled={disabled} onCommit={toggle_shortcut=>save({toggle_shortcut},'mic')}/>
+              <ShortcutRow title={window.VellumI18n.t("Second shortcut")} note={window.VellumI18n.t("Optional extra keys that work the same way.")} value={settings.hold_shortcut} disabled={disabled} onCommit={hold_shortcut=>save({hold_shortcut},'mic')}/>
             </Microphones>
           </Group>
-          <Group title="Recognition">
+          <Group title={window.VellumI18n.t("Recognition")}>
             {notice('recognition')}
-            {current?.supports_translation && <Row title="Translate to English" note="Speak in another language and get English text."
-              control={<Toggle label="Translate to English" on={settings.translate_to_english} disabled={disabled} onToggle={translate_to_english=>void save({translate_to_english},'recognition')}/>}/>}
-            <Row title="Silence filtering" note="Skip silence and background noise before transcribing."
-              control={<Toggle label="Silence filtering" on={settings.silence_filtering} disabled={disabled} onToggle={silence_filtering=>void save({silence_filtering},'recognition')}/>}/>
-            <Row title="Remove filler words" note="Leave out sounds like “um” and “uh”."
-              control={<Toggle label="Remove filler words" on={settings.remove_filler_words} disabled={disabled} onToggle={remove_filler_words=>void save({remove_filler_words},'recognition')}/>}/>
+            {current?.supports_translation && <Row title={window.VellumI18n.t("Translate to English")} note={window.VellumI18n.t("Speak in another language and get English text.")}
+              control={<Toggle label={window.VellumI18n.t("Translate to English")} on={settings.translate_to_english} disabled={disabled} onToggle={translate_to_english=>void save({translate_to_english},'recognition')}/>}/>}
+            <Row title={window.VellumI18n.t("Silence filtering")} note={window.VellumI18n.t("Skip silence and background noise before transcribing.")}
+              control={<Toggle label={window.VellumI18n.t("Silence filtering")} on={settings.silence_filtering} disabled={disabled} onToggle={silence_filtering=>void save({silence_filtering},'recognition')}/>}/>
+            <Row title={window.VellumI18n.t("Remove filler words")} note={window.VellumI18n.t("Leave out sounds like “um” and “uh”.")}
+              control={<Toggle label={window.VellumI18n.t("Remove filler words")} on={settings.remove_filler_words} disabled={disabled} onToggle={remove_filler_words=>void save({remove_filler_words},'recognition')}/>}/>
             {local && <>
-              <Row title="Streaming transcription" note={canStream?'Transcribe while you record so text is ready sooner. Turn this off if your computer falls behind.':canPreview?'This model cannot stream, so it shows a slower preview while you record. Turn this off if your computer falls behind.':'Download a model to change this.'}
-                control={<Toggle label="Streaming transcription" on={canPreview && settings.streaming} disabled={disabled || !canPreview} onToggle={streaming=>void save({streaming},'recognition')}/>}/>
-              <Row title="Hardware" note="Auto uses a GPU when one is available."
-                control={<Pick label="Hardware" value={settings.acceleration} options={hardware} disabled={disabled} width={260} onPick={acceleration=>void save({acceleration},'recognition')}/>}/>
-              <Row title="Unload model" note="Free the model’s memory after it has been idle."
-                control={<Pick label="Unload model" value={settings.unload_timeout} options={UNLOAD} disabled={disabled} width={190} onPick={unload_timeout=>void save({unload_timeout},'recognition')}/>}/>
-              <Row title="Model memory" note={memory}
-                control={<Button disabled={disabled || status?.load_state!=='loaded'} onClick={()=>void run('speech.model.unload',undefined,{where:'recognition',title:'Unload the model?',failure:'The model could not be unloaded.'})}>Unload now</Button>}/>
+              <Row title={window.VellumI18n.t("Streaming transcription")} note={canStream?'Transcribe while you record so text is ready sooner. Turn this off if your computer falls behind.':canPreview?'This model cannot stream, so it shows a slower preview while you record. Turn this off if your computer falls behind.':'Download a model to change this.'}
+                control={<Toggle label={window.VellumI18n.t("Streaming transcription")} on={canPreview && settings.streaming} disabled={disabled || !canPreview} onToggle={streaming=>void save({streaming},'recognition')}/>}/>
+              <Row title={window.VellumI18n.t("Hardware")} note={window.VellumI18n.t("Auto uses a GPU when one is available.")}
+                control={<Pick label={window.VellumI18n.t("Hardware")} value={settings.acceleration} options={hardware} disabled={disabled} width={260} onPick={acceleration=>void save({acceleration},'recognition')}/>}/>
+              <Row title={window.VellumI18n.t("Unload model")} note={window.VellumI18n.t("Free the model’s memory after it has been idle.")}
+                control={<Pick label={window.VellumI18n.t("Unload model")} value={settings.unload_timeout} options={UNLOAD} disabled={disabled} width={190} onPick={unload_timeout=>void save({unload_timeout},'recognition')}/>}/>
+              <Row title={window.VellumI18n.t("Model memory")} note={memory}
+                control={<Button disabled={disabled || status?.load_state!=='loaded'} onClick={()=>void run('speech.model.unload',undefined,{where:'recognition',title:'Unload the model?',failure:'The model could not be unloaded.'})}><T>Unload now</T></Button>}/>
             </>}
-            {cloud && tryModel && <Row title="Try transcription" note="Record a short sample and see the result here." control={<Button disabled={disabled || current?.state!=='ready'} onClick={()=>tryModel()}>Test model</Button>}>{modelTest.take && <ModelTest test={modelTest}/>}</Row>}
+            {cloud && tryModel && <Row title={window.VellumI18n.t("Try transcription")} note={window.VellumI18n.t("Record a short sample and see the result here.")} control={<Button disabled={disabled || current?.state!=='ready'} onClick={()=>tryModel()}><T>Test model</T></Button>}>{modelTest.take && <ModelTest test={modelTest}/>}</Row>}
           </Group>
-          {local && status && (status.supported!==false || status.legacy) && <Group title="Models">
+          {local && status && (status.supported!==false || status.legacy) && <Group title={window.VellumI18n.t("Models")}>
             {notice('models')}
             <ModelBrowser models={models} policy={catalog.recommendation_policy} status={status} intent={intent} disabled={disabled} downloading={downloading} actions={actions} onTest={tryModel} testView={<ModelTest test={modelTest}/>}/>
           </Group>}
-          <Group title="Dictionary">
+          <Group title={window.VellumI18n.t("Dictionary")}>
             {notice('shared')}
-            <Row title="Shared dictionary" note="Terms that apply across Vellum. These take priority over your dictionary.">
-              <Dictionary label="shared dictionary" entries={shared} disabled={disabled} onCommit={shared_dictionary=>save({shared_dictionary},'shared')}/>
+            <Row title={window.VellumI18n.t("Shared dictionary")} note={window.VellumI18n.t("Terms that apply across Vellum. These take priority over your dictionary.")}>
+              <Dictionary label={window.VellumI18n.t("shared dictionary")} entries={shared} disabled={disabled} onCommit={shared_dictionary=>save({shared_dictionary},'shared')}/>
             </Row>
           </Group>
-          {settings.cleanup_enabled && <Group title="Cleanup">
+          {settings.cleanup_enabled && <Group title={window.VellumI18n.t("Cleanup")}>
             {notice('cleanup')}
             <Cleanup settings={settings} fallback={view.default_cleanup_instructions} disabled={disabled} save={save}/>
           </Group>}
@@ -982,7 +982,7 @@
       Promise.resolve().then(()=>speech().supported()).then(value=>{if(live)setSupported(!!value);},()=>{if(live)setSupported(false);});
       return ()=>{live=false;};
     },[]);
-    if(supported===null)return <section className="speech-settings" aria-label="Voice settings"><h2 className="set-title">Voice</h2><p className="speech-note" role="status">Loading voice settings…</p></section>;
+    if(supported===null)return <section className="speech-settings" aria-label={window.VellumI18n.t("Voice settings")}><h2 className="set-title"><T>Voice</T></h2><p className="speech-note" role="status"><T>Loading voice settings…</T></p></section>;
     if(supported)return <Page {...props}/>;
     const Legacy=window.VellumUI?.Dictation?.Settings;
     return Legacy?<Legacy onAction={props.onAction} onConfirm={props.onConfirm} onCancel={props.onCancel}/>:null;

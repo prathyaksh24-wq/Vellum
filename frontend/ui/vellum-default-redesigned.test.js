@@ -105,7 +105,8 @@ describe("Vellum default redesigned frontend", () => {
     const settings = readFileSync(resolve(here, "../../design/Velllum/uploads/components/t3-settings.jsx"), "utf8");
     expect(html).toContain('<script src="components/general-settings.js?v=20261228-general3"></script>');
     expect(html).toContain('<script src="api/telemetry.js?v=20261228-telemetry"></script>');
-    expect(html).toContain('<script src="components/i18n.js?v=20261228-i18n6"></script>');
+    expect(html).toContain('<script src="components/gt-react.js?v=20261228-gt1"></script>');
+    expect(html).toContain('<script src="i18n/runtime.js?v=20261228-gt1"></script>');
     expect(html).toContain('window.VellumI18n?.t ? window.VellumI18n.t(raw) : raw');
     expect(html).toContain("if (projectNotice.done && window.VellumGeneral?.allowNotice({kind:'done'}) !== false)");
     expect(html).toContain("document.querySelector('[data-settings-search]')?.focus()");
@@ -344,10 +345,10 @@ describe("Vellum default redesigned frontend", () => {
     const overview=readFileSync(resolve(here,"../../design/Velllum/uploads/components/settings-overview.jsx"),"utf8");
     expect(overview).toContain("Direct model selection for this connection is not available");
     expect(memoryPage).toContain("act('memory.dreaming.run', {})");
-    expect(pluginWorkspace).toContain('aria-label="Plugin information"');
+    expect(pluginWorkspace).toContain('aria-label={window.VellumI18n.t("Plugin information")}');
     expect(pluginWorkspace).toContain("p.source");
     expect(pluginWorkspace).toContain("components(p).filter(row=>row.kind==='mcp')");
-    expect(pluginWorkspace).toContain('aria-label="MCP servers"');
+    expect(pluginWorkspace).toContain('aria-label={window.VellumI18n.t("MCP servers")}');
     expect(html).toContain("API.runtimes.subagents()");
   });
 

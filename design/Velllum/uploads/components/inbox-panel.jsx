@@ -70,7 +70,7 @@
     const place = row.origin?.title && row.origin.title !== row.from?.name ? 'in ' + row.origin.title : '';
     return <div className={'ib-row' + (row.unread ? ' unread' : '') + (current ? ' cur' : '')} data-inbox-row={row.id} data-tab={row.tab} role="listitem">
       <button type="button" className="ib-row-main" onClick={() => onOpen(row)} title={[REASON[row.kind], row.from?.name, row.text].filter(Boolean).join(' · ')}>
-        {row.tab === 'needs-you' ? <span className="ib-dot waits" role="img" aria-label="Waits on you"/> : <span className={'ib-dot' + (row.unread ? ' on' : '')} aria-hidden="true"/>}
+        {row.tab === 'needs-you' ? <span className="ib-dot waits" role="img" aria-label={window.VellumI18n.t("Waits on you")}/> : <span className={'ib-dot' + (row.unread ? ' on' : '')} aria-hidden="true"/>}
         <span className="ib-face" aria-hidden="true"><Sender row={row} size={18}/></span>
         <span className="ib-lines">
           <span className="ib-l1"><span className={'ib-reason' + (unreadish ? ' strong' : '')}>{REASON[row.kind] || 'Message'}</span><span className="ib-time">{when(row.at, now)}</span></span>
@@ -87,11 +87,11 @@
     const settled = row.tab === 'done';
     return <div className="ib-reading" aria-label={SUBJECT[row.kind]}>
       <div className="ib-reading-bar">
-        <button type="button" className="bm-ib small" aria-label="Back to the list" title="Back to the list" onClick={onBack}><Ic n="right" s={15} className="flip"/></button>
+        <button type="button" className="bm-ib small" aria-label={window.VellumI18n.t("Back to the list")} title={window.VellumI18n.t("Back to the list")} onClick={onBack}><Ic n="right" s={15} className="flip"/></button>
         <span className="ib-crumb">{SUBJECT[row.kind]}</span><span className="sp"/>
-        {position && <span className="ib-pos">{position.index + 1} of {position.count}</span>}
-        <button type="button" className="bm-ib small" aria-label="Previous" title="Previous" disabled={!position || position.index === 0} onClick={() => onStep(-1)}><Ic n="down" s={15} className="up"/></button>
-        <button type="button" className="bm-ib small" aria-label="Next" title="Next" disabled={!position || position.index >= position.count - 1} onClick={() => onStep(1)}><Ic n="down" s={15}/></button>
+        {position && <span className="ib-pos">{position.index + 1} <T>of</T> {position.count}</span>}
+        <button type="button" className="bm-ib small" aria-label={window.VellumI18n.t("Previous")} title={window.VellumI18n.t("Previous")} disabled={!position || position.index === 0} onClick={() => onStep(-1)}><Ic n="down" s={15} className="up"/></button>
+        <button type="button" className="bm-ib small" aria-label={window.VellumI18n.t("Next")} title={window.VellumI18n.t("Next")} disabled={!position || position.index >= position.count - 1} onClick={() => onStep(1)}><Ic n="down" s={15}/></button>
       </div>
       <div className="ib-reading-body">
         <div className="ib-who"><Sender row={row} size={30}/><span><b>{row.from?.name}</b><small>{REASON[row.kind]} · {when(row.at, now)}{row.origin?.title && row.origin.title !== row.from?.name ? ' · in ' + row.origin.title : ''}</small></span></div>
@@ -99,15 +99,15 @@
         <p className="ib-text">{row.text}</p>
         {error && <p className="bm-error" role="alert">{error}</p>}
         {row.kind === 'ask' ? <div className="ib-answer">
-            <button type="button" className="bm-btn primary small" disabled={busy} onClick={() => onAnswer(true)}><Ic n="check" s={14}/>Allow once</button>
-            <button type="button" className="bm-btn ghost small" disabled={busy} onClick={() => onAnswer(false)}><Ic n="x" s={14}/>Deny</button>
+            <button type="button" className="bm-btn primary small" disabled={busy} onClick={() => onAnswer(true)}><Ic n="check" s={14}/><T>Allow once</T></button>
+            <button type="button" className="bm-btn ghost small" disabled={busy} onClick={() => onAnswer(false)}><Ic n="x" s={14}/><T>Deny</T></button>
           </div>
           : <div className="ib-answer">
-            {!settled && <button type="button" className="bm-btn small" disabled={busy} onClick={onDone}><Ic n="check" s={14}/>Done</button>}
-            <button type="button" className="bm-btn ghost small" disabled={busy} onClick={onUnread}>Mark as unread</button>
-            {row.origin?.threadId && <button type="button" className="bm-btn ghost small" onClick={onOpenOrigin}>Open in chat</button>}
+            {!settled && <button type="button" className="bm-btn small" disabled={busy} onClick={onDone}><Ic n="check" s={14}/><T>Done</T></button>}
+            <button type="button" className="bm-btn ghost small" disabled={busy} onClick={onUnread}><T>Mark as unread</T></button>
+            {row.origin?.threadId && <button type="button" className="bm-btn ghost small" onClick={onOpenOrigin}><T>Open in chat</T></button>}
           </div>}
-        {row.kind === 'ask' && <p className="ib-hint">Answering here answers it in the chat too.</p>}
+        {row.kind === 'ask' && <p className="ib-hint"><T>Answering here answers it in the chat too.</T></p>}
       </div>
     </div>;
   }
@@ -180,12 +180,12 @@
     const finished = threads.filter(t => !['run', 'wait'].includes(t.status) && pass(t)).slice(0, FINISHED_LIMIT);
     const filtered = filter.owner || filter.status;
 
-    return <aside className={'bot-inbox' + (wide ? ' wide' : '')} aria-label="Inbox" data-inbox-panel="side" onKeyDown={onKeyDown}>
+    return <aside className={'bot-inbox' + (wide ? ' wide' : '')} aria-label={window.VellumI18n.t("Inbox")} data-inbox-panel="side" onKeyDown={onKeyDown}>
       <div className="ib-head">
-        <span className="ib-chip"><Ic n="inbox" s={16}/><b>Inbox</b>{count > 0 && <span className="ib-count">{count}</span>}</span>
-        {rows.some(row => row.unread) && <button type="button" className="ib-link" onClick={() => run(inbox.readAll())} disabled={busy}>Mark all as read</button>}
+        <span className="ib-chip"><Ic n="inbox" s={16}/><b><T>Inbox</T></b>{count > 0 && <span className="ib-count">{count}</span>}</span>
+        {rows.some(row => row.unread) && <button type="button" className="ib-link" onClick={() => run(inbox.readAll())} disabled={busy}><T>Mark all as read</T></button>}
         <button type="button" className="bm-ib small" aria-pressed={!!wide} aria-label={wide ? 'Narrower' : 'Wider'} title={wide ? 'Narrower' : 'Wider'} onClick={() => setWide(!wide)}><Ic n={wide ? 'minimize' : 'maximize'} s={15}/></button>
-        <button type="button" className="bm-ib small" aria-label="Close inbox" title="Close inbox" onClick={onClose}><Ic n="x" s={15}/></button>
+        <button type="button" className="bm-ib small" aria-label={window.VellumI18n.t("Close inbox")} title={window.VellumI18n.t("Close inbox")} onClick={onClose}><Ic n="x" s={15}/></button>
       </div>
       {current ? <Reading row={current} now={now} busy={busy} error={error} position={at >= 0 ? {index:at, count:ordered.length} : null} onStep={step} onBack={() => setReading(null)}
           onAnswer={approved => run(inbox.answer(current.id, approved), afterSettled)}
@@ -193,37 +193,37 @@
           onUnread={() => run(inbox.unread(current.id), () => { setReading(null); setHeld(null); })}
           onOpenOrigin={() => current.origin?.threadId && onOpenChat?.(current.origin.threadId, current.origin.botId)}/>
         : <div className="ib-scroll">
-          {rows.some(row => row.tab !== 'done') && <label className="ib-search"><Ic n="search" s={14}/><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search inbox" aria-label="Search inbox"/></label>}
+          {rows.some(row => row.tab !== 'done') && <label className="ib-search"><Ic n="search" s={14}/><input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={window.VellumI18n.t("Search inbox")} aria-label={window.VellumI18n.t("Search inbox")}/></label>}
           {inbox.error && !view && <p className="bm-error" role="alert">{inbox.error}</p>}
           {error && <p className="bm-error" role="alert">{error}</p>}
           <div className="ib-list" data-inbox-list>
-            {!ordered.length ? (query.trim() && rows.length ? <p className="ib-empty-line">Nothing in the inbox matches.</p>
-              : <div className="ib-empty" data-inbox-empty><Ic n="inbox" s={22}/><b>Nothing for you yet.</b><p>When a bot needs your OK, has a question or finishes something, it shows up here.</p></div>)
+            {!ordered.length ? (query.trim() && rows.length ? <p className="ib-empty-line"><T>Nothing in the inbox matches.</T></p>
+              : <div className="ib-empty" data-inbox-empty><Ic n="inbox" s={22}/><b><T>Nothing for you yet.</T></b><p><T>When a bot needs your OK, has a question or finishes something, it shows up here.</T></p></div>)
               : ['for-you', 'activity'].map(group => {
                 const list = groups[group];
                 if (!list.length && group === 'activity') return null;
                 return <section key={group} data-inbox-group={group} className="ib-group">
                   <h3>{group === 'for-you' ? 'For you' : 'Activity'}</h3>
                   {list.length ? <div role="list">{list.map(row => <Row key={row.id} row={row} now={now} current={row.id === held} onOpen={openRow} onAction={act}/>)}</div>
-                    : <p className="ib-empty-line">You're all caught up.</p>}
+                    : <p className="ib-empty-line"><T>You're all caught up.</T></p>}
                 </section>;
               })}
           </div>
           {!query.trim() && owners.length > 0 && <div className="ib-filter">
-            <select className="ib-select" aria-label="Bot or room" value={filter.owner} onChange={e => setFilter({...filter, owner:e.target.value})}><option value="">All bots and rooms</option>{owners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
-            <select className="ib-select" aria-label="Status" value={filter.status} onChange={e => setFilter({...filter, status:e.target.value})}><option value="">Any status</option><option value="working">Working</option><option value="waiting">Waiting</option><option value="finished">Read</option></select>
-            {filtered && <button type="button" className="ib-link" onClick={() => setFilter({owner:'', status:''})}>Clear filters</button>}
+            <select className="ib-select" aria-label={window.VellumI18n.t("Bot or room")} value={filter.owner} onChange={e => setFilter({...filter, owner:e.target.value})}><option value=""><T>All bots and rooms</T></option>{owners.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+            <select className="ib-select" aria-label={window.VellumI18n.t("Status")} value={filter.status} onChange={e => setFilter({...filter, status:e.target.value})}><option value=""><T>Any status</T></option><option value="working"><T>Working</T></option><option value="waiting"><T>Waiting</T></option><option value="finished"><T>Read</T></option></select>
+            {filtered && <button type="button" className="ib-link" onClick={() => setFilter({owner:'', status:''})}><T>Clear filters</T></button>}
           </div>}
-          {!query.trim() && active.length > 0 && <section className="ib-group"><h3>Working now</h3>{active.map(t => <ThreadRow key={t.botId + t.convoId} thread={t} now={now} onOpen={onOpenThread}/>)}</section>}
-          {!query.trim() && finished.length > 0 && <section className="ib-group"><h3>Read</h3>{finished.map(t => <ThreadRow key={t.botId + t.convoId} thread={t} now={now} onOpen={onOpenThread}/>)}</section>}
-          {!query.trim() && filtered && !active.length && !finished.length && <p className="ib-empty-line">No conversations match these filters.</p>}
+          {!query.trim() && active.length > 0 && <section className="ib-group"><h3><T>Working now</T></h3>{active.map(t => <ThreadRow key={t.botId + t.convoId} thread={t} now={now} onOpen={onOpenThread}/>)}</section>}
+          {!query.trim() && finished.length > 0 && <section className="ib-group"><h3><T>Read</T></h3>{finished.map(t => <ThreadRow key={t.botId + t.convoId} thread={t} now={now} onOpen={onOpenThread}/>)}</section>}
+          {!query.trim() && filtered && !active.length && !finished.length && <p className="ib-empty-line"><T>No conversations match these filters.</T></p>}
           {done.length > 0 && <section className="ib-group ib-done">
-            <button type="button" className="ib-done-toggle" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}><Ic n="check" s={13}/>Done<span>{done.length}</span></button>
+            <button type="button" className="ib-done-toggle" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}><Ic n="check" s={13}/><T>Done</T><span>{done.length}</span></button>
             {showDone && <div role="list">{done.map(row => <Row key={row.id} row={row} now={now} onOpen={openRow} onAction={act}/>)}</div>}
           </section>}
         </div>}
-      {marked && !current && <p role="status" className="ib-marked">Marked as done<span aria-hidden="true">·</span>
-        <button type="button" className="ib-link" onClick={() => { const id = marked; setMarked(null); run(inbox.unread(id)); }}>Undo</button></p>}
+      {marked && !current && <p role="status" className="ib-marked"><T>Marked as done</T><span aria-hidden="true">·</span>
+        <button type="button" className="ib-link" onClick={() => { const id = marked; setMarked(null); run(inbox.unread(id)); }}><T>Undo</T></button></p>}
     </aside>;
   }
 

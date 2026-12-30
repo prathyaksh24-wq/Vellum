@@ -49,7 +49,7 @@
     useEffect(() => { const timer = setInterval(() => { if (!document.hidden) setTick(t => t + 1); }, 2000); return () => clearInterval(timer); }, []);
     const base = window.VellumApi && window.VellumApi.client ? window.VellumApi.client.backendBase() : 'http://127.0.0.1:8000';
     if (failed) return <div className="oc-screen"><div className="oc-screen-empty"><Ic n="monitor" s={22}/><span className="oc-12">{name + ' works on this computer. Its screen can’t be shown right now.'}</span>
-      <button type="button" className="oc-link" onClick={() => setFailed(false)}>Try again</button></div></div>;
+      <button type="button" className="oc-link" onClick={() => setFailed(false)}><T>Try again</T></button></div></div>;
     return <div className="oc-screen"><img className="oc-frame" alt={'This computer’s screen, where ' + name + ' works'} src={base + '/api/bot-screen/local?width=960&t=' + tick} onError={() => setFailed(true)}/></div>;
   }
 
@@ -61,23 +61,23 @@
       const src = screen.url + '#autoconnect=1&reconnect=1&resize=scale&view_only=' + (live ? 0 : 1) + '&password=' + encodeURIComponent(screen.password);
       return <div className={cx('oc-screen', live && 'live')}>
         <iframe key={src} className="oc-frame" src={src} title={name + "'s screen"}/>
-        {!live && <button type="button" onClick={onOpen} className="oc-screen-open" aria-label={'Open ' + name + '’s live desktop'} title="Open live desktop"><span className="oc-open-chip"><Ic n="maximize" s={12}/>Open</span></button>}
+        {!live && <button type="button" onClick={onOpen} className="oc-screen-open" aria-label={'Open ' + name + '’s live desktop'} title={window.VellumI18n.t("Open live desktop")}><span className="oc-open-chip"><Ic n="maximize" s={12}/><T>Open</T></span></button>}
       </div>;
     }
     // This computer, or Auto while the private desktop is off: the bot works on the user's own PC, so show it.
     if (mode === 'local' || (mode == null && !vm)) return <ThisScreen name={name}/>;
     let icon = 'monitor', text = 'Exploring this computer’s screen…', action = null, spin = false;
     if (mode === 'off') { icon = 'power'; text = name + ' has no computer access.'; }
-    else if (mode === 'browser') { icon = 'globe'; text = name + ' works in its browser.'; action = <button type="button" className="oc-link" onClick={onBrowserTab}>Open the Browser tab</button>; }
+    else if (mode === 'browser') { icon = 'globe'; text = name + ' works in its browser.'; action = <button type="button" className="oc-link" onClick={onBrowserTab}><T>Open the Browser tab</T></button>; }
     else if (mode === 'cloud') { icon = 'cloud'; text = 'Connect a Cloud first.'; }
     else if (vm) {
       if (!status) { spin = true; text = 'Checking ' + name + '’s private desktop…'; }
       else if (computer.busy) { spin = true; text = ({start:'Starting', stop:'Turning off', wipe:'Wiping', setup:'Setting up'}[computer.busy] || 'Updating') + ' ' + name + '’s private desktop…'; }
       else if (status.engine === 'missing') text = 'Private desktops run in Windows Subsystem for Linux. Turn on WSL, then come back here.';
       else if (status.engine === 'installing' || status.building || status.state === 'building') { spin = true; text = 'Setting up ' + name + '’s private desktop. The first one takes a few minutes.'; }
-      else if (status.engine === 'setup_needed') { text = 'Set up private desktops on this PC. One time, about 5 minutes.'; action = <button type="button" className="oc-btn-primary sm" onClick={computer.setup}>Set up</button>; }
-      else if (status.engine !== 'running') { text = 'The private desktop engine isn’t running.'; action = <button type="button" className="oc-btn-primary sm" onClick={computer.setup}>Start it</button>; }
-      else { icon = 'power'; text = name + '’s private desktop is off. Its files and browser sign-ins are kept.'; action = <button type="button" className="oc-btn-primary sm" onClick={computer.start}>Turn on</button>; }
+      else if (status.engine === 'setup_needed') { text = 'Set up private desktops on this PC. One time, about 5 minutes.'; action = <button type="button" className="oc-btn-primary sm" onClick={computer.setup}><T>Set up</T></button>; }
+      else if (status.engine !== 'running') { text = 'The private desktop engine isn’t running.'; action = <button type="button" className="oc-btn-primary sm" onClick={computer.setup}><T>Start it</T></button>; }
+      else { icon = 'power'; text = name + '’s private desktop is off. Its files and browser sign-ins are kept.'; action = <button type="button" className="oc-btn-primary sm" onClick={computer.start}><T>Turn on</T></button>; }
     }
     return <div className="oc-screen"><div className="oc-screen-empty">
       <Ic n={spin ? 'loader' : icon} s={spin ? 18 : 22} className={spin ? 'om-spin' : ''}/>
@@ -90,18 +90,18 @@
     const [url, setUrl] = useState('');
     const row = <div className="oc-switch-row"><Ic n="globe" s={15} className="om-dim"/><div className="om-min om-grow"><div className="oc-13 om-medium">{'Let ' + name + ' use a browser'}</div></div><Switch checked={on} label={'Let ' + name + ' use a browser'} onClick={onToggle}/></div>;
     if (!on) return <div className="oc-tabpanel pad5">{row}
-      <div className="oc-off-card"><Ic n="globe" s={22} className="om-dim"/><div className="oc-14 om-medium">The browser is off</div><p className="oc-12 om-dim oc-lh5">{'Turn on the built-in browser to watch ' + name + ' browse the web, and take over any time.'}</p></div>
+      <div className="oc-off-card"><Ic n="globe" s={22} className="om-dim"/><div className="oc-14 om-medium"><T>The browser is off</T></div><p className="oc-12 om-dim oc-lh5">{'Turn on the built-in browser to watch ' + name + ' browse the web, and take over any time.'}</p></div>
     </div>;
     return <div className="oc-tabpanel col pad4">{row}
       <div className="oc-browser">
         <div className="oc-browser-bar">
-          <button type="button" className="oc-bicon" aria-label="Back" disabled><Ic n="back" s={14}/></button>
-          <button type="button" className="oc-bicon" aria-label="Forward" disabled><Ic n="fwd" s={14}/></button>
-          <button type="button" className="oc-bicon" aria-label="Reload"><Ic n="reload" s={14}/></button>
-          <input className="oc-url" value={url} onChange={e => setUrl(e.target.value)} placeholder="Search or enter an address" aria-label="Address"/>
-          <button type="button" className="oc-bicon" aria-label="Take control" title="Take control"><Ic n="hand" s={14}/></button>
+          <button type="button" className="oc-bicon" aria-label={window.VellumI18n.t("Back")} disabled><Ic n="back" s={14}/></button>
+          <button type="button" className="oc-bicon" aria-label={window.VellumI18n.t("Forward")} disabled><Ic n="fwd" s={14}/></button>
+          <button type="button" className="oc-bicon" aria-label={window.VellumI18n.t("Reload")}><Ic n="reload" s={14}/></button>
+          <input className="oc-url" value={url} onChange={e => setUrl(e.target.value)} placeholder={window.VellumI18n.t("Search or enter an address")} aria-label={window.VellumI18n.t("Address")}/>
+          <button type="button" className="oc-bicon" aria-label={window.VellumI18n.t("Take control")} title={window.VellumI18n.t("Take control")}><Ic n="hand" s={14}/></button>
         </div>
-        <div className="oc-browser-page"><Ic n="globe" s={22} className="om-dim"/><div className="oc-13 om-medium">Nothing open yet</div><p className="oc-12 om-dim">{'When ' + name + ' browses, the page shows here. Ask it to open a site.'}</p></div>
+        <div className="oc-browser-page"><Ic n="globe" s={22} className="om-dim"/><div className="oc-13 om-medium"><T>Nothing open yet</T></div><p className="oc-12 om-dim">{'When ' + name + ' browses, the page shows here. Ask it to open a site.'}</p></div>
       </div>
     </div>;
   }
@@ -111,15 +111,15 @@
     const [sql, setSql] = useState(''), [height, setHeight] = useState(150);
     const from = useRef(null);
     return <div className="oc-data">
-      <div className="oc-data-result"><div className="oc-data-empty"><Ic n="database" s={22} className="om-dim"/><p className="oc-13 om-dim">Ask your bot to load a file, or write SQL below.</p></div></div>
-      <div role="separator" aria-orientation="horizontal" aria-label="Resize SQL editor" tabIndex={0} className="oc-data-resize"
+      <div className="oc-data-result"><div className="oc-data-empty"><Ic n="database" s={22} className="om-dim"/><p className="oc-13 om-dim"><T>Ask your bot to load a file, or write SQL below.</T></p></div></div>
+      <div role="separator" aria-orientation="horizontal" aria-label={window.VellumI18n.t("Resize SQL editor")} tabIndex={0} className="oc-data-resize"
         onPointerDown={e => { from.current = {y:e.clientY, h:height}; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={e => { if (from.current) setHeight(Math.max(90, Math.min(420, from.current.h - (e.clientY - from.current.y)))); }}
         onPointerUp={() => { from.current = null; }}><span/></div>
       <div className="oc-data-query" style={{height}}>
-        <textarea className="oc-sql" value={sql} onChange={e => setSql(e.target.value)} spellCheck={false} placeholder="SELECT * FROM …" aria-label="SQL"/>
+        <textarea className="oc-sql" value={sql} onChange={e => setSql(e.target.value)} spellCheck={false} placeholder={window.VellumI18n.t("SELECT * FROM …")} aria-label={window.VellumI18n.t("SQL")}/>
         <p className="oc-sql-error"/>
-        <div className="oc-sources"><span className="oc-12 om-dim">Tables</span><span className="oc-11 om-ink3">None loaded yet</span></div>
+        <div className="oc-sources"><span className="oc-12 om-dim"><T>Tables</T></span><span className="oc-11 om-ink3"><T>None loaded yet</T></span></div>
       </div>
     </div>;
   }
@@ -157,14 +157,14 @@
     if (view === 'routines') body = <div className="oc-tabpanel pad4" role="tabpanel" id="oc-panel-routines" aria-labelledby="oc-tab-routines">
       <div className="om-flexcol gap4">
         <div className="oc-card">
-          <div className="om-flex gap2 om-center"><Ic n="calendarClock" s={16} className="om-accent"/><h2 className="oc-15 om-medium om-grow om-min">Routines</h2><span className="oc-12 om-dim">{routines.length}</span></div>
+          <div className="om-flex gap2 om-center"><Ic n="calendarClock" s={16} className="om-accent"/><h2 className="oc-15 om-medium om-grow om-min"><T>Routines</T></h2><span className="oc-12 om-dim">{routines.length}</span></div>
           <div className="om-flex wrap gap2 mt3">
-            <button type="button" onClick={() => setEditing('new')} className="oc-create"><Ic n="plus" s={14}/>Create schedule</button>
-            <button type="button" onClick={() => onRunLogs?.()} className="oc-runlogs"><Ic n="file" s={13}/>Run logs</button>
+            <button type="button" onClick={() => setEditing('new')} className="oc-create"><Ic n="plus" s={14}/><T>Create schedule</T></button>
+            <button type="button" onClick={() => onRunLogs?.()} className="oc-runlogs"><Ic n="file" s={13}/><T>Run logs</T></button>
           </div>
         </div>
         <RoutineList routines={routines} bots={[bot]} onOpen={r => setEditing(r)} onLogs={r => onRunLogs?.(r)} onToggle={r => store.patch(r.id, {enabled:!r.enabled})}/>
-        <button type="button" onClick={onOpenSchedules} className="oc-open-schedules">Open schedules <Ic n="right" s={14}/></button>
+        <button type="button" onClick={onOpenSchedules} className="oc-open-schedules"><T>Open schedules</T> <Ic n="right" s={14}/></button>
       </div>
     </div>;
     else if (view === 'browser') body = <BrowserTab name={name} on={browserOn} onToggle={() => patchLocal({browser:!browserOn})}/>;
@@ -172,17 +172,17 @@
     else body = <div className="oc-tabpanel pad5" role="tabpanel" id="oc-panel-computer" aria-labelledby="oc-tab-computer">
       <div className="oc-screen-head">
         <span>{name + '’s screen'}</span>
-        {liveHere ? <span className="oc-incontrol"><span className="oc-live-dot"/>You're in control</span>
-          : mode === 'local' || (mode == null && status?.state !== 'on') ? <span className="oc-11">this computer</span>
-          : mode === 'vm' || status?.state === 'on' ? <span className="oc-11">Private desktop</span> : null}
+        {liveHere ? <span className="oc-incontrol"><span className="oc-live-dot"/><T>You're in control</T></span>
+          : mode === 'local' || (mode == null && status?.state !== 'on') ? <span className="oc-11"><T>this computer</T></span>
+          : mode === 'vm' || status?.state === 'on' ? <span className="oc-11"><T>Private desktop</T></span> : null}
       </div>
       <ScreenPreview name={name} mode={mode} computer={computer} live={liveHere} onOpen={() => { setLive(true); onFull?.(true); }} onBrowserTab={() => choose('browser')}/>
-      {liveHere && <div className="oc-live-bar"><button type="button" className="oc-btn-quiet" onClick={() => { setLive(false); onFull?.(false); }}>Hand back</button>{status?.state === 'on' && <button type="button" className="oc-btn-quiet" onClick={computer.stop}><Ic n="moon" s={14}/>Sleep</button>}</div>}
+      {liveHere && <div className="oc-live-bar"><button type="button" className="oc-btn-quiet" onClick={() => { setLive(false); onFull?.(false); }}><T>Hand back</T></button>{status?.state === 'on' && <button type="button" className="oc-btn-quiet" onClick={computer.stop}><Ic n="moon" s={14}/><T>Sleep</T></button>}</div>}
       {advanced ? <>
         <div className="oc-card mt4">
-          <div className="oc-15 om-medium">Works on</div>
-          <p className="oc-12 om-dim mt1 oc-lh5">Choose where this bot works.</p>
-          <div role="group" aria-label="Where this bot works" className="oc-works-grid">
+          <div className="oc-15 om-medium"><T>Works on</T></div>
+          <p className="oc-12 om-dim mt1 oc-lh5"><T>Choose where this bot works.</T></p>
+          <div role="group" aria-label={window.VellumI18n.t("Where this bot works")} className="oc-works-grid">
             {options.map(o => <button key={o.m ?? 'auto'} type="button" disabled={o.disabled} title={o.disabled ? 'Cloud desktops need a Cloud, which Vellum doesn’t have yet.' : undefined} aria-pressed={o.selected} onClick={() => selectPlace(o.m)} className={cx('oc-works', o.selected && 'on')}>
               <span className="oc-works-label">{o.selected ? <Ic n="check" s={14} className="om-accent"/> : <Ic n={o.icon} s={14} className="om-dim"/>}<span>{o.label}</span></span>
               <span className="oc-works-desc">{o.disabled ? 'Connect a Cloud first' : o.desc}</span>
@@ -192,13 +192,13 @@
         </div>
         <button type="button" onClick={() => choose('routines')} className="oc-routines-card">
           <Ic n="calendarClock" s={17} className="om-accent mt05"/>
-          <span className="om-min om-grow"><span className="oc-14 om-medium om-block">Routines <span className="oc-11 om-dim ml1">{routines.length}</span></span>
+          <span className="om-min om-grow"><span className="oc-14 om-medium om-block"><T>Routines</T> <span className="oc-11 om-dim ml1">{routines.length}</span></span>
             <span className="oc-12 om-dim om-block om-trunc mt1">{nextRoutine ? nextRoutine.r.name + ' · next ' + relDay(nextRoutine.at) : 'Open schedules'}</span></span>
           <Ic n="right" s={14} className="om-dim"/>
         </button>
       </> : <div className="oc-card mt4">
         <div className="oc-15 om-medium">{'Where ' + name + ' works'}</div>
-        <div role="group" aria-label="Where this bot works" className="oc-works-grid three">
+        <div role="group" aria-label={window.VellumI18n.t("Where this bot works")} className="oc-works-grid three">
           {options.map(o => <button key={o.m ?? 'auto'} type="button" disabled={o.disabled} aria-pressed={o.selected} onClick={() => selectPlace(o.m)} className={cx('oc-works simple', o.selected && 'on')}>
             <Ic n={o.icon} s={16} className={o.selected ? 'om-accent' : 'om-dim'}/><span className="oc-works-simple-label">{o.simple}</span>
           </button>)}
@@ -208,18 +208,18 @@
     </div>;
 
     return <aside ref={panelRef} className={cx('oc-panel om-root om-panel-in', full && 'full')} style={full ? undefined : {width}} aria-label={name + '’s computer'}>
-      {!full && <div role="separator" aria-orientation="vertical" aria-label="Resize the Screen panel" tabIndex={0} className="oc-resize" onPointerDown={resizeStart} onPointerMove={resizeMove} onPointerUp={resizeEnd} onPointerCancel={resizeEnd}
+      {!full && <div role="separator" aria-orientation="vertical" aria-label={window.VellumI18n.t("Resize the Screen panel")} tabIndex={0} className="oc-resize" onPointerDown={resizeStart} onPointerMove={resizeMove} onPointerUp={resizeEnd} onPointerCancel={resizeEnd}
         onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setWidth(w => Math.max(MIN_W, w + (e.key === 'ArrowLeft' ? 24 : -24))); } }}/>}
       <div className="oc-top">
         <div className="oc-top-row">
-          {advanced && <button type="button" onClick={onSettings} className="oc-top-btn left" title="Bot settings" aria-label="Bot settings"><Ic n="settings" s={18}/></button>}
+          {advanced && <button type="button" onClick={onSettings} className="oc-top-btn left" title={window.VellumI18n.t("Bot settings")} aria-label={window.VellumI18n.t("Bot settings")}><Ic n="settings" s={18}/></button>}
           <div role="tablist" aria-label={name + '’s computer'} className="oc-tabs" onKeyDown={tabsKey} onWheel={e => { const row = e.currentTarget; if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && row.scrollWidth > row.clientWidth) row.scrollLeft += e.deltaY; }}>
             {TABS.map(([id, icon, label]) => <button key={id} id={'oc-tab-' + id} type="button" role="tab" aria-selected={view === id} tabIndex={view === id ? 0 : -1} title={label} onClick={() => choose(id)} className={cx('oc-tab', view === id && 'on')}>
               <Ic n={icon} s={13}/> {label}
-              {id === 'computer' && status?.state === 'on' && <span className="oc-tab-live" role="img" aria-label="Live"/>}
+              {id === 'computer' && status?.state === 'on' && <span className="oc-tab-live" role="img" aria-label={window.VellumI18n.t("Live")}/>}
             </button>)}
           </div>
-          <button type="button" onClick={onClose} className="oc-top-btn right" aria-label="Close the Screen panel" title="Close the Screen panel"><Ic n="x" s={18}/></button>
+          <button type="button" onClick={onClose} className="oc-top-btn right" aria-label={window.VellumI18n.t("Close the Screen panel")} title={window.VellumI18n.t("Close the Screen panel")}><Ic n="x" s={18}/></button>
         </div>
       </div>
       {body}

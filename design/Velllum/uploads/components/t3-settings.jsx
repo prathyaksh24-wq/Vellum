@@ -51,7 +51,7 @@
   const Ic=({n,s=14})=><svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={PATHS[n]}/></svg>;
 
   // ---- T3 Code's settings pieces ----
-  function Switch({on,label,onChange,disabled}){return <button type="button" role="switch" aria-checked={!!on} aria-label={label} disabled={disabled} className={'t3s-switch'+(on?' on':'')} onClick={()=>onChange(!on)}><span/></button>;}
+  function Switch({on,label,onChange,disabled}){return <button type="button" role="switch" aria-checked={!!on} aria-label={window.VellumI18n?.t ? window.VellumI18n.t(label) : label} disabled={disabled} className={'t3s-switch'+(on?' on':'')} onClick={()=>onChange(!on)}><span/></button>;}
   function Select({label,value,options,onChange,width=220,disabled,placeholder}){
     const list=options.map(option=>Array.isArray(option)?{value:option[0],label:option[1]}:option);
     return <window.VellumUI.VSelect ariaLabel={label} value={value} className="t3s-select" menuWidth={width} options={list} onValueChange={onChange} disabled={disabled} placeholder={placeholder}/>;
@@ -59,16 +59,16 @@
   // T3 Code shows two-way choices as a dropdown too, so this keeps the old name and renders one.
   function Segmented({label,value,options,onChange}){return <Select label={label} value={value} options={options} width={180} onChange={onChange}/>;}
   function Section({title,children,onReset,action,note,bare}){
-    return <section className="t3s-section" aria-label={title}>
-      <div className="t3s-section-head"><h3>{title}</h3>{onReset&&<button type="button" className="t3s-reset-all" onClick={onReset}><Ic n="reset" s={11}/>Reset all</button>}{action}</div>
-      {note&&<p className="t3s-section-note">{note}</p>}
+    return <section className="t3s-section" aria-label={window.VellumI18n?.t ? window.VellumI18n.t(title) : title}>
+      <div className="t3s-section-head"><h3>{window.VellumI18n?.t ? window.VellumI18n.t(title) : title}</h3>{onReset&&<button type="button" className="t3s-reset-all" onClick={onReset}><Ic n="reset" s={11}/><T>Reset all</T></button>}{action}</div>
+      {note&&<p className="t3s-section-note">{window.VellumI18n?.t ? window.VellumI18n.t(note) : note}</p>}
       {bare?children:<div className="t3s-card">{children}</div>}
     </section>;
   }
   // Title with T3 Code's reset arrow right after it (shown once the value differs from the default), the note, then the control.
   function Row({title,note,children,reset,onReset,stack,badge,className}){
-    return <div className={'t3s-row'+(stack?' stack':'')+(className?' '+className:'')}><div className="t3s-row-t"><div className="t3s-row-h"><b>{title}</b>{badge&&<span className="t3s-badge">{badge}</span>}
-      {onReset&&<button type="button" className="t3s-reset" aria-label={reset||'Reset to default'} title={reset||'Reset to default'} onClick={onReset}><Ic n="undo" s={12}/></button>}</div>{note&&<p>{note}</p>}</div>
+    return <div className={'t3s-row'+(stack?' stack':'')+(className?' '+className:'')}><div className="t3s-row-t"><div className="t3s-row-h"><b>{window.VellumI18n?.t ? window.VellumI18n.t(title) : title}</b>{badge&&<span className="t3s-badge">{window.VellumI18n?.t ? window.VellumI18n.t(badge) : badge}</span>}
+      {onReset&&<button type="button" className="t3s-reset" aria-label={window.VellumI18n?.t ? window.VellumI18n.t(reset||'Reset to default') : (reset||'Reset to default')} title={window.VellumI18n?.t ? window.VellumI18n.t(reset||'Reset to default') : (reset||'Reset to default')} onClick={onReset}><Ic n="undo" s={12}/></button>}</div>{note&&<p>{window.VellumI18n?.t ? window.VellumI18n.t(note) : note}</p>}</div>
       {children!=null&&children!==false&&<div className="t3s-row-c">{children}</div>}</div>;
   }
   // A text field that saves when it loses focus or Enter is pressed.
@@ -116,17 +116,17 @@
     const star=id=>set({favoriteModels:favorites.includes(id)?favorites.filter(item=>item!==id):[...favorites,id]});
     return <Pop label={label} disabled={disabled} menuClass="t3s-models" chip={chosen?<>{iconOf(chosen.icon)}<span>{chosen.label}</span></>:<span>{none||'None'}</span>}>{close=><>
       <div className="t3s-models-rail">
-        <button type="button" aria-pressed={provider==='*'} title="Favorites" aria-label="Favorites" onClick={()=>setProvider('*')}><Ic n="star" s={15}/></button>
-        {providers.length>1&&<button type="button" aria-pressed={!provider} title="All providers" aria-label="All providers" onClick={()=>setProvider('')}><Ic n="grid" s={14}/></button>}
+        <button type="button" aria-pressed={provider==='*'} title={window.VellumI18n.t("Favorites")} aria-label={window.VellumI18n.t("Favorites")} onClick={()=>setProvider('*')}><Ic n="star" s={15}/></button>
+        {providers.length>1&&<button type="button" aria-pressed={!provider} title={window.VellumI18n.t("All providers")} aria-label={window.VellumI18n.t("All providers")} onClick={()=>setProvider('')}><Ic n="grid" s={14}/></button>}
         {providers.map(option=><button type="button" key={option.provider} aria-pressed={provider===option.provider} title={option.provider} aria-label={option.provider} onClick={()=>setProvider(option.provider)}>{iconOf(option.icon)||option.provider.slice(0,1)}</button>)}
       </div>
       <div className="t3s-models-main">
-        <label className="t3s-models-search"><Ic n="search" s={14}/><input autoFocus placeholder="Search models..." aria-label="Search models" value={query} onChange={event=>setQuery(event.target.value)}/></label>
+        <label className="t3s-models-search"><Ic n="search" s={14}/><input autoFocus placeholder={window.VellumI18n.t("Search models...")} aria-label={window.VellumI18n.t("Search models")} value={query} onChange={event=>setQuery(event.target.value)}/></label>
         <div className="t3s-models-list">
           {none&&!query&&provider!=='*'&&<div className="t3s-model-row"><button type="button" role="menuitemradio" aria-checked={!value} className="t3s-pop-item" onClick={()=>{onChange('');close();}}><span>{none}</span>{!value&&<span className="t3s-pop-check"><Ic n="check" s={13}/></span>}</button></div>}
           {shown.map(option=><div className="t3s-model-row" key={option.value}><button type="button" role="menuitemradio" aria-checked={option.value===value} className="t3s-pop-item" onClick={()=>{onChange(option.value);close();}}>{iconOf(option.icon)}<span>{option.label}</span>{option.value===value&&<span className="t3s-pop-check"><Ic n="check" s={13}/></span>}</button>
             <button type="button" className={'t3s-star'+(favorites.includes(option.value)?' on':'')} aria-pressed={favorites.includes(option.value)} aria-label={(favorites.includes(option.value)?'Remove ':'Add ')+option.label+(favorites.includes(option.value)?' from':' to')+' favorites'} onClick={()=>star(option.value)}><Ic n="star" s={13}/></button></div>)}
-          {!shown.length&&<p className="t3s-models-empty">{provider==='*'&&!query?'Star a model to keep it here.':'No models match.'}</p>}
+          {!shown.length&&<p className="t3s-models-empty">{window.VellumI18n.t(provider==='*'&&!query?'Star a model to keep it here.':'No models match.')}</p>}
         </div>
       </div></>}</Pop>;
   }
@@ -134,8 +134,8 @@
   function EffortChip({label,value,options,onChange}){
     const chosen=options.find(option=>option.value===value)||options[0];
     return <Pop label={label} chip={<><Ic n="gauge" s={14}/><span>{chosen.label}</span></>}>{close=><>
-      <h4>Reasoning</h4>
-      {options.map(option=><button type="button" role="menuitemradio" key={option.value} aria-checked={option.value===value} className="t3s-pop-item" onClick={()=>{onChange(option.value);close();}}><span>{option.label}</span>{option.value===''&&<span className="t3s-badge">Default</span>}{option.value===value&&<span className="t3s-pop-check"><Ic n="check" s={14}/></span>}</button>)}
+      <h4><T>Reasoning</T></h4>
+      {options.map(option=><button type="button" role="menuitemradio" key={option.value} aria-checked={option.value===value} className="t3s-pop-item" onClick={()=>{onChange(option.value);close();}}><span>{option.label}</span>{option.value===''&&<span className="t3s-badge"><T>Default</T></span>}{option.value===value&&<span className="t3s-pop-check"><Ic n="check" s={14}/></span>}</button>)}
     </>}</Pop>;
   }
   // The bar over every page: "Settings / Page", and Restore defaults once anything on the page differs from its default.
@@ -153,8 +153,8 @@
   function TopBar({page,onRestoreGeneral,generalChanged,onRestoreDevice}){
     const [prefs]=usePrefs(),keys=PAGE_KEYS[page]||[],own=page==='General'?(generalChanged?onRestoreGeneral:null):(keys.length?resetFor(prefs,keys):null);
     const restore=onRestoreDevice?()=>{own?.();onRestoreDevice();}:own;
-    return <div className="t3s-topbar"><span>Settings</span><i>/</i><b>{page}</b>
-      {restore&&<button type="button" className="t3s-restore" onClick={restore}><Ic n="undo" s={13}/>{page==='General'?'Restore device defaults':'Restore defaults'}</button>}</div>;
+    return <div className="t3s-topbar"><span><T>Settings</T></span><i>/</i><b>{window.VellumI18n?.t ? window.VellumI18n.t(page) : page}</b>
+      {restore&&<button type="button" className="t3s-restore" onClick={restore}><Ic n="undo" s={13}/>{window.VellumI18n.t(page==='General'?'Restore device defaults':'Restore defaults')}</button>}</div>;
   }
   const Crumb=TopBar;
   const later=()=>window.VellumUI.toast?.('This needs the backend, which comes next.');
@@ -182,19 +182,19 @@
       const timer=setInterval(load,3000);
       return()=>{cancelled=true;clearInterval(timer);};
     },[level]);
-    if(!status)return failed?<p className="t3s-telemetry-empty">Telemetry status is unavailable.</p>:null;
-    if(status.level==='off')return <p className="t3s-telemetry-empty">No telemetry events are recorded while telemetry is Off.</p>;
+    if(!status)return failed?<p className="t3s-telemetry-empty"><T>Telemetry status is unavailable.</T></p>:null;
+    if(status.level==='off')return <p className="t3s-telemetry-empty"><T>No telemetry events are recorded while telemetry is Off.</T></p>;
     const events=status.events||[];
     return <div className="t3s-telemetry" aria-live="polite">
-      <p>{status.event_count===1?'1 telemetry event kept on this device. Nothing is sent off this device.':status.event_count+' telemetry events kept on this device. Nothing is sent off this device.'}</p>
-      {events.length?<ul>{events.slice(0,6).map(item=><li key={item.timestamp+item.event}><b>{item.event}</b><span>{item.fields?.model||item.fields?.telemetry_level||item.fields?.outcome||''}</span></li>)}</ul>:<p>Events appear here after a turn finishes.</p>}
+      <p>{status.event_count===1?window.VellumI18n.t('1 telemetry event kept on this device. Nothing is sent off this device.'):status.event_count+' '+window.VellumI18n.t('telemetry events kept on this device. Nothing is sent off this device.')}</p>
+      {events.length?<ul>{events.slice(0,6).map(item=><li key={item.timestamp+item.event}><b>{item.event}</b><span>{item.fields?.model||item.fields?.telemetry_level||item.fields?.outcome||''}</span></li>)}</ul>:<p><T>Events appear here after a turn finishes.</T></p>}
     </div>;
   }
   const generalChanged=general=>Object.keys(GENERAL_DEFAULTS).some(key=>JSON.stringify(general?.[key])!==JSON.stringify(GENERAL_DEFAULTS[key]));
   // T3 Code's multi-choice dropdown: "3 of 7 on", with a check per entry.
   function CheckMenu({label,items,value=[],onChange}){
-    return <Pop label={label} chip={<><span>{items.filter(([key])=>value.includes(key)).length + ' of ' + items.length + ' on'}</span><window.VellumUI.AppIcon name="ChevronDown" size={13}/></>}>{()=>items.map(([key,text])=>{const on=value.includes(key);
-      return <button type="button" role="menuitemcheckbox" key={key} aria-checked={on} className="t3s-pop-item" onClick={()=>onChange(on?value.filter(item=>item!==key):[...value,key])}><span>{text}</span>{on&&<span className="t3s-pop-check"><Ic n="check" s={14}/></span>}</button>;})}</Pop>;
+    return <Pop label={label} chip={<><span>{items.filter(([key])=>value.includes(key)).length + '/' + items.length}</span><window.VellumUI.AppIcon name="ChevronDown" size={13}/></>}>{()=>items.map(([key,text])=>{const on=value.includes(key);
+      return <button type="button" role="menuitemcheckbox" key={key} aria-checked={on} className="t3s-pop-item" onClick={()=>onChange(on?value.filter(item=>item!==key):[...value,key])}><span>{window.VellumI18n.t(text)}</span>{on&&<span className="t3s-pop-check"><Ic n="check" s={14}/></span>}</button>;})}</Pop>;
   }
   function General({general,onDeviceSettings}){
     const values={...GENERAL_DEFAULTS,...(general||window.VellumGeneral?.current?.()||{})};
@@ -204,65 +204,65 @@
     const sectionReset=keys=>keys.some(key=>JSON.stringify(values[key])!==JSON.stringify(GENERAL_DEFAULTS[key]))?()=>save(Object.fromEntries(keys.map(key=>[key,GENERAL_DEFAULTS[key]]))):null;
     const languageValue=values.language==='system'||['en','es','fr','de','hi','ja'].includes(values.language)?values.language:'system';
     return <div className="t3s-page">
-      <Section title="Notifications" onReset={sectionReset(['notification_mode','notifications_only_when_needed','in_app_notifications','connect_join_notifications'])}>
-        <Row title="Thread notifications" note="System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Vellum is open." reset="Reset thread notifications to default" onReset={reset('notification_mode')}>
-          <Select label="Thread notifications" value={values.notification_mode} width={220} options={[['off','Off'],['notifications','Notifications only'],['sound','Sound only'],['notifications-and-sound','Notifications with sound']]} onChange={notification_mode=>save({notification_mode})}/>
+      <Section title={window.VellumI18n.t("Notifications")} onReset={sectionReset(['notification_mode','notifications_only_when_needed','in_app_notifications','connect_join_notifications'])}>
+        <Row title={window.VellumI18n.t("Thread notifications")} note={window.VellumI18n.t("System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Vellum is open.")} reset={window.VellumI18n.t("Reset thread notifications to default")} onReset={reset('notification_mode')}>
+          <Select label={window.VellumI18n.t("Thread notifications")} value={values.notification_mode} width={220} options={[['off','Off'],['notifications','Notifications only'],['sound','Sound only'],['notifications-and-sound','Notifications with sound']]} onChange={notification_mode=>save({notification_mode})}/>
         </Row>
-        <Row title="Only when a thread needs you" note="Approvals, questions and failures. Finished turns stay quiet." reset="Reset only when a thread needs you to default" onReset={reset('notifications_only_when_needed')}>
-          <Switch on={values.notifications_only_when_needed} label="Only when a thread needs you" disabled={values.notification_mode==='off'} onChange={notifications_only_when_needed=>save({notifications_only_when_needed})}/>
+        <Row title={window.VellumI18n.t("Only when a thread needs you")} note={window.VellumI18n.t("Approvals, questions and failures. Finished turns stay quiet.")} reset={window.VellumI18n.t("Reset only when a thread needs you to default")} onReset={reset('notifications_only_when_needed')}>
+          <Switch on={values.notifications_only_when_needed} label={window.VellumI18n.t("Only when a thread needs you")} disabled={values.notification_mode==='off'} onChange={notifications_only_when_needed=>save({notifications_only_when_needed})}/>
         </Row>
-        <Row title="In-app notifications" note="Show a toast when another thread finishes, fails, or needs input or approval while this app has focus." reset="Reset in-app notifications to default" onReset={reset('in_app_notifications')}>
-          <Switch on={values.in_app_notifications} label="In-app notifications" onChange={in_app_notifications=>save({in_app_notifications})}/>
+        <Row title={window.VellumI18n.t("In-app notifications")} note={window.VellumI18n.t("Show a toast when another thread finishes, fails, or needs input or approval while this app has focus.")} reset={window.VellumI18n.t("Reset in-app notifications to default")} onReset={reset('in_app_notifications')}>
+          <Switch on={values.in_app_notifications} label={window.VellumI18n.t("In-app notifications")} onChange={in_app_notifications=>save({in_app_notifications})}/>
         </Row>
-        {desktop&&<Row title="Connect join requests" note="Show a notification when a machine asks to join. Dismissing or rejecting a request silences new notifications for 24 hours." reset="Reset connect join requests to default" onReset={reset('connect_join_notifications')}>
-          <Switch on={values.connect_join_notifications} label="Connect join requests" onChange={connect_join_notifications=>save({connect_join_notifications})}/>
+        {desktop&&<Row title={window.VellumI18n.t("Connect join requests")} note={window.VellumI18n.t("Show a notification when a machine asks to join. Dismissing or rejecting a request silences new notifications for 24 hours.")} reset={window.VellumI18n.t("Reset connect join requests to default")} onReset={reset('connect_join_notifications')}>
+          <Switch on={values.connect_join_notifications} label={window.VellumI18n.t("Connect join requests")} onChange={connect_join_notifications=>save({connect_join_notifications})}/>
         </Row>}
       </Section>
-      <Section title="Sidebar" onReset={sectionReset(['nav_entries','project_grouping','project_order','working_section'])}>
-        <Row title="Navigation entries" note="Choose which links appear in the sidebar. Settings always stays visible. Saved on this device." reset="Reset navigation entries to default" onReset={reset('nav_entries')}>
-          <CheckMenu label="Navigation entries" items={NAV_ENTRIES} value={values.nav_entries||[]} onChange={nav_entries=>save({nav_entries})}/>
+      <Section title={window.VellumI18n.t("Sidebar")} onReset={sectionReset(['nav_entries','project_grouping','project_order','working_section'])}>
+        <Row title={window.VellumI18n.t("Navigation entries")} note={window.VellumI18n.t("Choose which links appear in the sidebar. Settings always stays visible. Saved on this device.")} reset={window.VellumI18n.t("Reset navigation entries to default")} onReset={reset('nav_entries')}>
+          <CheckMenu label={window.VellumI18n.t("Navigation entries")} items={NAV_ENTRIES} value={values.nav_entries||[]} onChange={nav_entries=>save({nav_entries})}/>
         </Row>
-        <Row title="Project grouping" note="Combine matching repositories across environments." reset="Reset project grouping to default" onReset={reset('project_grouping')}>
-          <Switch on={values.project_grouping} label="Project grouping" onChange={project_grouping=>save({project_grouping})}/>
+        <Row title={window.VellumI18n.t("Project grouping")} note={window.VellumI18n.t("Combine matching repositories across environments.")} reset={window.VellumI18n.t("Reset project grouping to default")} onReset={reset('project_grouping')}>
+          <Switch on={values.project_grouping} label={window.VellumI18n.t("Project grouping")} onChange={project_grouping=>save({project_grouping})}/>
         </Row>
-        <Row title="Project order" note="Order of projects in the sidebar project picker and command palette." reset="Reset project order to default" onReset={reset('project_order')}>
-          <Select label="Project order" value={values.project_order} width={200} options={[['updated_at','Last user message'],['created_at','Created at'],['manual','Manual']]} onChange={project_order=>save({project_order})}/>
+        <Row title={window.VellumI18n.t("Project order")} note={window.VellumI18n.t("Order of projects in the sidebar project picker and command palette.")} reset={window.VellumI18n.t("Reset project order to default")} onReset={reset('project_order')}>
+          <Select label={window.VellumI18n.t("Project order")} value={values.project_order} width={200} options={[['updated_at','Last user message'],['created_at','Created at'],['manual','Manual']]} onChange={project_order=>save({project_order})}/>
         </Row>
-        <Row title="Working section" note="Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you." reset="Reset working section to default" onReset={reset('working_section')}>
-          <Switch on={values.working_section} label="Working section" onChange={working_section=>save({working_section})}/>
+        <Row title={window.VellumI18n.t("Working section")} note={window.VellumI18n.t("Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you.")} reset={window.VellumI18n.t("Reset working section to default")} onReset={reset('working_section')}>
+          <Switch on={values.working_section} label={window.VellumI18n.t("Working section")} onChange={working_section=>save({working_section})}/>
         </Row>
       </Section>
-      <Section title="Confirmations" onReset={sectionReset(['confirm_unpin','confirm_archive','confirm_delete','confirm_terminal_close','quit_shortcut'])}>
-        <Row title="Unpin confirmation" note="Ask before unpinning a thread from the pinned section." reset="Reset unpin confirmation to default" onReset={reset('confirm_unpin')}>
-          <Switch on={values.confirm_unpin} label="Confirm thread unpinning" onChange={confirm_unpin=>save({confirm_unpin})}/>
+      <Section title={window.VellumI18n.t("Confirmations")} onReset={sectionReset(['confirm_unpin','confirm_archive','confirm_delete','confirm_terminal_close','quit_shortcut'])}>
+        <Row title={window.VellumI18n.t("Unpin confirmation")} note={window.VellumI18n.t("Ask before unpinning a thread from the pinned section.")} reset={window.VellumI18n.t("Reset unpin confirmation to default")} onReset={reset('confirm_unpin')}>
+          <Switch on={values.confirm_unpin} label={window.VellumI18n.t("Confirm thread unpinning")} onChange={confirm_unpin=>save({confirm_unpin})}/>
         </Row>
-        <Row title="Archive confirmation" note="Require a second click on the inline archive action before a thread is archived." reset="Reset archive confirmation to default" onReset={reset('confirm_archive')}>
-          <Switch on={values.confirm_archive} label="Confirm thread archiving" onChange={confirm_archive=>save({confirm_archive})}/>
+        <Row title={window.VellumI18n.t("Archive confirmation")} note={window.VellumI18n.t("Require a second click on the inline archive action before a thread is archived.")} reset={window.VellumI18n.t("Reset archive confirmation to default")} onReset={reset('confirm_archive')}>
+          <Switch on={values.confirm_archive} label={window.VellumI18n.t("Confirm thread archiving")} onChange={confirm_archive=>save({confirm_archive})}/>
         </Row>
-        <Row title="Delete confirmation" note="Ask before deleting a thread and its chat history." reset="Reset delete confirmation to default" onReset={reset('confirm_delete')}>
-          <Switch on={values.confirm_delete} label="Confirm thread deletion" onChange={confirm_delete=>save({confirm_delete})}/>
+        <Row title={window.VellumI18n.t("Delete confirmation")} note={window.VellumI18n.t("Ask before deleting a thread and its chat history.")} reset={window.VellumI18n.t("Reset delete confirmation to default")} onReset={reset('confirm_delete')}>
+          <Switch on={values.confirm_delete} label={window.VellumI18n.t("Confirm thread deletion")} onChange={confirm_delete=>save({confirm_delete})}/>
         </Row>
-        <Row title="Terminal close confirmation" note="Ask before closing terminals and stopping their running processes." reset="Reset terminal close confirmation to default" onReset={reset('confirm_terminal_close')}>
-          <Switch on={values.confirm_terminal_close} label="Confirm terminal closing" onChange={confirm_terminal_close=>save({confirm_terminal_close})}/>
+        <Row title={window.VellumI18n.t("Terminal close confirmation")} note={window.VellumI18n.t("Ask before closing terminals and stopping their running processes.")} reset={window.VellumI18n.t("Reset terminal close confirmation to default")} onReset={reset('confirm_terminal_close')}>
+          <Switch on={values.confirm_terminal_close} label={window.VellumI18n.t("Confirm terminal closing")} onChange={confirm_terminal_close=>save({confirm_terminal_close})}/>
         </Row>
-        {desktop&&<Row title="Quit shortcut" note="Hold mode also quits on two quick presses." reset="Reset quit shortcut behavior to default" onReset={reset('quit_shortcut')}>
-          <Select label="Quit shortcut behavior" value={values.quit_shortcut} width={180} options={[['direct','Direct'],['hold','Hold'],['double-click','Double press']]} onChange={quit_shortcut=>save({quit_shortcut})}/>
+        {desktop&&<Row title={window.VellumI18n.t("Quit shortcut")} note={window.VellumI18n.t("Hold mode also quits on two quick presses.")} reset={window.VellumI18n.t("Reset quit shortcut behavior to default")} onReset={reset('quit_shortcut')}>
+          <Select label={window.VellumI18n.t("Quit shortcut behavior")} value={values.quit_shortcut} width={180} options={[['direct','Direct'],['hold','Hold'],['double-click','Double press']]} onChange={quit_shortcut=>save({quit_shortcut})}/>
         </Row>}
       </Section>
-      <Section title="Display" onReset={sectionReset(['usage_limits_show_used','language','time_format'])}>
-        <Row title="Show usage consumed" note="Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance." reset="Reset usage limit bar direction to default" onReset={reset('usage_limits_show_used')}>
-          <Switch on={values.usage_limits_show_used} label="Show usage consumed" onChange={usage_limits_show_used=>save({usage_limits_show_used})}/>
+      <Section title={window.VellumI18n.t("Display")} onReset={sectionReset(['usage_limits_show_used','language','time_format'])}>
+        <Row title={window.VellumI18n.t("Show usage consumed")} note={window.VellumI18n.t("Fill usage limit bars from 0% to 100% used instead of draining the remaining allowance.")} reset={window.VellumI18n.t("Reset usage limit bar direction to default")} onReset={reset('usage_limits_show_used')}>
+          <Switch on={values.usage_limits_show_used} label={window.VellumI18n.t("Show usage consumed")} onChange={usage_limits_show_used=>save({usage_limits_show_used})}/>
         </Row>
-        <Row title="Language" note="System default follows your browser or OS language." reset="Reset language to default" onReset={reset('language')}>
-          <Select label="Language" value={languageValue} width={200} options={[['system','System default'],['en','English'],['es','Español'],['fr','Français'],['de','Deutsch'],['hi','हिन्दी'],['ja','日本語']]} onChange={language=>save({language})}/>
+        <Row title={window.VellumI18n.t("Language")} note={window.VellumI18n.t("System default follows your browser or OS language.")} reset={window.VellumI18n.t("Reset language to default")} onReset={reset('language')}>
+          <Select label={window.VellumI18n.t("Language")} value={languageValue} width={200} options={[['system','System default'],['en','English'],['es','Español'],['fr','Français'],['de','Deutsch'],['hi','हिन्दी'],['ja','日本語']]} onChange={language=>save({language})}/>
         </Row>
-        <Row title="Time format" note="System default follows your browser or OS clock preference." reset="Reset time format to default" onReset={reset('time_format')}>
-          <Select label="Timestamp format" value={values.time_format} width={200} options={[['locale','System default'],['12-hour','12-hour'],['24-hour','24-hour']]} onChange={time_format=>save({time_format})}/>
+        <Row title={window.VellumI18n.t("Time format")} note={window.VellumI18n.t("System default follows your browser or OS clock preference.")} reset={window.VellumI18n.t("Reset time format to default")} onReset={reset('time_format')}>
+          <Select label={window.VellumI18n.t("Timestamp format")} value={values.time_format} width={200} options={[['locale','System default'],['12-hour','12-hour'],['24-hour','24-hour']]} onChange={time_format=>save({time_format})}/>
         </Row>
       </Section>
-      <Section title="Privacy & telemetry" onReset={sectionReset(['telemetry_level'])}>
-        <Row title="Telemetry" note="Off records nothing. Minimal keeps provider, model, outcome, duration and token counts on this device. Full also keeps timing and tool counts. Vellum does not send these events off this device." reset="Reset telemetry to default" onReset={reset('telemetry_level')}>
-          <Select label="Telemetry" value={values.telemetry_level||'off'} width={160} options={[['off','Off'],['minimal','Minimal'],['full','Full']]} onChange={telemetry_level=>save({telemetry_level})}/>
+      <Section title={window.VellumI18n.t("Privacy & telemetry")} onReset={sectionReset(['telemetry_level'])}>
+        <Row title={window.VellumI18n.t("Telemetry")} note={window.VellumI18n.t("Off records nothing. Minimal keeps provider, model, outcome, duration and token counts on this device. Full also keeps timing and tool counts. Vellum does not send these events off this device.")} reset={window.VellumI18n.t("Reset telemetry to default")} onReset={reset('telemetry_level')}>
+          <Select label={window.VellumI18n.t("Telemetry")} value={values.telemetry_level||'off'} width={160} options={[['off','Off'],['minimal','Minimal'],['full','Full']]} onChange={telemetry_level=>save({telemetry_level})}/>
         </Row>
         <TelemetryEvents level={values.telemetry_level||'off'}/>
       </Section>
@@ -284,22 +284,22 @@
     const vellum={id:'default',name:'Vellum',tagline:'Your background, glass panels',light:{background:'#f6f5f4',primary:'#c9b8a8',foreground:'#ffffff'},dark:{background:'#121111',primary:'#5a4a40',foreground:'#d8cfc8'}};
     const list=[vellum,...[...themes.presets].sort((x,y)=>x.name.localeCompare(y.name))];
     const shown=all||list.slice(0,6).some(item=>item.id===current)?(all?list:list.slice(0,6)):[...list.slice(0,5),list.find(item=>item.id===current)].filter(Boolean);
-    return <><div className="t3s-themes" role="radiogroup" aria-label="Themes">{shown.map(item=><button type="button" role="radio" key={item.id} aria-checked={current===item.id} className="t3s-theme" title={item.tagline||item.name} disabled={saving||!onDeviceSettings} onClick={()=>pick(item.id)}>
+    return <><div className="t3s-themes" role="radiogroup" aria-label={window.VellumI18n.t("Themes")}>{shown.map(item=><button type="button" role="radio" key={item.id} aria-checked={current===item.id} className="t3s-theme" title={item.tagline||item.name} disabled={saving||!onDeviceSettings} onClick={()=>pick(item.id)}>
         <span className="t3s-orbs"><span className="t3s-orb" style={orb(item.light||item.dark)}/><span className="t3s-orb" style={orb(item.dark||item.light)}/></span>
         <b>{item.name}</b></button>)}</div>
-      {list.length>6&&<button type="button" className="t3s-add" aria-expanded={all} onClick={()=>setAll(!all)}><window.VellumUI.AppIcon name={all?'ChevronDown':'ChevronRight'} size={13}/>{all?'Show fewer themes':'Show all '+list.length+' themes'}</button>}</>;
+      {list.length>6&&<button type="button" className="t3s-add" aria-expanded={all} onClick={()=>setAll(!all)}><window.VellumUI.AppIcon name={all?'ChevronDown':'ChevronRight'} size={13}/>{all?window.VellumI18n.t('Show fewer themes'):window.VellumI18n.t('Show all')+' '+list.length+' '+window.VellumI18n.t('themes')}</button>}</>;
   }
   // T3 Code's monospace sample: a file header with change counts, then numbered lines with one change.
   function CodePreview({colors,size}){
     const lines=[['1','','export function formatUser(user: User) {'],['2','del','  return user.name.toUpperCase();'],['2','add','  return `${user.name} <${user.email}>`;'],['3','','}']];
     return <div className={'t3s-code '+colors} style={{fontSize:size+'px'}} aria-hidden="true">
-      <div className="t3s-code-head"><span><Ic n="server" s={12}/>src/formatUser.ts</span><b className="d">−1</b><b className="a">+1</b></div>
+      <div className="t3s-code-head"><span><Ic n="server" s={12}/><T>src/formatUser.ts</T></span><b className="d">−1</b><b className="a">+1</b></div>
       {lines.map(([number,kind,text],index)=><div key={index} className={'t3s-code-line '+kind}><i>{number}</i><span>{text}</span></div>)}
     </div>;
   }
   function Folded({label='Advanced',children}){
     const [open,setOpen]=useState(false);
-    return <><button type="button" className="t3s-advanced" aria-expanded={open} onClick={()=>setOpen(!open)}><window.VellumUI.AppIcon name={open?'ChevronDown':'ChevronRight'} size={13}/>{label}</button>{open&&children}</>;
+    return <><button type="button" className="t3s-advanced" aria-expanded={open} onClick={()=>setOpen(!open)}><window.VellumUI.AppIcon name={open?'ChevronDown':'ChevronRight'} size={13}/>{window.VellumI18n?.t ? window.VellumI18n.t(label) : label}</button>{open&&children}</>;
   }
   const SIZES=[11,12,13,14,15,16,17,18].map(size=>[String(size),size+' px']);
   function Appearance({theme,onTheme,appearance,dockPosition,onDockPosition,dockLocked,onDockLocked,previewRail,onDeviceSettings,children}){
@@ -312,19 +312,19 @@
     };
     const contrast=typeof prefs.contrast==='number'?prefs.contrast:100;
     return <div className="t3s-page">
-      <Section title="Color scheme" bare>
-        <div className="t3s-schemes" role="radiogroup" aria-label="Color scheme">{[['system','System'],['light','Light'],['dark','Dark']].map(([key,label])=><button type="button" role="radio" key={key} aria-checked={scheme===key} className="t3s-card-pick" onClick={()=>{if(scheme!==key)chooseScheme(key);}}>
-          <span className="t3s-mini"><MiniWindow look={SCHEME_LOOK[key==='dark'?'dark':'light']}/>{key==='system'&&<MiniWindow look={SCHEME_LOOK.dark} half/>}</span>{label}</button>)}</div>
+      <Section title={window.VellumI18n.t("Color scheme")} bare>
+        <div className="t3s-schemes" role="radiogroup" aria-label={window.VellumI18n.t("Color scheme")}>{[['system','System'],['light','Light'],['dark','Dark']].map(([key,label])=><button type="button" role="radio" key={key} aria-checked={scheme===key} className="t3s-card-pick" onClick={()=>{if(scheme!==key)chooseScheme(key);}}>
+          <span className="t3s-mini"><MiniWindow look={SCHEME_LOOK[key==='dark'?'dark':'light']}/>{key==='system'&&<MiniWindow look={SCHEME_LOOK.dark} half/>}</span>{window.VellumI18n.t(label)}</button>)}</div>
       </Section>
-      <Section title="Themes" note="A theme replaces the background with its own colors. Light and Dark above switch its appearance." bare>
+      <Section title={window.VellumI18n.t("Themes")} note={window.VellumI18n.t("A theme replaces the background with its own colors. Light and Dark above switch its appearance.")} bare>
         <ThemeCards appearance={appearance} onDeviceSettings={onDeviceSettings}/>
       </Section>
-      <Section title="Interface" onReset={sectionReset(['contrast','glassOpacity','chatWidth','threadDetails','sidebarRows','effortDisplay','renderMath','panelAnimations','composerContext'])}>
-        <Row title="Contrast" note="Adjust the contrast of colors and borders across the interface." reset="Reset contrast to default" onReset={contrast!==100?()=>set({contrast:100}):null}>
-          <Range label="Contrast" value={contrast} min={50} max={150} step={5} onChange={value=>set({contrast:value})}/>
+      <Section title={window.VellumI18n.t("Interface")} onReset={sectionReset(['contrast','glassOpacity','chatWidth','threadDetails','sidebarRows','effortDisplay','renderMath','panelAnimations','composerContext'])}>
+        <Row title={window.VellumI18n.t("Contrast")} note={window.VellumI18n.t("Adjust the contrast of colors and borders across the interface.")} reset={window.VellumI18n.t("Reset contrast to default")} onReset={contrast!==100?()=>set({contrast:100}):null}>
+          <Range label={window.VellumI18n.t("Contrast")} value={contrast} min={50} max={150} step={5} onChange={value=>set({contrast:value})}/>
         </Row>
-        <Row title="Glass opacity" note="Higher values make menus, dialogs, and the composer more solid." reset="Reset glass opacity to default" onReset={reset('glassOpacity')}>
-          <Range label="Glass opacity" value={prefs.glassOpacity} min={20} max={100} step={5} onChange={value=>set({glassOpacity:value})}/>
+        <Row title={window.VellumI18n.t("Glass opacity")} note={window.VellumI18n.t("Higher values make menus, dialogs, and the composer more solid.")} reset={window.VellumI18n.t("Reset glass opacity to default")} onReset={reset('glassOpacity')}>
+          <Range label={window.VellumI18n.t("Glass opacity")} value={prefs.glassOpacity} min={20} max={100} step={5} onChange={value=>set({glassOpacity:value})}/>
         </Row>
         {choose('chatWidth','Chat width','Set how wide messages and the composer can grow on large screens.',[['narrow','Narrow'],['default','Comfortable'],['wide','Wide'],['full','Full width']],180)}
         {choose('threadDetails','Thread details','Choose what shows under a thread’s title in the sidebar.',[['branch','Branch'],['project','Project'],['model','Model'],['none','Nothing']],180)}
@@ -336,33 +336,33 @@
           {choose('composerContext','Composer context','Show the project, branch, and context use under the message box.',[['show','Show'],['hover','On hover'],['hide','Hide']],180)}
         </Folded>
       </Section>
-      <Section title="Typography" onReset={sectionReset(['interfaceFont','interfaceSize','codeFont','codeSize','wordWrap','fontSmoothing'])}>
-        <Row title="Interface font" note="Everything outside code blocks and the terminal." reset="Reset interface font to default" onReset={resetFor(prefs,['interfaceFont','interfaceSize'])}>
-          <Select label="Interface font" value={prefs.interfaceFont} width={190} options={[['geist','Geist'],['inter','Inter Variable'],['system','System font']]} onChange={value=>set({interfaceFont:value})}/>
-          <Select label="Interface font size" value={String(prefs.interfaceSize)} width={110} options={SIZES} onChange={value=>set({interfaceSize:value})}/>
+      <Section title={window.VellumI18n.t("Typography")} onReset={sectionReset(['interfaceFont','interfaceSize','codeFont','codeSize','wordWrap','fontSmoothing'])}>
+        <Row title={window.VellumI18n.t("Interface font")} note={window.VellumI18n.t("Everything outside code blocks and the terminal.")} reset={window.VellumI18n.t("Reset interface font to default")} onReset={resetFor(prefs,['interfaceFont','interfaceSize'])}>
+          <Select label={window.VellumI18n.t("Interface font")} value={prefs.interfaceFont} width={190} options={[['geist','Geist'],['inter','Inter Variable'],['system','System font']]} onChange={value=>set({interfaceFont:value})}/>
+          <Select label={window.VellumI18n.t("Interface font size")} value={String(prefs.interfaceSize)} width={110} options={SIZES} onChange={value=>set({interfaceSize:value})}/>
         </Row>
-        <div className="t3s-row t3s-preview-row"><p className="t3s-font-preview" style={{fontSize:Number(prefs.interfaceSize)+'px'}}>Ask Vellum to fix the flaky test in <code>surface.test.ts</code> and align the header with <code>SettingsPanels.tsx</code> before shipping.</p></div>
-        <Row title="Monospace font" note="Code blocks, diffs, file previews, and the terminal." reset="Reset monospace font to default" onReset={resetFor(prefs,['codeFont','codeSize'])}>
-          <Select label="Monospace font" value={prefs.codeFont} width={190} options={[['geist-mono','Geist Mono'],['jetbrains','JetBrains Mono'],['cascadia','Cascadia Code'],['consolas','Consolas'],['system','System monospace']]} onChange={value=>set({codeFont:value})}/>
-          <Select label="Monospace font size" value={String(prefs.codeSize)} width={110} options={SIZES} onChange={value=>set({codeSize:value})}/>
+        <div className="t3s-row t3s-preview-row"><p className="t3s-font-preview" style={{fontSize:Number(prefs.interfaceSize)+'px'}}><T>Ask Vellum to fix the flaky test in</T> <code>surface.test.ts</code> <T>and align the header with</T> <code>SettingsPanels.tsx</code> <T>before shipping.</T></p></div>
+        <Row title={window.VellumI18n.t("Monospace font")} note={window.VellumI18n.t("Code blocks, diffs, file previews, and the terminal.")} reset={window.VellumI18n.t("Reset monospace font to default")} onReset={resetFor(prefs,['codeFont','codeSize'])}>
+          <Select label={window.VellumI18n.t("Monospace font")} value={prefs.codeFont} width={190} options={[['geist-mono','Geist Mono'],['jetbrains','JetBrains Mono'],['cascadia','Cascadia Code'],['consolas','Consolas'],['system','System monospace']]} onChange={value=>set({codeFont:value})}/>
+          <Select label={window.VellumI18n.t("Monospace font size")} value={String(prefs.codeSize)} width={110} options={SIZES} onChange={value=>set({codeSize:value})}/>
         </Row>
         <div className="t3s-row t3s-preview-row"><CodePreview colors={prefs.diffColors} size={Number(prefs.codeSize)}/></div>
         {toggle('wordWrap','Word wrap','Wrap long lines in code blocks, diffs, and file previews by default.')}
         <Folded>{toggle('fontSmoothing','Font smoothing','Smooth text edges. Turn it off for crisper text on some screens.')}</Folded>
       </Section>
-      <Section title="Dock and preview rail">
-        <Row title="Dock position" note="Auto uses the top in conversations and the right edge in tools.">
-          <Select label="Dock position" value={dockPosition} width={180} options={[['auto','Auto'],['top','Top'],['right','Right'],['bottom','Bottom'],['left','Left']]} onChange={onDockPosition}/>
+      <Section title={window.VellumI18n.t("Dock and preview rail")}>
+        <Row title={window.VellumI18n.t("Dock position")} note={window.VellumI18n.t("Auto uses the top in conversations and the right edge in tools.")}>
+          <Select label={window.VellumI18n.t("Dock position")} value={dockPosition} width={180} options={[['auto','Auto'],['top','Top'],['right','Right'],['bottom','Bottom'],['left','Left']]} onChange={onDockPosition}/>
         </Row>
-        <Row title="Keep dock visible" note="Turn this off to reveal the dock only when you approach its edge."><Switch on={dockLocked} label="Keep dock visible" onChange={onDockLocked}/></Row>
-        {previewRail&&<Row title="Preview rail position" note="Which side of a thread shows prompt markers.">
-          <Select label="Preview rail position" value={previewRail.position} width={180} options={[['left','Left'],['right','Right']]} onChange={position=>onDeviceSettings({preview_rail_position:position})}/>
+        <Row title={window.VellumI18n.t("Keep dock visible")} note={window.VellumI18n.t("Turn this off to reveal the dock only when you approach its edge.")}><Switch on={dockLocked} label={window.VellumI18n.t("Keep dock visible")} onChange={onDockLocked}/></Row>
+        {previewRail&&<Row title={window.VellumI18n.t("Preview rail position")} note={window.VellumI18n.t("Which side of a thread shows prompt markers.")}>
+          <Select label={window.VellumI18n.t("Preview rail position")} value={previewRail.position} width={180} options={[['left','Left'],['right','Right']]} onChange={position=>onDeviceSettings({preview_rail_position:position})}/>
         </Row>}
-        {previewRail&&<Row title="Preview rail visibility" note="When prompt markers appear in threads.">
-          <Select label="Preview rail visibility" value={previewRail.visibility} width={180} options={[['visible','Always visible'],['hover','On hover'],['hidden','Hidden']]} onChange={visibility=>onDeviceSettings({preview_rail_visibility:visibility})}/>
+        {previewRail&&<Row title={window.VellumI18n.t("Preview rail visibility")} note={window.VellumI18n.t("When prompt markers appear in threads.")}>
+          <Select label={window.VellumI18n.t("Preview rail visibility")} value={previewRail.visibility} width={180} options={[['visible','Always visible'],['hover','On hover'],['hidden','Hidden']]} onChange={visibility=>onDeviceSettings({preview_rail_visibility:visibility})}/>
         </Row>}
       </Section>
-      {children&&<Section title="Backgrounds" note="Vellum’s own look: a face color, droplets, and live or static backgrounds. Choosing one replaces the theme." bare><div className="t3s-legacy">{children}</div></Section>}
+      {children&&<Section title={window.VellumI18n.t("Backgrounds")} note={window.VellumI18n.t("Vellum’s own look: a face color, droplets, and live or static backgrounds. Choosing one replaces the theme.")} bare><div className="t3s-legacy">{children}</div></Section>}
     </div>;
   }
 
@@ -370,23 +370,23 @@
   function Chat({followUpMode='steer',onDeviceSettings}){
     const {toggle,choose,sectionReset}=useBind();
     return <div className="t3s-page">
-      <Section title="Composer" onReset={sectionReset(['richComposer','sendShortcut','slashSkills'])}>
+      <Section title={window.VellumI18n.t("Composer")} onReset={sectionReset(['richComposer','sendShortcut','slashSkills'])}>
         {toggle('richComposer','Rich text composer','Show formatted Markdown as you type.')}
         {choose('sendShortcut','Send shortcut','Choose when Enter sends a prompt or inserts a new line.',[['enter','Enter'],['ctrl-enter','Ctrl + Enter']],180)}
         <Folded>{toggle('slashSkills','Show skills in slash menu','Also include skills in the / command menu. Skills always appear when you type $.')}</Folded>
       </Section>
-      <Section title="Follow-ups">
-        <Row title="Follow-up behavior" note="Queue follow-ups while the agent runs or steer the current run. Press Ctrl + Enter to do the opposite for one message.">
-          <Select label="Follow-up behavior" value={followUpMode} width={180} options={[['queue','Queue'],['steer','Steer']]} onChange={value=>onDeviceSettings?.({follow_up_mode:value})}/>
+      <Section title={window.VellumI18n.t("Follow-ups")}>
+        <Row title={window.VellumI18n.t("Follow-up behavior")} note={window.VellumI18n.t("Queue follow-ups while the agent runs or steer the current run. Press Ctrl + Enter to do the opposite for one message.")}>
+          <Select label={window.VellumI18n.t("Follow-up behavior")} value={followUpMode} width={180} options={[['queue','Queue'],['steer','Steer']]} onChange={value=>onDeviceSettings?.({follow_up_mode:value})}/>
         </Row>
       </Section>
-      <Section title="Subagents and side chats" onReset={sectionReset(['sideChats'])}>
+      <Section title={window.VellumI18n.t("Subagents and side chats")} onReset={sectionReset(['sideChats'])}>
         {choose('sideChats','Open subagents and side chats in','Where a click opens a subagent or a side chat. Ctrl-click or middle-click opens it in the main view instead.',[['panel','Side panel'],['main','Main view']],180)}
       </Section>
-      <Section title="Activity" onReset={sectionReset(['toolCalls'])}>
+      <Section title={window.VellumI18n.t("Activity")} onReset={sectionReset(['toolCalls'])}>
         {choose('toolCalls','Tool calls in chat','Hide the commands, edits, and searches agents run. Hide successful keeps failures. Zen shows only final answers. Approvals, questions, and errors always show.',[['all','Show all'],['failures','Hide successful'],['hide','Hide'],['zen','Zen']],180)}
       </Section>
-      <Section title="Screen reader" onReset={sectionReset(['screenReader','screenReaderTitle'])}>
+      <Section title={window.VellumI18n.t("Screen reader")} onReset={sectionReset(['screenReader','screenReaderTitle'])}>
         {choose('screenReader','Screen reader announcements','What a screen reader hears from the open thread: a turn starting, needing you, and ending. Status and messages adds what the agent writes before its last message. Everything adds each step.',[['off','Off'],['status','Status only'],['messages','Status and messages'],['all','Everything']],200)}
         {toggle('screenReaderTitle','Screen reader window title','Start the window title with the thread’s status, like Needs approval, and its name, so screen readers read them first when you switch apps. Taskbars and shared screens see it too.')}
       </Section>
@@ -396,8 +396,8 @@
   // ---- Diffs ----
   function DiffPreview({colors,size}){
     return <div className={'t3s-diff-preview '+colors} style={size?{fontSize:size+'px'}:undefined} aria-hidden="true">
-      <div className="del"><span>−</span>const answer = await fetch(url);</div>
-      <div className="add"><span>+</span>const answer = await fetch(url, {'{'} signal {'}'});</div>
+      <div className="del"><span>−</span><T>const answer = await fetch(url);</T></div>
+      <div className="add"><span>+</span><T>const answer = await fetch(url,</T> {'{'} <T>signal</T> {'}'});</div>
       <div className="counts"><b className="a">+12</b><b className="d">−4</b></div>
     </div>;
   }
@@ -406,13 +406,13 @@
     const dots=(a,b)=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="8" viewBox="0 0 16 8"><circle cx="4" cy="4" r="3" fill="'+a+'"/><circle cx="12" cy="4" r="3" fill="'+b+'"/></svg>');
     const colors=[{value:'red-green',label:'Red & green',icon:dots('#e5484d','#3dbb7c')},{value:'blue-orange',label:'Blue & orange',icon:dots('#f7861f','#5b93f8')}];
     return <div className="t3s-page">
-      <Section title="Diffs" onReset={sectionReset(['diffColors','diffLayout','diffWhitespace','diffFiles'])}>
+      <Section title={window.VellumI18n.t("Diffs")} onReset={sectionReset(['diffColors','diffLayout','diffWhitespace','diffFiles'])}>
         {choose('diffLayout','Diff layout','Show diffs stacked or side by side. The toggle in the diff toolbar changes this too.',[['stacked','Stacked'],['split','Side by side']],180)}
         {toggle('diffWhitespace','Hide whitespace changes','Set whether the diff panel ignores whitespace-only edits by default.')}
         {choose('diffFiles','Default diff file state','Start with files expanded or collapsed when opening diffs or a pull request’s Code tab.',[['expanded','Expanded'],['collapsed','Collapsed']],180)}
         {choose('diffColors','Diff colors','Choose colors for additions and deletions, including change counts.',colors,180)}
       </Section>
-      <Section title="Pull requests" onReset={sectionReset(['diffProactive','openPullsInApp'])}>
+      <Section title={window.VellumI18n.t("Pull requests")} onReset={sectionReset(['diffProactive','openPullsInApp'])}>
         {toggle('diffProactive','Open pull requests and changes panels proactively','Open linked pull requests first. Otherwise, open Changes for edits to at least 3 files or 50 lines.')}
         {toggle('openPullsInApp','Open pull requests in Vellum','Clicking a pull request link opens it in Vellum. Turn off to open pull request links like any other link, on your git host.')}
       </Section>
@@ -430,20 +430,20 @@
     const editing=[['Toggle dictation',dictation.toggle_shortcut],['Hold to dictate',dictation.hold_shortcut],['Send message','Enter'],['New line','Shift+Enter']].filter(([label])=>!needle||label.toLowerCase().includes(needle));
     return <div className="t3s-page">
       <Scope/>
-      <Section title="Keybindings">
-        <div className="t3s-row t3s-key-search"><label className="t3s-search wide"><Ic n="search" s={13}/><input type="search" aria-label="Search keybindings" placeholder="Search keybindings" value={query} onChange={event=>setQuery(event.target.value)}/></label>
-          <Button icon="plus" onClick={later}>Add keybinding</Button></div>
-        <Row title="Number keys" note={'Ctrl+1–9 switches '+(numberPrimary==='tabs'?'browser tabs':'sidebar chats')+'; Alt+1–9 switches '+(numberPrimary==='tabs'?'sidebar chats':'browser tabs')+'. 1–8 pick a position and 9 the last item.'}>
-          <Select label="Number shortcut preference" value={numberPrimary} width={180} disabled={!onNumberPrimary} options={[['tabs','Tabs primary'],['chats','Chats primary']]} onChange={value=>onNumberPrimary?.(value)}/>
+      <Section title={window.VellumI18n.t("Keybindings")}>
+        <div className="t3s-row t3s-key-search"><label className="t3s-search wide"><Ic n="search" s={13}/><input type="search" aria-label={window.VellumI18n.t("Search keybindings")} placeholder={window.VellumI18n.t("Search keybindings")} value={query} onChange={event=>setQuery(event.target.value)}/></label>
+          <Button icon="plus" onClick={later}><T>Add keybinding</T></Button></div>
+        <Row title={window.VellumI18n.t("Number keys")} note={'Ctrl+1–9 switches '+(numberPrimary==='tabs'?'browser tabs':'sidebar chats')+'; Alt+1–9 switches '+(numberPrimary==='tabs'?'sidebar chats':'browser tabs')+'. 1–8 pick a position and 9 the last item.'}>
+          <Select label={window.VellumI18n.t("Number shortcut preference")} value={numberPrimary} width={180} disabled={!onNumberPrimary} options={[['tabs','Tabs primary'],['chats','Chats primary']]} onChange={value=>onNumberPrimary?.(value)}/>
         </Row>
       </Section>
-      {!registry&&<p className="t3s-section-note">Loading shortcuts…</p>}
-      {groups.map(group=><Section key={group} title={group}><div className="t3s-keys">{entries.filter(entry=>entry.group===group).map(entry=><Row key={entry.id} title={entry.label} note={<>When <code className="t3s-when">{entry.scope==='browser'?'browserFocus':'always'}</code></>}>
+      {!registry&&<p className="t3s-section-note"><T>Loading shortcuts…</T></p>}
+      {groups.map(group=><Section key={group} title={group}><div className="t3s-keys">{entries.filter(entry=>entry.group===group).map(entry=><Row key={entry.id} title={entry.label} note={<><T>When</T> <code className="t3s-when">{entry.scope==='browser'?'browserFocus':'always'}</code></>}>
         {entry.keys.map(key=><Keys key={key} text={registry.displayKey(key)}/>)}</Row>)}</div></Section>)}
-      {editing.length>0&&<Section title="Dictation and editing"><div className="t3s-keys">{editing.map(([label,key])=><Row key={label} title={label}>{key?<Keys text={key}/>:<span className="t3s-at">Not assigned</span>}</Row>)}</div></Section>}
-      {registry&&!needle&&registry.unavailable?.length>0&&<Section title="Not available yet"><div className="t3s-keys">{registry.unavailable.map(item=><Row key={item.label} title={item.label} note={item.reason}/>)}</div></Section>}
-      {registry&&needle&&!entries.length&&!editing.length&&<p className="t3s-section-note" role="status">No keybindings match.</p>}
-      <p className="t3s-section-note">Press Ctrl + / anytime to bring this up.</p>
+      {editing.length>0&&<Section title={window.VellumI18n.t("Dictation and editing")}><div className="t3s-keys">{editing.map(([label,key])=><Row key={label} title={label}>{key?<Keys text={key}/>:<span className="t3s-at"><T>Not assigned</T></span>}</Row>)}</div></Section>}
+      {registry&&!needle&&registry.unavailable?.length>0&&<Section title={window.VellumI18n.t("Not available yet")}><div className="t3s-keys">{registry.unavailable.map(item=><Row key={item.label} title={item.label} note={item.reason}/>)}</div></Section>}
+      {registry&&needle&&!entries.length&&!editing.length&&<p className="t3s-section-note" role="status"><T>No keybindings match.</T></p>}
+      <p className="t3s-section-note"><T>Press Ctrl + / anytime to bring this up.</T></p>
     </div>;
   }
 
@@ -465,12 +465,12 @@
       return()=>window.removeEventListener('keydown',key,true);
     },[recording]);
     return <div className="t3s-page">
-      <Section title="SnapShots">
-        {toggle('snapshots','SnapShots',<>Capture a window and attach it to your current draft.<br/>{prefs.snapShortcut?'Shortcut saved':'No shortcut set'}</>)}
+      <Section title={window.VellumI18n.t("SnapShots")}>
+        {toggle('snapshots','SnapShots',<><T>Capture a window and attach it to your current draft.</T><br/>{window.VellumI18n.t(prefs.snapShortcut?'Shortcut saved':'No shortcut set')}</>)}
         {toggle('snapAppText','Include app text','Include text and controls when the app makes them available.')}
-        <Row title="Capture shortcut" note={<>Capture the window you’re using without switching apps.<br/>{recording?'Press the new shortcut. Esc cancels.':prefs.snapShortcut?'Shortcut saved.':'No shortcut set.'}</>}>
+        <Row title={window.VellumI18n.t("Capture shortcut")} note={<><T>Capture the window you’re using without switching apps.</T><br/>{window.VellumI18n.t(recording?'Press the new shortcut. Esc cancels.':prefs.snapShortcut?'Shortcut saved.':'No shortcut set.')}</>}>
           <button type="button" className={'t3s-shortcut'+(recording?' recording':'')} aria-label={'Capture shortcut'+(prefs.snapShortcut?': '+prefs.snapShortcut:'')} onClick={()=>setRecording(!recording)}>
-            {recording?<span>Recording…</span>:prefs.snapShortcut?<Keys text={prefs.snapShortcut}/>:<span>Set shortcut</span>}</button>
+            {recording?<span><T>Recording…</T></span>:prefs.snapShortcut?<Keys text={prefs.snapShortcut}/>:<span><T>Set shortcut</T></span>}</button>
         </Row>
         {choose('snapSound','Capture sound','Choose the sound played when capture starts.',SOUNDS,190)}
         {toggle('snapFlash','Capture flash','Show a gentle cue on the captured window.')}
@@ -484,10 +484,10 @@
   const ENVIRONMENTS=[{value:'',label:'All environments'},{value:'local',label:'This computer'}];
   function ScopeBar({project,projects=[],onProject,children}){
     const [prefs,set]=usePrefs();
-    return <div className="t3s-scope"><span>Applying settings for</span>
-      <Select label="Applying settings for" value={projects.some(item=>item.path===project)?project:''} width={300} options={[{value:'',label:'All folders'},...projects.map(item=>({value:item.path,label:item.name,sub:item.path}))]} onChange={onProject}/>
-      <span>across</span>
-      <Select label="Across environments" value={prefs.environmentScope||''} width={200} options={ENVIRONMENTS} onChange={environmentScope=>set({environmentScope})}/>
+    return <div className="t3s-scope"><span><T>Applying settings for</T></span>
+      <Select label={window.VellumI18n.t("Applying settings for")} value={projects.some(item=>item.path===project)?project:''} width={300} options={[{value:'',label:'All folders'},...projects.map(item=>({value:item.path,label:item.name,sub:item.path}))]} onChange={onProject}/>
+      <span><T>across</T></span>
+      <Select label={window.VellumI18n.t("Across environments")} value={prefs.environmentScope||''} width={200} options={ENVIRONMENTS} onChange={environmentScope=>set({environmentScope})}/>
       {children}</div>;
   }
   function Scope(){
@@ -496,7 +496,7 @@
   }
   // A brand tile for services Vellum has no logo for yet.
   const Tile=({text,color})=><span className="t3s-tile" style={{background:color}} aria-hidden="true">{text}</span>;
-  const Off=({on})=>on?null:<span className="t3s-off">Off</span>;
+  const Off=({on})=>on?null:<span className="t3s-off"><T>Off</T></span>;
 
   // ---- Projects ----
   function Projects(){
@@ -507,22 +507,22 @@
     const setAction=(index,patch)=>set({projectActions:actions.map((item,i)=>i===index?{...item,...patch}:item)});
     return <div className="t3s-page">
       <Scope/>
-      <Section title="Actions">
-        <Row title="Actions" note="Commands that run in this folder’s checkout or its worktree, with optional shortcuts."><Button icon="plus" kind="small" disabled={actions.length>=8} onClick={()=>set({projectActions:[...actions,{name:'',command:''}]})}>Add action</Button></Row>
-        {!actions.length&&<div className="t3s-row t3s-plain">No actions configured.</div>}
+      <Section title={window.VellumI18n.t("Actions")}>
+        <Row title={window.VellumI18n.t("Actions")} note={window.VellumI18n.t("Commands that run in this folder’s checkout or its worktree, with optional shortcuts.")}><Button icon="plus" kind="small" disabled={actions.length>=8} onClick={()=>set({projectActions:[...actions,{name:'',command:''}]})}><T>Add action</T></Button></Row>
+        {!actions.length&&<div className="t3s-row t3s-plain"><T>No actions configured.</T></div>}
         {actions.map((action,index)=><div className="t3s-row t3s-action" key={index}>
           <span className="t3s-item-icon"><Ic n="play" s={12}/></span>
-          <Input label="Action name" value={action.name} placeholder="Name" width={170} onSave={name=>setAction(index,{name})}/>
-          <Input label="Command" value={action.command} placeholder="npm run dev" onSave={command=>setAction(index,{command})}/>
-          <button type="button" className="t3s-reset" aria-label="Remove this action" onClick={()=>set({projectActions:actions.filter((_,i)=>i!==index)})}><Ic n="x" s={13}/></button>
+          <Input label={window.VellumI18n.t("Action name")} value={action.name} placeholder={window.VellumI18n.t("Name")} width={170} onSave={name=>setAction(index,{name})}/>
+          <Input label={window.VellumI18n.t("Command")} value={action.command} placeholder={window.VellumI18n.t("npm run dev")} onSave={command=>setAction(index,{command})}/>
+          <button type="button" className="t3s-reset" aria-label={window.VellumI18n.t("Remove this action")} onClick={()=>set({projectActions:actions.filter((_,i)=>i!==index)})}><Ic n="x" s={13}/></button>
         </div>)}
       </Section>
-      <section className="t3s-section" aria-label="Folders">
-        <p className="t3s-section-note t3s-lead">Choose a folder to manage its name, icon, checkouts and actions.</p>
+      <section className="t3s-section" aria-label={window.VellumI18n.t("Folders")}>
+        <p className="t3s-section-note t3s-lead"><T>Choose a folder to manage its name, icon, checkouts and actions.</T></p>
         <div className="t3s-card">
-          {!data&&!error&&<div className="t3s-row t3s-plain">Loading folders…</div>}
-          {error&&<div className="t3s-row t3s-plain">Folders could not be loaded. {error}</div>}
-          {data&&!projects.length&&<div className="t3s-row t3s-plain">No folders yet. Add one from the sidebar.</div>}
+          {!data&&!error&&<div className="t3s-row t3s-plain"><T>Loading folders…</T></div>}
+          {error&&<div className="t3s-row t3s-plain"><T>Folders could not be loaded.</T> {error}</div>}
+          {data&&!projects.length&&<div className="t3s-row t3s-plain"><T>No folders yet. Add one from the sidebar.</T></div>}
           {projects.map(project=>{const pinned=pins.includes(project.path);return <div className="t3s-row t3s-item t3s-project" key={project.path}>
             <span className="t3s-glyph"><Ic n={project.repo?'git':'folder'} s={15}/></span>
             <div className="t3s-row-t"><b>{project.name}</b><p className="t3s-clip">{project.path}</p></div>
@@ -548,38 +548,38 @@
     const modelOptions=[{value:'',label:'Text generation model'},...models.map(model=>({value:model.id,label:model.label||model.id}))];
     return <div className="t3s-page">
       <Scope/>
-      <Section title="Repositories">
+      <Section title={window.VellumI18n.t("Repositories")}>
         {toggle('autoPull','Automatically pull','Keeps the default branch current when the checkout has no local changes or commits. Folders can override it.')}
         {toggle('removeCredits','Remove agent credits when merging','Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge.')}
         {choose('mergeMethod','Default merge method','Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.',[['last','Last selected'],['squash','Squash and merge'],['merge','Create a merge commit'],['rebase','Rebase and merge']],200)}
       </Section>
-      <Section title="Version Control">
-        <Row title={<><Tile text="G" color="#f05133"/>Git<code className="t3s-ver">git</code></>} note="Available"><Switch on={vcs} label="Git" onChange={on=>set({scGit:on})}/></Row>
-        <Row title={<><Tile text="jj" color="#3a7bd5"/>Jujutsu</>} badge="Coming soon" note="Support for Jujutsu is coming soon."/>
+      <Section title={window.VellumI18n.t("Version Control")}>
+        <Row title={<><Tile text="G" color="#f05133"/><T>Git</T><code className="t3s-ver">git</code></>} note={window.VellumI18n.t("Available")}><Switch on={vcs} label={window.VellumI18n.t("Git")} onChange={on=>set({scGit:on})}/></Row>
+        <Row title={<><Tile text="jj" color="#3a7bd5"/><T>Jujutsu</T></>} badge="Coming soon" note={window.VellumI18n.t("Support for Jujutsu is coming soon.")}/>
       </Section>
-      <Section title="Source control providers">
+      <Section title={window.VellumI18n.t("Source control providers")}>
         {HOSTS.map(host=><div className="t3s-row t3s-item" key={host.id}>
-          <div className="t3s-row-t"><div className="t3s-row-h"><Tile text={host.tile[0]} color={host.tile[1]}/><b>{host.name}</b>{host.badge&&<span className="t3s-badge muted">{host.badge}</span>}</div><p>{host.id==='github'?(hosts.github?'Signed in with the GitHub connection under Plugins.':'Off. Turn on to use GitHub pull requests and issues.'):host.note}</p></div>
+          <div className="t3s-row-t"><div className="t3s-row-h"><Tile text={host.tile[0]} color={host.tile[1]}/><b>{host.name}</b>{host.badge&&<span className="t3s-badge muted">{window.VellumI18n.t(host.badge)}</span>}</div><p>{window.VellumI18n.t(host.id==='github'?(hosts.github?'Signed in with the GitHub connection under Plugins.':'Off. Turn on to use GitHub pull requests and issues.'):host.note)}</p></div>
           <div className="t3s-row-c">{host.ready&&<span className="t3s-chev down"><window.VellumUI.AppIcon name="ChevronDown" size={13}/></span>}<Switch on={!!hosts[host.id]} label={host.name} onChange={on=>set({scHosts:{...hosts,[host.id]:on}})}/></div></div>)}
       </Section>
-      <Section title="Issue trackers">
+      <Section title={window.VellumI18n.t("Issue trackers")}>
         {TRACKERS.map(tracker=><div className="t3s-row t3s-item" key={tracker.id}>
-          <div className="t3s-row-t"><div className="t3s-row-h"><Tile text={tracker.tile[0]} color={tracker.tile[1]}/><b>{tracker.name}</b></div><p>{tracker.note}</p></div>
+          <div className="t3s-row-t"><div className="t3s-row-h"><Tile text={tracker.tile[0]} color={tracker.tile[1]}/><b>{tracker.name}</b></div><p>{window.VellumI18n.t(tracker.note)}</p></div>
           <div className="t3s-row-c"><span className="t3s-chev down"><window.VellumUI.AppIcon name="ChevronDown" size={13}/></span></div></div>)}
       </Section>
-      <Section title="Commits & pull requests">
+      <Section title={window.VellumI18n.t("Commits & pull requests")}>
         {choose('prTemplates','Commit and pull request writing','Commit messages and pull request titles and descriptions match each repository’s history.',[[true,'Repository conventions'],[false,'Plain defaults']],220)}
         {toggle('reviewGuides','Review guides (beta)','Add a Guide tab to pull requests. An agent explains the changes and points out decisions that need review.')}
-        {prefs.reviewGuides&&<Row stack title="Review guide instructions" note="What to show first, dwell on, or skip. The guide’s format stays the same." reset="Reset review guide instructions to default" onReset={reset('reviewInstructions')}>
-          <Input area label="Review guide instructions" value={prefs.reviewInstructions} maxLength={600} placeholder="Show service interfaces before implementations. Skip test files unless they change behavior." onSave={reviewInstructions=>set({reviewInstructions})}/>
+        {prefs.reviewGuides&&<Row stack title={window.VellumI18n.t("Review guide instructions")} note={window.VellumI18n.t("What to show first, dwell on, or skip. The guide’s format stays the same.")} reset={window.VellumI18n.t("Reset review guide instructions to default")} onReset={reset('reviewInstructions')}>
+          <Input area label={window.VellumI18n.t("Review guide instructions")} value={prefs.reviewInstructions} maxLength={600} placeholder={window.VellumI18n.t("Show service interfaces before implementations. Skip test files unless they change behavior.")} onSave={reviewInstructions=>set({reviewInstructions})}/>
         </Row>}
         <Folded>
-          <Row title="Source control writer model" note="Model for commit messages, pull request text, and branch names. When off, Vellum uses the text generation model from Threads." reset="Reset writer model to default" onReset={reset('separateWriter')}>
-            {prefs.separateWriter&&<Select label="Source control writer model" value={prefs.writerModel} width={260} options={modelOptions} onChange={writerModel=>set({writerModel})}/>}
-            <Switch on={prefs.separateWriter} label="Use a separate source control writer model" onChange={separateWriter=>set({separateWriter})}/>
+          <Row title={window.VellumI18n.t("Source control writer model")} note={window.VellumI18n.t("Model for commit messages, pull request text, and branch names. When off, Vellum uses the text generation model from Threads.")} reset={window.VellumI18n.t("Reset writer model to default")} onReset={reset('separateWriter')}>
+            {prefs.separateWriter&&<Select label={window.VellumI18n.t("Source control writer model")} value={prefs.writerModel} width={260} options={modelOptions} onChange={writerModel=>set({writerModel})}/>}
+            <Switch on={prefs.separateWriter} label={window.VellumI18n.t("Use a separate source control writer model")} onChange={separateWriter=>set({separateWriter})}/>
           </Row>
-          <Row stack title="Commit and pull request instructions" note="Added to what the model is asked when it writes commit messages and pull requests." reset="Reset commit and pull request instructions to default" onReset={reset('writerInstructions')}>
-            <Input area label="Commit and pull request instructions" value={prefs.writerInstructions} maxLength={600} placeholder="Keep commit subjects under 60 characters. Keep pull request descriptions short and plain." onSave={writerInstructions=>set({writerInstructions})}/>
+          <Row stack title={window.VellumI18n.t("Commit and pull request instructions")} note={window.VellumI18n.t("Added to what the model is asked when it writes commit messages and pull requests.")} reset={window.VellumI18n.t("Reset commit and pull request instructions to default")} onReset={reset('writerInstructions')}>
+            <Input area label={window.VellumI18n.t("Commit and pull request instructions")} value={prefs.writerInstructions} maxLength={600} placeholder={window.VellumI18n.t("Keep commit subjects under 60 characters. Keep pull request descriptions short and plain.")} onSave={writerInstructions=>set({writerInstructions})}/>
           </Row>
         </Folded>
       </Section>
@@ -593,23 +593,23 @@
       {prefs[key]>0&&<Stepper label={title} value={prefs[key]} min={1} max={365} unit=" d" onChange={value=>set({[key]:value})}/>}<Off on={prefs[key]>0}/><Switch on={prefs[key]>0} label={title} onChange={on=>set({[key]:on?30:0})}/></Row>;
     return <div className="t3s-page">
       <Scope/>
-      <Section title="Creation">
-        <Row title="Worktree location" note="Folder where new worktrees are created, on any drive, such as D:\worktrees. Existing worktrees stay where they are. Leave empty to use Vellum’s folder." reset="Reset worktree location to default" onReset={reset('worktreeLocation')}>
-          <Input label="Worktree location" value={prefs.worktreeLocation} placeholder="Default" width={200} onSave={worktreeLocation=>set({worktreeLocation})}/>
+      <Section title={window.VellumI18n.t("Creation")}>
+        <Row title={window.VellumI18n.t("Worktree location")} note={window.VellumI18n.t("Folder where new worktrees are created, on any drive, such as D:\\worktrees. Existing worktrees stay where they are. Leave empty to use Vellum’s folder.")} reset={window.VellumI18n.t("Reset worktree location to default")} onReset={reset('worktreeLocation')}>
+          <Input label={window.VellumI18n.t("Worktree location")} value={prefs.worktreeLocation} placeholder={window.VellumI18n.t("Default")} width={200} onSave={worktreeLocation=>set({worktreeLocation})}/>
         </Row>
         {toggle('startFromRemote','Start from remote','Uses the latest commit of the base branch’s tracked remote branch, even if its name differs. Otherwise uses the same-named branch on origin. Uses your local branch if that remote branch is missing.')}
         <Folded>{toggle('submodules','Submodules','Check out submodules in new worktrees.')}</Folded>
       </Section>
-      <Section title="Branches">
+      <Section title={window.VellumI18n.t("Branches")}>
         {choose('branchNaming','Worktree branch naming','Choose how new worktree branches are named from your first message.',[['model','Model chooses a prefix'],['prefix','Static prefix'],['custom','Custom instructions']],200)}
-        {prefs.branchNaming==='prefix'&&<Row title="Branch prefix" note="For example, vellum or vellum/ produces vellum/add-search. Leave empty for no prefix." reset="Reset branch prefix to default" onReset={reset('branchPrefix')}>
-          <Input label="Branch prefix" value={prefs.branchPrefix} placeholder="No prefix" width={200} onSave={branchPrefix=>set({branchPrefix})}/>
+        {prefs.branchNaming==='prefix'&&<Row title={window.VellumI18n.t("Branch prefix")} note={window.VellumI18n.t("For example, vellum or vellum/ produces vellum/add-search. Leave empty for no prefix.")} reset={window.VellumI18n.t("Reset branch prefix to default")} onReset={reset('branchPrefix')}>
+          <Input label={window.VellumI18n.t("Branch prefix")} value={prefs.branchPrefix} placeholder={window.VellumI18n.t("No prefix")} width={200} onSave={branchPrefix=>set({branchPrefix})}/>
         </Row>}
-        {prefs.branchNaming==='custom'&&<Row stack title="Branch naming instructions" note="Appended to the naming prompt. The model returns the complete branch name; no prefix or suffix is added." reset="Reset branch naming instructions to default" onReset={reset('branchInstructions')}>
-          <Input area label="Branch naming instructions" value={prefs.branchInstructions} maxLength={300} placeholder="Use your initials followed by the issue ID and a short description." onSave={branchInstructions=>set({branchInstructions})}/>
+        {prefs.branchNaming==='custom'&&<Row stack title={window.VellumI18n.t("Branch naming instructions")} note={window.VellumI18n.t("Appended to the naming prompt. The model returns the complete branch name; no prefix or suffix is added.")} reset={window.VellumI18n.t("Reset branch naming instructions to default")} onReset={reset('branchInstructions')}>
+          <Input area label={window.VellumI18n.t("Branch naming instructions")} value={prefs.branchInstructions} maxLength={300} placeholder={window.VellumI18n.t("Use your initials followed by the issue ID and a short description.")} onSave={branchInstructions=>set({branchInstructions})}/>
         </Row>}
       </Section>
-      <Section title="Cleanup">
+      <Section title={window.VellumI18n.t("Cleanup")}>
         {toggle('cleanupDeleted','Delete worktrees with deleted threads','Remove unused worktrees when active or archived threads are deleted. Worktrees with local changes are kept.')}
         {toggle('cleanupMerged','Delete merged worktrees','Remove worktrees whose pull request is merged and whose commits are included in the default branch.')}
         {days('cleanupInactiveDays','Delete inactive worktrees','Remove worktrees after their threads have been inactive for this many days. Branches and thread history are kept.')}
@@ -625,20 +625,20 @@
       {prefs[key]>0&&<Stepper label={title} value={prefs[key]} min={1} max={365} unit=" d" onChange={value=>set({[key]:value})}/>}<Off on={prefs[key]>0}/><Switch on={prefs[key]>0} label={title} onChange={on=>set({[key]:on?30:0})}/></Row>;
     return <div className="t3s-page">
       <Scope/>
-      <Section title="Updates">
+      <Section title={window.VellumI18n.t("Updates")}>
         {toggle('providerUpdates','Provider update checks','Check installed provider apps for newer available versions and fetch model catalog updates. When off, new models may not appear.')}
         {toggle('continueAfterRestart','Continue threads after restarts','Automatically resume interrupted threads after an update, crash, or restart of this computer.')}
       </Section>
-      <Section title="Background activity">
+      <Section title={window.VellumI18n.t("Background activity")}>
         {choose('backgroundActivity','Background activity','Pauses probes for idle clients, locked screens, or low power mode.',[['performance','Performance'],['balanced','Balanced'],['battery','Battery saver']],180)}
         {toggle('keepAwake','Keep awake while agents work','Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.')}
       </Section>
-      <Section title="Artifacts and logs">
+      <Section title={window.VellumI18n.t("Artifacts and logs")}>
         {days('artifactDays','Delete old browser artifacts','Delete saved browser captures after this many days. Older capture links will no longer open.')}
         {days('logDays','Delete old rotated logs','Delete inactive rotated log files after this many days. Current logs are kept.')}
       </Section>
-      <Section title="Cleanup">
-        <Row title="Delete now" note={cleared?'Old artifacts and logs were cleared.':prefs.artifactDays>0||prefs.logDays>0?'Run the cleanup rules above now.':'Turn on a cleanup rule to use this.'}><Button kind="small" disabled={cleared||!(prefs.artifactDays>0||prefs.logDays>0)} onClick={()=>{setCleared(true);later();}}>Delete now</Button></Row>
+      <Section title={window.VellumI18n.t("Cleanup")}>
+        <Row title={window.VellumI18n.t("Delete now")} note={window.VellumI18n.t(cleared?'Old artifacts and logs were cleared.':prefs.artifactDays>0||prefs.logDays>0?'Run the cleanup rules above now.':'Turn on a cleanup rule to use this.')}><Button kind="small" disabled={cleared||!(prefs.artifactDays>0||prefs.logDays>0)} onClick={()=>{setCleared(true);later();}}><T>Delete now</T></Button></Row>
       </Section>
     </div>;
   }
@@ -654,12 +654,12 @@
       :'Each one is an extra request to the text generation model chosen in Threads. A cloud model gets the recent exchange with personal details masked, and only under Protect for me.';
     return <div className="t3s-page">
       <Scope/>
-      <Section title="Beta">
+      <Section title={window.VellumI18n.t("Beta")}>
         {toggle('labGroupSidebar','Boring sidebar (group by project)','Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.')}
         {toggle('labTwoLineRows','Two-line folder rows','Show folder threads on two lines: the title, then the details you choose under Appearance.')}
         {toggle('labWorkflows','Workflows','Run multi-step workflows from files in Vellum’s workflows folder. Open them from the command palette. While off, nothing in that folder runs.')}
-        <Row title="Suggest next prompt" note={'Show a predicted next message in the empty composer after a turn. '+accept+' uses it. '+cost} reset="Reset suggest next prompt to default" onReset={suggestNextPrompt?()=>save(false):null}>
-          <Switch on={suggestNextPrompt} label="Suggest next prompt" disabled={!onDeviceSettings} onChange={save}/>
+        <Row title={window.VellumI18n.t("Suggest next prompt")} note={'Show a predicted next message in the empty composer after a turn. '+accept+' uses it. '+cost} reset={window.VellumI18n.t("Reset suggest next prompt to default")} onReset={suggestNextPrompt?()=>save(false):null}>
+          <Switch on={suggestNextPrompt} label={window.VellumI18n.t("Suggest next prompt")} disabled={!onDeviceSettings} onChange={save}/>
         </Row>
         {toggle('labFastCheckout','Fast worktree checkout','Make new worktrees from a cached checkout instead of writing every file. Turning it off deletes the cache.')}
         {choose('labAgentFeedback','Agent feedback','Agents send no feedback to the Vellum team.',[['off','Off'],['ask','Ask first'],['on','On']],180)}
@@ -679,20 +679,20 @@
     const pending=['ready','installing','failed'].includes(status)||!!state?.available&&state.available!==state.current;
     const check=()=>{if(!updates?.check){later();return;}setChecking(true);updates.check().then(setState).catch(()=>{}).finally(()=>setChecking(false));};
     return <div className="t3s-page">
-      <Section title="Vellum">
-        {pending&&<Row title={status==='installing'?'Installing update…':status==='failed'?'Update failed':'Update available'}
-          note={status==='installing'?(Number.isFinite(state?.progress)?Math.round(state.progress)+'% · ':'')+'Vellum restarts on its own when it finishes.':status==='failed'?(state?.error||'The update could not be installed.'):'Version '+(state?.available||'')+' is ready. Vellum restarts on its own after installing.'}>
-          <Button kind="primary" disabled={status==='installing'} onClick={install}>{status==='installing'?'Installing…':status==='failed'?'Try again':'Install and restart'}</Button>
+      <Section title={window.VellumI18n.t("Vellum")}>
+        {pending&&<Row title={window.VellumI18n.t(status==='installing'?'Installing update…':status==='failed'?'Update failed':'Update available')}
+          note={status==='installing'?(Number.isFinite(state?.progress)?Math.round(state.progress)+'% · ':'')+window.VellumI18n.t('Vellum restarts on its own when it finishes.'):status==='failed'?(state?.error||window.VellumI18n.t('The update could not be installed.')):window.VellumI18n.t('Version')+' '+(state?.available||'')+' '+window.VellumI18n.t('is ready. Vellum restarts on its own after installing.')}>
+          <Button kind="primary" disabled={status==='installing'} onClick={install}>{window.VellumI18n.t(status==='installing'?'Installing…':status==='failed'?'Try again':'Install and restart')}</Button>
         </Row>}
-        <Row title="Version" note={pending?'The version running now.':'Current version of the application.'}>
+        <Row title={window.VellumI18n.t("Version")} note={window.VellumI18n.t(pending?'The version running now.':'Current version of the application.')}>
           <code className="t3s-version">{version}</code>
-          {!pending&&<Button disabled={checking} onClick={check}>{checking?'Checking…':'Check for updates'}</Button>}
+          {!pending&&<Button disabled={checking} onClick={check}>{window.VellumI18n.t(checking?'Checking…':'Check for updates')}</Button>}
         </Row>
         {choose('updateTrack','Update track','Stable gets tested releases. Beta gets new features first.',[['stable','Stable'],['beta','Beta']],160)}
       </Section>
-      <Section title="Legal">
-        <Row title="Privacy" note="Your memory, notes, and keys stay on this computer. Only scrubbed queries reach a model provider."><Button icon="out" onClick={later}>Privacy policy</Button></Row>
-        <Row title="Open source licenses" note="Notices for dependencies, fonts, and assets used by Vellum."><Button icon="out" onClick={later}>View licenses</Button></Row>
+      <Section title={window.VellumI18n.t("Legal")}>
+        <Row title={window.VellumI18n.t("Privacy")} note={window.VellumI18n.t("Your memory, notes, and keys stay on this computer. Only scrubbed queries reach a model provider.")}><Button icon="out" onClick={later}><T>Privacy policy</T></Button></Row>
+        <Row title={window.VellumI18n.t("Open source licenses")} note={window.VellumI18n.t("Notices for dependencies, fonts, and assets used by Vellum.")}><Button icon="out" onClick={later}><T>View licenses</T></Button></Row>
       </Section>
     </div>;
   }
@@ -715,18 +715,18 @@
       try{await onDeleteAll?.(archived.map(chat=>chat.id));}finally{setDeleting(false);setConfirmAll(false);}
     };
     const action=archived.length>0&&<span className="t3s-head-actions">
-      <label className="t3s-search"><input type="search" value={query} placeholder="Search archived threads" aria-label="Search archived threads" onChange={event=>setQuery(event.target.value)}/></label>
-      {onDeleteAll&&confirmAll&&!deleting&&<Button onClick={()=>setConfirmAll(false)}>Cancel</Button>}
+      <label className="t3s-search"><input type="search" value={query} placeholder={window.VellumI18n.t("Search archived threads")} aria-label={window.VellumI18n.t("Search archived threads")} onChange={event=>setQuery(event.target.value)}/></label>
+      {onDeleteAll&&confirmAll&&!deleting&&<Button onClick={()=>setConfirmAll(false)}><T>Cancel</T></Button>}
       {onDeleteAll&&<Button kind="danger" disabled={deleting} onClick={deleteAll}>{deleting?'Deleting…':confirmAll?'Delete '+archived.length+' threads permanently':'Delete all'}</Button>}
     </span>;
     return <div className="t3s-page">
-      <Section title="Archived threads" action={action}>
-        {!archived.length&&<div className="t3s-empty"><Ic n="archive" s={18}/><b>No archived threads</b><span>Archived threads will appear here.</span></div>}
-        {archived.length>0&&!shown.length&&<div className="t3s-empty"><b>No archived threads match “{query}”.</b></div>}
+      <Section title={window.VellumI18n.t("Archived threads")} action={action}>
+        {!archived.length&&<div className="t3s-empty"><Ic n="archive" s={18}/><b><T>No archived threads</T></b><span><T>Archived threads will appear here.</T></span></div>}
+        {archived.length>0&&!shown.length&&<div className="t3s-empty"><b><T>No archived threads match “</T>{query}”.</b></div>}
         {shown.map(chat=><div className="t3s-row t3s-item" key={chat.id}>
           <span className="t3s-item-icon"><Ic n="archive" s={14}/></span>
-          <div className="t3s-row-t"><b>{chat.title||'Untitled thread'}</b>{when(chat)&&<p>Archived {when(chat)}</p>}</div>
-          <div className="t3s-row-c"><Button icon="restore" onClick={()=>onRestore?.(chat.id)}>Restore</Button><Button kind="danger" icon="trash" onClick={()=>onDelete?.(chat.id)}>Delete</Button></div>
+          <div className="t3s-row-t"><b>{chat.title||'Untitled thread'}</b>{when(chat)&&<p><T>Archived</T> {when(chat)}</p>}</div>
+          <div className="t3s-row-c"><Button icon="restore" onClick={()=>onRestore?.(chat.id)}><T>Restore</T></Button><Button kind="danger" icon="trash" onClick={()=>onDelete?.(chat.id)}><T>Delete</T></Button></div>
         </div>)}
       </Section>
     </div>;

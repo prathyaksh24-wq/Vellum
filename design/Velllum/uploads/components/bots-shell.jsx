@@ -92,7 +92,7 @@
     useEffect(() => { const key = e => { if (e.key === 'Escape') onCancel(); }; document.addEventListener('keydown', key); return () => document.removeEventListener('keydown', key); }, []);
     return ReactDOM.createPortal(<div className="bm-scrim" onMouseDown={e => { if (e.target === e.currentTarget) onCancel(); }}>
       <div className="bm-dialog small" role="alertdialog" aria-label={title}><h3>{title}</h3>{body && <p>{body}</p>}
-        <div className="bm-actions"><button type="button" className="bm-btn ghost" onClick={onCancel}>Cancel</button><button type="button" className={'bm-btn ' + (danger ? 'danger' : 'primary')} autoFocus onClick={onConfirm}>{confirm}</button></div></div>
+        <div className="bm-actions"><button type="button" className="bm-btn ghost" onClick={onCancel}><T>Cancel</T></button><button type="button" className={'bm-btn ' + (danger ? 'danger' : 'primary')} autoFocus onClick={onConfirm}>{confirm}</button></div></div>
     </div>, document.body);
   }
 
@@ -106,7 +106,7 @@
     const count = Inbox ? Inbox.forYouCount(view) : 0, bold = !count && Inbox && Inbox.activityUnread(view);
     const label = count ? 'Inbox, ' + count + ' waiting' : bold ? 'Inbox, new activity' : 'Inbox';
     return <button type="button" className={'bm-nav' + (open ? ' sel' : '') + (bold ? ' bold' : '')} aria-pressed={!!open} aria-label={label} onClick={onClick}>
-      <span className="bm-navic"><Ic n="inbox" s={15}/></span>Inbox{count > 0 && <span className="ib-nav-count">{count}</span>}</button>;
+      <span className="bm-navic"><Ic n="inbox" s={15}/></span><T>Inbox</T>{count > 0 && <span className="ib-nav-count">{count}</span>}</button>;
   }
   // rows: [{bot, sub, time, unread}] for every bot; chief first in Advanced mode, as a tile in Simple mode.
   function Sidebar({rows, chiefId, activeBotId, page, inboxOpen, advanced, mode, onMode, onOpenBot, onNewThread, menuFor, onNewBot, onNewChat, onSearch, onInbox, onAutomations, onPage, onOpenGroup, onSettings, onConnectApps, onTemplates, onToggleAdvanced, profileName='You'}) {
@@ -127,8 +127,8 @@
         {/* OpenMausBot: Advanced shows the time on the selected row only; Simple shows none. */}
         {advanced && r.time && page === 'bot' && r.bot.id === activeBotId && <span className="bm-time">{r.time}</span>}
         <span className="bm-acts" onClick={e => e.stopPropagation()}>
-          <button type="button" title="New thread" aria-label={'New thread with ' + r.bot.name} onClick={() => onNewThread(r.bot.id)}><Ic n="plus" s={15}/></button>
-          <button type="button" title="More" aria-label={r.bot.name + ' options'} onClick={e => openMenu(e, menuFor(r.bot))}><Ic n="dots" s={15}/></button>
+          <button type="button" title={window.VellumI18n.t("New thread")} aria-label={'New thread with ' + r.bot.name} onClick={() => onNewThread(r.bot.id)}><Ic n="plus" s={15}/></button>
+          <button type="button" title={window.VellumI18n.t("More")} aria-label={r.bot.name + ' options'} onClick={e => openMenu(e, menuFor(r.bot))}><Ic n="dots" s={15}/></button>
         </span></span>
         <span className={'bm-sub' + (r.live ? ' live' : '')}>{r.bot.paused ? 'Paused' : r.sub}</span></span>
       {r.unread && <span className="bm-udot"/>}
@@ -140,8 +140,8 @@
       ...(!advanced ? [{icon:'inbox', label:'Inbox', onClick:onInbox}, {icon:'bolt', label:'Automations', onClick:onAutomations}, onPage && {icon:'users', label:'Team map', onClick:() => onPage('teammap')}, onPage && {icon:'rocket', label:'Published apps', onClick:() => onPage('published')}, '-'] : []),
       {icon:'plug', label:'Connect apps', onClick:onConnectApps},
     ];
-    if (!advanced) return <aside className="sidebar shell-conversations bm-side simple" aria-label="Bots">
-      <div className="bm-top"><window.VellumUI.ModeSwitcher mode={mode} onMode={onMode}/><span className="sp"/><button type="button" className="bm-ib" title="Search  Ctrl K" onClick={onSearch}><Ic n="search"/></button><button type="button" className="bm-ib" title="New" onClick={e => openMenu(e, plusItems)}><Ic n="plus"/></button></div>
+    if (!advanced) return <aside className="sidebar shell-conversations bm-side simple" aria-label={window.VellumI18n.t("Bots")}>
+      <div className="bm-top"><window.VellumUI.ModeSwitcher mode={mode} onMode={onMode}/><span className="sp"/><button type="button" className="bm-ib" title={window.VellumI18n.t("Search  Ctrl K")} onClick={onSearch}><Ic n="search"/></button><button type="button" className="bm-ib" title={window.VellumI18n.t("New")} onClick={e => openMenu(e, plusItems)}><Ic n="plus"/></button></div>
       <InboxNav open={inboxOpen} onClick={onInbox}/>
       <div className="sb-scroll" role="list">
         {chief && <button type="button" className={'bm-tile' + (page === 'bot' && chief.bot.id === activeBotId ? ' sel' : '')} onClick={() => onOpenBot(chief.bot.id)} onContextMenu={e => { e.preventDefault(); openMenu(e, menuFor(chief.bot)); }}>
@@ -149,29 +149,29 @@
         {body || others.map(row)}
       </div>
       {dialogs}
-      <div className="bm-foot"><button type="button" className="bm-ib" title="Bots options" aria-label="Bots options" onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="dots" s={16}/></button><button type="button" className="bm-connect" onClick={onConnectApps}>Connect apps</button></div>
+      <div className="bm-foot"><button type="button" className="bm-ib" title={window.VellumI18n.t("Bots options")} aria-label={window.VellumI18n.t("Bots options")} onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="dots" s={16}/></button><button type="button" className="bm-connect" onClick={onConnectApps}><T>Connect apps</T></button></div>
       {menuNode}
     </aside>;
-    return <aside className="sidebar shell-conversations bm-side" aria-label="Bots">
-      <div className="bm-top"><window.VellumUI.ModeSwitcher mode={mode} onMode={onMode}/><span className="sp"/><button type="button" className="bm-ib" title="New" aria-label="New" onClick={e => openMenu(e, plusItems)}><Ic n="plus"/></button></div>
-      <button type="button" className="bm-search" onClick={onSearch}><Ic n="search" s={15}/>Search<kbd>Ctrl K</kbd></button>
+    return <aside className="sidebar shell-conversations bm-side" aria-label={window.VellumI18n.t("Bots")}>
+      <div className="bm-top"><window.VellumUI.ModeSwitcher mode={mode} onMode={onMode}/><span className="sp"/><button type="button" className="bm-ib" title={window.VellumI18n.t("New")} aria-label={window.VellumI18n.t("New")} onClick={e => openMenu(e, plusItems)}><Ic n="plus"/></button></div>
+      <button type="button" className="bm-search" onClick={onSearch}><Ic n="search" s={15}/><T>Search</T><kbd><T>Ctrl K</T></kbd></button>
       <InboxNav open={inboxOpen} onClick={onInbox}/>
       <div className="sb-scroll" role="list">
-        {body || <>{chief && row(chief)}<div className="bm-sec">Bots</div>{others.map(row)}{!others.length && <p className="sb-empty">No other bots yet. Press + to make one.</p>}</>}
+        {body || <>{chief && row(chief)}<div className="bm-sec"><T>Bots</T></div>{others.map(row)}{!others.length && <p className="sb-empty"><T>No other bots yet. Press + to make one.</T></p>}</>}
       </div>
       {dialogs}
       {/* OpenMausBot's SidebarFooter + SidebarFooterNav: a section header like a department's, then flat 36px rows. */}
       <div className="bm-tools">
         <div className="og-sec"><button type="button" className="og-sec-btn" aria-expanded={toolsOpen} aria-label={(toolsOpen ? 'Collapse' : 'Expand') + ' Tools'} onClick={() => setToolsOpen(!toolsOpen)}>
-          <span className="og-sec-name">Tools</span><Ic n={toolsOpen ? 'down' : 'right'} s={12} className="og-sec-chev"/></button></div>
-        {toolsOpen && <nav aria-label="Tools" className="bm-tools-nav">
-          <button type="button" className={'bm-tool' + (page === 'triggers' ? ' sel' : '')} aria-current={page === 'triggers' ? 'page' : undefined} onClick={onAutomations}><Ic n="bolt" s={16}/><span>Automations</span></button>
-          {onPage && <button type="button" className={'bm-tool' + (page === 'teammap' ? ' sel' : '')} aria-current={page === 'teammap' ? 'page' : undefined} onClick={() => onPage('teammap')}><Ic n="users" s={16}/><span>Team map</span></button>}
-          {window.VellumBotApps && <button type="button" className="bm-tool" onClick={() => window.VellumBotApps.open()}><Ic n="apps" s={16}/><span>Apps</span></button>}
-          {onPage && <button type="button" className={'bm-tool' + (page === 'published' ? ' sel' : '')} aria-current={page === 'published' ? 'page' : undefined} onClick={() => onPage('published')}><Ic n="rocket" s={16}/><span>Published apps</span></button>}
+          <span className="og-sec-name"><T>Tools</T></span><Ic n={toolsOpen ? 'down' : 'right'} s={12} className="og-sec-chev"/></button></div>
+        {toolsOpen && <nav aria-label={window.VellumI18n.t("Tools")} className="bm-tools-nav">
+          <button type="button" className={'bm-tool' + (page === 'triggers' ? ' sel' : '')} aria-current={page === 'triggers' ? 'page' : undefined} onClick={onAutomations}><Ic n="bolt" s={16}/><span><T>Automations</T></span></button>
+          {onPage && <button type="button" className={'bm-tool' + (page === 'teammap' ? ' sel' : '')} aria-current={page === 'teammap' ? 'page' : undefined} onClick={() => onPage('teammap')}><Ic n="users" s={16}/><span><T>Team map</T></span></button>}
+          {window.VellumBotApps && <button type="button" className="bm-tool" onClick={() => window.VellumBotApps.open()}><Ic n="apps" s={16}/><span><T>Apps</T></span></button>}
+          {onPage && <button type="button" className={'bm-tool' + (page === 'published' ? ' sel' : '')} aria-current={page === 'published' ? 'page' : undefined} onClick={() => onPage('published')}><Ic n="rocket" s={16}/><span><T>Published apps</T></span></button>}
         </nav>}
       </div>
-      <div className="bm-foot"><button type="button" className="bm-foot-opts" aria-label="Bots options" onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="dots" s={16}/><span>Bots options</span></button></div>
+      <div className="bm-foot"><button type="button" className="bm-foot-opts" aria-label={window.VellumI18n.t("Bots options")} onClick={e => openMenu(e, profileItems, {up:true})}><Ic n="dots" s={16}/><span><T>Bots options</T></span></button></div>
       {menuNode}
     </aside>;
   }
@@ -221,21 +221,21 @@
     const threadMenu = e => openMenu(e, [{heading:'Threads'}, ...(threads || []).map(t => ({icon:t.id === activeThreadId ? 'check' : 'chat', label:t.title || 'New thread', onClick:() => onOpenThread(t.id)})), '-', {icon:'plus', label:'New thread', kbd:'Ctrl T', onClick:onNewThread}]);
     const sw = (key, label) => <span className="bm-tg">{label}<button type="button" role="switch" aria-checked={!!activity[key]} className={'bm-sw' + (activity[key] ? ' on' : '')} onClick={() => onActivity({...activity, [key]:!activity[key]})}/></span>;
     return <header className="bm-head">
-      <div className="bm-hl">{advanced && <button type="button" className={'bm-ghost' + (actOpen ? ' on' : '')} aria-expanded={actOpen} onClick={() => setActOpen(!actOpen)}><Ic n="list" s={15}/>Chat activity</button>}
-        {advanced && actOpen && <div className="bm-actrow">{sw('routine', 'Routine updates')}{sw('tools', 'Tool activity')}<button type="button" className="bm-tg link" onClick={onRunHistory || onOpenActivity}>Open run history</button></div>}</div>
+      <div className="bm-hl">{advanced && <button type="button" className={'bm-ghost' + (actOpen ? ' on' : '')} aria-expanded={actOpen} onClick={() => setActOpen(!actOpen)}><Ic n="list" s={15}/><T>Chat activity</T></button>}
+        {advanced && actOpen && <div className="bm-actrow">{sw('routine', 'Routine updates')}{sw('tools', 'Tool activity')}<button type="button" className="bm-tg link" onClick={onRunHistory || onOpenActivity}><T>Open run history</T></button></div>}</div>
       <div className="bm-pill" style={actOpen && advanced ? {marginTop:14} : null}>
-        <button type="button" className="bm-pill-name" title="Open profile" aria-expanded={panelOpen} onClick={onOpenPanel}><Face bot={bot} size={24}/>{bot.name}</button>
-        {!advanced && !hasMessages && <span className="bm-thr">· New thread</span>}
-        {user && advanced && <button type="button" className="bm-pen" title="Rename" aria-label="Rename" onClick={onRename}><Ic n="pencil" s={14}/></button>}
-        {!advanced && (threads || []).length > 1 && <button type="button" className="bm-pen" title="Threads" aria-label="Threads" onClick={threadMenu}><Ic n="down" s={14}/></button>}
+        <button type="button" className="bm-pill-name" title={window.VellumI18n.t("Open profile")} aria-expanded={panelOpen} onClick={onOpenPanel}><Face bot={bot} size={24}/>{bot.name}</button>
+        {!advanced && !hasMessages && <span className="bm-thr"><T>· New thread</T></span>}
+        {user && advanced && <button type="button" className="bm-pen" title={window.VellumI18n.t("Rename")} aria-label={window.VellumI18n.t("Rename")} onClick={onRename}><Ic n="pencil" s={14}/></button>}
+        {!advanced && (threads || []).length > 1 && <button type="button" className="bm-pen" title={window.VellumI18n.t("Threads")} aria-label={window.VellumI18n.t("Threads")} onClick={threadMenu}><Ic n="down" s={14}/></button>}
         {isChief && <span className="bm-cos"><Ic n="crown" s={13}/>{panelOpen ? '' : 'Chief of Staff'}</span>}
       </div>
       <div className="bm-hr" style={actOpen && advanced ? {marginTop:14} : null}>
         {modelSlot}
         <button type="button" className={'bm-ib' + (computerOpen ? ' on' : '') + (computerOn ? ' live' : '')} title={bot.name + "'s screen"} aria-pressed={computerOpen} onClick={onComputer}><Ic n="monitor"/></button>
-        <button type="button" className="bm-ib" title="New thread  Ctrl T" aria-label="New thread" onClick={onNewThread}><Ic n="plus"/></button>
+        <button type="button" className="bm-ib" title={window.VellumI18n.t("New thread  Ctrl T")} aria-label={window.VellumI18n.t("New thread")} onClick={onNewThread}><Ic n="plus"/></button>
         {/* The same ⋯ menu in Simple and Advanced mode; only Advanced opens it on hover (OpenMausBot). */}
-        <button type="button" className={'bm-ib' + (menuNode ? ' on' : '')} title="More" aria-label="More" aria-expanded={!!menuNode} onClick={more} onMouseEnter={advanced ? hoverOpen : undefined} onMouseLeave={advanced ? leave : undefined}><Ic n="dots"/></button>
+        <button type="button" className={'bm-ib' + (menuNode ? ' on' : '')} title={window.VellumI18n.t("More")} aria-label={window.VellumI18n.t("More")} aria-expanded={!!menuNode} onClick={more} onMouseEnter={advanced ? hoverOpen : undefined} onMouseLeave={advanced ? leave : undefined}><Ic n="dots"/></button>
       </div>
       {menuNode}
     </header>;
@@ -270,10 +270,10 @@
     }, [stage, options]);
     if (stage === 'typing') return <div className="bm-greet"><div className="bm-typing" role="status" aria-label={bot.name + ' is typing'}><i/><i/><i/></div></div>;
     return <div className="bm-greet">
-      <div className="bm-greet-msg">Hi, I'm {bot.name}. What would you like me to do?</div>
-      {stage === 'card' && <div className="bm-card" role="group" aria-label="Pick a starting point">
-        <div className="bm-card-h"><div><h4>Pick a starting point</h4><p>{bot.name} sets itself up for whichever you choose, or type your own below.</p></div>
-          <button type="button" className="bm-ib small" aria-label="Close" onClick={onDismiss}><Ic n="x" s={14}/></button></div>
+      <div className="bm-greet-msg"><T>Hi, I'm</T> {bot.name}. What would you like me to do?</div>
+      {stage === 'card' && <div className="bm-card" role="group" aria-label={window.VellumI18n.t("Pick a starting point")}>
+        <div className="bm-card-h"><div><h4><T>Pick a starting point</T></h4><p>{bot.name} <T>sets itself up for whichever you choose, or type your own below.</T></p></div>
+          <button type="button" className="bm-ib small" aria-label={window.VellumI18n.t("Close")} onClick={onDismiss}><Ic n="x" s={14}/></button></div>
         {list.map((o, i) => <button key={o.label} type="button" className="bm-opt" style={{animationDelay:(120 + i * 70) + 'ms'}} onClick={() => onPick(o)}>{o.label}<kbd>{'ABCDEFGHIJ'[i]}</kbd></button>)}
       </div>}
     </div>;
@@ -286,16 +286,16 @@
     const create = () => { setBusy(true); setError(''); onCreate({name:name.trim() || undefined, role:role || undefined, chief}).then(onClose).catch(err => { setError(errText(err)); setBusy(false); }); };
     const pick = r => <button key={r.id} type="button" className={'bm-role' + (role === r.id ? ' on' : '')} aria-pressed={role === r.id} onClick={() => setRole(role === r.id ? null : r.id)}>{r.name}<span>{r.job}</span></button>;
     return ReactDOM.createPortal(<div className="bm-scrim" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="bm-dialog" role="dialog" aria-label="New bot">
-        <div className="bm-dialog-h"><h3>New bot</h3><button type="button" className="bm-ib" aria-label="Close" onClick={onClose}><Ic n="x"/></button></div>
-        <label className="bm-label">Name<input className="bm-field" value={name} placeholder="Leave empty and it names itself" maxLength={40} onChange={e => setName(e.target.value)} autoFocus/></label>
-        <div className="bm-label">Starting role</div>
+      <div className="bm-dialog" role="dialog" aria-label={window.VellumI18n.t("New bot")}>
+        <div className="bm-dialog-h"><h3><T>New bot</T></h3><button type="button" className="bm-ib" aria-label={window.VellumI18n.t("Close")} onClick={onClose}><Ic n="x"/></button></div>
+        <label className="bm-label"><T>Name</T><input className="bm-field" value={name} placeholder={window.VellumI18n.t("Leave empty and it names itself")} maxLength={40} onChange={e => setName(e.target.value)} autoFocus/></label>
+        <div className="bm-label"><T>Starting role</T></div>
         <div className="bm-roles">{starts.map(pick)}</div>
-        {builtins.length > 0 && <><div className="bm-label small">Built-in roles</div><div className="bm-roles">{builtins.map(pick)}</div></>}
-        <label className="bm-row"><span>Make it my Chief of Staff<small>Your main point of contact. It checks in on its own and coordinates work with your other bots.</small></span>
+        {builtins.length > 0 && <><div className="bm-label small"><T>Built-in roles</T></div><div className="bm-roles">{builtins.map(pick)}</div></>}
+        <label className="bm-row"><span><T>Make it my Chief of Staff</T><small><T>Your main point of contact. It checks in on its own and coordinates work with your other bots.</T></small></span>
           <button type="button" role="switch" aria-checked={chief} className={'bm-sw' + (chief ? ' on' : '')} onClick={() => setChief(!chief)}/></label>
         {error && <p className="bm-error" role="alert">{error}</p>}
-        <div className="bm-actions"><button type="button" className="bm-btn ghost" onClick={onClose}>Cancel</button><button type="button" className="bm-btn primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create bot'}</button></div>
+        <div className="bm-actions"><button type="button" className="bm-btn ghost" onClick={onClose}><T>Cancel</T></button><button type="button" className="bm-btn primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create bot'}</button></div>
       </div>
     </div>, document.body);
   }
@@ -311,30 +311,30 @@
     const kv = (k, v) => <div className="bm-kv"><span>{k}</span><span>{v}</span></div>;
     const body = section => {
       if (section === 'Overview') return <>{kv('Status', bot.paused ? 'Paused' : 'Ready')}{bot.engine && bot.engine !== 'vellum' && kv('Runs on', bot.engine === 'claude' ? 'Claude Code' : 'Codex')}{kv('Model', bot.model || (bot.engine && bot.engine !== 'vellum' ? 'App default' : 'Same as the composer'))}{kv('Threads', String((threads || []).length))}{kv('Chief of Staff', isChief ? 'Yes' : 'No')}
-        {kv('Computer', computer?.state === 'on' ? 'On' : computer ? 'Off' : '…')}<button type="button" className="bm-btn ghost small" onClick={onComputer}><Ic n="monitor" s={14}/>Open its computer</button></>;
+        {kv('Computer', computer?.state === 'on' ? 'On' : computer ? 'Off' : '…')}<button type="button" className="bm-btn ghost small" onClick={onComputer}><Ic n="monitor" s={14}/><T>Open its computer</T></button></>;
       if (section === 'Identity') return <>
-        <label className="bm-label">Name<input className="bm-field" defaultValue={bot.name} key={'n' + bot.id + bot.name} maxLength={40} onBlur={e => { const v = e.target.value.trim(); if (v && v !== bot.name) save({name:v}, 'Renamed'); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}/></label>
-        <label className="bm-label">Job<input className="bm-field" defaultValue={bot.job || ''} key={'j' + bot.id} placeholder="What it does" maxLength={120} onBlur={e => { if (e.target.value.trim() !== (bot.job || '')) save({job:e.target.value}, 'Saved'); }}/></label>
-        <div className="bm-label">Avatar</div>
+        <label className="bm-label"><T>Name</T><input className="bm-field" defaultValue={bot.name} key={'n' + bot.id + bot.name} maxLength={40} onBlur={e => { const v = e.target.value.trim(); if (v && v !== bot.name) save({name:v}, 'Renamed'); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}/></label>
+        <label className="bm-label"><T>Job</T><input className="bm-field" defaultValue={bot.job || ''} key={'j' + bot.id} placeholder={window.VellumI18n.t("What it does")} maxLength={120} onBlur={e => { if (e.target.value.trim() !== (bot.job || '')) save({job:e.target.value}, 'Saved'); }}/></label>
+        <div className="bm-label"><T>Avatar</T></div>
         <div className="bm-faces">{window.VellumUI.BotFaces.userShapes.map((_, i) => <button key={i} type="button" className={bot.face?.shape === i ? 'on' : ''} aria-label={'Shape ' + (i + 1)} onClick={() => save({face:{shape:i, color:bot.face?.color || COLORS[0]}})}><Face bot={{...bot, face:{shape:i, color:bot.face?.color}}} size={30}/></button>)}</div>
         <div className="bm-faces">{COLORS.map(c => <button key={c} type="button" className={bot.face?.color === c ? 'on' : ''} aria-label={'Color ' + c} onClick={() => save({face:{shape:bot.face?.shape || 0, color:c}})}><span className="bm-swatch" style={{background:c}}/></button>)}</div>
-        <div className="bm-row"><span>Chief of Staff<small>Your main point of contact.</small></span><button type="button" role="switch" aria-checked={isChief} className={'bm-sw' + (isChief ? ' on' : '')} onClick={onChief}/></div></>;
-      if (section === 'Soul') return <><p className="bm-hint">Tell {bot.name} how to work for you.</p>
+        <div className="bm-row"><span><T>Chief of Staff</T><small><T>Your main point of contact.</T></small></span><button type="button" role="switch" aria-checked={isChief} className={'bm-sw' + (isChief ? ' on' : '')} onClick={onChief}/></div></>;
+      if (section === 'Soul') return <><p className="bm-hint"><T>Tell</T> {bot.name} <T>how to work for you.</T></p>
         <textarea className="bm-field area" value={soul} maxLength={8000} placeholder={'How should ' + bot.name + ' work? What should it always or never do?'} onChange={e => setSoul(e.target.value)}/>
-        <button type="button" className="bm-btn primary small" disabled={soul === (bot.instructions || '')} onClick={() => save({instructions:soul}, 'Saved')}>Save</button></>;
+        <button type="button" className="bm-btn primary small" disabled={soul === (bot.instructions || '')} onClick={() => save({instructions:soul}, 'Saved')}><T>Save</T></button></>;
       if (section === 'Model') { const E = window.VellumUI.EnginesSettings;
-        return <>{E ? <E.BotEngine bot={bot} vellumModels={models} onSave={save}/> : <label className="bm-label">Model<select className="bm-field" value={bot.model || ''} onChange={e => save({model:e.target.value || null}, 'Saved')}>
-          <option value="">Same as the composer</option>{(models || []).map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</select></label>}
-        {(bot.engine || 'vellum') === 'vellum' && <label className="bm-label">Reasoning<select className="bm-field" value={bot.reasoning || 'default'} onChange={e => save({reasoning:e.target.value}, 'Saved')}>{['default', 'low', 'medium', 'high'].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></label>}</>; }
-      if (section === 'Permissions') return <><p className="bm-hint">Before {bot.name} acts</p>
+        return <>{E ? <E.BotEngine bot={bot} vellumModels={models} onSave={save}/> : <label className="bm-label"><T>Model</T><select className="bm-field" value={bot.model || ''} onChange={e => save({model:e.target.value || null}, 'Saved')}>
+          <option value=""><T>Same as the composer</T></option>{(models || []).map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</select></label>}
+        {(bot.engine || 'vellum') === 'vellum' && <label className="bm-label"><T>Reasoning</T><select className="bm-field" value={bot.reasoning || 'default'} onChange={e => save({reasoning:e.target.value}, 'Saved')}>{['default', 'low', 'medium', 'high'].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</select></label>}</>; }
+      if (section === 'Permissions') return <><p className="bm-hint"><T>Before</T> {bot.name} <T>acts</T></p>
         {[['ask', 'Ask', 'Checks before changes'], ['full', 'Full', 'Acts without checking']].map(([v, l, h]) => <button key={v} type="button" className="bm-radio-row" aria-pressed={(bot.approval || 'ask') === v} onClick={() => save({approval:v}, 'Saved')}><span className={'bm-radio' + ((bot.approval || 'ask') === v ? ' on' : '')}/><span>{l}<small>{h}</small></span></button>)}</>;
-      if (section === 'History') return <>{(threads || []).map(t => <button key={t.id} type="button" className="bm-kv link" onClick={() => onOpenThread(t.id)}><span>{t.title || 'New thread'}</span><span>{t.id === activeThreadId ? 'Open' : (t.messages || []).length + ' messages'}</span></button>)}{!(threads || []).length && <p className="bm-hint">No threads yet.</p>}</>;
+      if (section === 'History') return <>{(threads || []).map(t => <button key={t.id} type="button" className="bm-kv link" onClick={() => onOpenThread(t.id)}><span>{t.title || 'New thread'}</span><span>{t.id === activeThreadId ? 'Open' : (t.messages || []).length + ' messages'}</span></button>)}{!(threads || []).length && <p className="bm-hint"><T>No threads yet.</T></p>}</>;
       return null;
     };
     const sections = SECTIONS.filter(([name]) => user || ['Overview', 'History'].includes(name)).filter(([name]) => !q || name.toLowerCase().includes(q.toLowerCase()));
     return <aside className="bm-panel" aria-label={bot.name + "'s profile"}>
-      <div className="bm-panel-h"><h3>{bot.name}</h3><button type="button" className="bm-ib" aria-label="Close" onClick={onClose}><Ic n="x"/></button></div>
-      <label className="bm-psearch"><Ic n="search" s={15}/><input placeholder="Search" value={q} onChange={e => setQ(e.target.value)}/></label>
+      <div className="bm-panel-h"><h3>{bot.name}</h3><button type="button" className="bm-ib" aria-label={window.VellumI18n.t("Close")} onClick={onClose}><Ic n="x"/></button></div>
+      <label className="bm-psearch"><Ic n="search" s={15}/><input placeholder={window.VellumI18n.t("Search")} value={q} onChange={e => setQ(e.target.value)}/></label>
       {sections.map(([name, icon]) => <div key={name} className={'bm-acc' + (open === name ? ' open' : '')}>
         <button type="button" aria-expanded={open === name} onClick={() => setOpen(open === name ? null : name)}><Ic n={icon}/>{name}<Ic n="down" s={14} className="chev"/></button>
         {open === name && <div className="bm-accb">{body(name)}</div>}
@@ -342,7 +342,7 @@
       {(saved || error) && <p className={error ? 'bm-error' : 'bm-saved'} role="status">{error || saved}</p>}
       {user && <div className="bm-panel-foot">
         <button type="button" className="bm-btn ghost small" onClick={() => save({paused:!bot.paused}, bot.paused ? 'Resumed' : 'Paused')}><Ic n={bot.paused ? 'play' : 'pause'} s={14}/>{bot.paused ? 'Resume bot' : 'Pause bot'}</button>
-        <button type="button" className="bm-btn danger-ghost small" onClick={onDelete}><Ic n="trash" s={14}/>Delete bot</button>
+        <button type="button" className="bm-btn danger-ghost small" onClick={onDelete}><Ic n="trash" s={14}/><T>Delete bot</T></button>
       </div>}
     </aside>;
   }

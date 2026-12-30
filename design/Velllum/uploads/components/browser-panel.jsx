@@ -111,7 +111,7 @@
     return <SplitContext.Provider value={controller}>
       <div ref={root} className={'workspace-split'+(shown?' browser-layout':'')} data-panel-motion={motion} data-split-mode={shown?(mode==='full'?'full':geometry.mode):'closed'}>
         {panes[0] && React.cloneElement(panes[0],{'aria-hidden':drawer?true:undefined})}
-        {drawer && <button type="button" className="browser-drawer-backdrop" aria-label="Return to chat" onClick={onDismiss}/>}
+        {drawer && <button type="button" className="browser-drawer-backdrop" aria-label={window.VellumI18n.t("Return to chat")} onClick={onDismiss}/>}
         {shown && mode!=='full' && <BrowserSplitter value={value}/>}
         {panes[1]&&React.cloneElement(panes[1],{hidden:!shown,inert:!active?'':undefined})}
       </div>
@@ -143,7 +143,7 @@
     },[]);
     const geometry=controls()?.geometry || splitGeometry(0,value);
     const position=Math.round(geometry.ratio*10)/10;
-    return <div ref={ref} className="browser-splitter" role="separator" aria-label="Resize chat and browser" aria-orientation="vertical"
+    return <div ref={ref} className="browser-splitter" role="separator" aria-label={window.VellumI18n.t("Resize chat and browser")} aria-orientation="vertical"
       aria-valuemin={Math.round(geometry.minimum*10)/10} aria-valuemax={Math.round(geometry.maximum*10)/10} aria-valuenow={position}
       aria-valuetext={Math.round(geometry.left)+' pixels for chat, '+Math.round(geometry.right)+' pixels for browser'} tabIndex="0"
       onPointerDown={event=>{if(event.button!==0 || geometry.mode!=='split')return;event.preventDefault();drag.current={x:event.clientX,left:geometry.left,id:event.pointerId};event.currentTarget.setPointerCapture?.(event.pointerId);setDragging(true);}}
@@ -258,7 +258,7 @@
       };
       window.addEventListener('pointermove',move);window.addEventListener('pointerup',up);window.addEventListener('blur',up);
     };
-    return <div className="sidebar-edge-opener" role="button" tabIndex="0" aria-label="Open sidebar" title="Click or drag to open the sidebar"
+    return <div className="sidebar-edge-opener" role="button" tabIndex="0" aria-label={window.VellumI18n.t("Open sidebar")} title={window.VellumI18n.t("Click or drag to open the sidebar")}
       onKeyDown={event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();onOpen();}}} onPointerDown={start}/>;
   }
   window.VellumUI = Object.assign(window.VellumUI || {}, {SidebarEdgeOpener});
@@ -314,11 +314,11 @@
       Promise.resolve(api.recentPages?.()).then(result => { if (alive) setRecent(result?.items || []); }).catch(() => { if (alive) setRecent([]); });
       return () => { alive = false; };
     }, [incognito]);
-    if (incognito) return <section className="browser-home browser-home-empty" aria-label="New incognito tab"><Icon name="incognito" size={28}/><h2>Incognito</h2><p>Pages you visit here are not saved to history. Cookies and sign-ins are cleared when you close your last incognito tab.</p></section>;
+    if (incognito) return <section className="browser-home browser-home-empty" aria-label={window.VellumI18n.t("New incognito tab")}><Icon name="incognito" size={28}/><h2><T>Incognito</T></h2><p><T>Pages you visit here are not saved to history. Cookies and sign-ins are cleared when you close your last incognito tab.</T></p></section>;
     const icons = savedIcons();
-    if (recent && !recent.length) return <section className="browser-home browser-home-empty" aria-label="New tab"><Icon name="globe" size={28}/><h2>Nothing here yet</h2><p>Type an address or a search above. Pages you visit will show up here.</p></section>;
-    return <section className="browser-home" aria-label="New tab"><div className="browser-recent">
-      {recent && <><h2><Icon name="clock" size={15}/>Recently used</h2>
+    if (recent && !recent.length) return <section className="browser-home browser-home-empty" aria-label={window.VellumI18n.t("New tab")}><Icon name="globe" size={28}/><h2><T>Nothing here yet</T></h2><p><T>Type an address or a search above. Pages you visit will show up here.</T></p></section>;
+    return <section className="browser-home" aria-label={window.VellumI18n.t("New tab")}><div className="browser-recent">
+      {recent && <><h2><Icon name="clock" size={15}/><T>Recently used</T></h2>
       <div className="browser-recent-list">{recent.map(item => <button type="button" key={item.url} title={item.url} onClick={() => command('navigate', {url:item.url})}>
         <span className="browser-recent-icon">{icons[siteOf(item.url)] ? <img src={icons[siteOf(item.url)]} alt=""/> : <Icon name="globe" size={15}/>}</span>
         <span className="browser-recent-copy"><strong>{item.title}</strong><small>{item.url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')}{timeAgo(item.visited_at) ? ' · ' + timeAgo(item.visited_at) : ''}</small></span>
@@ -817,83 +817,83 @@
     // Downloads live in Settings > Browser > Download history, not a popup.
     const toggleDownloads=()=>{setMoreOpen(false);setDownloadsOpen(false);command('ack_downloads');onSettings?.('downloads');};
     const downloadLabel=activeTransfers.length?(allPaused?'Downloads paused':known?'Downloading · '+percent+'%':'Downloads in progress'):attention?.state==='failed'?'Download failed':attention?'Download complete':'Downloads';
-    return <aside hidden={hidden} inert={hidden?'':undefined} className={'browser-panel' + (expanded ? ' browser-expanded' : '')} aria-label="Vellum browser" data-ui-reference="browser-panel" data-shared-tabs={sharedTabs}
+    return <aside hidden={hidden} inert={hidden?'':undefined} className={'browser-panel' + (expanded ? ' browser-expanded' : '')} aria-label={window.VellumI18n.t("Vellum browser")} data-ui-reference="browser-panel" data-shared-tabs={sharedTabs}
       onKeyDownCapture={shortcut} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); setDownloadsOpen(false); setMoreOpen(false); } }}>
       {!sharedTabs && <header className="browser-heading">
         <span className="browser-brand" title={native ? 'Vellum embedded Chromium browser' : 'Dedicated Brave session on this device'}>{native ? <Icon name="globe" size={20}/> : <BrandIcon engine={engines[1]} size={20}/>}</span>
-        <div className="browser-tabs" role="tablist" aria-label="Browser tabs">
+        <div className="browser-tabs" role="tablist" aria-label={window.VellumI18n.t("Browser tabs")}>
           {state.tabs.map(tab => <div key={tab.id} className={'browser-tab' + (tab.active ? ' active' : '')}>
             <button role="tab" aria-selected={tab.active && !pendingTabs} aria-busy={tab.loading || undefined} onClick={() => command('select_tab', {tab_id:tab.id})} title={tab.url}><Icon name="globe" size={15}/><span>{tab.title}</span></button>
             <button className="browser-icon" aria-label={'Close ' + tab.title} aria-keyshortcuts={tab.active ? 'Alt+W' : undefined} onClick={() => closeTab(tab.id)}><Icon name="close" size={12}/></button>
           </div>)}
-          {(!state.tabs.length || pendingTabs > 0) && <div className="browser-tab active" data-pending={pendingTabs > 0 || undefined}><button role="tab" aria-selected="true" aria-busy={pendingTabs > 0 || undefined}><Icon name="globe" size={15}/><span>New tab{pendingTabs > 1 ? ' · ' + pendingTabs : ''}</span></button>{!pendingTabs && <button className="browser-icon" aria-label="Close New tab" onClick={closeWindow}><Icon name="close" size={12}/></button>}</div>}
-          <button className="browser-icon" title="New tab" aria-keyshortcuts="Alt+T" onClick={newTab}><Icon name="plus"/></button>
+          {(!state.tabs.length || pendingTabs > 0) && <div className="browser-tab active" data-pending={pendingTabs > 0 || undefined}><button role="tab" aria-selected="true" aria-busy={pendingTabs > 0 || undefined}><Icon name="globe" size={15}/><span><T>New tab</T>{pendingTabs > 1 ? ' · ' + pendingTabs : ''}</span></button>{!pendingTabs && <button className="browser-icon" aria-label={window.VellumI18n.t("Close New tab")} onClick={closeWindow}><Icon name="close" size={12}/></button>}</div>}
+          <button className="browser-icon" title={window.VellumI18n.t("New tab")} aria-keyshortcuts="Alt+T" onClick={newTab}><Icon name="plus"/></button>
         </div>
         <div className="browser-heading-actions">
-          <button className="browser-icon" title="Hide tabs" aria-label="Hide browser tabs" onClick={onHide}><Icon name="close"/></button>
+          <button className="browser-icon" title={window.VellumI18n.t("Hide tabs")} aria-label={window.VellumI18n.t("Hide browser tabs")} onClick={onHide}><Icon name="close"/></button>
         </div>
       </header>}
       <>
         <form className="browser-address-row" onSubmit={navigate}>
-          <button type="button" className="browser-icon" title="Back" onClick={() => command('back')} disabled={!active || (native ? active.can_go_back === false : busy)}><Icon name="back"/></button>
-          <button type="button" className="browser-icon" title="Forward" onClick={() => command('forward')} disabled={!active || (native ? active.can_go_forward === false : busy)}><Icon name="forward"/></button>
+          <button type="button" className="browser-icon" title={window.VellumI18n.t("Back")} onClick={() => command('back')} disabled={!active || (native ? active.can_go_back === false : busy)}><Icon name="back"/></button>
+          <button type="button" className="browser-icon" title={window.VellumI18n.t("Forward")} onClick={() => command('forward')} disabled={!active || (native ? active.can_go_forward === false : busy)}><Icon name="forward"/></button>
           <button type="button" className="browser-icon browser-reload" title={canStop ? 'Stop loading' : 'Reload'} data-loading={reloading && !canStop || undefined} onClick={() => command(canStop ? 'stop' : 'reload')} disabled={!active || !native && busy}><Icon name={canStop ? 'close' : 'reload'}/></button>
-          {incognito && <span className="browser-incognito"><Icon name="incognito" size={14}/>Incognito</span>}
+          {incognito && <span className="browser-incognito"><Icon name="incognito" size={14}/><T>Incognito</T></span>}
           <div className="browser-omnibox-wrap">
-            <label className="browser-omnibox"><input ref={addressRef} aria-label="Browser address" aria-keyshortcuts="Alt+L" role="combobox" aria-autocomplete="both" aria-expanded={addressOpen && suggestions.length > 0} aria-controls="browser-address-suggestions" aria-activedescendant={addressOpen && selectedSuggestion >= 0 ? 'browser-suggestion-' + selectedSuggestion : undefined} autoComplete="off" placeholder="Search or enter URL" value={address} onFocus={() => { editingAddress.current = true; if (!focusingBlankAddress.current && address === displayAddress(active?.url)) setAddress(active?.url === 'about:blank' ? '' : active?.url || ''); setAddressQuery(addressRef.current?.value || ''); setAddressOpen(false); setSelectedSuggestion(-1); addressRef.current?.select(); }} onBlur={() => { editingAddress.current = false; setAddressOpen(false); if (!address.trim() || address === active?.url) setAddress(displayAddress(active?.url)); }} onChange={changeAddress} onKeyDown={addressKeyDown} spellCheck={false}/></label>
-            {addressOpen && suggestions.length > 0 && <div className="browser-suggestions" id="browser-address-suggestions" role="listbox" aria-label="Address suggestions">
+            <label className="browser-omnibox"><input ref={addressRef} aria-label={window.VellumI18n.t("Browser address")} aria-keyshortcuts="Alt+L" role="combobox" aria-autocomplete="both" aria-expanded={addressOpen && suggestions.length > 0} aria-controls="browser-address-suggestions" aria-activedescendant={addressOpen && selectedSuggestion >= 0 ? 'browser-suggestion-' + selectedSuggestion : undefined} autoComplete="off" placeholder={window.VellumI18n.t("Search or enter URL")} value={address} onFocus={() => { editingAddress.current = true; if (!focusingBlankAddress.current && address === displayAddress(active?.url)) setAddress(active?.url === 'about:blank' ? '' : active?.url || ''); setAddressQuery(addressRef.current?.value || ''); setAddressOpen(false); setSelectedSuggestion(-1); addressRef.current?.select(); }} onBlur={() => { editingAddress.current = false; setAddressOpen(false); if (!address.trim() || address === active?.url) setAddress(displayAddress(active?.url)); }} onChange={changeAddress} onKeyDown={addressKeyDown} spellCheck={false}/></label>
+            {addressOpen && suggestions.length > 0 && <div className="browser-suggestions" id="browser-address-suggestions" role="listbox" aria-label={window.VellumI18n.t("Address suggestions")}>
               {suggestions.map((item,index) => <button type="button" className="browser-suggestion" id={'browser-suggestion-' + index} key={item.kind + ':' + item.url} role="option" aria-selected={index === selectedSuggestion} onPointerDown={event => event.preventDefault()} onClick={() => chooseSuggestion(item)}>
                 {['search','query'].includes(item.kind) ? <Icon name="search" size={16}/> : <ShortcutIcon url={item.url}/>}
                 <span className="browser-suggestion-copy"><span>{item.title}</span>{!['search','query'].includes(item.kind) && <small>{item.url.replace(/^https?:\/\//i,'')}</small>}</span>
                 <span className="browser-suggestion-hint">{item.kind === 'tab' ? 'Switch to tab' : item.kind === 'search' ? 'Search ' + engine.name : item.kind === 'query' ? engine.name : item.kind === 'history' ? 'History' : item.kind === 'website' ? 'Website' : item.kind === 'engine' ? 'Search engine' : 'Shortcut'}</span>
               </button>)}
-              {completions.query === addressQuery && completions.engine === engine.id && completions.status === 'unavailable' && <small className="browser-suggestions-status" role="status">{engine.name} suggestions unavailable</small>}
+              {completions.query === addressQuery && completions.engine === engine.id && completions.status === 'unavailable' && <small className="browser-suggestions-status" role="status">{engine.name} <T>suggestions unavailable</T></small>}
             </div>}
           </div>
-          {native && nativeBridge?.navigate && <button type="button" className="browser-icon" title="Save screenshot" aria-label="Save screenshot" disabled={!pageUrl} onClick={()=>nativeBridge.navigate({action:'screenshot',target_id:state.native_target_id}).catch(()=>setError('The screenshot could not be saved.'))}><Icon name="camera"/></button>}
-          <button type="button" className="browser-icon" title="Browser menu" aria-expanded={moreOpen} onClick={() => { setMoreOpen(!moreOpen); setDownloadsOpen(false); }}><Icon name="menu"/></button>
+          {native && nativeBridge?.navigate && <button type="button" className="browser-icon" title={window.VellumI18n.t("Save screenshot")} aria-label={window.VellumI18n.t("Save screenshot")} disabled={!pageUrl} onClick={()=>nativeBridge.navigate({action:'screenshot',target_id:state.native_target_id}).catch(()=>setError('The screenshot could not be saved.'))}><Icon name="camera"/></button>}
+          <button type="button" className="browser-icon" title={window.VellumI18n.t("Browser menu")} aria-expanded={moreOpen} onClick={() => { setMoreOpen(!moreOpen); setDownloadsOpen(false); }}><Icon name="menu"/></button>
         </form>
       </>
-      {moreOpen && <section className="browser-session-menu" aria-label="Browser options"><strong>{preferences.profiles?.find(profile => profile.id===preferences.active_profile_id)?.name || 'Browser'}</strong>
-        {state.features?.find&&<button type="button" className="browser-menu-row" onClick={()=>{setFindOpen(true);setMoreOpen(false);}}><Icon name="search"/>Find in page</button>}
-        {state.features?.zoom&&<div className="browser-zoom-controls"><span>Zoom</span><button type="button" aria-label="Zoom out" disabled={state.zoom_factor<=0.25} onClick={()=>command('zoom',{zoom_factor:Math.max(0.25,(state.zoom_factor||1)-0.1)})}><window.VellumUI.WorkspaceIcon name="Minus" size={14}/></button><button type="button" aria-label="Reset zoom" onClick={()=>command('zoom',{zoom_factor:1})}>{Math.round((state.zoom_factor||1)*100)}%</button><button type="button" aria-label="Zoom in" disabled={state.zoom_factor>=3} onClick={()=>command('zoom',{zoom_factor:Math.min(3,(state.zoom_factor||1)+0.1)})}><window.VellumUI.AppIcon name="Plus" size={14}/></button></div>}
-        {state.features?.print&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);command('print');}}>Print…</button>}
-        {pageUrl&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);navigator.clipboard?.writeText(pageUrl).catch(()=>setError('The address could not be copied.'));}}><Icon name="globe"/>Copy address</button>}
-        {pageUrl&&native&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);window.open(pageUrl,'_blank','noopener');}}><Icon name="forward"/>Open in default browser</button>}
-        <button type="button" className="browser-menu-row" onClick={toggleDownloads}><Icon name="download"/>Downloads</button>
+      {moreOpen && <section className="browser-session-menu" aria-label={window.VellumI18n.t("Browser options")}><strong>{preferences.profiles?.find(profile => profile.id===preferences.active_profile_id)?.name || 'Browser'}</strong>
+        {state.features?.find&&<button type="button" className="browser-menu-row" onClick={()=>{setFindOpen(true);setMoreOpen(false);}}><Icon name="search"/><T>Find in page</T></button>}
+        {state.features?.zoom&&<div className="browser-zoom-controls"><span><T>Zoom</T></span><button type="button" aria-label={window.VellumI18n.t("Zoom out")} disabled={state.zoom_factor<=0.25} onClick={()=>command('zoom',{zoom_factor:Math.max(0.25,(state.zoom_factor||1)-0.1)})}><window.VellumUI.WorkspaceIcon name="Minus" size={14}/></button><button type="button" aria-label={window.VellumI18n.t("Reset zoom")} onClick={()=>command('zoom',{zoom_factor:1})}>{Math.round((state.zoom_factor||1)*100)}%</button><button type="button" aria-label={window.VellumI18n.t("Zoom in")} disabled={state.zoom_factor>=3} onClick={()=>command('zoom',{zoom_factor:Math.min(3,(state.zoom_factor||1)+0.1)})}><window.VellumUI.AppIcon name="Plus" size={14}/></button></div>}
+        {state.features?.print&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);command('print');}}><T>Print…</T></button>}
+        {pageUrl&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);navigator.clipboard?.writeText(pageUrl).catch(()=>setError('The address could not be copied.'));}}><Icon name="globe"/><T>Copy address</T></button>}
+        {pageUrl&&native&&<button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);window.open(pageUrl,'_blank','noopener');}}><Icon name="forward"/><T>Open in default browser</T></button>}
+        <button type="button" className="browser-menu-row" onClick={toggleDownloads}><Icon name="download"/><T>Downloads</T></button>
         <div className="browser-menu-divider"/>
-        <label className="browser-menu-row"><input type="checkbox" checked={preferences.web_link_destination === 'vellum'} onChange={event => saveSetting({web_link_destination:event.target.checked ? 'vellum' : 'default'})}/>Open links in this browser</label>
-        <label className="browser-menu-row"><input type="checkbox" checked={preferences.suggestions_enabled !== false} onChange={event => command('preferences', {suggestions_enabled:event.target.checked})}/>Search suggestions</label>
-        {native&&<label className="browser-menu-row"><input type="checkbox" checked={preferences.keep_cookies !== 'until_quit'} onChange={event => saveSetting({keep_cookies:event.target.checked ? 'always' : 'until_quit'})}/>Stay signed in after quitting</label>}
+        <label className="browser-menu-row"><input type="checkbox" checked={preferences.web_link_destination === 'vellum'} onChange={event => saveSetting({web_link_destination:event.target.checked ? 'vellum' : 'default'})}/><T>Open links in this browser</T></label>
+        <label className="browser-menu-row"><input type="checkbox" checked={preferences.suggestions_enabled !== false} onChange={event => command('preferences', {suggestions_enabled:event.target.checked})}/><T>Search suggestions</T></label>
+        {native&&<label className="browser-menu-row"><input type="checkbox" checked={preferences.keep_cookies !== 'until_quit'} onChange={event => saveSetting({keep_cookies:event.target.checked ? 'always' : 'until_quit'})}/><T>Stay signed in after quitting</T></label>}
         <div className="browser-menu-divider"/>
-        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('sites');}}><Icon name="settings"/>Manage allowed sites…</button>
-        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);window.VellumUI.browserSettingsClear=true;onSettings?.('main');}}><Icon name="close"/>Clear browsing data…</button>
-        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('history');}}><Icon name="settings"/>History</button>
-        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('main');}}><Icon name="settings"/>Browser settings</button>
-        <button type="button" className="browser-menu-row" onClick={closeWindow}><Icon name="close"/>Close session</button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('sites');}}><Icon name="settings"/><T>Manage allowed sites…</T></button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);window.VellumUI.browserSettingsClear=true;onSettings?.('main');}}><Icon name="close"/><T>Clear browsing data…</T></button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('history');}}><Icon name="settings"/><T>History</T></button>
+        <button type="button" className="browser-menu-row" onClick={()=>{setMoreOpen(false);onSettings?.('main');}}><Icon name="settings"/><T>Browser settings</T></button>
+        <button type="button" className="browser-menu-row" onClick={closeWindow}><Icon name="close"/><T>Close session</T></button>
       </section>}
       {attention&&!downloadsOpen&&<button type="button" className="browser-download-peek" role="status" onClick={toggleDownloads}><Icon name="download"/><span>{attention.state==='failed'?'Download failed':'Downloaded'}<strong>{attention.name}</strong></span></button>}
-      {downloadsOpen && <section className="browser-downloads" aria-label="Browser downloads">
-        <div className="browser-downloads-head"><strong>Downloads</strong><button className="browser-icon" title="Close downloads" onClick={() => setDownloadsOpen(false)}><Icon name="close"/></button></div>
+      {downloadsOpen && <section className="browser-downloads" aria-label={window.VellumI18n.t("Browser downloads")}>
+        <div className="browser-downloads-head"><strong><T>Downloads</T></strong><button className="browser-icon" title={window.VellumI18n.t("Close downloads")} onClick={() => setDownloadsOpen(false)}><Icon name="close"/></button></div>
         {state.downloads.length ? state.downloads.map(file => <div className="browser-download" key={file.id}>
           <Icon name="download"/><div><span>{file.name}</span><small>{file.state==='saved'?Math.max(1,Math.round(file.size/1024))+' KB · Saved':file.state==='awaiting_approval'?'Needs approval in Browser settings':file.state==='blocked'?'Blocked by download permissions':file.state==='failed'?'Download failed':file.state==='cancelled'?'Cancelled':file.paused?'Paused':file.total_bytes?Math.round(file.received_bytes/file.total_bytes*100)+'% · Downloading':'Downloading…'}</small>{file.state==='downloading'&&<progress aria-label={'Download progress: '+file.name} max={file.total_bytes||undefined} value={file.total_bytes?file.received_bytes:undefined}/>}</div>
           {state.features?.download_controls&&file.state==='downloading'&&<button type="button" className="browser-link" onClick={()=>command(file.paused?'resume_download':'pause_download',{download_id:file.id})}>{file.paused?'Resume':'Pause'}</button>}
-          {state.features?.download_controls&&['downloading','awaiting_approval'].includes(file.state)&&<button type="button" className="browser-link" onClick={()=>command('cancel_download',{download_id:file.id})}>Cancel</button>}
-          {file.state === 'saved' && <button className="browser-link" onClick={() => command('show_download', {download_id:file.id})}>Show in folder</button>}
-        </div>) : <p>No downloads in this session.</p>}
+          {state.features?.download_controls&&['downloading','awaiting_approval'].includes(file.state)&&<button type="button" className="browser-link" onClick={()=>command('cancel_download',{download_id:file.id})}><T>Cancel</T></button>}
+          {file.state === 'saved' && <button className="browser-link" onClick={() => command('show_download', {download_id:file.id})}><T>Show in folder</T></button>}
+        </div>) : <p><T>No downloads in this session.</T></p>}
       </section>}
-      {(error || viewError || active?.error) && <div className="browser-error" role="alert">{error || viewError || active.error}<button className="browser-link" onClick={() => onRefresh()}>Refresh</button></div>}
+      {(error || viewError || active?.error) && <div className="browser-error" role="alert">{error || viewError || active.error}<button className="browser-link" onClick={() => onRefresh()}><T>Refresh</T></button></div>}
       {signInShown && <div className="browser-signin-notice" role="status">
         <span>{signInShown === 'waiting' ? 'Sign in to Google in the ' + (signInBrowser || 'browser') + ' window, then press Done here.'
           : signInShown === 'importing' ? 'Bringing your sign-in into Vellum…'
           : signInShown === 'error' ? signIn.message || 'Sign-in did not finish.'
           : signInBrowser ? 'Google blocks sign-in inside apps. Sign in once in ' + signInBrowser + ', then come back here.' : 'Google blocks sign-in inside apps. Install Chrome, Edge or Brave to sign in through it.'}</span>
         {['offer','error'].includes(signInShown) && signInBrowser && <button type="button" className="browser-button" onClick={startSignIn}>{signInShown === 'error' ? 'Try again' : 'Sign in with ' + signInBrowser}</button>}
-        {signInShown === 'waiting' && <button type="button" className="browser-button" onClick={() => {setSignIn({status:'importing'});nativeBridge.navigate({action:'sign_in_done'}).catch(() => {});}}>Done</button>}
-        {signInShown === 'waiting' && <button type="button" className="browser-button secondary" onClick={() => nativeBridge.navigate({action:'sign_in_cancel'}).catch(() => {})}>Cancel</button>}
-        {(signInShown === 'error' || signIn.status === 'offer' && !blocked) && <button type="button" className="browser-icon" aria-label="Dismiss sign-in notice" onClick={() => setSignIn({status:''})}><Icon name="close" size={12}/></button>}
+        {signInShown === 'waiting' && <button type="button" className="browser-button" onClick={() => {setSignIn({status:'importing'});nativeBridge.navigate({action:'sign_in_done'}).catch(() => {});}}><T>Done</T></button>}
+        {signInShown === 'waiting' && <button type="button" className="browser-button secondary" onClick={() => nativeBridge.navigate({action:'sign_in_cancel'}).catch(() => {})}><T>Cancel</T></button>}
+        {(signInShown === 'error' || signIn.status === 'offer' && !blocked) && <button type="button" className="browser-icon" aria-label={window.VellumI18n.t("Dismiss sign-in notice")} onClick={() => setSignIn({status:''})}><Icon name="close" size={12}/></button>}
       </div>}
-      {findOpen&&<div className="browser-find-row"><window.VellumUI.SurfaceFind label="Find in browser page" onFind={(text,find_next,forward)=>{findQuery.current=text;command('find',{text,find_next,forward});}} onClose={()=>{setFindOpen(false);command('find',{text:''});}}/></div>}
+      {findOpen&&<div className="browser-find-row"><window.VellumUI.SurfaceFind label={window.VellumI18n.t("Find in browser page")} onFind={(text,find_next,forward)=>{findQuery.current=text;command('find',{text,find_next,forward});}} onClose={()=>{setFindOpen(false);command('find',{text:''});}}/></div>}
       <div ref={screenRef} className={'browser-screen' + (manual ? ' manual' : '') + (home ? ' browser-screen-home' : '')} tabIndex={state.running && !home && !native ? 0 : -1} role="region" aria-label={home ? 'Browser homepage' : native ? 'Embedded browser page' : manual ? 'Browser page. Click to focus a field, then type. Tab leaves the preview.' : 'Live browser page. Click to take control.'}
         onPointerDown={click} onPointerMove={hover} onPointerLeave={() => {
           setLocalPointer(null);
@@ -912,7 +912,7 @@
         }}
         onPaste={event => { if (!home && manual) { event.preventDefault(); flushText(); command('type', {text:event.clipboardData.getData('text/plain').slice(0,10000)}); } }}
         onCompositionEnd={event => { if (!home && manual && event.data) { flushText(); command('type', {text:event.data}); } }}>
-        {home ? <BrowserHome key={homeGeneration + ':' + (active?.id || '')} api={api} incognito={incognito} command={command}/> : native ? <div className="browser-native-surface" aria-label="Embedded browser page">{nativeStill && <img src={nativeStill} alt="Page beneath browser menu" draggable={false}/>} {!nativeBridge && <p>Open Vellum desktop to use this browser session.</p>}</div> : frame && state.running && frame.tab_id === state.active_tab_id ? <img src={frame.data_url} alt="Live view of the dedicated browser tab" draggable={false}/> : <div className="browser-empty"><Icon name="globe" size={32}/><h2>{active?.loading ? 'Loading page…' : 'Your browser is ready'}</h2><p>{state.reason || (active?.loading ? 'You can open another tab while this site loads.' : 'Enter a website above or ask Vellum to browse.')}</p></div>}
+        {home ? <BrowserHome key={homeGeneration + ':' + (active?.id || '')} api={api} incognito={incognito} command={command}/> : native ? <div className="browser-native-surface" aria-label={window.VellumI18n.t("Embedded browser page")}>{nativeStill && <img src={nativeStill} alt={window.VellumI18n.t("Page beneath browser menu")} draggable={false}/>} {!nativeBridge && <p><T>Open Vellum desktop to use this browser session.</T></p>}</div> : frame && state.running && frame.tab_id === state.active_tab_id ? <img src={frame.data_url} alt={window.VellumI18n.t("Live view of the dedicated browser tab")} draggable={false}/> : <div className="browser-empty"><Icon name="globe" size={32}/><h2>{active?.loading ? 'Loading page…' : 'Your browser is ready'}</h2><p>{state.reason || (active?.loading ? 'You can open another tab while this site loads.' : 'Enter a website above or ask Vellum to browse.')}</p></div>}
         {localPointer && (manual || home) && preferences.cursor_style && preferences.cursor_style!=='classic' && <div className="browser-local-pointer" aria-hidden="true" style={{left:localPointer.x-(preferences.cursor_hotspot_x||0),top:localPointer.y-(preferences.cursor_hotspot_y||0)}}><BrowserCursorGraphic preferences={preferences}/></div>}
         {!home && state.control==='agent' && frame?.pointer?.tab_id===state.active_tab_id && (()=>{const layout=pointerLayout(frame,screenRef.current?.clientWidth || frame.width,screenRef.current?.clientHeight || frame.height,preferences);return <div className="browser-agent-pointer-layer" role="img" aria-label={'Agent cursor: '+frame.pointer.action} style={{width:layout.width,height:layout.height}}><div className="browser-agent-pointer" style={{left:layout.x,top:layout.y}}><BrowserCursorGraphic preferences={preferences}/><span>{frame.pointer.action==='click'?'Click':frame.pointer.action==='type'?'Type':frame.pointer.action==='scroll'?'Scroll':'Agent'}</span></div></div>;})()}
       </div>

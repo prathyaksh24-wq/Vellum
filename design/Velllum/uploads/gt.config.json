@@ -1,0 +1,12 @@
+{
+  "defaultLocale": "en",
+  "locales": ["de", "es", "fr", "hi", "ja"],
+  "src": [
+    "i18n/.scan/**/*.{js,jsx}"
+  ],
+  "files": {
+    "gt": {
+      "output": "i18n/translations/[locale].json"
+    }
+  }
+}

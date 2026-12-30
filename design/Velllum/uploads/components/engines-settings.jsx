@@ -32,7 +32,7 @@
     const [data, setData] = useState(null);
     const load = useCallback(fresh => api().usage(engine, fresh).then(setData).catch(err => setData({ok:false, error:errText(err)})), [engine]);
     useEffect(() => { load(false); }, [load]);
-    if (!data) return <p className="eg-dim">Checking usage…</p>;
+    if (!data) return <p className="eg-dim"><T>Checking usage…</T></p>;
     if (!data.ok) return <p className="eg-dim">{data.error}</p>;
     return <div className="eg-usage">
       {data.windows.map(w => <div key={w.label} className="eg-bar-row">
@@ -41,8 +41,8 @@
           <span style={{width:usageFill(w.used_percent) + '%'}}/></span>
         <span className="eg-pct">{usageLabel(w.used_percent)}</span>
       </div>)}
-      {!data.windows.length && <p className="eg-dim">No limits reported.</p>}
-      <button type="button" className="bm-btn ghost small" onClick={() => load(true)}><Ic n="refresh" s={13}/>Check again</button>
+      {!data.windows.length && <p className="eg-dim"><T>No limits reported.</T></p>}
+      <button type="button" className="bm-btn ghost small" onClick={() => load(true)}><Ic n="refresh" s={13}/><T>Check again</T></button>
     </div>;
   }
 
@@ -51,7 +51,7 @@
     const load = useCallback(() => api().imports(engine).then(setData).catch(err => setError(errText(err))), [engine]);
     useEffect(() => { load(); }, [load]);
     if (error && !data) return <p className="bm-error" role="alert">{error}</p>;
-    if (!data) return <p className="eg-dim">Looking for skills and MCP servers…</p>;
+    if (!data) return <p className="eg-dim"><T>Looking for skills and MCP servers…</T></p>;
     const key = (kind, name) => kind + ':' + name;
     const toggle = (kind, name) => setPicked(p => ({...p, [key(kind, name)]:!p[key(kind, name)]}));
     const chosen = kind => Object.keys(picked).filter(k => picked[k] && k.startsWith(kind + ':')).map(k => k.slice(kind.length + 1));
@@ -67,20 +67,20 @@
       {item.in_vellum ? <span className="eg-in"><Ic n="check" s={13}/></span>
         : <input type="checkbox" checked={!!picked[key(kind, item.name)]} onChange={() => toggle(kind, item.name)}/>}
       <span className="eg-pick-t"><b>{item.name}</b><small>{sub}</small></span>
-      {kind === 'mcp' && item.in_vellum && <button type="button" className="bm-btn ghost small" disabled={busy} onClick={e => { e.preventDefault(); run({remove_mcp_servers:[item.name]}); }}>Stop using</button>}
+      {kind === 'mcp' && item.in_vellum && <button type="button" className="bm-btn ghost small" disabled={busy} onClick={e => { e.preventDefault(); run({remove_mcp_servers:[item.name]}); }}><T>Stop using</T></button>}
     </label>;
     const freshSkills = data.skills.filter(s => !s.in_vellum).length, freshMcp = data.mcp_servers.filter(s => !s.in_vellum).length;
     return <div className="eg-bring">
-      <h4>Skills <span>{data.skills.length}</span></h4>
-      <p className="eg-dim">Copied into Vellum's skills after a safety check. {ENGINE_NAMES[engine]}'s own files stay as they are.</p>
+      <h4><T>Skills</T> <span>{data.skills.length}</span></h4>
+      <p className="eg-dim"><T>Copied into Vellum's skills after a safety check.</T> {ENGINE_NAMES[engine]}<T>'s own files stay as they are.</T></p>
       <div className="eg-list">{data.skills.map(s => row('skill', s, s.in_vellum ? 'In Vellum' : (s.description || 'No description')))}
-        {!data.skills.length && <p className="eg-dim">{ENGINE_NAMES[engine]} has no skills yet.</p>}</div>
-      <h4>MCP servers <span>{data.mcp_servers.length}</span></h4>
-      <p className="eg-dim">Vellum uses them from {ENGINE_NAMES[engine]}'s settings, so keys there aren't copied. Anything that changes things still asks you first.</p>
+        {!data.skills.length && <p className="eg-dim">{ENGINE_NAMES[engine]} <T>has no skills yet.</T></p>}</div>
+      <h4><T>MCP servers</T> <span>{data.mcp_servers.length}</span></h4>
+      <p className="eg-dim"><T>Vellum uses them from</T> {ENGINE_NAMES[engine]}<T>'s settings, so keys there aren't copied. Anything that changes things still asks you first.</T></p>
       <div className="eg-list">{data.mcp_servers.map(s => row('mcp', s, (s.in_vellum ? 'In Vellum · ' : '') + (s.transport === 'http' ? s.target : 'Runs ' + (s.target || 'a local command')) + (s.needs_keys.length ? ' · uses ' + (s.needs_keys.length > 2 ? s.needs_keys.length + ' settings from ' + ENGINE_NAMES[engine] : s.needs_keys.join(', ')) : '')))}
-        {!data.mcp_servers.length && <p className="eg-dim">{ENGINE_NAMES[engine]} has no MCP servers set up.</p>}</div>
+        {!data.mcp_servers.length && <p className="eg-dim">{ENGINE_NAMES[engine]} <T>has no MCP servers set up.</T></p>}</div>
       <div className="eg-actions">
-        {(freshSkills + freshMcp) > 1 && <button type="button" className="bm-btn ghost small" disabled={busy} onClick={() => setPicked(Object.fromEntries([...data.skills.filter(s => !s.in_vellum).map(s => [key('skill', s.name), true]), ...data.mcp_servers.filter(s => !s.in_vellum).map(s => [key('mcp', s.name), true])]))}>Select all</button>}
+        {(freshSkills + freshMcp) > 1 && <button type="button" className="bm-btn ghost small" disabled={busy} onClick={() => setPicked(Object.fromEntries([...data.skills.filter(s => !s.in_vellum).map(s => [key('skill', s.name), true]), ...data.mcp_servers.filter(s => !s.in_vellum).map(s => [key('mcp', s.name), true])]))}><T>Select all</T></button>}
         <button type="button" className="bm-btn primary small" disabled={busy || !count} onClick={() => run({skills:chosen('skill'), mcp_servers:chosen('mcp')})}>{busy ? 'Bringing in…' : count ? 'Bring in ' + count : 'Bring in'}</button>
       </div>
       {(note || error) && <p className={error ? 'bm-error' : 'bm-saved'} role="status">{error || note}</p>}
@@ -103,14 +103,14 @@
         <span className="eg-title"><b>{e.name === 'Claude' ? 'Claude Code' : e.name}{e.version && <span className="eg-ver">{e.version}</span>}</b><small>{status}</small></span>
         <span className={'eg-state ' + e.status}>{e.status === 'ready' ? 'Ready' : e.status === 'missing' ? 'Not found' : 'Needs attention'}</span>
       </div>
-      {e.status === 'missing' && <p className="eg-dim">Install it, then check again: <code>{INSTALL[e.id]}</code></p>}
-      {(e.status === 'signed_out' || e.status === 'expired') && <p className="eg-dim">Run <code>{SIGN_IN[e.id]}</code> in a terminal and sign in, then check again.</p>}
-      {e.update_available && <div className="eg-update"><span><b>Version {e.latest} is out.</b> You have {e.version}.</span>
+      {e.status === 'missing' && <p className="eg-dim"><T>Install it, then check again:</T> <code>{INSTALL[e.id]}</code></p>}
+      {(e.status === 'signed_out' || e.status === 'expired') && <p className="eg-dim"><T>Run</T> <code>{SIGN_IN[e.id]}</code> <T>in a terminal and sign in, then check again.</T></p>}
+      {e.update_available && <div className="eg-update"><span><b><T>Version</T> {e.latest} <T>is out.</T></b> <T>You have</T> {e.version}.</span>
         <button type="button" className="bm-btn primary small" disabled={updating} onClick={update}>{updating ? 'Updating…' : 'Update now'}</button></div>}
       {(msg || error) && <p className={error ? 'bm-error' : 'bm-saved'} role="status">{error || msg}</p>}
       {e.status === 'ready' && <Usage engine={e.id}/>}
       {e.installed && <div className={'eg-more' + (open ? ' open' : '')}>
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}><Ic n="plug" s={14}/>Skills and MCP servers<Ic n="down" s={14} className="chev"/></button>
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}><Ic n="plug" s={14}/><T>Skills and MCP servers</T><Ic n="down" s={14} className="chev"/></button>
         {open && <BringIn engine={e.id}/>}
       </div>}
     </div>;
@@ -122,11 +122,11 @@
       .catch(err => setError(errText(err))).finally(() => setChecking(false)); }, []);
     useEffect(() => { load(); }, [load]);
     const replace = next => next && setEngines(list => (list || []).map(e => e.id === next.id ? next : e));
-    return <section className="eg-section" aria-label="Found on this computer">
-      <div className="cfg-provider-heading"><div><h2>Found on this computer</h2><p>AI apps your bots can run on, with your own sign-in and plan. Choose one for a bot in its Model settings.</p></div>
+    return <section className="eg-section" aria-label={window.VellumI18n.t("Found on this computer")}>
+      <div className="cfg-provider-heading"><div><h2><T>Found on this computer</T></h2><p><T>AI apps your bots can run on, with your own sign-in and plan. Choose one for a bot in its Model settings.</T></p></div>
         <button type="button" className="bm-btn ghost small" disabled={checking} onClick={load}><Ic n="refresh" s={13}/>{checking ? 'Checking…' : 'Check again'}</button></div>
       {error && <p className="bm-error" role="alert">{error}</p>}
-      {!engines && !error && <p className="eg-dim">Looking for Claude Code and Codex…</p>}
+      {!engines && !error && <p className="eg-dim"><T>Looking for Claude Code and Codex…</T></p>}
       <div className="eg-grid">{(engines || []).map(e => <EngineCard key={e.id} engine={e} onChanged={replace}/>)}</div>
     </section>;
   }
@@ -143,16 +143,16 @@
       if (e.status !== 'ready') return 'Sign in to use it'; return [e.account?.plan, 'its own tools and your plan'].filter(Boolean).join(' · '); };
     const list = engine === 'vellum' ? (vellumModels || []) : models;
     return <>
-      <div className="bm-label">Runs on</div>
-      <div className="bm-engines" role="radiogroup" aria-label="Runs on">
+      <div className="bm-label"><T>Runs on</T></div>
+      <div className="bm-engines" role="radiogroup" aria-label={window.VellumI18n.t("Runs on")}>
         <button type="button" role="radio" className="bm-engine" aria-pressed={engine === 'vellum'} aria-checked={engine === 'vellum'} onClick={() => engine !== 'vellum' && onSave({engine:'vellum'}, 'Runs on Vellum')}>
-          <Ic n="bot" s={20}/><span>Vellum<small>Vellum's tools, apps and memory</small></span></button>
+          <Ic n="bot" s={20}/><span><T>Vellum</T><small><T>Vellum's tools, apps and memory</T></small></span></button>
         {['claude', 'codex'].map(id => { const usable = info(id)?.status === 'ready' || engine === id;
           return <button key={id} type="button" role="radio" className="bm-engine" aria-pressed={engine === id} aria-checked={engine === id} disabled={!usable}
             onClick={() => engine !== id && onSave({engine:id}, 'Runs on ' + ENGINE_NAMES[id])}><EngineLogo id={id} size={22}/><span>{ENGINE_NAMES[id]}<small>{sub(id)}</small></span></button>; })}
       </div>
-      {engine !== 'vellum' && <p className="bm-hint">{ENGINE_NAMES[engine]} answers in {bot.name}'s own folder with its own tools. Vellum's app actions don't run in these chats.</p>}
-      <label className="bm-label">Model<select className="bm-field" value={bot.model || ''} onChange={e => onSave({model:e.target.value || null}, 'Saved')}>
+      {engine !== 'vellum' && <p className="bm-hint">{ENGINE_NAMES[engine]} <T>answers in</T> {bot.name}<T>'s own folder with its own tools. Vellum's app actions don't run in these chats.</T></p>}
+      <label className="bm-label"><T>Model</T><select className="bm-field" value={bot.model || ''} onChange={e => onSave({model:e.target.value || null}, 'Saved')}>
         <option value="">{engine === 'vellum' ? 'Same as the composer' : 'Default' + (fallback ? ' (' + fallback.label + ')' : '')}</option>
         {list.map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</select></label>
     </>;

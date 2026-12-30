@@ -44,7 +44,7 @@
   }
 
   function Who({account}) {
-    if (!account) return <div className="ob-who"><div className="ob-who-mark">V</div><div className="ob-who-text"><strong>On this device</strong><small>No account</small></div></div>;
+    if (!account) return <div className="ob-who"><div className="ob-who-mark"><T>V</T></div><div className="ob-who-text"><strong><T>On this device</T></strong><small><T>No account</T></small></div></div>;
     const initial = (account.display_name || account.email || '?').trim()[0].toUpperCase();
     const via = {google: 'Google', github: 'GitHub', email: 'Email'}[account.provider] || '';
     return <div className="ob-who">
@@ -63,15 +63,15 @@
       api.hardware().then(result => live && setScan(result)).catch(() => live && setScan({error: true}));
       return () => {live = false;};
     }, []);
-    if (!scan) return <div className="ob-scanning" role="status"><i/>Looking at this computer…</div>;
-    if (scan.error) return <p className="ob-hint">Couldn't read this computer's hardware. You can still choose any model on the next step.</p>;
+    if (!scan) return <div className="ob-scanning" role="status"><i/><T>Looking at this computer…</T></div>;
+    if (scan.error) return <p className="ob-hint"><T>Couldn't read this computer's hardware. You can still choose any model on the next step.</T></p>;
     const hw = scan.hardware, rec = scan.recommendation;
     return <>
       <div className="ob-specs">
-        <div className="ob-spec"><small>Memory</small><strong>{Math.round(hw.ram_gb)} GB</strong><span>RAM</span></div>
-        <div className="ob-spec"><small>Graphics</small><strong>{hw.vram_gb ? `${Math.round(hw.vram_gb)} GB` : 'None usable'}</strong><span title={hw.gpu_name}>{hw.gpu_name || 'Integrated graphics'}</span></div>
-        <div className="ob-spec"><small>Free space</small><strong>{Math.round(hw.free_disk_gb)} GB</strong><span>on this drive</span></div>
-        <div className="ob-spec"><small>Processor</small><strong>{hw.cpu_cores} threads</strong><span title={hw.cpu_name}>{hw.cpu_name || 'CPU'}</span></div>
+        <div className="ob-spec"><small><T>Memory</T></small><strong>{Math.round(hw.ram_gb)} <T>GB</T></strong><span><T>RAM</T></span></div>
+        <div className="ob-spec"><small><T>Graphics</T></small><strong>{hw.vram_gb ? `${Math.round(hw.vram_gb)} GB` : 'None usable'}</strong><span title={hw.gpu_name}>{hw.gpu_name || 'Integrated graphics'}</span></div>
+        <div className="ob-spec"><small><T>Free space</T></small><strong>{Math.round(hw.free_disk_gb)} <T>GB</T></strong><span><T>on this drive</T></span></div>
+        <div className="ob-spec"><small><T>Processor</T></small><strong>{hw.cpu_cores} <T>threads</T></strong><span title={hw.cpu_name}>{hw.cpu_name || 'CPU'}</span></div>
       </div>
       <div className="ob-verdict">
         <Logo src={rec.mode === 'local' ? 'provider-icons/ollama-color.svg' : 'provider-icons/openrouter-color.svg'}/>
@@ -116,27 +116,27 @@
       <div className="ob-tools">
         {[['general', 'Everyday'], ['coding', 'Coding'], ['small', 'Small and fast']].map(([id, label]) =>
           <button key={id} className={'ob-chip' + (category === id && !query ? ' on' : '')} onClick={() => {setQuery(''); setCategory(id);}}>{label}</button>)}
-        <input className="ob-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search Hugging Face, e.g. qwen3 coder" aria-label="Search Hugging Face models"/>
-        <label className="ob-check"><input type="checkbox" checked={uncensored} onChange={e => setUncensored(e.target.checked)}/>Include uncensored</label>
+        <input className="ob-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={window.VellumI18n.t("Search Hugging Face, e.g. qwen3 coder")} aria-label={window.VellumI18n.t("Search Hugging Face models")}/>
+        <label className="ob-check"><input type="checkbox" checked={uncensored} onChange={e => setUncensored(e.target.checked)}/><T>Include uncensored</T></label>
       </div>
-      {state.loading && <div className="ob-scanning" role="status"><i/>Sizing models for this computer…</div>}
-      {state.error && <p className="ob-hint">Couldn't reach Hugging Face. {state.error}</p>}
-      <div className="ob-list" role="radiogroup" aria-label="Local models">
+      {state.loading && <div className="ob-scanning" role="status"><i/><T>Sizing models for this computer…</T></div>}
+      {state.error && <p className="ob-hint"><T>Couldn't reach Hugging Face.</T> {state.error}</p>}
+      <div className="ob-list" role="radiogroup" aria-label={window.VellumI18n.t("Local models")}>
         {!state.loading && state.models.map((m, index) => {
           const who = maker(m.repo), on = choice?.id === m.ollama_model;
           return <button key={m.repo + m.quant} role="radio" aria-checked={on} disabled={m.fit === 'too_big'} className={'ob-opt' + (on ? ' on' : '')}
             onClick={() => setChoice({kind: 'local', id: m.ollama_model, label: modelName(m.repo), size_gb: m.size_gb})}>
             <span className="ob-logo"><Logo src={who.logo} alt={who.name}/></span>
             <span>
-              <span className="ob-opt-title">{modelName(m.repo)}<code>{m.quant}</code>{m.fine_tuned && <span className="ob-tag warn">Fine-tune</span>}{m.uncensored && <span className="ob-tag warn">Uncensored</span>}</span>
-              <span className="ob-opt-sub">{who.name} · {m.size_gb} GB download · {FIT[m.fit]}{m.context_estimate ? ` · ${contextLabel(m)}` : ''}{m.repo.split('/')[0] !== who.name ? ` · packaged by ${m.repo.split('/')[0]}` : ''}</span>
+              <span className="ob-opt-title">{modelName(m.repo)}<code>{m.quant}</code>{m.fine_tuned && <span className="ob-tag warn"><T>Fine-tune</T></span>}{m.uncensored && <span className="ob-tag warn"><T>Uncensored</T></span>}</span>
+              <span className="ob-opt-sub">{who.name} · {m.size_gb} <T>GB download ·</T> {FIT[m.fit]}{m.context_estimate ? ` · ${contextLabel(m)}` : ''}{m.repo.split('/')[0] !== who.name ? ` · packaged by ${m.repo.split('/')[0]}` : ''}</span>
             </span>
-            {index === recommendedIndex(state.models, scan) && !query && category === 'general' ? <span className="ob-tag rec">Recommended</span> : <span className="ob-tag">{m.fit === 'gpu' ? 'Fast' : m.fit === 'cpu' ? 'Fits' : 'Too large'}</span>}
+            {index === recommendedIndex(state.models, scan) && !query && category === 'general' ? <span className="ob-tag rec"><T>Recommended</T></span> : <span className="ob-tag">{m.fit === 'gpu' ? 'Fast' : m.fit === 'cpu' ? 'Fits' : 'Too large'}</span>}
           </button>;
         })}
-        {!state.loading && !state.models.length && !state.error && <p className="ob-hint">No models matched. Try another name.</p>}
+        {!state.loading && !state.models.length && !state.error && <p className="ob-hint"><T>No models matched. Try another name.</T></p>}
       </div>
-      <p className="ob-more">Models run through Ollama, which is free. If it isn't on this computer yet, Vellum shows you where to get it.</p>
+      <p className="ob-more"><T>Models run through Ollama, which is free. If it isn't on this computer yet, Vellum shows you where to get it.</T></p>
     </>;
   }
 
@@ -151,7 +151,7 @@
     const [signing, setSigning] = useState('');
     const [planError, setPlanError] = useState('');
     useEffect(() => {api.providers().then(list => setProviders(list.filter(p => p.requires_key))).catch(() => setProviders([]));}, []);
-    if (!providers) return <div className="ob-scanning" role="status"><i/>Loading providers…</div>;
+    if (!providers) return <div className="ob-scanning" role="status"><i/><T>Loading providers…</T></div>;
     const free = {};
     const signIn = async id => {
       setSigning(id); setPlanError('');
@@ -162,9 +162,9 @@
     const keyField = p => <>
       <span className="ob-key-row"><input type="password" autoComplete="off" spellCheck={false} placeholder={`Paste your ${p.name} API key`} aria-label={`${p.name} API key`}
         value={keys[p.id] || ''} onChange={e => setKeys({...keys, [p.id]: e.target.value})}/></span>
-      <a href={p.key_url} target="_blank" rel="noreferrer">Get a {p.name} key</a>
+      <a href={p.key_url} target="_blank" rel="noreferrer"><T>Get a</T> {p.name} <T>key</T></a>
     </>;
-    return <div className="ob-list" role="radiogroup" aria-label="Cloud providers">
+    return <div className="ob-list" role="radiogroup" aria-label={window.VellumI18n.t("Cloud providers")}>
       {providers.map(p => {
         const on = choice?.kind === 'cloud' && choice.id === p.id;
         return <div key={p.id} role="radio" aria-checked={on} tabIndex={0} className={'ob-opt' + (on ? ' on' : '')}
@@ -173,11 +173,11 @@
           <span className="ob-logo"><Logo src={p.icon} alt=""/></span>
           <span><span className="ob-opt-title">{p.name}</span><span className="ob-opt-sub">{p.description}{free[p.id] ? ` · ${free[p.id]}` : ''}</span></span>
           {p.configured || plans[p.id] ? <span className="ob-tag">{plans[p.id] ? 'Plan connected' : 'Key saved'}</span>
-            : free[p.id] ? <span className="ob-tag rec">Free</span> : p.plan ? <span className="ob-tag">Plan or key</span> : <span/>}
+            : free[p.id] ? <span className="ob-tag rec"><T>Free</T></span> : p.plan ? <span className="ob-tag"><T>Plan or key</T></span> : <span/>}
           {on && !p.configured && !plans[p.id] && <span className="ob-key" onClick={e => e.stopPropagation()}>
             {p.plan && <span className="ob-tabs" role="tablist" style={{marginBottom: 2}}>
-              <button role="tab" aria-selected={via[p.id] === 'plan'} className={'ob-tab' + (via[p.id] === 'plan' ? ' on' : '')} onClick={() => setVia({...via, [p.id]: 'plan'})}>Use my plan</button>
-              <button role="tab" aria-selected={via[p.id] === 'key'} className={'ob-tab' + (via[p.id] === 'key' ? ' on' : '')} onClick={() => setVia({...via, [p.id]: 'key'})}>Use an API key</button>
+              <button role="tab" aria-selected={via[p.id] === 'plan'} className={'ob-tab' + (via[p.id] === 'plan' ? ' on' : '')} onClick={() => setVia({...via, [p.id]: 'plan'})}><T>Use my plan</T></button>
+              <button role="tab" aria-selected={via[p.id] === 'key'} className={'ob-tab' + (via[p.id] === 'key' ? ' on' : '')} onClick={() => setVia({...via, [p.id]: 'key'})}><T>Use an API key</T></button>
             </span>}
             {p.plan && via[p.id] === 'plan' ? <>
               <button className="ob-import" style={{alignSelf: 'flex-start'}} disabled={signing === p.id} onClick={() => signIn(p.id)}><Logo src={p.icon}/>{signing === p.id ? 'Waiting for ChatGPT…' : p.plan.label}</button>
@@ -194,8 +194,8 @@
     const [tab, setTab] = useState(props.scan?.recommendation?.mode === 'cloud' ? 'cloud' : 'local');
     return <>
       <div className="ob-tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'local'} className={'ob-tab' + (tab === 'local' ? ' on' : '')} onClick={() => setTab('local')}><Logo src="provider-icons/huggingface-color.svg"/>On this computer</button>
-        <button role="tab" aria-selected={tab === 'cloud'} className={'ob-tab' + (tab === 'cloud' ? ' on' : '')} onClick={() => setTab('cloud')}>Cloud</button>
+        <button role="tab" aria-selected={tab === 'local'} className={'ob-tab' + (tab === 'local' ? ' on' : '')} onClick={() => setTab('local')}><Logo src="provider-icons/huggingface-color.svg"/><T>On this computer</T></button>
+        <button role="tab" aria-selected={tab === 'cloud'} className={'ob-tab' + (tab === 'cloud' ? ' on' : '')} onClick={() => setTab('cloud')}><T>Cloud</T></button>
       </div>
       {tab === 'local' ? <LocalModels {...props}/> : <CloudModels {...props}/>}
     </>;
@@ -204,7 +204,7 @@
   function Connectors({api, account, connected, setConnected}) {
     const [list, setList] = useState(null);
     useEffect(() => {api.connectors().then(setList).catch(() => setList([]));}, []);
-    if (!list) return <div className="ob-scanning" role="status"><i/>Loading connectors…</div>;
+    if (!list) return <div className="ob-scanning" role="status"><i/><T>Loading connectors…</T></div>;
     const yours = account && ['google', 'github'].includes(account.provider) ? list.filter(c => c.account === account.provider) : [];
     const rest = list.filter(c => !yours.includes(c));
     const toggle = id => setConnected(connected.includes(id) ? connected.filter(x => x !== id) : [...connected, id]);
@@ -213,9 +213,9 @@
       <span className="ob-conn-text"><strong>{c.name}</strong><small>{c.description}</small></span>
       <span className="ob-conn-state">{connected.includes(c.id) ? 'Added' : 'Add'}</span>
     </button>;
-    if (!list.length) return <p className="ob-hint">Connectors aren't available right now. You can add them later in Plugins.</p>;
+    if (!list.length) return <p className="ob-hint"><T>Connectors aren't available right now. You can add them later in Plugins.</T></p>;
     return <>
-      {yours.length > 0 && <section className="ob-group"><h2><ProviderMark provider={account.provider}/>With your {account.provider === 'google' ? 'Google' : 'GitHub'} account</h2><div className="ob-conns">{yours.map(card)}</div></section>}
+      {yours.length > 0 && <section className="ob-group"><h2><ProviderMark provider={account.provider}/><T>With your</T> {account.provider === 'google' ? 'Google' : 'GitHub'} <T>account</T></h2><div className="ob-conns">{yours.map(card)}</div></section>}
       <section className="ob-group"><h2>{yours.length ? 'More connectors' : 'Connectors'}</h2><div className="ob-conns">{rest.map(card)}</div></section>
     </>;
   }
@@ -228,12 +228,12 @@
   ];
   function Privacy({privacy, setPrivacy, choice}) {
     return <>
-      {choice?.kind === 'local' && <p className="ob-hint" style={{marginTop: -12, marginBottom: 16}}>You chose a local model, so nothing leaves this computer either way. This applies if you switch to a cloud model later.</p>}
-      <div className="ob-list" role="radiogroup" aria-label="Privacy">
+      {choice?.kind === 'local' && <p className="ob-hint" style={{marginTop: -12, marginBottom: 16}}><T>You chose a local model, so nothing leaves this computer either way. This applies if you switch to a cloud model later.</T></p>}
+      <div className="ob-list" role="radiogroup" aria-label={window.VellumI18n.t("Privacy")}>
         {PRIVACY.map(p => <button key={p.id} role="radio" aria-checked={privacy === p.id} className={'ob-opt ob-radio' + (privacy === p.id ? ' on' : '')} onClick={() => setPrivacy(p.id)}>
           <span className="ob-dot"/>
           <span><span className="ob-opt-title">{p.title}</span><span className="ob-opt-sub">{p.sub}</span>{privacy === p.id && <span className="ob-example" style={{display: 'block'}}>{p.example}</span>}</span>
-          {p.rec ? <span className="ob-tag rec">Recommended</span> : <span/>}
+          {p.rec ? <span className="ob-tag rec"><T>Recommended</T></span> : <span/>}
         </button>)}
       </div>
     </>;
@@ -253,19 +253,19 @@
     const waiting = !ready && (!states.length || states.every(s => ['off', 'stopped', 'needs_model'].includes(s)));
     return <>
       <div className="ob-timeline">
-        <div><strong>Day 1</strong><small>Knows only what you tell it.</small></div>
-        <div><strong>Week 2</strong><small>Remembers your projects, preferences, and how you like answers.</small></div>
-        <div><strong>Day 30</strong><small>Suggests things before you ask, and shows you what it has learned.</small></div>
+        <div><strong><T>Day 1</T></strong><small><T>Knows only what you tell it.</T></small></div>
+        <div><strong><T>Week 2</T></strong><small><T>Remembers your projects, preferences, and how you like answers.</T></small></div>
+        <div><strong><T>Day 30</T></strong><small><T>Suggests things before you ask, and shows you what it has learned.</T></small></div>
       </div>
       <div className="ob-toggle">
-        <div><strong>Learn from conversations</strong><small>Memories stay on this computer. You can see, correct, or delete any of them in Memory.</small></div>
-        <button className="ob-switch" role="switch" aria-checked={learn} aria-label="Learn from conversations" onClick={() => setLearn(!learn)}/>
+        <div><strong><T>Learn from conversations</T></strong><small><T>Memories stay on this computer. You can see, correct, or delete any of them in Memory.</T></small></div>
+        <button className="ob-switch" role="switch" aria-checked={learn} aria-label={window.VellumI18n.t("Learn from conversations")} onClick={() => setLearn(!learn)}/>
       </div>
       <div className="ob-toggle">
-        <div><strong>Keep history tidy</strong><small>Conversations are archived after 30 days and still searchable. After another 60 days they're distilled into memory cards and deleted. Preferences you state are kept.</small></div>
+        <div><strong><T>Keep history tidy</T></strong><small><T>Conversations are archived after 30 days and still searchable. After another 60 days they're distilled into memory cards and deleted. Preferences you state are kept.</T></small></div>
       </div>
       <section className="ob-group" style={{marginTop: 22}}>
-        <h2>Bring what other assistants know about you</h2>
+        <h2><T>Bring what other assistants know about you</T></h2>
         <MemoryImport api={api}/>
       </section>
       <p className={'ob-status' + (ready ? ' ready' : '')} role="status"><i/>{ready ? 'Memory is ready' : waiting ? 'Memory starts once your model is set up' : 'Memory is starting in the background'}</p>
@@ -308,16 +308,16 @@
     };
     return <>
       <div className="ob-imports">
-        <button className={'ob-import' + (source === 'chatgpt' ? ' on' : '')} onClick={() => open('chatgpt')}><Logo src="provider-icons/openai.svg"/>Import from ChatGPT</button>
-        <button className={'ob-import' + (source === 'claude' ? ' on' : '')} onClick={() => open('claude')}><Logo src="provider-icons/claude-color.svg"/>Import from Claude</button>
+        <button className={'ob-import' + (source === 'chatgpt' ? ' on' : '')} onClick={() => open('chatgpt')}><Logo src="provider-icons/openai.svg"/><T>Import from ChatGPT</T></button>
+        <button className={'ob-import' + (source === 'claude' ? ' on' : '')} onClick={() => open('claude')}><Logo src="provider-icons/claude-color.svg"/><T>Import from Claude</T></button>
       </div>
       {source && !plan && <div className="ob-importer">
-        <p className="ob-hint">1. Copy this message and send it to {names[source]}.</p>
+        <p className="ob-hint"><T>1. Copy this message and send it to</T> {names[source]}.</p>
         <div className="ob-prompt"><pre>{prompt || (promptError ? 'Couldn’t load the message.' : 'Loading…')}</pre>{promptError && !prompt
-          ? <button className="ob-btn" onClick={loadPrompt}>Try again</button>
-          : <button className="ob-btn" disabled={!prompt} onClick={() => navigator.clipboard?.writeText(prompt).then(() => setNote('Copied.'))}>Copy</button>}</div>
+          ? <button className="ob-btn" onClick={loadPrompt}><T>Try again</T></button>
+          : <button className="ob-btn" disabled={!prompt} onClick={() => navigator.clipboard?.writeText(prompt).then(() => setNote('Copied.'))}><T>Copy</T></button>}</div>
         {promptError && !prompt && <p className="ob-hint err" role="alert">{promptError}</p>}
-        <p className="ob-hint">2. Paste {names[source]}’s whole reply here.</p>
+        <p className="ob-hint"><T>2. Paste</T> {names[source]}<T>’s whole reply here.</T></p>
         <textarea className="ob-paste" rows={6} value={text} onChange={e => setText(e.target.value)} aria-label={`${names[source]}'s reply`}/>
         <div><button className="ob-btn" disabled={busy || !text.trim()} onClick={review}>{busy ? 'Reading…' : 'Review memories'}</button></div>
       </div>}
@@ -325,8 +325,8 @@
         <p className="ob-hint">{plan.items.length ? `Found ${plan.items.length}. Untick anything that’s wrong.` : 'Nothing new to import from that reply.'}{plan.dropped?.sensitive ? ` ${plan.dropped.sensitive} sensitive line(s) were left out.` : ''}</p>
         <div className="ob-review">{plan.items.map((item, i) => <label key={i}><input type="checkbox" checked={keep.includes(i)} onChange={e => setKeep(e.target.checked ? [...keep, i] : keep.filter(x => x !== i))}/><span>{item.text}</span></label>)}</div>
         <div style={{display: 'flex', gap: 8}}>
-          {plan.items.length > 0 && <button className="ob-btn primary" disabled={busy || !keep.length} onClick={save}>Keep {keep.length}</button>}
-          <button className="ob-btn ghost" onClick={() => setPlan(null)}>Back</button>
+          {plan.items.length > 0 && <button className="ob-btn primary" disabled={busy || !keep.length} onClick={save}><T>Keep</T> {keep.length}</button>}
+          <button className="ob-btn ghost" onClick={() => setPlan(null)}><T>Back</T></button>
         </div>
       </div>}
       <p className="ob-hint" style={{marginTop: 8}} role="status">{note || 'You’ll review every memory before it’s kept.'}</p>
@@ -341,7 +341,7 @@
         <h3>{status?.installed ? 'Start Ollama to continue' : 'Install Ollama to run models here'}</h3>
         <p className="ob-hint" style={{margin: '0 0 12px'}}>{status?.installed ? 'Ollama is installed but not running. Open it from the Start menu, then check again.' : 'Ollama is the free app that runs local models. Install it, open it once, then check again.'}</p>
         <div style={{display: 'flex', gap: 8, flexWrap: 'wrap'}}>
-          {!status?.installed && <a className="ob-btn primary" style={{display: 'inline-grid', placeItems: 'center', textDecoration: 'none'}} href={status?.download_url || 'https://ollama.com/download'} target="_blank" rel="noreferrer">Get Ollama</a>}
+          {!status?.installed && <a className="ob-btn primary" style={{display: 'inline-grid', placeItems: 'center', textDecoration: 'none'}} href={status?.download_url || 'https://ollama.com/download'} target="_blank" rel="noreferrer"><T>Get Ollama</T></a>}
           <button className="ob-btn" disabled={checking} onClick={onRetry}>{checking ? 'Checking…' : 'Check again'}</button>
         </div>
       </div>
@@ -435,13 +435,13 @@
     const props = {api, account, scan, setScan, choice, setChoice, keys, setKeys, plans, setPlans, connected, setConnected, privacy, setPrivacy, learn, setLearn};
     return <div className="ob">
       <aside className="ob-rail">
-        <div className="ob-brand"><img src="assets/brand/vellum-icon-orange.png" alt=""/>Vellum</div>
+        <div className="ob-brand"><img src="assets/brand/vellum-icon-orange.png" alt=""/><T>Vellum</T></div>
         <Who account={account}/>
         <ol className="ob-steps">
           {STEPS.map((s, i) => <li key={s.id} className={i < step ? 'done' : i === step ? 'now' : ''} aria-current={i === step ? 'step' : undefined}><span className="n">{i < step ? '✓' : i + 1}</span>{s.label}</li>)}
         </ol>
         {choice?.kind === 'local' && <PullProgress pull={pull}/>}
-        <p className="ob-rail-foot">Everything here can be changed later in Settings.</p>
+        <p className="ob-rail-foot"><T>Everything here can be changed later in Settings.</T></p>
       </aside>
       <main className="ob-main">
         <div className="ob-page" key={id}>
@@ -456,9 +456,9 @@
           {id === 'memory' && <Memory {...props}/>}
         </div>
         <div className="ob-foot"><div className="ob-foot-inner">
-          {step > 0 && <button className="ob-btn ghost" onClick={() => setStep(step - 1)}>Back</button>}
+          {step > 0 && <button className="ob-btn ghost" onClick={() => setStep(step - 1)}><T>Back</T></button>}
           <span className="sp"/>
-          {id === 'connectors' && <button className="ob-btn" onClick={() => setStep(step + 1)}>Skip for now</button>}
+          {id === 'connectors' && <button className="ob-btn" onClick={() => setStep(step + 1)}><T>Skip for now</T></button>}
           {error && <span className="ob-hint err" role="alert">{error}</span>}
           {needsKey && <span className="ob-hint">{choice.id === 'openai' ? 'Sign in or add a key to continue' : 'Add a key to continue'}</span>}
           <button className="ob-btn primary" disabled={busy || (id === 'computer' && !scan) || (id === 'model' && (!choice || needsKey))} onClick={next}>{busy && id === 'memory' ? 'Setting up…' : primary}</button>

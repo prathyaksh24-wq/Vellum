@@ -143,8 +143,8 @@
       onClose(); onCreated && onCreated(group);
     };
     return <div className="og-scrim" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="New group chat" className="og-room-dialog om-pop-in">
-        <div className="og-15 om-semibold og-mb3">New group chat</div>
+      <div role="dialog" aria-modal="true" aria-label={window.VellumI18n.t("New group chat")} className="og-room-dialog om-pop-in">
+        <div className="og-15 om-semibold og-mb3"><T>New group chat</T></div>
         <BotPickerList bots={bots} picked={picked} onToggle={toggle} emptyHint="Create a bot first. Group chats are made of bots."/>
         <button type="button" onClick={create} disabled={!picked.length} className="og-create-btn">{picked.length === 0 ? 'Create group chat' : picked.length === 1 ? 'Create group chat · 1 bot' : 'Create group chat · ' + picked.length + ' bots'}</button>
       </div>
@@ -168,13 +168,13 @@
     return <div className="og-scrim dark" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={title} className="og-team-dialog om-pop-in">
         <h2 className="og-17 om-semibold">{title}</h2>
-        {!manage && <label className="om-block mt4"><span className="og-label">Department name</span>
-          <input autoFocus value={name} onChange={e => { setName(e.target.value); setError(''); }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) save(); }} placeholder="e.g. Marketing" className="og-input"/></label>}
+        {!manage && <label className="om-block mt4"><span className="og-label"><T>Department name</T></span>
+          <input autoFocus value={name} onChange={e => { setName(e.target.value); setError(''); }} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) save(); }} placeholder={window.VellumI18n.t("e.g. Marketing")} className="og-input"/></label>}
         {!rename && <div className="mt4"><div className="og-label">{manage ? 'Bots in ' + section : 'Bots'}</div>
           <BotPickerList bots={bots} picked={picked} onToggle={toggle} emptyHint="No bots yet"/>
-          <button type="button" className="og-link mt2" onClick={() => { onClose(); onNewBot && onNewBot(); }}><Ic n="plus" s={14}/>New bot</button></div>}
+          <button type="button" className="og-link mt2" onClick={() => { onClose(); onNewBot && onNewBot(); }}><Ic n="plus" s={14}/><T>New bot</T></button></div>}
         {error && <p role="alert" className="og-error">{error}</p>}
-        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}>Cancel</button>
+        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}><T>Cancel</T></button>
           <button type="button" className="om-btn-primary" disabled={!manage && !name.trim()} onClick={save}>{rename ? 'Rename' : manage ? 'Save' : 'Create department'}</button></div>
       </div>
     </div>;
@@ -183,13 +183,13 @@
     const [url, setUrl] = useState(''), [note, setNote] = useState('');
     useEscape(onClose);
     return <div className="og-scrim dark" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="Import" className="og-team-dialog om-pop-in">
-        <h2 className="og-17 om-semibold">Import</h2>
-        <p className="og-13 om-dim mt1">Bring in a bot or a department someone shared with you: paste its link, or choose its file.</p>
-        <input autoFocus value={url} onChange={e => setUrl(e.target.value)} placeholder="Paste a template link" className="og-input mt4"/>
-        <label className="og-file mt2"><Ic n="folderInput" s={14}/>Choose a file…<input type="file" accept=".json,.zip" hidden onChange={() => setNote('Importing a team isn’t available yet. Nothing was added.')}/></label>
+      <div role="dialog" aria-modal="true" aria-label={window.VellumI18n.t("Import")} className="og-team-dialog om-pop-in">
+        <h2 className="og-17 om-semibold"><T>Import</T></h2>
+        <p className="og-13 om-dim mt1"><T>Bring in a bot or a department someone shared with you: paste its link, or choose its file.</T></p>
+        <input autoFocus value={url} onChange={e => setUrl(e.target.value)} placeholder={window.VellumI18n.t("Paste a template link")} className="og-input mt4"/>
+        <label className="og-file mt2"><Ic n="folderInput" s={14}/><T>Choose a file…</T><input type="file" accept=".json,.zip" hidden onChange={() => setNote('Importing a team isn’t available yet. Nothing was added.')}/></label>
         {note && <p className="og-13 om-dim mt2">{note}</p>}
-        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}>Cancel</button><button type="button" className="om-btn-primary" disabled={!url.trim()} onClick={() => setNote('Importing a team isn’t available yet. Nothing was added.')}>Import</button></div>
+        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}><T>Cancel</T></button><button type="button" className="om-btn-primary" disabled={!url.trim()} onClick={() => setNote('Importing a team isn’t available yet. Nothing was added.')}><T>Import</T></button></div>
       </div>
     </div>;
   }
@@ -200,12 +200,12 @@
     useEscape(onClose);
     const list = bots.filter(b => b.name.toLowerCase().includes(q.trim().toLowerCase()));
     return <div className="og-scrim" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-label="New chat" className="og-room-dialog wide om-pop-in">
-        <div className="og-15 om-semibold">New chat</div>
-        <label className="og-to mt3"><span className="om-dim">To:</span><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="Start a chat with…" onKeyDown={e => { if (e.key === 'Enter' && list[0]) start(list[0].id); }}/></label>
-        <div className="og-picker mt2">{list.map(b => <button key={b.id} type="button" className="og-pick" onClick={() => start(b.id)}><Face bot={b} size={28}/><span className="om-trunc om-grow og-14">{b.name}</span><span className="og-12 om-dim">Open</span></button>)}
+      <div role="dialog" aria-modal="true" aria-label={window.VellumI18n.t("New chat")} className="og-room-dialog wide om-pop-in">
+        <div className="og-15 om-semibold"><T>New chat</T></div>
+        <label className="og-to mt3"><span className="om-dim"><T>To:</T></span><input autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder={window.VellumI18n.t("Start a chat with…")} onKeyDown={e => { if (e.key === 'Enter' && list[0]) start(list[0].id); }}/></label>
+        <div className="og-picker mt2">{list.map(b => <button key={b.id} type="button" className="og-pick" onClick={() => start(b.id)}><Face bot={b} size={28}/><span className="om-trunc om-grow og-14">{b.name}</span><span className="og-12 om-dim"><T>Open</T></span></button>)}
           {q.trim() && !list.length && <div className="og-picker-empty">{'No bot matches “' + q.trim() + '”'}</div>}</div>
-        <div className="og-newchat-foot"><button type="button" className="og-link" onClick={() => { onClose(); onNewBot(); }}><Ic n="bot" s={14}/>Create new bot</button><button type="button" className="og-link" onClick={() => { onClose(); openDialog('group'); }}><Ic n="users" s={14}/>Create group chat</button></div>
+        <div className="og-newchat-foot"><button type="button" className="og-link" onClick={() => { onClose(); onNewBot(); }}><Ic n="bot" s={14}/><T>Create new bot</T></button><button type="button" className="og-link" onClick={() => { onClose(); openDialog('group'); }}><Ic n="users" s={14}/><T>Create group chat</T></button></div>
       </div>
     </div>;
   }
@@ -221,8 +221,8 @@
       <div role="dialog" aria-modal="true" aria-label={title} className="og-team-dialog om-pop-in">
         <h2 className="og-17 om-semibold">{title}</h2>
         <p className="og-13 om-dim mt2 om-relaxed">{group ? 'Every bot reads these on each turn in this group chat.' : 'Every bot in ' + section + ' reads these in all its chats. A bot’s own instructions win where they differ.'}</p>
-        <textarea autoFocus value={text} maxLength={limit} onChange={e => setText(e.target.value)} rows={8} className="og-input og-textarea mt3" placeholder="e.g. Cite a source for every claim. Write in British English."/>
-        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}>Cancel</button><button type="button" className="om-btn-primary" onClick={save}>Save</button></div>
+        <textarea autoFocus value={text} maxLength={limit} onChange={e => setText(e.target.value)} rows={8} className="og-input og-textarea mt3" placeholder={window.VellumI18n.t("e.g. Cite a source for every claim. Write in British English.")}/>
+        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}><T>Cancel</T></button><button type="button" className="om-btn-primary" onClick={save}><T>Save</T></button></div>
       </div>
     </div>;
   }
@@ -245,18 +245,18 @@
     return <div className="og-scrim dark" onMouseDown={e => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={'Settings · ' + group.name} className="og-team-dialog om-pop-in">
         <h2 className="og-17 om-semibold">{group.name}</h2>
-        <label className="om-block mt4"><span className="og-label">Who answers a message that mentions nobody</span>
+        <label className="om-block mt4"><span className="og-label"><T>Who answers a message that mentions nobody</T></span>
           <select value={answers} onChange={e => setAnswers(e.target.value)} className="og-input">
-            {members.length > 1 && <option value="auto">Auto: the group decides who it’s for</option>}
+            {members.length > 1 && <option value="auto"><T>Auto: the group decides who it’s for</T></option>}
             {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-            {members.length > 1 && <option value="everyone">Everyone, in turn</option>}
-            <option value="mentions">Only bots mentioned with @</option>
+            {members.length > 1 && <option value="everyone"><T>Everyone, in turn</T></option>}
+            <option value="mentions"><T>Only bots mentioned with @</T></option>
           </select></label>
-        <label className="om-block mt3"><span className="og-label">Turns each bot takes per message</span>
+        <label className="om-block mt3"><span className="og-label"><T>Turns each bot takes per message</T></span>
           <select value={turns} onChange={e => setTurns(e.target.value)} className="og-input">{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
-        <label className="om-block mt3"><span className="og-label">Shared instructions</span>
-          <textarea value={bulletin} maxLength={8000} onChange={e => setBulletin(e.target.value)} rows={4} className="og-input og-textarea" placeholder="Every bot reads these on each turn here."/></label>
-        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}>Cancel</button><button type="button" className="om-btn-primary" onClick={save}>Save</button></div>
+        <label className="om-block mt3"><span className="og-label"><T>Shared instructions</T></span>
+          <textarea value={bulletin} maxLength={8000} onChange={e => setBulletin(e.target.value)} rows={4} className="og-input og-textarea" placeholder={window.VellumI18n.t("Every bot reads these on each turn here.")}/></label>
+        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onClose}><T>Cancel</T></button><button type="button" className="om-btn-primary" onClick={save}><T>Save</T></button></div>
       </div>
     </div>;
   }
@@ -279,7 +279,7 @@
     useEscape(onCancel);
     return <div className="og-scrim dark" onMouseDown={e => e.target === e.currentTarget && onCancel()}>
       <div role="alertdialog" aria-label={title} className="og-team-dialog om-pop-in"><h2 className="og-17 om-semibold">{title}</h2>{body && <p className="og-13 om-dim mt2 om-relaxed">{body}</p>}
-        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onCancel}>Cancel</button><button type="button" autoFocus className={tone === 'neutral' ? 'om-btn-primary' : 'og-btn-danger'} onClick={onConfirm}>{confirm}</button></div></div>
+        <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={onCancel}><T>Cancel</T></button><button type="button" autoFocus className={tone === 'neutral' ? 'om-btn-primary' : 'og-btn-danger'} onClick={onConfirm}>{confirm}</button></div></div>
     </div>;
   }
   const confirmDeleteDepartment = name => openDialog('confirm', {title:'Delete ' + name + ' department?', body:'Bots and group chats move to General with their conversations intact. The department and its shared instructions are deleted. This cannot be undone.', confirm:'Delete department', onConfirm:() => org.deleteDepartment(name)});
@@ -371,7 +371,7 @@
         onContextMenu={e => { e.preventDefault(); openMenu(e, groupMenu(g)); }}>
         <span className="bm-face"><StackedFaces members={members} size={40}/></span>
         <span className="bm-meta"><span className="bm-name"><span className="nm">{g.name}</span>
-          <span className="bm-acts" onClick={e => e.stopPropagation()}><button type="button" title="More" aria-label={g.name + ' options'} onClick={e => openMenu(e, groupMenu(g))}><Ic n="more" s={15}/></button></span></span>
+          <span className="bm-acts" onClick={e => e.stopPropagation()}><button type="button" title={window.VellumI18n.t("More")} aria-label={g.name + ' options'} onClick={e => openMenu(e, groupMenu(g))}><Ic n="more" s={15}/></button></span></span>
           <span className="bm-sub">{g.description || members.map(m => m.name).join(', ') || 'No bots'}</span></span>
       </div>; };
     const groupMenu = g => [
@@ -397,12 +397,12 @@
       {o.departments.map(name => { const bots = ordered(others.filter(r => deptOf(r.bot.id) === name), name), groups = o.groups.filter(g => g.section === name), collapsed = !!o.collapsed[name];
         return <div key={name} className={cx('og-dept', over === name && 'drop')} {...drop(name)}>
           <SectionHeader name={name} count={bots.length + groups.length} collapsed={collapsed} onToggle={() => org.toggleCollapsed(name)} onMenu={e => openMenu(e, deptMenu(name))}/>
-          {!collapsed && <>{bots.map(botItem)}{groups.map(groupRow)}{!bots.length && !groups.length && <p className="og-dept-empty">Drag bots here</p>}</>}
+          {!collapsed && <>{bots.map(botItem)}{groups.map(groupRow)}{!bots.length && !groups.length && <p className="og-dept-empty"><T>Drag bots here</T></p>}</>}
         </div>; })}
       <div className={cx('og-dept', over === '' && 'drop')} {...drop('')}>
         {(o.departments.length > 0 || advanced) && <SectionHeader name="Bots" count={o.departments.length ? general.length : null} collapsed={!!o.collapsed.__general} onToggle={() => org.toggleCollapsed('__general')}/>}
         {!o.collapsed.__general && general.map(botItem)}
-        {!o.collapsed.__general && !general.length && !o.departments.length && advanced && <p className="sb-empty">No other bots yet. Press + to make one.</p>}
+        {!o.collapsed.__general && !general.length && !o.departments.length && advanced && <p className="sb-empty"><T>No other bots yet. Press + to make one.</T></p>}
       </div>
       {generalGroups.length > 0 && <div className="og-dept">
         <SectionHeader name="Group chats" collapsed={!!o.collapsed.__groups} onToggle={() => org.toggleCollapsed('__groups')}/>
@@ -449,8 +449,8 @@
     const faceOf = id => bots.find(b => b.id === id);
     return <main className="om-page og-group om-workspace-in" aria-label={group.name}>
       <header className="og-group-head">
-        <button type="button" className="og-group-pill" title="Group chat settings" onClick={() => openDialog('groupSettings', {groupId})}><StackedFaces members={members} size={26}/><span className="om-trunc">{group.name}</span></button>
-        <div className="og-group-acts"><button type="button" className="og-round" title="Delete group chat" aria-label="Delete group chat" onClick={() => confirmDeleteGroup(group, onBack)}><Ic n="trash" s={15}/></button></div>
+        <button type="button" className="og-group-pill" title={window.VellumI18n.t("Group chat settings")} onClick={() => openDialog('groupSettings', {groupId})}><StackedFaces members={members} size={26}/><span className="om-trunc">{group.name}</span></button>
+        <div className="og-group-acts"><button type="button" className="og-round" title={window.VellumI18n.t("Delete group chat")} aria-label={window.VellumI18n.t("Delete group chat")} onClick={() => confirmDeleteGroup(group, onBack)}><Ic n="trash" s={15}/></button></div>
       </header>
       <div className="og-group-body">
         <div className="og-group-hero">
@@ -467,10 +467,10 @@
               ? <div key={m.id} className="og-room-line mine"><div className="og-room-bubble">{m.text}</div></div>
               : <div key={m.id} className="og-room-line">
                   {faceOf(m.botId) ? <Face bot={faceOf(m.botId)} size={28} state="done"/> : <span className="om-face-fallback"/>}
-                  <div className="om-min"><div className="og-12 om-semibold">{m.name}{m.hop ? <span className="om-dim og-room-meta"> · asked by a teammate</span> : null}</div>
+                  <div className="om-min"><div className="og-12 om-semibold">{m.name}{m.hop ? <span className="om-dim og-room-meta"> <T>· asked by a teammate</T></span> : null}</div>
                     <div className="og-room-text">{m.text}</div></div>
                 </div>)}
-          {room.working && <div className="og-room-line og-room-working">{faceOf(room.working.botId) && <Face bot={faceOf(room.working.botId)} size={28} state="working"/>}<span className="og-12 om-dim">{room.working.name} is answering…</span></div>}
+          {room.working && <div className="og-room-line og-room-working">{faceOf(room.working.botId) && <Face bot={faceOf(room.working.botId)} size={28} state="working"/>}<span className="og-12 om-dim">{room.working.name} <T>is answering…</T></span></div>}
           {room.error && <p role="alert" className="og-room-note og-12">{room.error}</p>}
           <div ref={endRef}/>
         </div>
@@ -480,8 +480,8 @@
         <div className="og-composer"><textarea rows={1} value={text} onChange={e => setText(e.target.value)} placeholder={'Message ' + group.name}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}/>
           {room.busy
-            ? <button type="button" className="og-send" aria-label="Stop" title="Stop" onClick={stop}><Ic n="pause" s={15}/></button>
-            : <button type="button" className="og-send" disabled={!text.trim()} aria-label="Send" onClick={send}><Ic n="send" s={15}/></button>}</div>
+            ? <button type="button" className="og-send" aria-label={window.VellumI18n.t("Stop")} title={window.VellumI18n.t("Stop")} onClick={stop}><Ic n="pause" s={15}/></button>
+            : <button type="button" className="og-send" disabled={!text.trim()} aria-label={window.VellumI18n.t("Send")} onClick={send}><Ic n="send" s={15}/></button>}</div>
       </div>
     </main>;
   }
@@ -494,14 +494,14 @@
       <article className={cx('og-card', dragging && 'dragging', tagged && 'tagged')} draggable onDragStart={onDragStart} onDragEnd={onDragEnd}
         onKeyDown={e => { if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && onCardDrop) { e.preventDefault(); onCardDrop(null, e.key === 'ArrowUp' ? -1 : 1); } }}>
       {sent !== undefined && <span key={sent} aria-hidden="true" className="og-sent-flash"/>}
-      <button type="button" className="og-card-top" title="Drag to arrange · Alt + ↑ / ↓ to reorder" aria-label={'Edit ' + bot.name} onClick={onEdit}>
+      <button type="button" className="og-card-top" title={window.VellumI18n.t("Drag to arrange · Alt + ↑ / ↓ to reorder")} aria-label={'Edit ' + bot.name} onClick={onEdit}>
         <Face bot={bot} size={38}/>
         <span className="om-min om-grow"><span className="og-card-name"><span className="om-trunc">{bot.name}</span>{chief && <Ic n="crown" s={12} className="og-crown"/>}</span>
           <span className="og-card-title om-trunc">{bot.title || (chief ? 'Chief of Staff' : 'Bot')}</span></span>
       </button>
       <div className="og-card-foot">
-        <button type="button" className="og-icon-btn" aria-label={'Open chat with ' + bot.name} title="Open chat" onClick={onOpen}><Ic n="message" s={15}/></button>
-        {live && <span className="og-status"><span/>Working</span>}
+        <button type="button" className="og-icon-btn" aria-label={'Open chat with ' + bot.name} title={window.VellumI18n.t("Open chat")} onClick={onOpen}><Ic n="message" s={15}/></button>
+        {live && <span className="og-status"><span/><T>Working</T></span>}
         <span className="og-card-model"><Ic n="sparkles" s={12}/><span className="om-trunc">{model || 'Default model'}</span></span>
       </div>
     </article></div>;
@@ -584,19 +584,19 @@
       <div className="og-mc">
         {sent && (sentChief || names.length > 0) && <p role="status" className="og-mc-sent">
           {sentChief && <span>{'Sent to ' + sentChief.name + ', who passes it on'}{names.length > 0 ? ' ·' : ''}</span>}
-          {names.length > 0 && <span>Sent to</span>}
+          {names.length > 0 && <span><T>Sent to</T></span>}
           {shownNames.map((b, i) => <span key={b.id}><button type="button" className="og-mc-name" onClick={() => onOpenBot(b.id)}>{b.name}</button>{i < shownNames.length - 1 ? ',' : ''}</span>)}
           {!sent.expanded && summary.more > 0 && <button type="button" className="og-mc-name" onClick={() => setSent(Object.assign({}, sent, {expanded:true}))}>{'and ' + summary.more + ' more'}</button>}
-          <button type="button" aria-label="Close" className="og-mc-close" onClick={() => setSent(null)}><Ic n="x" s={12}/></button>
+          <button type="button" aria-label={window.VellumI18n.t("Close")} className="og-mc-close" onClick={() => setSent(null)}><Ic n="x" s={12}/></button>
         </p>}
         <div className="og-mc-box">
-          {pickerOpen && <div ref={listRef} role="listbox" aria-label="Tag a bot" className="og-mc-menu om-pop-in">
+          {pickerOpen && <div ref={listRef} role="listbox" aria-label={window.VellumI18n.t("Tag a bot")} className="og-mc-menu om-pop-in">
             {choices.map((c, i) => <button key={c.id} type="button" role="option" aria-selected={i === highlight} data-mention-index={i} className={cx('og-mc-row', i === highlight && 'on')} onMouseEnter={() => setHighlight(i)} onMouseDown={e => e.preventDefault()} onClick={() => pick(c)}>
               {c.bot ? <Face bot={c.bot} size={24} state="done"/> : <span className="og-mc-ic"><Ic n={c.all ? 'users' : 'folderPlus'} s={14}/></span>}
               <span className="om-min om-grow"><span className="om-trunc og-mc-row-name">{c.all ? '@everyone' : c.name}</span>{c.desc && <span className="om-trunc og-mc-row-desc">{c.desc}</span>}</span>
             </button>)}
           </div>}
-          <textarea ref={inputRef} rows={1} value={text} dir="auto" aria-label="Message bots on the map" placeholder="Message your bots: tag one with @, a department, or @everyone" className="og-mc-input"
+          <textarea ref={inputRef} rows={1} value={text} dir="auto" aria-label={window.VellumI18n.t("Message bots on the map")} placeholder={window.VellumI18n.t("Message your bots: tag one with @, a department, or @everyone")} className="og-mc-input"
             onChange={e => { setText(e.target.value); setCaret(e.target.selectionStart ?? e.target.value.length); setDismissedAt(null); }}
             onKeyUp={e => setCaret(e.target.selectionStart || 0)} onClick={e => setCaret(e.target.selectionStart || 0)}
             onKeyDown={e => {
@@ -608,7 +608,7 @@
               }
               if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
             }}/>
-          <button type="button" onClick={send} disabled={!canSend} aria-label="Send to tagged bots" title={!canSend ? 'Tag a bot with @ to send' : preview.ids.length === 1 ? 'Send to the tagged bot' : 'Send to ' + preview.ids.length + ' tagged bots'} className={cx('og-mc-send', canSend && 'on')}><Ic n="arrowUp" s={16}/></button>
+          <button type="button" onClick={send} disabled={!canSend} aria-label={window.VellumI18n.t("Send to tagged bots")} title={!canSend ? 'Tag a bot with @ to send' : preview.ids.length === 1 ? 'Send to the tagged bot' : 'Send to ' + preview.ids.length + ' tagged bots'} className={cx('og-mc-send', canSend && 'on')}><Ic n="arrowUp" s={16}/></button>
         </div>
         {(hint || targets.ids.length > 0) && <p className="og-mc-hint">{hint || (preview.ids.length === 1 ? 'Goes to 1 tagged bot, in its own chat' : 'Goes to ' + preview.ids.length + ' tagged bots, each in its own chat')}</p>}
       </div>
@@ -679,22 +679,22 @@
       },
     });
     const acknowledge = ids => { const at = Date.now(); setSent(cur => { const next = Object.assign({}, cur); ids.forEach(id => { next[id] = at; }); return next; }); };
-    return <main className="om-page og-map om-workspace-in" aria-label="Team map"><div className="og-map-col">
+    return <main className="om-page og-map om-workspace-in" aria-label={window.VellumI18n.t("Team map")}><div className="og-map-col">
       <header className="og-map-head">
-        <div><div className="om-flex om-center gap25"><Ic n="users" s={18} className="om-dim"/><h1 className="og-17 om-semibold">Team map</h1><span className="og-11 om-dim ml1">{bots.length === 1 ? '1 bot' : bots.length + ' bots'}</span></div>
-          <p className="og-12 om-dim mt1">Your bots, their departments, and how they work together.</p></div>
+        <div><div className="om-flex om-center gap25"><Ic n="users" s={18} className="om-dim"/><h1 className="og-17 om-semibold"><T>Team map</T></h1><span className="og-11 om-dim ml1">{bots.length === 1 ? '1 bot' : bots.length + ' bots'}</span></div>
+          <p className="og-12 om-dim mt1"><T>Your bots, their departments, and how they work together.</T></p></div>
         <div className="om-flex om-center gap2">
-          <button type="button" aria-pressed={showScreens} title="Show each bot's live screen" onClick={() => setShowScreens(v => !v)} className={cx('og-screens', showScreens && 'on')}><span className="og-mini-sw"><span/></span>Show screens</button>
-          <button type="button" aria-label="Desktops" className="og-icon-btn lg" onClick={() => setAnnounce('Shared desktops aren’t available yet. A bot’s own computer is in its Screen panel.')}><Ic n="monitor" s={17}/></button>
-          <div className="og-add-wrap"><button type="button" aria-label="Add to team map" aria-expanded={addOpen} className="og-add" onClick={() => setAddOpen(v => !v)}><Ic n="plus" s={14}/>Add</button>
+          <button type="button" aria-pressed={showScreens} title={window.VellumI18n.t("Show each bot's live screen")} onClick={() => setShowScreens(v => !v)} className={cx('og-screens', showScreens && 'on')}><span className="og-mini-sw"><span/></span><T>Show screens</T></button>
+          <button type="button" aria-label={window.VellumI18n.t("Desktops")} className="og-icon-btn lg" onClick={() => setAnnounce('Shared desktops aren’t available yet. A bot’s own computer is in its Screen panel.')}><Ic n="monitor" s={17}/></button>
+          <div className="og-add-wrap"><button type="button" aria-label={window.VellumI18n.t("Add to team map")} aria-expanded={addOpen} className="og-add" onClick={() => setAddOpen(v => !v)}><Ic n="plus" s={14}/><T>Add</T></button>
             {addOpen && <div className="og-add-menu om-pop-in" onMouseLeave={() => setAddOpen(false)}>
-              <button type="button" onClick={() => { setAddOpen(false); openDialog('department'); }}><Ic n="users" s={14}/>Create department</button>
-              <button type="button" disabled title="Needs a Cloud"><Ic n="box" s={14}/>Cloud desktop</button>
-              <button type="button" onClick={() => { setAddOpen(false); setAnnounce('Private desktops are set up from a bot’s Screen panel.'); }}><Ic n="monitor" s={14}/>Private desktop…</button>
+              <button type="button" onClick={() => { setAddOpen(false); openDialog('department'); }}><Ic n="users" s={14}/><T>Create department</T></button>
+              <button type="button" disabled title={window.VellumI18n.t("Needs a Cloud")}><Ic n="box" s={14}/><T>Cloud desktop</T></button>
+              <button type="button" onClick={() => { setAddOpen(false); setAnnounce('Private desktops are set up from a bot’s Screen panel.'); }}><Ic n="monitor" s={14}/><T>Private desktop…</T></button>
             </div>}</div>
         </div>
       </header>
-      <div ref={canvasRef} className="og-canvas" tabIndex={0} aria-label="Team canvas"
+      <div ref={canvasRef} className="og-canvas" tabIndex={0} aria-label={window.VellumI18n.t("Team canvas")}
         onWheel={e => { if (e.ctrlKey) { e.preventDefault(); zoom(e.deltaY < 0 ? 1.1 : 1 / 1.1); } else setView(v => Object.assign({}, v, {x:v.x - e.deltaX, y:v.y - e.deltaY})); }}
         onPointerDown={e => { if (e.target.closest('.og-tile') || e.button !== 0) return; pan.current = {x:e.clientX, y:e.clientY, vx:view.x, vy:view.y}; e.currentTarget.setPointerCapture(e.pointerId); }}
         onPointerMove={e => { if (pan.current) setView(v => Object.assign({}, v, {x:pan.current.vx + e.clientX - pan.current.x, y:pan.current.vy + e.clientY - pan.current.y})); }}
@@ -707,7 +707,7 @@
             {dropOn === s.key && dragBot && deptOf(dragBot.id) === s.key && <div className="og-drop-hint">{'Arrange ' + dragBot.name + ' in ' + s.name}</div>}
             {dropOn === s.key && dragBot && deptOf(dragBot.id) !== s.key && <div className="og-drop-hint">{'Move ' + dragBot.name + ' to ' + s.name + ' · changes department membership'}</div>}
             <header className="og-tile-head">
-              <button type="button" className="og-tile-grip" aria-label={'Arrange ' + s.name + ' department'} title="Drag to arrange. Arrow keys move this department; Shift moves farther."
+              <button type="button" className="og-tile-grip" aria-label={'Arrange ' + s.name + ' department'} title={window.VellumI18n.t("Drag to arrange. Arrow keys move this department; Shift moves farther.")}
                 onPointerDown={e => startTileDrag(e, tile)} onKeyDown={e => nudgeTile(e, tile)}><h2 className="om-trunc og-13 om-semibold">{s.name}</h2></button>
               <span className="og-11 om-dim og-tabular">{s.chiefs.length + s.members.length}</span>
               <div className="og-tile-menu"><button type="button" className="og-icon-btn" aria-label={'Manage ' + s.name + ' department'} onClick={() => setMenu(menu === s.key ? null : s.key)}><Ic n="more" s={17}/></button>
@@ -717,15 +717,15 @@
               {s.chiefs.length > 0 && <div className="og-col">{s.chiefs.map(b => <BotCard key={b.id} {...cardProps(s, s.chiefs, b)} bot={b} chief live={live(b.id)} model={b.model} tagged={tagged.includes(b.id)} sent={sent[b.id]} dragging={dragBot?.id === b.id} onOpen={() => onOpenBot(b.id)} onEdit={() => edit(b.id)} onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', b.id); setDragBot(b); }}/>)}</div>}
               {s.chiefs.length > 0 && s.members.length > 0 && <div className="og-arrow"><Ic n="arrowRight" s={22}/></div>}
               {s.members.length > 0 && <div className="og-col">{s.members.map(b => <BotCard key={b.id} {...cardProps(s, s.members, b)} bot={b} live={live(b.id)} model={b.model} tagged={tagged.includes(b.id)} sent={sent[b.id]} dragging={dragBot?.id === b.id} onOpen={() => onOpenBot(b.id)} onEdit={() => edit(b.id)} onDragStart={e => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', b.id); setDragBot(b); }}/>)}</div>}
-              {s.chiefs.length + s.members.length === 0 && <p className="og-drop-here">Drag bots here, or add existing bots from the department menu.</p>}
+              {s.chiefs.length + s.members.length === 0 && <p className="og-drop-here"><T>Drag bots here, or add existing bots from the department menu.</T></p>}
             </div>
           </section>; })}
         </div>
         <div className="og-canvas-foot" style={{bottom:bots.length ? 96 : 20}}>
-          <div className="og-hint">{!bots.length && <p>Drag within a department to arrange · Drop in another department to move · Scroll to pan</p>}<p role="status" aria-live="polite">{announce || (bots.length ? 'Drag within a department to arrange · Drop in another department to move · Scroll to pan' : '')}</p></div>
-          <div className="og-zoom"><button type="button" className="og-icon-btn" aria-label="Zoom out" onClick={() => zoom(1 / 1.2)}><Ic n="minus" s={15}/></button>
-            <button type="button" className="og-zoom-pct" aria-label="Fit departments to view" title="Fit departments to view (0)" onClick={fit}>{Math.round(view.scale * 100)}%</button>
-            <button type="button" className="og-icon-btn" aria-label="Zoom in" onClick={() => zoom(1.2)}><Ic n="plus" s={15}/></button></div>
+          <div className="og-hint">{!bots.length && <p><T>Drag within a department to arrange · Drop in another department to move · Scroll to pan</T></p>}<p role="status" aria-live="polite">{announce || (bots.length ? 'Drag within a department to arrange · Drop in another department to move · Scroll to pan' : '')}</p></div>
+          <div className="og-zoom"><button type="button" className="og-icon-btn" aria-label={window.VellumI18n.t("Zoom out")} onClick={() => zoom(1 / 1.2)}><Ic n="minus" s={15}/></button>
+            <button type="button" className="og-zoom-pct" aria-label={window.VellumI18n.t("Fit departments to view")} title={window.VellumI18n.t("Fit departments to view (0)")} onClick={fit}>{Math.round(view.scale * 100)}%</button>
+            <button type="button" className="og-icon-btn" aria-label={window.VellumI18n.t("Zoom in")} onClick={() => zoom(1.2)}><Ic n="plus" s={15}/></button></div>
         </div>
         {bots.length > 0 && <MapComposer bots={bots} chiefId={chiefId} teams={teams} deptOf={deptOf} onTagged={setTagged} onSent={acknowledge} onOpenBot={onOpenBot} onSendToBots={onSendToBots}/>}
       </div>
@@ -736,16 +736,16 @@
 
   /* ---------- Published apps ---------- */
   function PublishedAppsPage({onBack}) {
-    return <main className="om-page om-workspace-in" aria-label="Published apps">
-      <header className="om-page-head"><button type="button" onClick={onBack} aria-label="Back" title="Back" className="om-page-back"><Ic n="back" s={18}/></button><h1 className="om-page-title">Published apps</h1></header>
+    return <main className="om-page om-workspace-in" aria-label={window.VellumI18n.t("Published apps")}>
+      <header className="om-page-head"><button type="button" onClick={onBack} aria-label={window.VellumI18n.t("Back")} title={window.VellumI18n.t("Back")} className="om-page-back"><Ic n="back" s={18}/></button><h1 className="om-page-title"><T>Published apps</T></h1></header>
       <div className="om-page-scroll"><div className="om-page-inner"><section className="om-auto-empty">
         <div className="om-auto-empty-ic"><Ic n="rocket" s={22}/></div>
-        <h2 className="om-17 om-semibold">Nothing published yet</h2>
-        <p className="og-14 om-dim mt2 og-narrow">Sites and apps your bots put online show up here. Ask a bot to build a site or app and publish it.</p>
+        <h2 className="om-17 om-semibold"><T>Nothing published yet</T></h2>
+        <p className="og-14 om-dim mt2 og-narrow"><T>Sites and apps your bots put online show up here. Ask a bot to build a site or app and publish it.</T></p>
       </section></div></div>
     </main>;
   }
-  const NoBots = () => <main className="om-page og-nobots"><div className="og-center om-dim og-15">No bots yet</div></main>;
+  const NoBots = () => <main className="om-page og-nobots"><div className="og-center om-dim og-15"><T>No bots yet</T></div></main>;
 
   UI.BotsOrg = {useOrg, org, openDialog, plusMenuItems, Dialogs, SidebarBody, GroupView, TeamMapPage, PublishedAppsPage, NoBots, StackedFaces, Icon:Ic};
 })();

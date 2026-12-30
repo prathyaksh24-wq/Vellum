@@ -49,7 +49,7 @@
     return <section className="sp-mem">
       <div className="sp-mem-head"><h3 id={id}>{label}</h3><span role="status" aria-live="polite">{status}</span></div>
       <textarea ref={field} dir="auto" rows={1} spellCheck aria-labelledby={id} className="sp-mem-text" value={text}
-        placeholder="Nothing remembered here yet. Write anything you want it to know."
+        placeholder={window.VellumI18n.t("Nothing remembered here yet. Write anything you want it to know.")}
         onChange={e => { latest.current = e.target.value; setText(e.target.value); setStatus(''); clearTimeout(timer.current); timer.current = setTimeout(() => persistRef.current(), 700); }}
         onBlur={() => persistRef.current()}/>
     </section>;
@@ -58,10 +58,10 @@
     const on = local.memoryEnabled !== false;
     const view = useMemory(bot.id, on);
     if (!on) return <div className="sp-card"><div className="sp-row"><span className="sp-hint">{'Memory is off for ' + bot.name + '.'}</span></div></div>;
-    if (view?.error) return <div className="sp-card"><div className="sp-row"><span className="sp-hint warn">Couldn’t read the memory file just now.</span></div></div>;
-    if (!view) return <div className="sp-card"><div className="sp-row"><span className="sp-hint">Checking…</span></div></div>;
+    if (view?.error) return <div className="sp-card"><div className="sp-row"><span className="sp-hint warn"><T>Couldn’t read the memory file just now.</T></span></div></div>;
+    if (!view) return <div className="sp-card"><div className="sp-row"><span className="sp-hint"><T>Checking…</T></span></div></div>;
     return <div className="sp-mem-list" key={bot.id}>
-      <MemoryText botId={bot.id} name="MEMORY.md" label="Everywhere" text={view.index}/>
+      <MemoryText botId={bot.id} name="MEMORY.md" label={window.VellumI18n.t("Everywhere")} text={view.index}/>
       {view.topics.map(t => <MemoryText key={t.name} botId={bot.id} name={t.name} label={t.name.replace(/\.md$/, '')} text={t.text}/>)}
     </div>;
   }
@@ -87,13 +87,13 @@
     if (!user) return <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-hint">{bot.name + ' is built into Vellum, so its settings can’t be changed here.'}</span></div></div></div>;
     return <div className="sp-surface">
       <div className="sp-card">
-        <label className="sp-row col"><span className="sp-title">Name</span><input className="sp-input" defaultValue={bot.name} key={'n' + bot.name} maxLength={40} onBlur={e => { const v = e.target.value.trim(); if (v && v !== bot.name) save({name:v}, 'Renamed'); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}/></label>
-        <label className="sp-row col"><span className="sp-title">What it does</span><input className="sp-input" defaultValue={bot.job || ''} key={'j' + bot.id} placeholder="A short blurb" maxLength={120} onBlur={e => { if (e.target.value.trim() !== (bot.job || '')) save({job:e.target.value}); }}/></label>
+        <label className="sp-row col"><span className="sp-title"><T>Name</T></span><input className="sp-input" defaultValue={bot.name} key={'n' + bot.name} maxLength={40} onBlur={e => { const v = e.target.value.trim(); if (v && v !== bot.name) save({name:v}, 'Renamed'); }} onKeyDown={e => { if (e.key === 'Enter') e.target.blur(); }}/></label>
+        <label className="sp-row col"><span className="sp-title"><T>What it does</T></span><input className="sp-input" defaultValue={bot.job || ''} key={'j' + bot.id} placeholder={window.VellumI18n.t("A short blurb")} maxLength={120} onBlur={e => { if (e.target.value.trim() !== (bot.job || '')) save({job:e.target.value}); }}/></label>
       </div>
-      <CardLabel>Instructions</CardLabel>
+      <CardLabel><T>Instructions</T></CardLabel>
       <div className="sp-card"><div className="sp-row col">
         <textarea className="sp-input area" value={instructions} maxLength={8000} placeholder={'How should ' + bot.name + ' work? What should it always or never do?'} onChange={e => setInstructions(e.target.value)}/>
-        <button type="button" className="sp-btn" disabled={instructions === (bot.instructions || '')} onClick={() => save({instructions})}>Save</button>
+        <button type="button" className="sp-btn" disabled={instructions === (bot.instructions || '')} onClick={() => save({instructions})}><T>Save</T></button>
       </div></div>
       <CardLabel>{'Before ' + bot.name + ' acts'}</CardLabel>
       <div className="sp-card">{[['ask', 'Ask me first', 'Checks before changes'], ['full', 'Just do it', 'Acts without checking']].map(([v, l, h]) => <button key={v} type="button" className="sp-row sp-nav" onClick={() => save({approval:v})}>
@@ -101,7 +101,7 @@
       <div className="sp-card mt3">
         <NavRow icon="crown" title={isChief ? 'Chief of Staff' : 'Make Chief of Staff'} hint="Your main point of contact." value={isChief ? 'On' : 'Off'} onClick={onChief}/>
         <NavRow icon={bot.paused ? 'play' : 'pause'} title={bot.paused ? 'Resume bot' : 'Pause bot'} drill={false} onClick={() => save({paused:!bot.paused}, bot.paused ? 'Resumed' : 'Paused')}/>
-        <NavRow icon="trash" title="Delete bot" danger drill={false} onClick={onDelete}/>
+        <NavRow icon="trash" title={window.VellumI18n.t("Delete bot")} danger drill={false} onClick={onDelete}/>
       </div>
       {note && <p className="sp-note" role="status">{note}</p>}
     </div>;
@@ -112,13 +112,13 @@
       <div className="sp-where">{WHERE.map(([m, label, icon]) => <button key={m ?? 'auto'} type="button" disabled={m === 'cloud'} aria-pressed={mode === m} onClick={() => patchLocal({worksOn:m})} className={cx('sp-where-btn', mode === m && 'on')}>
         <Ic n={icon} s={16}/><span className="om-trunc">{label}</span></button>)}</div>
       <p className="sp-help">{mode === 'local' ? bot.name + ' can use your files and apps here.' : mode === 'vm' ? bot.name + ' works on its private desktop, apart from your files.' : mode === 'browser' ? bot.name + ' only uses websites.' : mode === 'off' ? bot.name + ' has no computer access.' : 'Vellum picks where ' + bot.name + ' works for each task.'}</p>
-      <button type="button" className="sp-btn mt3" onClick={onComputer}><Ic n="monitor" s={14}/>Open the Screen panel</button>
+      <button type="button" className="sp-btn mt3" onClick={onComputer}><Ic n="monitor" s={14}/><T>Open the Screen panel</T></button>
     </div>;
   }
   function RoutinesPage({bot, threads}) {
     const routines = R.useRoutines(bot.id), [editing, setEditing] = useState(null);
     return <div className="sp-surface om-root">
-      <button type="button" className="oc-create" onClick={() => setEditing('new')}><Ic n="plus" s={14}/>Create schedule</button>
+      <button type="button" className="oc-create" onClick={() => setEditing('new')}><Ic n="plus" s={14}/><T>Create schedule</T></button>
       <div className="mt3"><R.RoutineList routines={routines} bots={[bot]} onOpen={setEditing} onLogs={r => window.dispatchEvent(new CustomEvent('vellum-bots-run-logs', {detail:{routineId:r && r.id}}))} onToggle={r => R.store.patch(r.id, {enabled:!r.enabled})}/></div>
       {editing && <R.RoutineEditor routine={editing === 'new' ? undefined : editing} bots={[bot]} lockedBotId={bot.id} advanced={false} threadsFor={() => (threads || []).map(t => ({id:t.id, title:t.title}))} onClose={() => setEditing(null)}/>}
     </div>;
@@ -149,57 +149,57 @@
     else if (page === 'where') body = <WherePage bot={bot} local={local} patchLocal={patchLocal} onComputer={onComputer}/>;
     else if (page === 'routines') body = <RoutinesPage bot={bot} threads={threads}/>;
     else if (page === 'apps') body = <React.Fragment><UI.BotsApps.BotAppsList bot={bot} settings={local} onPatch={patchLocal}/>
-      <div className="sp-subhead">MCP servers</div><UI.BotsMcp.BotMcpList bot={bot} settings={local} onPatch={patchLocal}/></React.Fragment>;
+      <div className="sp-subhead"><T>MCP servers</T></div><UI.BotsMcp.BotMcpList bot={bot} settings={local} onPatch={patchLocal}/></React.Fragment>;
     else if (page === 'memory') body = <MemoryPage bot={bot} local={local}/>;
-    else if (page === 'skills') body = <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-hint">No skills yet. Ask {bot.name} to remember how to do something, and it saves the steps as a skill.</span></div></div></div>;
+    else if (page === 'skills') body = <div className="sp-surface"><div className="sp-card"><div className="sp-row"><span className="sp-hint"><T>No skills yet. Ask</T> {bot.name} <T>to remember how to do something, and it saves the steps as a skill.</T></span></div></div></div>;
     else if (page === 'folder') body = <div className="sp-surface"><div className="sp-card"><form className="sp-row" onSubmit={e => { e.preventDefault(); patchLocal({folder:folder.trim()}); }}>
-      <input className="sp-input" value={folder} onChange={e => setFolder(e.target.value)} placeholder="Private bot folder, or an absolute path" aria-label="Working folder"/><button type="submit" className="sp-btn" disabled={folder.trim() === (local.folder || '')}>Save</button></form></div>
+      <input className="sp-input" value={folder} onChange={e => setFolder(e.target.value)} placeholder={window.VellumI18n.t("Private bot folder, or an absolute path")} aria-label={window.VellumI18n.t("Working folder")}/><button type="submit" className="sp-btn" disabled={folder.trim() === (local.folder || '')}><T>Save</T></button></form></div>
       <p className="sp-help">{local.folder ? 'New conversations start in ' + local.folder + '.' : 'New conversations start in this bot’s private folder.'}</p></div>;
-    else if (tab === 'library') body = <div className="sp-empty"><Ic n="book" s={22}/><p>Pages, files, and apps this bot makes show up here</p></div>;
+    else if (tab === 'library') body = <div className="sp-empty"><Ic n="book" s={22}/><p><T>Pages, files, and apps this bot makes show up here</T></p></div>;
     else if (tab === 'computer') body = <div>
-      <CardLabel>Computer</CardLabel>
+      <CardLabel><T>Computer</T></CardLabel>
       <div className="sp-flat">
         <NavRow icon="monitor" title={bot.name + '’s screen'} hint="Watch it work, or take over." onClick={onComputer}/>
         <NavRow icon="sparkles" title={'Where ' + bot.name + ' works'} value={whereLabel(local.worksOn)} onClick={() => setPage('where')}/>
-        {user && <NavRow icon="apps" title="Apps it can use" value={appsOn.length ? appsOn.join(', ') : 'None yet'} onClick={() => setPage('apps')}/>}
-        <NavRow icon="globe" title="Browser" value={local.browser === false ? 'Off' : 'On'} onClick={() => patchLocal({browser:local.browser === false})} drill={false}/>
-        <NavRow icon="folderInput" title="Working folder" value={local.folder ? local.folder.split(/[\\/]/).pop() : 'Private'} onClick={() => setPage('folder')}/>
+        {user && <NavRow icon="apps" title={window.VellumI18n.t("Apps it can use")} value={appsOn.length ? appsOn.join(', ') : 'None yet'} onClick={() => setPage('apps')}/>}
+        <NavRow icon="globe" title={window.VellumI18n.t("Browser")} value={local.browser === false ? 'Off' : 'On'} onClick={() => patchLocal({browser:local.browser === false})} drill={false}/>
+        <NavRow icon="folderInput" title={window.VellumI18n.t("Working folder")} value={local.folder ? local.folder.split(/[\\/]/).pop() : 'Private'} onClick={() => setPage('folder')}/>
       </div>
     </div>;
     else body = <div>
       <section className="sp-flat pt2">
-        <div className="sp-row"><RowIcon n="sparkles"/><span className="sp-row-text"><span className="sp-title">Model</span></span>
-          {user && (bot.engine || 'vellum') === 'vellum' ? <R.Select size="sm" aria-label="Model" value={bot.model || ''} onChange={e => onUpdate({model:e.target.value || null})}><option value="">Default</option>{(models || []).map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</R.Select> : <span className="sp-value">{model}</span>}</div>
-        <div className="sp-row"><RowIcon n="sparkles"/><span className="sp-row-text"><span className="sp-title">Reasoning</span></span>
-          <R.Select size="sm" aria-label="Reasoning" disabled={!user} value={bot.reasoning || 'default'} onChange={e => onUpdate({reasoning:e.target.value})}>{['default', 'low', 'medium', 'high'].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</R.Select></div>
+        <div className="sp-row"><RowIcon n="sparkles"/><span className="sp-row-text"><span className="sp-title"><T>Model</T></span></span>
+          {user && (bot.engine || 'vellum') === 'vellum' ? <R.Select size="sm" aria-label={window.VellumI18n.t("Model")} value={bot.model || ''} onChange={e => onUpdate({model:e.target.value || null})}><option value=""><T>Default</T></option>{(models || []).map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</R.Select> : <span className="sp-value">{model}</span>}</div>
+        <div className="sp-row"><RowIcon n="sparkles"/><span className="sp-row-text"><span className="sp-title"><T>Reasoning</T></span></span>
+          <R.Select size="sm" aria-label={window.VellumI18n.t("Reasoning")} disabled={!user} value={bot.reasoning || 'default'} onChange={e => onUpdate({reasoning:e.target.value})}>{['default', 'low', 'medium', 'high'].map(v => <option key={v} value={v}>{v[0].toUpperCase() + v.slice(1)}</option>)}</R.Select></div>
       </section>
       <section className="sp-flat">
-        <NavRow icon="brain" title="What it remembers" value={local.memoryEnabled === false ? 'Off' : memView && (memView.error || !hasNotes(memView)) ? 'Nothing yet' : undefined} onClick={() => setPage('memory')}/>
-        <NavRow icon="zap" title="Skills" value="None" onClick={() => setPage('skills')}/>
-        <NavRow icon="folderInput" title="Working folder" value={local.folder ? local.folder.split(/[\\/]/).pop() : 'Private'} onClick={() => setPage('folder')}/>
-        <NavRow icon="calendarClock" title="Routines" value={on ? on + ' on' : 'None'} onClick={() => setPage('routines')}/>
+        <NavRow icon="brain" title={window.VellumI18n.t("What it remembers")} value={local.memoryEnabled === false ? 'Off' : memView && (memView.error || !hasNotes(memView)) ? 'Nothing yet' : undefined} onClick={() => setPage('memory')}/>
+        <NavRow icon="zap" title={window.VellumI18n.t("Skills")} value="None" onClick={() => setPage('skills')}/>
+        <NavRow icon="folderInput" title={window.VellumI18n.t("Working folder")} value={local.folder ? local.folder.split(/[\\/]/).pop() : 'Private'} onClick={() => setPage('folder')}/>
+        <NavRow icon="calendarClock" title={window.VellumI18n.t("Routines")} value={on ? on + ' on' : 'None'} onClick={() => setPage('routines')}/>
       </section>
-      <CardLabel>Conversations</CardLabel>
-      <button type="button" className="sp-action" onClick={props.onNewThread}><Ic n="squarePen" s={16}/>New conversation</button>
+      <CardLabel><T>Conversations</T></CardLabel>
+      <button type="button" className="sp-action" onClick={props.onNewThread}><Ic n="squarePen" s={16}/><T>New conversation</T></button>
       {(threads || []).length > 1 && <div className="sp-threads">{threads.slice(0, 8).map(t => <button key={t.id} type="button" className={cx('sp-thread', t.id === activeThreadId && 'on')} onClick={() => onOpenThread(t.id)}><span className="om-trunc">{t.title || 'New conversation'}</span></button>)}</div>}
-      <CardLabel>This conversation</CardLabel>
+      <CardLabel><T>This conversation</T></CardLabel>
       <div className="sp-flat">
-        <ItemRow icon="search" title="Find in conversation" kbd="Ctrl F" onClick={props.onFind}/>
-        <ItemRow icon="reload" title="Start fresh" kbd="Ctrl Shift K" onClick={props.onStartFresh}/>
-        <ItemRow icon="star" title="Set as main thread" disabled onClick={() => {}}/>
-        <ItemRow icon="clock" title="Usage" value="" onClick={() => setPage(null)}/>
-        <ItemRow icon="file" title="Activity" value="" onClick={props.onOpenActivity}/>
-        <ItemRow icon="settings" title="Inspector" value="" onClick={props.onOpenActivity}/>
+        <ItemRow icon="search" title={window.VellumI18n.t("Find in conversation")} kbd="Ctrl F" onClick={props.onFind}/>
+        <ItemRow icon="reload" title={window.VellumI18n.t("Start fresh")} kbd="Ctrl Shift K" onClick={props.onStartFresh}/>
+        <ItemRow icon="star" title={window.VellumI18n.t("Set as main thread")} disabled onClick={() => {}}/>
+        <ItemRow icon="clock" title={window.VellumI18n.t("Usage")} value="" onClick={() => setPage(null)}/>
+        <ItemRow icon="file" title={window.VellumI18n.t("Activity")} value="" onClick={props.onOpenActivity}/>
+        <ItemRow icon="settings" title={window.VellumI18n.t("Inspector")} value="" onClick={props.onOpenActivity}/>
       </div>
     </div>;
     return <aside className="sp-panel om-root om-panel-in" aria-label={bot.name + "'s profile"}>
       <div className="sp-top">
-        <div className="sp-share-wrap"><RoundButton icon="upload" label="Share" active={shareOpen} onClick={() => setShareOpen(v => !v)}/>
+        <div className="sp-share-wrap"><RoundButton icon="upload" label={window.VellumI18n.t("Share")} active={shareOpen} onClick={() => setShareOpen(v => !v)}/>
           {shareOpen && <div className="og-add-menu right om-pop-in sp-share-menu" onMouseLeave={() => setShareOpen(false)}>
-            <button type="button" onClick={() => { setShareOpen(false); props.onCopyMarkdown && props.onCopyMarkdown(); }}><Ic n="file" s={14}/>Copy conversation</button>
-            <button type="button" onClick={() => { setShareOpen(false); props.onDownload && props.onDownload(); }}><Ic n="folderInput" s={14}/>Download conversation</button></div>}</div>
-        <RoundButton icon="settings" label="Bot settings" active={page === 'settings'} onClick={() => setPage('settings')}/>
-        <RoundButton icon="x" label="Close settings" onClick={onClose}/>
+            <button type="button" onClick={() => { setShareOpen(false); props.onCopyMarkdown && props.onCopyMarkdown(); }}><Ic n="file" s={14}/><T>Copy conversation</T></button>
+            <button type="button" onClick={() => { setShareOpen(false); props.onDownload && props.onDownload(); }}><Ic n="folderInput" s={14}/><T>Download conversation</T></button></div>}</div>
+        <RoundButton icon="settings" label={window.VellumI18n.t("Bot settings")} active={page === 'settings'} onClick={() => setPage('settings')}/>
+        <RoundButton icon="x" label={window.VellumI18n.t("Close settings")} onClick={onClose}/>
       </div>
       <div className="sp-body">
         {page === null ? <>
@@ -207,7 +207,7 @@
             <span className="sp-hero-face">{Face && <Face bot={bot.id} face={bot.face} size={72} state="idle" label={bot.name}/>}{isChief && <span className="sp-hero-crown"><Ic n="crown" s={12}/></span>}</span>
             <div className="sp-hero-name">{bot.name}</div>
           </div>
-          <div role="tablist" aria-label="Bot settings" className="sp-tabs"><div className="sp-tabs-pill">
+          <div role="tablist" aria-label={window.VellumI18n.t("Bot settings")} className="sp-tabs"><div className="sp-tabs-pill">
             {[['details', 'Details'], ['library', 'Library'], ['computer', 'Computer']].map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={tab === id} className={cx('sp-tab', tab === id && 'on')} onClick={() => setTab(id)}>{label}</button>)}
           </div></div>
           <div role="tabpanel">{body}</div>
