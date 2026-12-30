@@ -111,8 +111,8 @@
       <button type="button" className="btn" aria-label={'Activity palette: '+paletteNames[value]} aria-haspopup="listbox" aria-expanded={!!anchor} onClick={event=>setAnchor(anchor?null:event.currentTarget)}>
         {strip(value)}{paletteNames[value]}<Icon name="ChevronDown" size={13}/>
       </button>
-      {anchor && <Menu anchor={anchor} label="Activity colors" onClose={()=>setAnchor(null)}>
-        <window.VellumUI.SharedRowBackground role="listbox" label="Activity palette" refreshKey={value}>
+      {anchor && <Menu anchor={anchor} label={window.VellumI18n.t("Activity colors")} onClose={()=>setAnchor(null)}>
+        <window.VellumUI.SharedRowBackground role="listbox" label={window.VellumI18n.t("Activity palette")} refreshKey={value}>
           {Object.entries(paletteNames).map(([key,label])=><button key={key} type="button" role="option" aria-selected={key===value} data-shared-row="" onClick={()=>{onChange(key);setAnchor(null);anchor.focus();}}>
             {strip(key)}<span>{label}</span>{key===value && <Icon name="Check" size={14}/>}
           </button>)}
@@ -168,55 +168,55 @@
       while(index>=0 && index<data.cells.length && !data.cells[index].c)index+=delta;
       if(index>=0 && index<data.cells.length)setSelected(index);
     };
-    return <section className="vellum-profile" aria-label="Profile">
-      <h1>Profile</h1><p className="profile-subtitle">Your details and activity in Vellum.</p>
+    return <section className="vellum-profile" aria-label={window.VellumI18n.t("Profile")}>
+      <h1><T>Profile</T></h1><p className="profile-subtitle"><T>Your details and activity in Vellum.</T></p>
       <div className="profile-identity">
-        <button type="button" className="profile-photo" aria-label="Change profile photo" aria-expanded={!!photoMenu} onClick={event=>setPhotoMenu(photoMenu?null:event.currentTarget)}>
-          <Avatar profile={profile}/><span className="profile-camera"><Icon name="Camera" size={20}/><span>Change</span></span>
+        <button type="button" className="profile-photo" aria-label={window.VellumI18n.t("Change profile photo")} aria-expanded={!!photoMenu} onClick={event=>setPhotoMenu(photoMenu?null:event.currentTarget)}>
+          <Avatar profile={profile}/><span className="profile-camera"><Icon name="Camera" size={20}/><span><T>Change</T></span></span>
         </button>
         <input ref={upload} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={photo}/>
-        {photoMenu && <Menu anchor={photoMenu} label="Profile photo" onClose={()=>setPhotoMenu(null)}>
-          <button type="button" onClick={()=>{upload.current.click();setPhotoMenu(null);}}><Icon name="ArrowUp" size={16}/>Upload a photo</button>
-          {account.photo && <button type="button" onClick={()=>{account.setPhoto(null);setPhotoMenu(null);}}><Icon name="Trash" size={16}/>Remove photo</button>}
+        {photoMenu && <Menu anchor={photoMenu} label={window.VellumI18n.t("Profile photo")} onClose={()=>setPhotoMenu(null)}>
+          <button type="button" onClick={()=>{upload.current.click();setPhotoMenu(null);}}><Icon name="ArrowUp" size={16}/><T>Upload a photo</T></button>
+          {account.photo && <button type="button" onClick={()=>{account.setPhoto(null);setPhotoMenu(null);}}><Icon name="Trash" size={16}/><T>Remove photo</T></button>}
         </Menu>}
         <div className="profile-identity-name"><h2>{profile.displayName}</h2>{profile.username && <span>@{profile.username.replace(/^@/,'')}</span>}</div>
-        {!editing && <button type="button" className="btn" onClick={()=>{setDraft(profile);setEditing(true);setError('');}}>Edit profile</button>}
+        {!editing && <button type="button" className="btn" onClick={()=>{setDraft(profile);setEditing(true);setError('');}}><T>Edit profile</T></button>}
       </div>
       {editing ? <form className="profile-edit" onSubmit={save}>
-        <label>Name<span className="profile-input"><Icon name="User" size={16}/><input aria-label="Profile name" required autoFocus maxLength={120} value={draft.displayName} onChange={event=>setDraft({...draft,displayName:event.target.value})}/></span></label>
-        <label>Website<span className="profile-input"><Icon name="Link" size={16}/><input aria-label="Profile website" type="url" maxLength={2048} placeholder="https://" value={draft.website||''} onChange={event=>setDraft({...draft,website:event.target.value})}/></span></label>
-        <div className="profile-edit-actions"><button type="button" className="btn" disabled={saving} onClick={()=>{setEditing(false);setError('');}}>Cancel</button><button type="submit" className="btn primary" disabled={saving}>{saving?'Saving…':'Save'}</button></div>
+        <label><T>Name</T><span className="profile-input"><Icon name="User" size={16}/><input aria-label={window.VellumI18n.t("Profile name")} required autoFocus maxLength={120} value={draft.displayName} onChange={event=>setDraft({...draft,displayName:event.target.value})}/></span></label>
+        <label><T>Website</T><span className="profile-input"><Icon name="Link" size={16}/><input aria-label={window.VellumI18n.t("Profile website")} type="url" maxLength={2048} placeholder="https://" value={draft.website||''} onChange={event=>setDraft({...draft,website:event.target.value})}/></span></label>
+        <div className="profile-edit-actions"><button type="button" className="btn" disabled={saving} onClick={()=>{setEditing(false);setError('');}}><T>Cancel</T></button><button type="submit" className="btn primary" disabled={saving}>{saving?'Saving…':'Save'}</button></div>
       </form> : profile.website && <div className="profile-links"><Icon name="Link" size={16}/><a href={profile.website} target="_blank" rel="noopener noreferrer">{profile.website}</a></div>}
-      {github && <div className="profile-links"><a href={'https://github.com/'+github.username} target="_blank" rel="noopener noreferrer" aria-label={'GitHub profile for '+github.username}>GitHub · {github.username}</a></div>}
+      {github && <div className="profile-links"><a href={'https://github.com/'+github.username} target="_blank" rel="noopener noreferrer" aria-label={'GitHub profile for '+github.username}><T>GitHub ·</T> {github.username}</a></div>}
       {error && <p className="profile-error" role="alert">{error}</p>}
       <div className="profile-activity">
         <div className="profile-activity-head"><h2>{activity?data.total.toLocaleString()+' responses in the last year':'Activity in the last year'}</h2>
           <div className="profile-chart-controls"><Palette value={palette} onChange={setPalette}/>
-            <div className="profile-view-switch" role="group" aria-label="Chart view">
+            <div className="profile-view-switch" role="group" aria-label={window.VellumI18n.t("Chart view")}>
               {[['2d','Flat'],['3d','Skyline']].map(([value,label])=><button type="button" key={value} aria-pressed={view===value} onClick={()=>setView(value)}>{label}</button>)}
             </div>
           </div>
         </div>
-        {activityError ? <p role="alert" className="profile-error">{activityError} <button type="button" className="btn" onClick={()=>setReload(current=>current+1)}>Retry</button></p> :
-          !activity ? <div className="profile-activity-loading" role="status">Loading recorded activity…</div> : <>
+        {activityError ? <p role="alert" className="profile-error">{activityError} <button type="button" className="btn" onClick={()=>setReload(current=>current+1)}><T>Retry</T></button></p> :
+          !activity ? <div className="profile-activity-loading" role="status"><T>Loading recorded activity…</T></div> : <>
             <Skyline cells={data.cells} months={data.months} palette={palette} view={view} legend={legend} selected={selected} onSelect={setSelected}/>
             <div className="profile-legend"><span className="profile-chart-hint">{view==='3d'?'Click a day for details · drag to orbit · double-click to reset':'Click a day for details · arrow keys to explore'}</span>
-              <span>Less</span>{[window.VellumUI.ProfileSky.EMPTY,...window.VellumUI.ProfileSky.PALS[palette]].map((color,index)=><button key={index} type="button" aria-label={'Highlight activity level '+index} aria-pressed={legend===index} onMouseEnter={()=>setLegend(index)} onMouseLeave={()=>setLegend(-1)} onFocus={()=>setLegend(index)} onBlur={()=>setLegend(-1)} style={{background:color}}/>)}<span>More</span>
+              <span><T>Less</T></span>{[window.VellumUI.ProfileSky.EMPTY,...window.VellumUI.ProfileSky.PALS[palette]].map((color,index)=><button key={index} type="button" aria-label={'Highlight activity level '+index} aria-pressed={legend===index} onMouseEnter={()=>setLegend(index)} onMouseLeave={()=>setLegend(-1)} onFocus={()=>setLegend(index)} onBlur={()=>setLegend(-1)} style={{background:color}}/>)}<span><T>More</T></span>
             </div>
-            <label className="profile-day-picker">Choose a day<input type="date" aria-label="Select activity day" min={data.cells[0].key} max={activity.today} value={chosen?.key||''} onChange={event=>{const index=data.cells.findIndex(cell=>cell.key===event.target.value);setSelected(index>=0?index:null);}}/></label>
+            <label className="profile-day-picker"><T>Choose a day</T><input type="date" aria-label={window.VellumI18n.t("Select activity day")} min={data.cells[0].key} max={activity.today} value={chosen?.key||''} onChange={event=>{const index=data.cells.findIndex(cell=>cell.key===event.target.value);setSelected(index>=0?index:null);}}/></label>
             <div className="profile-stats">
               {[['Current streak',data.current+(data.current===1?' day':' days')],['Longest streak',data.longest+(data.longest===1?' day':' days')],['Active days',data.active],['Busiest day',data.busiest?data.busiest.c+' · '+data.busiest.date.toLocaleDateString(undefined,{month:'short',day:'numeric'}):'—']].map(([label,value])=><div key={label}><span>{label}</span><strong style={{color:window.VellumUI.ProfileSky.PALS[palette][3]}}>{value}</strong></div>)}
             </div>
-            {chosen && <section className="profile-day-card" aria-label="Day details" aria-live="polite">
+            {chosen && <section className="profile-day-card" aria-label={window.VellumI18n.t("Day details")} aria-live="polite">
               <div className="profile-day-head"><div><h3>{formatDate(chosen.key)}</h3><span>{chosen.c} {chosen.c===1?'response':'responses'}{chosen.key===activity.today?' · today':''}</span></div>
-                <div><button type="button" className="tbtn" aria-label="Previous active day" onClick={()=>move(-1)} disabled={!data.cells.slice(0,selected).some(cell=>cell.c)}><Icon name="ChevronLeft" size={16}/></button><button type="button" className="tbtn" aria-label="Next active day" onClick={()=>move(1)} disabled={!data.cells.slice(selected+1).some(cell=>cell.c)}><Icon name="ChevronRight" size={16}/></button><button type="button" className="tbtn" aria-label="Close day details" onClick={()=>setSelected(null)}><Icon name="X" size={16}/></button></div>
+                <div><button type="button" className="tbtn" aria-label={window.VellumI18n.t("Previous active day")} onClick={()=>move(-1)} disabled={!data.cells.slice(0,selected).some(cell=>cell.c)}><Icon name="ChevronLeft" size={16}/></button><button type="button" className="tbtn" aria-label={window.VellumI18n.t("Next active day")} onClick={()=>move(1)} disabled={!data.cells.slice(selected+1).some(cell=>cell.c)}><Icon name="ChevronRight" size={16}/></button><button type="button" className="tbtn" aria-label={window.VellumI18n.t("Close day details")} onClick={()=>setSelected(null)}><Icon name="X" size={16}/></button></div>
               </div>
-              {detailsError ? <p role="alert">{detailsError}</p> : !details ? <p role="status">Loading day…</p> : !details.length ? <p>No recorded responses this day.</p> : <ul>{details.map(item=><li key={item.id}><time dateTime={item.at}>{window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(item.at, {hour:'2-digit',minute:'2-digit'}) : new Date(item.at).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}</time><span>{item.label}</span></li>)}{chosen.c>details.length && <li className="profile-more">Showing the first {details.length} responses.</li>}</ul>}
+              {detailsError ? <p role="alert">{detailsError}</p> : !details ? <p role="status"><T>Loading day…</T></p> : !details.length ? <p><T>No recorded responses this day.</T></p> : <ul>{details.map(item=><li key={item.id}><time dateTime={item.at}>{window.VellumGeneral?.formatTime ? window.VellumGeneral.formatTime(item.at, {hour:'2-digit',minute:'2-digit'}) : new Date(item.at).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})}</time><span>{item.label}</span></li>)}{chosen.c>details.length && <li className="profile-more"><T>Showing the first</T> {details.length} <T>responses.</T></li>}</ul>}
             </section>}
-            <p className="profile-activity-note">Recorded responses on this device, shown in {zone}. Earlier activity may be unavailable.</p>
+            <p className="profile-activity-note"><T>Recorded responses on this device, shown in</T> {zone}. Earlier activity may be unavailable.</p>
           </>}
       </div>
-      <h2 className="profile-recent-title">Recent activity</h2>
+      <h2 className="profile-recent-title"><T>Recent activity</T></h2>
       <div className="profile-recent">
         {activity?.recent.length ? activity.recent.map(item=><div key={item.id}><span>{item.label}</span><time dateTime={item.at}>{new Date(item.at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}</time></div>) :
           <p>{activityError?'Activity is unavailable.':activity?'Your recorded responses will appear here.':'Loading recent activity…'}</p>}
@@ -235,7 +235,7 @@
       finally{setBusy(false);}
     }
     return <div className="profile-account-details">
-      <h1>Account</h1><h2>General</h2>
+      <h1><T>Account</T></h1><h2><T>General</T></h2>
       <div className="profile-account-group">
         {[['displayName','Name'],['username','Username'],['email','Email']].map(([key,label])=><div className="profile-account-row" key={key}>
           <span>{label}</span>
@@ -244,7 +244,7 @@
         </div>)}
       </div>
       {error && <p className="profile-error" role="alert">{error}</p>}
-      <p className="profile-activity-note">Profile details are saved on this device. Editing contact email does not change your sign-in address.</p>
+      <p className="profile-activity-note"><T>Profile details are saved on this device. Editing contact email does not change your sign-in address.</T></p>
     </div>;
   }
   window.VellumUI=Object.assign(window.VellumUI||{},{Profile:{Page:Profile,AccountDetails,Avatar,calendar}});

@@ -10,7 +10,7 @@
     useEffect(() => setFailed(false), [url]);
     return <div className="bk-cover">{url && !failed
       ? <img src={url} alt={`Cover of ${book.title}`} onError={() => setFailed(true)} referrerPolicy="no-referrer"/>
-      : <span>Cover unavailable</span>}</div>;
+      : <span><T>Cover unavailable</T></span>}</div>;
   }
 
   function ReferenceShelf({books, loading, rightsVersion, onImportFile, onImportUrl, onProgress, onRemove, onTheme, onRefresh, onClose, onSelect, openBookId}) {
@@ -26,7 +26,7 @@
       return () => {window.removeEventListener('vellum:bookshelf-ready', mount); mounted.current?.unmount(); mounted.current=null;};
     }, []);
     useEffect(() => {mounted.current?.update(props);});
-    return <><div ref={host} className="bk-reference-host"/>{!ready && <p role="status">Loading bookshelf…</p>}</>;
+    return <><div ref={host} className="bk-reference-host"/>{!ready && <p role="status"><T>Loading bookshelf…</T></p>}</>;
   }
 
   function BookUpload({value, onChange, onError, disabled}) {
@@ -58,7 +58,7 @@
       return () => {window.removeEventListener('vellum:book-upload-ready', mount); mounted.current?.unmount(); mounted.current = null;};
     }, []);
     useEffect(() => {mounted.current?.update(props);});
-    return <><div className="bk-upload" ref={host} inert={disabled ? '' : undefined}/>{!ready && <p role="status">Loading file upload...</p>}</>;
+    return <><div className="bk-upload" ref={host} inert={disabled ? '' : undefined}/>{!ready && <p role="status"><T>Loading file upload...</T></p>}</>;
   }
 
   function ImportDialog({version, busy, error='', onImport, onClose, icons, initialFile=null}) {
@@ -84,13 +84,13 @@
     };
     return <dialog ref={dialog} className="bk-dialog" aria-labelledby="bk-import-title" onCancel={event => {if (busy) event.preventDefault(); else onClose();}}>
       <form onSubmit={submit}>
-        <header><h2 id="bk-import-title">Import EPUB</h2><button type="button" className="bk-icon" title="Close import" aria-label="Close import" onClick={onClose} disabled={!!busy}><icons.Close size={18}/></button></header>
+        <header><h2 id="bk-import-title"><T>Import EPUB</T></h2><button type="button" className="bk-icon" title={window.VellumI18n.t("Close import")} aria-label={window.VellumI18n.t("Close import")} onClick={onClose} disabled={!!busy}><icons.Close size={18}/></button></header>
         <BookUpload value={files} onChange={setFiles} onError={setUploadError} disabled={!!busy || submitting}/>
-        <p className="bk-upload-help">Choose an EPUB up to 64 MB. Select Import EPUB below to scan and process it.</p>
+        <p className="bk-upload-help"><T>Choose an EPUB up to 64 MB. Select Import EPUB below to scan and process it.</T></p>
         {uploadError && <div className="bk-error" role="alert">{uploadError}</div>}
         {error && <div className="bk-error" role="alert">{error}</div>}
-        <label><input type="checkbox" checked={localOnly} onChange={event => setLocalOnly(event.target.checked)} disabled={!!busy}/>Local only</label>
-        <footer><button type="button" className="bk-button" onClick={onClose} disabled={!!busy}>Cancel</button><button className="bk-button primary" disabled={!file || !rights || !scan || !version || !!busy}><icons.Upload size={15}/>{busy || 'Import EPUB'}</button></footer>
+        <label><input type="checkbox" checked={localOnly} onChange={event => setLocalOnly(event.target.checked)} disabled={!!busy}/><T>Local only</T></label>
+        <footer><button type="button" className="bk-button" onClick={onClose} disabled={!!busy}><T>Cancel</T></button><button className="bk-button primary" disabled={!file || !rights || !scan || !version || !!busy}><icons.Upload size={15}/>{busy || 'Import EPUB'}</button></footer>
       </form>
     </dialog>;
   }
@@ -101,7 +101,7 @@
     return <dialog ref={dialog} className="bk-dialog" aria-labelledby="bk-confirm-title" onCancel={onCancel}>
       <h2 id="bk-confirm-title">{title}</h2>
       {description && <p>{description}</p>}
-      <footer><button className="bk-button" autoFocus onClick={onCancel}>Cancel</button><button className="bk-button primary" onClick={onConfirm}>{confirmLabel}</button></footer>
+      <footer><button className="bk-button" autoFocus onClick={onCancel}><T>Cancel</T></button><button className="bk-button primary" onClick={onConfirm}>{confirmLabel}</button></footer>
     </dialog>;
   }
 
@@ -137,45 +137,45 @@
     return <section className="bk-root" aria-label={title}>
       <header className="bk-header">
         <h1>{title}</h1>
-        {!libraryOnly && <nav aria-label="Books sections">
-          <button className={surface === 'library' ? 'active' : ''} onClick={() => setSurface('library')}>Library</button>
-          <button className={surface === 'chat' ? 'active' : ''} onClick={() => setSurface('chat')}>Chat</button>
+        {!libraryOnly && <nav aria-label={window.VellumI18n.t("Books sections")}>
+          <button className={surface === 'library' ? 'active' : ''} onClick={() => setSurface('library')}><T>Library</T></button>
+          <button className={surface === 'chat' ? 'active' : ''} onClick={() => setSurface('chat')}><T>Chat</T></button>
         </nav>}
       </header>
       {!libraryOnly && <div className="bk-chat" hidden={surface !== 'chat'}><DefaultAgentView {...agentProps} bookDraft={draft} onBookDraftConsumed={() => setDraft(null)}/></div>}
       {(libraryOnly || surface === 'library') && <div className="bk-library">
         <div className="bk-toolbar">
-          {detail || state.detailLoading ? <button className="bk-button" onClick={back}><icons.Back size={16}/>All books</button> : <label className="bk-search"><icons.Search size={15}/><input aria-label="Search installed books" placeholder="Search this page" value={query} onChange={event => setQuery(event.target.value)}/></label>}
+          {detail || state.detailLoading ? <button className="bk-button" onClick={back}><icons.Back size={16}/><T>All books</T></button> : <label className="bk-search"><icons.Search size={15}/><input aria-label={window.VellumI18n.t("Search installed books")} placeholder={window.VellumI18n.t("Search this page")} value={query} onChange={event => setQuery(event.target.value)}/></label>}
           <span className="bk-total">{state.total} {state.total === 1 ? 'book' : 'books'}</span>
-          <button className="bk-icon" title="Refresh books" aria-label="Refresh books" onClick={() => controller.load()} disabled={state.loading || !!state.busy}><icons.Refresh size={16}/></button>
+          <button className="bk-icon" title={window.VellumI18n.t("Refresh books")} aria-label={window.VellumI18n.t("Refresh books")} onClick={() => controller.load()} disabled={state.loading || !!state.busy}><icons.Refresh size={16}/></button>
 
         </div>
-        {state.error && <div className="bk-error" role="alert">{state.error}<button className="bk-button" onClick={() => controller.load()}>Retry refresh</button></div>}
+        {state.error && <div className="bk-error" role="alert">{state.error}<button className="bk-button" onClick={() => controller.load()}><T>Retry refresh</T></button></div>}
         {state.busy && <div className="bk-status" role="status">{state.busy}</div>}
-        {state.detailLoading ? <div className="bk-empty" role="status">Loading book...</div> : detail ? <article className="bk-detail">
+        {state.detailLoading ? <div className="bk-empty" role="status"><T>Loading book...</T></div> : detail ? <article className="bk-detail">
           <div className="bk-detail-hero">
             <Cover book={detail}/>
             <div className="bk-detail-copy">
               <p className="bk-status-label">{titleCase(detail.state)}</p><h2>{detail.title}</h2><p className="bk-author">{author(detail)}</p>
-              <dl><div><dt>Source policy</dt><dd>{detail.local_only ? 'Local only' : 'Profile policy'}</dd></div><div><dt>Book skill</dt><dd>{titleCase(detail.skill_status)}</dd></div><div><dt>Sections</dt><dd>{detail.section_count ?? 0}</dd></div></dl>
-              {detail.quality_outcome === 'OCR_REQUIRED' && <p role="status">Imported. Image-only pages require local OCR before this Book skill can be verified.</p>}
-              {detail.quality_outcome && detail.quality_outcome !== 'PASS' && detail.quality_outcome !== 'OCR_REQUIRED' && <p role="status">Book skill quality checks: {titleCase(detail.quality_outcome)}. {detail.quality_findings?.map(titleCase).join('; ')}{detail.can_process ? '. Process EPUB to reassess this book.' : ''}</p>}
+              <dl><div><dt><T>Source policy</T></dt><dd>{detail.local_only ? 'Local only' : 'Profile policy'}</dd></div><div><dt><T>Book skill</T></dt><dd>{titleCase(detail.skill_status)}</dd></div><div><dt><T>Sections</T></dt><dd>{detail.section_count ?? 0}</dd></div></dl>
+              {detail.quality_outcome === 'OCR_REQUIRED' && <p role="status"><T>Imported. Image-only pages require local OCR before this Book skill can be verified.</T></p>}
+              {detail.quality_outcome && detail.quality_outcome !== 'PASS' && detail.quality_outcome !== 'OCR_REQUIRED' && <p role="status"><T>Book skill quality checks:</T> {titleCase(detail.quality_outcome)}. {detail.quality_findings?.map(titleCase).join('; ')}{detail.can_process ? '. Process EPUB to reassess this book.' : ''}</p>}
               <div className="bk-actions">
-                {detail.can_read && <button className="bk-button primary" onClick={() => {setReadRequest(detail.id); controller.close();}}>Read EPUB</button>}
-                <button className="bk-button primary" disabled={detail.quality_outcome === 'OCR_REQUIRED'} title={detail.quality_outcome === 'OCR_REQUIRED' ? 'Image-only pages need validated OCR before this Book can be used in chat.' : undefined} onClick={() => attach(detail)}><icons.Chat size={16}/>Add to Chat</button>
-                {detail.can_process && <button className="bk-button" disabled={!!state.busy} onClick={() => setConfirmation({action:'process',id:detail.id,title:'Process this EPUB locally?'})}><icons.Book size={16}/>Process EPUB</button>}
-                {detail.can_compile && <button className="bk-button" disabled={!!state.busy} onClick={() => setConfirmation({action:'compile',id:detail.id,title:'Build Book skill knowledge?'})}><icons.Book size={16}/>Build Book skill</button>}
-                <button className="bk-button" disabled={!!state.busy} onClick={() => setConfirmation({action:'remove',id:detail.id,title:`Remove “${detail.title}” from your shelf?`,description:'The local source and reading progress stay saved. Import this book again to add it back.'})}>Remove from shelf</button>
+                {detail.can_read && <button className="bk-button primary" onClick={() => {setReadRequest(detail.id); controller.close();}}><T>Read EPUB</T></button>}
+                <button className="bk-button primary" disabled={detail.quality_outcome === 'OCR_REQUIRED'} title={detail.quality_outcome === 'OCR_REQUIRED' ? 'Image-only pages need validated OCR before this Book can be used in chat.' : undefined} onClick={() => attach(detail)}><icons.Chat size={16}/><T>Add to Chat</T></button>
+                {detail.can_process && <button className="bk-button" disabled={!!state.busy} onClick={() => setConfirmation({action:'process',id:detail.id,title:'Process this EPUB locally?'})}><icons.Book size={16}/><T>Process EPUB</T></button>}
+                {detail.can_compile && <button className="bk-button" disabled={!!state.busy} onClick={() => setConfirmation({action:'compile',id:detail.id,title:'Build Book skill knowledge?'})}><icons.Book size={16}/><T>Build Book skill</T></button>}
+                <button className="bk-button" disabled={!!state.busy} onClick={() => setConfirmation({action:'remove',id:detail.id,title:`Remove “${detail.title}” from your shelf?`,description:'The local source and reading progress stay saved. Import this book again to add it back.'})}><T>Remove from shelf</T></button>
               </div>
             </div>
           </div>
-          <section className="bk-sections"><h3>Source sections</h3>{detail.sections?.length ? <ol>{detail.sections.map(section => <li key={section.id}><span>{section.title || 'Untitled section'}</span><small>{section.block_count} blocks</small></li>)}</ol> : <p>No processed sections available.</p>}</section>
+          <section className="bk-sections"><h3><T>Source sections</T></h3>{detail.sections?.length ? <ol>{detail.sections.map(section => <li key={section.id}><span>{section.title || 'Untitled section'}</span><small>{section.block_count} <T>blocks</T></small></li>)}</ol> : <p><T>No processed sections available.</T></p>}</section>
         </article> : <>
           <ReferenceShelf books={visible} loading={state.loading} rightsVersion={state.rightsAttestationVersion} onSelect={setSelected} openBookId={readRequest} onClose={() => setReadRequest('')} onTheme={agentProps.onTheme} onRefresh={() => controller.load(0)} onProgress={controller.saveProgress}
             onRemove={async id => {if(!await controller.remove(id)) throw new Error(controller.getState().error || 'The book could not be removed.');setSelected('');setReadRequest('');}}
             onImportFile={async (file,title,author,cover,consent) => {if(!await controller.importFile(file,{...consent,title,author,cover})) throw new Error(controller.getState().error || 'Import failed.');return {title:controller.getState().lastBookResult?.book?.title || title || file.name,alreadyPresent:!!controller.getState().lastBookResult?.already_present};}}
             onImportUrl={async (url,consent) => {if(!await controller.importUrl(url,consent)) throw new Error(controller.getState().error || 'Import failed.');return {title:controller.getState().lastBookResult?.book?.title || 'Imported book'};}}/>
-          <footer className="bk-pagination"><button className="bk-icon" aria-label="Previous books" title="Previous books" disabled={!state.offset || state.loading} onClick={() => controller.load(Math.max(0,state.offset-state.limit))}><icons.Back size={18}/></button><span>{state.total ? state.offset+1 : 0}-{Math.min(state.offset+state.items.length,state.total)} of {state.total}</span><button className="bk-icon" aria-label="Next books" title="Next books" disabled={state.offset+state.items.length>=state.total || state.loading} onClick={() => controller.load(state.offset+state.limit)}><icons.Next size={18}/></button></footer>
+          <footer className="bk-pagination"><button className="bk-icon" aria-label={window.VellumI18n.t("Previous books")} title={window.VellumI18n.t("Previous books")} disabled={!state.offset || state.loading} onClick={() => controller.load(Math.max(0,state.offset-state.limit))}><icons.Back size={18}/></button><span>{state.total ? state.offset+1 : 0}-{Math.min(state.offset+state.items.length,state.total)} <T>of</T> {state.total}</span><button className="bk-icon" aria-label={window.VellumI18n.t("Next books")} title={window.VellumI18n.t("Next books")} disabled={state.offset+state.items.length>=state.total || state.loading} onClick={() => controller.load(state.offset+state.limit)}><icons.Next size={18}/></button></footer>
         </>}
       </div>}
       {importOpen && <ImportDialog version={state.rightsAttestationVersion} busy={state.busy} error={state.error} onImport={controller.importEpub} onClose={() => setImportOpen(false)} icons={icons}/>}

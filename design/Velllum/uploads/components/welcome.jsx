@@ -23,7 +23,7 @@
   function Agent({p, onChanged, onError}) {
     const [busy, setBusy] = useState(false), [open, setOpen] = useState(false);
     const run = async work => { setBusy(true); onError(''); try { await work(); await onChanged(); } catch (err) { onError(errorText(err)); } finally { setBusy(false); } };
-    const status = ready(p) ? <span className="wl-ok"><Ic n="check" s={13}/>Ready{p.auth.label && <em> · {p.auth.label}</em>}</span>
+    const status = ready(p) ? <span className="wl-ok"><Ic n="check" s={13}/><T>Ready</T>{p.auth.label && <em> · {p.auth.label}</em>}</span>
       : p.status === 'checking' ? 'Checking…' : !p.enabled ? 'Off' : !p.installed ? 'Not installed' : p.auth.status === 'unauthenticated' ? 'Not set up' : (p.message || 'Needs attention');
     const setUp = () => {
       if (!p.enabled) return run(() => act('providers.update', {provider:p.id, enabled:true}));
@@ -33,8 +33,8 @@
     return <div className="wl-agent">
       <Logo icon={p.icon} name={p.name} size={22}/>
       <div className="wl-agent-t"><b>{p.name}</b><small>{status}</small>
-        {open && !p.installed && <div className="wl-install">{p.install_command ? <>Install it, then check again:<code>{p.install_command}</code></> : 'Install it from its website, then check again.'}
-          <button type="button" className="wl-btn" disabled={busy} onClick={() => run(() => act('providers.check', {provider:p.id}))}><Ic n="refresh" s={13}/>Check again</button></div>}
+        {open && !p.installed && <div className="wl-install">{p.install_command ? <><T>Install it, then check again:</T><code>{p.install_command}</code></> : 'Install it from its website, then check again.'}
+          <button type="button" className="wl-btn" disabled={busy} onClick={() => run(() => act('providers.check', {provider:p.id}))}><Ic n="refresh" s={13}/><T>Check again</T></button></div>}
       </div>
       {!ready(p) && p.status !== 'checking' && <button type="button" className="wl-btn primary" disabled={busy} onClick={setUp}>{busy ? 'Opening…' : !p.enabled ? 'Turn on' : 'Set up'}</button>}
     </div>;
@@ -59,8 +59,8 @@
         else { const status = await api.ollama(); setOllama(status); if (!status.running) return; setModel({choice, pull:await api.pull(choice.id)}); }
       } catch (err) { onError(errorText(err)); } finally { setBusy(false); }
     };
-    if (model?.choice) return <div className="wl-setup done">{parts.PullProgress && model.pull ? <parts.PullProgress pull={model.pull}/> : <p className="wl-note">Vellum will use {model.choice.label}.</p>}
-      <button type="button" className="wl-btn small" onClick={() => setModel(null)}>Change</button></div>;
+    if (model?.choice) return <div className="wl-setup done">{parts.PullProgress && model.pull ? <parts.PullProgress pull={model.pull}/> : <p className="wl-note"><T>Vellum will use</T> {model.choice.label}.</p>}
+      <button type="button" className="wl-btn small" onClick={() => setModel(null)}><T>Change</T></button></div>;
     if (!parts.Model) return null;
     return <div className="wl-setup">
       <parts.Model api={api} scan={scan} setScan={setScan} choice={choice} setChoice={setChoice} keys={keys} setKeys={setKeys} plans={plans} setPlans={setPlans}/>
@@ -85,20 +85,20 @@
       {view.instances.map(p => <Agent key={p.id} p={p} onChanged={reload} onError={onError}/>)}
       <div className="wl-agent">
         <img className="wl-vellum" src="assets/brand/vellum-icon-orange.png" alt=""/>
-        <div className="wl-agent-t"><b>Vellum</b><small>Its own model, on this computer or in the cloud. Optional if an agent above is ready.</small></div>
-        {vellumDone ? <span className="wl-ok"><Ic n="check" s={13}/>Ready<em> · {vellumDone}</em></span> : <button type="button" className="wl-btn" aria-expanded={vellumOpen} onClick={onVellum}>{vellumOpen ? 'Close' : 'Set up'}</button>}
+        <div className="wl-agent-t"><b><T>Vellum</T></b><small><T>Its own model, on this computer or in the cloud. Optional if an agent above is ready.</T></small></div>
+        {vellumDone ? <span className="wl-ok"><Ic n="check" s={13}/><T>Ready</T><em> · {vellumDone}</em></span> : <button type="button" className="wl-btn" aria-expanded={vellumOpen} onClick={onVellum}>{vellumOpen ? 'Close' : 'Set up'}</button>}
       </div>
       {vellumOpen && children}
-      <button type="button" className="wl-more" aria-expanded={more} onClick={() => setMore(!more)}><Ic n="plus" s={17}/><span>Add more agents</span><Ic n={more ? 'up' : 'down'} s={15}/></button>
+      <button type="button" className="wl-more" aria-expanded={more} onClick={() => setMore(!more)}><Ic n="plus" s={17}/><span><T>Add more agents</T></span><Ic n={more ? 'up' : 'down'} s={15}/></button>
       {more && <>
-        {!registry ? <p className="wl-note">Looking up agents…</p> : registry.error && !choices.length ? <p className="wl-note">{registry.error}</p> :
+        {!registry ? <p className="wl-note"><T>Looking up agents…</T></p> : registry.error && !choices.length ? <p className="wl-note">{registry.error}</p> :
           <div className="wl-grid">{(all ? choices : choices.slice(0, 6)).map(a => <div key={a.id} className="wl-tile"><Logo icon={a.icon} name={a.name} size={20}/><span title={a.description}>{a.name}</span>
             <button type="button" className="wl-btn small" disabled={!!adding} onClick={() => turnOn(a)}>{adding === a.id ? 'Adding…' : 'Turn on'}</button></div>)}</div>}
-        {choices.length > 6 && <div className="wl-agent wl-registry"><Ic n="registry" s={20}/><div className="wl-agent-t"><span>More agents in the ACP Registry</span></div>
+        {choices.length > 6 && <div className="wl-agent wl-registry"><Ic n="registry" s={20}/><div className="wl-agent-t"><span><T>More agents in the ACP Registry</T></span></div>
           <button type="button" className="wl-btn small" onClick={() => setAll(!all)}>{all ? 'Show fewer' : 'Browse'}</button></div>}
       </>}
       <label className="wl-check"><input type="checkbox" checked={usage} onChange={event => { const on = event.target.checked; Promise.all(view.instances.map(p => act('providers.update', {provider:p.id, usage_access:on}))).then(reload, err => onError(errorText(err))); }}/>
-        Also show my usage stats from these agents, which can read their sign-in to check limits</label>
+        <T>Also show my usage stats from these agents, which can read their sign-in to check limits</T></label>
     </>;
   }
 
@@ -123,14 +123,14 @@
     return <>
       <div className="wl-agent">
         <span className="wl-icon"><Ic n="folder" s={20}/></span>
-        <div className="wl-agent-t"><b>Bring in your folders</b><small>Vellum can read your Claude Code and Codex session history to find the folders you worked in, and their git remotes.</small></div>
+        <div className="wl-agent-t"><b><T>Bring in your folders</T></b><small><T>Vellum can read your Claude Code and Codex session history to find the folders you worked in, and their git remotes.</T></small></div>
         {!found && <button type="button" className="wl-btn strong" disabled={!!busy} onClick={find}>{busy === 'find' ? 'Looking…' : 'Find my folders'}</button>}
       </div>
       {found && (found.projects.length ? <div className="wl-found">
         {found.projects.map(p => <label key={p.path} className={'wl-found-row' + (p.added ? ' added' : '')}>
           <input type="checkbox" disabled={p.added} checked={p.added || !!picked[p.path]} onChange={event => setPicked({...picked, [p.path]:event.target.checked})}/>
           <span><b>{p.name}</b><small>{p.repo || 'No remote'} · {p.path}</small></span><em>{p.added ? 'Added' : p.sources.join(', ')}</em></label>)}
-        <div className="wl-found-foot">{added > 0 && <span className="wl-ok"><Ic n="check" s={13}/>Added {added} {added === 1 ? 'folder' : 'folders'}</span>}<span className="wl-sp"/>
+        <div className="wl-found-foot">{added > 0 && <span className="wl-ok"><Ic n="check" s={13}/><T>Added</T> {added} {added === 1 ? 'folder' : 'folders'}</span>}<span className="wl-sp"/>
           <button type="button" className="wl-btn primary" disabled={!count || !!busy} onClick={add}>{busy === 'add' ? 'Adding…' : count ? `Add ${count} ${count === 1 ? 'folder' : 'folders'}` : 'Add folders'}</button></div>
       </div> : <p className="wl-note">{found.searched.length ? 'No git folders turned up in your Claude Code or Codex history. You can add one from the sidebar.' : 'Claude Code and Codex history wasn’t found on this computer.'}</p>)}
     </>;
@@ -139,11 +139,11 @@
   function Phone() {
     const [open, setOpen] = useState(true);
     return <>
-      <div className="wl-agent"><span className="wl-icon"><Ic n="phone" s={20}/></span><div className="wl-agent-t"><b>Use Vellum on your phone</b></div>
+      <div className="wl-agent"><span className="wl-icon"><Ic n="phone" s={20}/></span><div className="wl-agent-t"><b><T>Use Vellum on your phone</T></b></div>
         <button type="button" className="wl-link" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}<Ic n={open ? 'up' : 'down'} s={13}/></button></div>
       {open && <div className="wl-phone">
-        <ol><li><span>1</span>Get the Vellum app for your phone. <em>Coming soon.</em></li><li><span>2</span>Sign in with the same account, and your chats and projects follow you.</li></ol>
-        <div className="wl-qr" aria-label="The phone app is coming soon"><Ic n="phone" s={34}/><small>Coming soon</small></div>
+        <ol><li><span>1</span><T>Get the Vellum app for your phone.</T> <em><T>Coming soon.</T></em></li><li><span>2</span><T>Sign in with the same account, and your chats and projects follow you.</T></li></ol>
+        <div className="wl-qr" aria-label={window.VellumI18n.t("The phone app is coming soon")}><Ic n="phone" s={34}/><small><T>Coming soon</T></small></div>
       </div>}
     </>;
   }
@@ -162,12 +162,12 @@
     };
     return <div className="wl">
       <main className="wl-page">
-        <h1>{!view ? 'Looking for your agents…' : count ? <>You’re set. <span>{count} {count === 1 ? 'agent' : 'agents'} ready.</span></> : <>Welcome to Vellum. <span>Set up an agent to start.</span></>}</h1>
-        <section className="wl-sec" aria-label="Agents"><h2>Agents</h2><div className="wl-body">{view ? <Agents view={view} reload={reload} onVellum={() => setOpen(!open)} vellumOpen={open || !!choice} vellumDone={choice?.label} onError={setError}><VellumSetup api={api} model={model} setModel={setModel} onError={setError}/></Agents> : <p className="wl-note">Checking this computer…</p>}</div></section>
-        <section className="wl-sec" aria-label="Folders"><h2>Folders</h2><div className="wl-body"><Projects onError={setError}/></div></section>
-        <section className="wl-sec" aria-label="Phone"><h2>Phone</h2><div className="wl-body"><Phone/></div></section>
+        <h1>{!view ? 'Looking for your agents…' : count ? <><T>You’re set.</T> <span>{count} {count === 1 ? 'agent' : 'agents'} <T>ready.</T></span></> : <><T>Welcome to Vellum.</T> <span><T>Set up an agent to start.</T></span></>}</h1>
+        <section className="wl-sec" aria-label={window.VellumI18n.t("Agents")}><h2><T>Agents</T></h2><div className="wl-body">{view ? <Agents view={view} reload={reload} onVellum={() => setOpen(!open)} vellumOpen={open || !!choice} vellumDone={choice?.label} onError={setError}><VellumSetup api={api} model={model} setModel={setModel} onError={setError}/></Agents> : <p className="wl-note"><T>Checking this computer…</T></p>}</div></section>
+        <section className="wl-sec" aria-label={window.VellumI18n.t("Folders")}><h2><T>Folders</T></h2><div className="wl-body"><Projects onError={setError}/></div></section>
+        <section className="wl-sec" aria-label={window.VellumI18n.t("Phone")}><h2><T>Phone</T></h2><div className="wl-body"><Phone/></div></section>
         <footer className="wl-foot">{error && <p className="wl-error" role="alert">{error}</p>}<span className="wl-sp"/><button type="button" className="wl-btn primary big" disabled={busy} onClick={start}>{busy ? 'Starting…' : 'Start'}</button></footer>
-        <p className="wl-legal">Vellum keeps your chats, projects and memory on this computer. Everything here can be changed later in Settings.</p>
+        <p className="wl-legal"><T>Vellum keeps your chats, projects and memory on this computer. Everything here can be changed later in Settings.</T></p>
       </main>
     </div>;
   }

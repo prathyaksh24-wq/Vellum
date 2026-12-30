@@ -174,15 +174,15 @@
       }
     };
     const linkForm=<form className="mw-import-source" onSubmit={addLink}>
-      <label htmlFor="mw-playlist-link">Song or playlist link</label>
+      <label htmlFor="mw-playlist-link"><T>Song or playlist link</T></label>
       <input id="mw-playlist-link" type="url" required value={url} onChange={event => setUrl(event.target.value)} placeholder="https://"/>
       <button className="music-button primary" type="submit"
         disabled={!canConvert || !url.trim() || local.busy || !local.available('playlist')}>
         {local.busy?'Preparing…':'Convert to MP3'}
       </button>
-      {local.library && !canConvert && <small>Install the optional music tools to enable MP3 conversion.</small>}
+      {local.library && !canConvert && <small><T>Install the optional music tools to enable MP3 conversion.</T></small>}
     </form>;
-    const showMore=count => count>rowLimit && <button className="music-button" onClick={() => setRowLimit(limit => limit+100)}>Show more songs</button>;
+    const showMore=count => count>rowLimit && <button className="music-button" onClick={() => setRowLimit(limit => limit+100)}><T>Show more songs</T></button>;
     const openDownloads=id => {
       local.setDownloadTarget(id);
       onNavigate('import');
@@ -191,51 +191,51 @@
     const playlistMenu=(group,pending=false)=><details className="mw-playlist-menu"
       onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}
       onKeyDown={event=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary').focus();}}}>
-      <summary aria-label={'Actions for '+group.name} title="Playlist actions"><Icon name="more"/></summary>
+      <summary aria-label={'Actions for '+group.name} title={window.VellumI18n.t("Playlist actions")}><Icon name="more"/></summary>
       <div>
-        {group.source_url && <button disabled={local.busy || !local.available('refresh')} onClick={()=>local.refreshSource(group.id)}>Refresh song list</button>}
-        {!pending && <a href={window.VellumApi.localMusic.exportUrl(group.id)} download>Export song list</a>}
-        <button className="mw-remove-action" disabled={local.busy || !local.available('remove')} onClick={()=>local.remove({collection_id:group.id})}>Remove playlist</button>
+        {group.source_url && <button disabled={local.busy || !local.available('refresh')} onClick={()=>local.refreshSource(group.id)}><T>Refresh song list</T></button>}
+        {!pending && <a href={window.VellumApi.localMusic.exportUrl(group.id)} download><T>Export song list</T></a>}
+        <button className="mw-remove-action" disabled={local.busy || !local.available('remove')} onClick={()=>local.remove({collection_id:group.id})}><T>Remove playlist</T></button>
       </div>
     </details>;
     const completeness=group => group.completeness!=='complete' && <p className="mw-source-note">
-      <strong>Incomplete source list.</strong> {group.note || 'The source may contain more songs than it exposed here.'}
+      <strong><T>Incomplete source list.</T></strong> {group.note || 'The source may contain more songs than it exposed here.'}
     </p>;
 
     if(view==='add')return <div className="mw-add-page">
-      <button className="mw-text-button mw-add-back" onClick={()=>onNavigate('home')}><Icon name="chevron"/>Back to your music</button>
-      <header><h1>Add your music</h1><p>Import audio from your device or prepare MP3s from a song or playlist link.</p></header>
+      <button className="mw-text-button mw-add-back" onClick={()=>onNavigate('home')}><Icon name="chevron"/><T>Back to your music</T></button>
+      <header><h1><T>Add your music</T></h1><p><T>Import audio from your device or prepare MP3s from a song or playlist link.</T></p></header>
       <div className="mw-add-grid">
         <section className="mw-add-card upload">
-          <Icon name="upload"/><h2>Import audio files</h2><p>Choose songs or an entire folder from your device.</p>
-          <button className="music-button primary" disabled={local.busy || !local.available('file')} onClick={local.chooseFile}>Choose files</button>
-          <button className="mw-text-button" disabled={local.busy || !local.available('file')} onClick={local.chooseFolder}>Choose folder</button>
+          <Icon name="upload"/><h2><T>Import audio files</T></h2><p><T>Choose songs or an entire folder from your device.</T></p>
+          <button className="music-button primary" disabled={local.busy || !local.available('file')} onClick={local.chooseFile}><T>Choose files</T></button>
+          <button className="mw-text-button" disabled={local.busy || !local.available('file')} onClick={local.chooseFolder}><T>Choose folder</T></button>
         </section>
         <section className="mw-add-card">
-          <Icon name="link"/><h2>Convert a link to MP3</h2><p>Paste a song or playlist link. Finished MP3s are added to your library automatically.</p>
+          <Icon name="link"/><h2><T>Convert a link to MP3</T></h2><p><T>Paste a song or playlist link. Finished MP3s are added to your library automatically.</T></p>
           {linkForm}
         </section>
         <section className="mw-add-card">
-          <Icon name="playlist-add"/><h2>Import a playlist file</h2><p>Restore a Vellum playlist from a JSON file.</p>
-          <button className="music-button" disabled={local.busy || !local.available('playlist')} onClick={() => local.manifestInput.current?.click()}>Choose playlist file</button>
-          <button className="mw-text-button" onClick={() => openDownloads('')}>View downloads</button>
+          <Icon name="playlist-add"/><h2><T>Import a playlist file</T></h2><p><T>Restore a Vellum playlist from a JSON file.</T></p>
+          <button className="music-button" disabled={local.busy || !local.available('playlist')} onClick={() => local.manifestInput.current?.click()}><T>Choose playlist file</T></button>
+          <button className="mw-text-button" onClick={() => openDownloads('')}><T>View downloads</T></button>
         </section>
       </div>
     </div>;
 
     if(view==='import')return <div className="mw-content mw-import-page">
       <div className="mw-page-heading">
-        <div><h1>Downloads</h1><p>Review your MP3s and import them when the queue finishes.</p></div>
-        <button className="music-button" onClick={() => onNavigate('home')}>Back to your music</button>
+        <div><h1><T>Downloads</T></h1><p><T>Review your MP3s and import them when the queue finishes.</T></p></div>
+        <button className="music-button" onClick={() => onNavigate('home')}><T>Back to your music</T></button>
       </div>
-      {unfinished.length>0 && <div className="mw-download-groups" aria-label="Download playlists">
+      {unfinished.length>0 && <div className="mw-download-groups" aria-label={window.VellumI18n.t("Download playlists")}>
         {unfinished.map(group=><button key={group.id} className="mw-download-group" aria-pressed={target?.id===group.id} onClick={()=>local.setDownloadTarget(group.id)}>
-          {groupCover(group)}<span><b>{group.name}</b><small>{group.entries.filter(entry=>entry.available).length} of {group.entries.length} ready</small></span>
+          {groupCover(group)}<span><b>{group.name}</b><small>{group.entries.filter(entry=>entry.available).length} <T>of</T> {group.entries.length} <T>ready</T></small></span>
         </button>)}
       </div>}
       {target && <section className="mw-download-list">
         <div className="mw-page-heading">
-          <div className="mw-download-title">{groupCover(target)}<div><h2>{target.name}</h2><p role="status">{ready} of {targetRows.length} songs ready</p></div></div>
+          <div className="mw-download-title">{groupCover(target)}<div><h2>{target.name}</h2><p role="status">{ready} <T>of</T> {targetRows.length} <T>songs ready</T></p></div></div>
           <div className="mw-actions">
             {pending && <button className="music-button primary" disabled={active || !ready || local.busy || !local.available('playlist')}
               onClick={async () => {if(await local.finishImport(target.id))onNavigate('home');}}>
@@ -248,8 +248,8 @@
           </div>
         </div>
         {completeness(target)}
-        {pending && ready>0 && ready<targetRows.length && !active && <p className="mw-caption">Unavailable songs stay in the playlist so you can retry them later.</p>}
-        <div className="mw-download-table-head" aria-hidden="true"><span>Song</span><span>Progress</span><span>Actions</span></div>
+        {pending && ready>0 && ready<targetRows.length && !active && <p className="mw-caption"><T>Unavailable songs stay in the playlist so you can retry them later.</T></p>}
+        <div className="mw-download-table-head" aria-hidden="true"><span><T>Song</T></span><span><T>Progress</T></span><span><T>Actions</T></span></div>
         <ul className="mw-download-rows">
           {targetRows.slice(0,rowLimit).map((item,index) => {
             const job=jobs.get(item.id);
@@ -270,7 +270,7 @@
                 {(canCancel || canRetry) && <button className="music-button" disabled={local.busy || !local.available('job') || canRetry && !canConvert}
                   aria-label={(canCancel?'Cancel ':'Retry ')+item.title}
                   onClick={() => local.manageJob(job.id,canCancel?'cancel':'retry')}>{canCancel?'Cancel':'Retry'}</button>}
-                <button className="mw-icon-button" aria-label={'Remove '+item.title+' from playlist'} title="Remove from playlist"
+                <button className="mw-icon-button" aria-label={'Remove '+item.title+' from playlist'} title={window.VellumI18n.t("Remove from playlist")}
                   disabled={local.busy || !local.available('remove')} onClick={() => local.remove({entry_id:item.id})}><Icon name="close"/></button>
               </div>
             </li>;
@@ -278,41 +278,41 @@
         </ul>
         {showMore(targetRows.length)}
       </section>}
-      {!target && <div className="music-empty"><h2>No downloads in progress</h2><p>Paste a song or playlist link to add music.</p><button className="music-button primary" onClick={()=>onNavigate('add')}>Add music</button></div>}
+      {!target && <div className="music-empty"><h2><T>No downloads in progress</T></h2><p><T>Paste a song or playlist link to add music.</T></p><button className="music-button primary" onClick={()=>onNavigate('add')}><T>Add music</T></button></div>}
     </div>;
 
     if(view!=='playlist' || !collection)return <div className="mw-content mw-local-library">
       <div className="mw-page-heading">
-        <div><h1>Your music</h1><p>Songs and playlists you added.</p></div>
+        <div><h1><T>Your music</T></h1><p><T>Songs and playlists you added.</T></p></div>
         <div className="mw-actions">
-          <button className="music-button" onClick={() => openDownloads('')}>Downloads</button>
-          <button className="music-button primary" onClick={() => onNavigate('add')}>Add music</button>
+          <button className="music-button" onClick={() => openDownloads('')}><T>Downloads</T></button>
+          <button className="music-button primary" onClick={() => onNavigate('add')}><T>Add music</T></button>
         </div>
       </div>
-      <section className="mw-library-list" aria-label="Your playlists">
+      <section className="mw-library-list" aria-label={window.VellumI18n.t("Your playlists")}>
         {local.library?.collections.map(item=><div className="mw-library-item" key={item.id}>
           <button className="mw-library-open" aria-label={'Open local playlist '+item.name} onClick={()=>{local.setSelected(item.id);onNavigate('playlist');}}>
-            {groupCover(item)}<span><b>{item.name}</b><small>{item.entries.length} songs · {item.entries.filter(entry=>entry.available).length} ready{item.completeness!=='complete'?' · Incomplete source list':''}</small></span>
+            {groupCover(item)}<span><b>{item.name}</b><small>{item.entries.length} <T>songs ·</T> {item.entries.filter(entry=>entry.available).length} <T>ready</T>{item.completeness!=='complete'?' · Incomplete source list':''}</small></span>
           </button>
           {playlistMenu(item)}
         </div>)}
-        {!local.library?.collections.length && <p className="music-empty">Add songs or a playlist to start your library.</p>}
+        {!local.library?.collections.length && <p className="music-empty"><T>Add songs or a playlist to start your library.</T></p>}
       </section>
     </div>;
 
     return <div className="mw-content mw-local-library">
-      <button className="mw-text-button mw-library-back" onClick={()=>onNavigate('home')}><Icon name="chevron"/>Your music</button>
+      <button className="mw-text-button mw-library-back" onClick={()=>onNavigate('home')}><Icon name="chevron"/><T>Your music</T></button>
       <header className="mw-local-playlist-header">
-        {groupCover(collection)}<div><h1>{collection.name}</h1><p>{rows.length} songs · {rows.filter(item=>item.available).length} ready</p></div>
+        {groupCover(collection)}<div><h1>{collection.name}</h1><p>{rows.length} <T>songs ·</T> {rows.filter(item=>item.available).length} <T>ready</T></p></div>
       </header>
       {completeness(collection)}
       <div className="mw-local-toolbar">
         <button className="music-button primary" disabled={local.controlBusy || !rows.some(item=>item.available) || !local.available('playback')}
-          onClick={()=>local.play(null,rows)}><Icon name="play"/>Play playlist</button>
-        {rows.some(item=>item.provider!=='local'&&!item.available) && <button className="music-button" onClick={()=>openDownloads(collection.id)}>Download missing songs</button>}
+          onClick={()=>local.play(null,rows)}><Icon name="play"/><T>Play playlist</T></button>
+        {rows.some(item=>item.provider!=='local'&&!item.available) && <button className="music-button" onClick={()=>openDownloads(collection.id)}><T>Download missing songs</T></button>}
         <span className="mw-toolbar-spacer"/>{playlistMenu(collection)}
       </div>
-      <section aria-label="Playlist songs">
+      <section aria-label={window.VellumI18n.t("Playlist songs")}>
         {rows.slice(0,rowLimit).map((item,index) => <div className={'mw-local-song'+(local.current?.id===item.id?' current':'')} key={item.id}>
           <button className="mw-song-main" disabled={!item.available || local.controlBusy || !local.available('playback')}
             aria-label={'Play local '+item.title} onClick={() => local.play(item,rows)}>
@@ -321,11 +321,11 @@
           </button>
           <span className="mw-source-tag">{item.available?'File':'Audio needed'}</span>
           <span className="mw-song-time">{clock(item.duration_ms)}</span>
-          <button className="mw-icon-button" aria-label={'Remove '+item.title+' from playlist'} title="Remove from playlist"
+          <button className="mw-icon-button" aria-label={'Remove '+item.title+' from playlist'} title={window.VellumI18n.t("Remove from playlist")}
             disabled={local.busy || !local.available('remove')} onClick={() => local.remove({entry_id:item.id})}><Icon name="close"/></button>
         </div>)}
         {showMore(rows.length)}
-        {!rows.length && <p className="music-empty">No songs in this playlist yet.</p>}
+        {!rows.length && <p className="music-empty"><T>No songs in this playlist yet.</T></p>}
       </section>
     </div>;
   }

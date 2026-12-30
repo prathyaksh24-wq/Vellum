@@ -2,64 +2,90 @@ import { beforeEach, describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
-const source = readFileSync(resolve("../design/Velllum/uploads/components/i18n.js"), "utf8");
+const locales = readFileSync(resolve("../design/Velllum/uploads/i18n/locales.js"), "utf8");
+const runtime = readFileSync(resolve("../design/Velllum/uploads/i18n/runtime.js"), "utf8");
 
-function loadI18n(catalog) {
-  document.documentElement.innerHTML = "<head></head><body></body>";
-  document.body.innerHTML = '<button>Settings</button><div class="bubble">Settings</div><input placeholder="Search settings" />';
+function loadRuntime() {
   delete window.VellumI18n;
-  window.fetch = async () => ({ ok: true, json: async () => catalog });
-  Function(source)();
+  delete window.VellumLocales;
+  delete window.VellumGT;
+  window.VellumGT = {
+    initializeGT() {},
+    setLocale: async () => {},
+    isMsg: () => false,
+  };
+  window.GTProvider = function GTProvider({ children }) { return children; };
+  window.fetch = async (url) => {
+    const code = String(url).match(/translations\/([a-z]+)\.json/)?.[1];
+    const catalog = JSON.parse(readFileSync(resolve(`../design/Velllum/uploads/i18n/translations/${code}.json`), "utf8"));
+    return { ok: true, json: async () => catalog };
+  };
+  Function(locales)();
+  Function(runtime)();
   return window.VellumI18n;
 }
 
-describe("Vellum UI language", () => {
+describe("Vellum UI language catalogs", () => {
   beforeEach(() => {
     delete window.VellumI18n;
+    delete window.VellumLocales;
     delete window.VellumGeneral;
   });
 
-  test("Spanish translates interface text and leaves chat bubbles alone", async () => {
-    const i18n = loadI18n({ Settings: "Ajustes", "Search settings": "Buscar ajustes" });
+  test("hash catalogs follow T3 Code and keep Settings in Spanish", () => {
+    const english = JSON.parse(readFileSync(resolve("../design/Velllum/uploads/i18n/translations/en.json"), "utf8"));
+    const spanish = JSON.parse(readFileSync(resolve("../design/Velllum/uploads/i18n/translations/es.json"), "utf8"));
+    const settings = Object.keys(english).filter((hash) => english[hash] === "Settings");
+    expect(settings.length).toBeGreaterThan(0);
+    for (const hash of settings) expect(spanish[hash]).toBe("Ajustes");
+    expect(Object.keys(english).every((hash) => /^[0-9a-f]{16}$/.test(hash))).toBe(true);
+  });
+
+  test("Spanish lookup translates interface strings and leaves unknown text alone", async () => {
+    const i18n = loadRuntime();
     await i18n.setLanguage("es");
-    expect(document.querySelector("button").textContent).toBe("Ajustes");
-    expect(document.querySelector(".bubble").textContent).toBe("Settings");
-    expect(document.querySelector("input").getAttribute("placeholder")).toBe("Buscar ajustes");
+    expect(i18n.t("Settings")).toBe("Ajustes");
+    expect(i18n.t("Language")).toBe("Idioma");
+    expect(i18n.t("Only when a thread needs you")).toBe("Solo cuando un hilo te necesita");
+    expect(i18n.t("Device settings updated.")).toBe("Ajustes del dispositivo actualizados.");
+    expect(i18n.t("Chat width")).toBe("Ancho del chat");
+    expect(i18n.t("Light")).toBe("Claro");
+    expect(i18n.t("Dark")).toBe("Oscuro");
+    expect(i18n.t("user typed Settings")).toBe("user typed Settings");
     expect(document.documentElement.lang).toBe("es");
   });
 
-  test("switching back to English restores the original wording", async () => {
-    const i18n = loadI18n({ Settings: "Ajustes", "Search settings": "Buscar ajustes" });
+  test("every General language choice translates the interface", async () => {
+    const expected = {
+      es: ["Ajustes", "Idioma"],
+      fr: ["Réglages", "Langue"],
+      de: ["Einstellungen", "Sprache"],
+      hi: ["सेटिंग्स", "भाषा"],
+      ja: ["設定", "言語"],
+    };
+    for (const [lang, [settings, language]] of Object.entries(expected)) {
+      const i18n = loadRuntime();
+      await i18n.setLanguage(lang);
+      expect(i18n.t("Settings")).toBe(settings);
+      expect(i18n.t("Language")).toBe(language);
+      expect(document.documentElement.lang).toBe(lang);
+    }
+  });
+
+  test("switching back to English restores the source wording", async () => {
+    const i18n = loadRuntime();
     await i18n.setLanguage("es");
     await i18n.setLanguage("en");
-    expect(document.querySelector("button").textContent).toBe("Settings");
-    expect(document.querySelector("input").getAttribute("placeholder")).toBe("Search settings");
+    expect(i18n.t("Settings")).toBe("Settings");
+    expect(document.documentElement.lang).toBe("en");
   });
 
-  test("Spanish catalog covers General wording and navigation counts", async () => {
-    const catalog = JSON.parse(readFileSync(resolve("../design/Velllum/uploads/components/i18n/es.json"), "utf8"));
-    expect(catalog.Language).toBe("Idioma");
-    expect(catalog["Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you."]).toMatch(/Trabajo/);
-    expect(catalog["Device settings updated."]).toBe("Ajustes del dispositivo actualizados.");
-    const i18n = loadI18n(catalog);
-    document.body.innerHTML = "<span>5 of 6 on</span>";
-    await i18n.setLanguage("es");
-    expect(document.querySelector("span").textContent).toBe("5 de 6 activas");
-  });
-
-  test("language catalogs keep the Vellum name and telemetry wording", async () => {
-    for (const lang of ["es", "fr", "de", "hi"]) {
-      const catalog = JSON.parse(readFileSync(resolve(`../design/Velllum/uploads/components/i18n/${lang}.json`), "utf8"));
-      const lost = Object.entries(catalog).filter(([key, value]) => key.includes("Vellum") && !String(value).includes("Vellum"));
+  test("language catalogs keep the Vellum name", () => {
+    const english = JSON.parse(readFileSync(resolve("../design/Velllum/uploads/i18n/translations/en.json"), "utf8"));
+    for (const lang of ["es", "fr", "de", "hi", "ja"]) {
+      const catalog = JSON.parse(readFileSync(resolve(`../design/Velllum/uploads/i18n/translations/${lang}.json`), "utf8"));
+      const lost = Object.entries(english).filter(([hash, source]) => String(source).includes("Vellum") && !String(catalog[hash] || "").includes("Vellum"));
       expect(lost).toEqual([]);
-      expect(catalog.Telemetry).toBeTruthy();
-      expect(catalog["No telemetry events are recorded while telemetry is Off."]).toBeTruthy();
-      expect(catalog["Telemetry status is unavailable."]).toBeTruthy();
     }
-    const catalog = JSON.parse(readFileSync(resolve("../design/Velllum/uploads/components/i18n/es.json"), "utf8"));
-    const i18n = loadI18n(catalog);
-    document.body.innerHTML = "<p>2 telemetry events kept on this device. Nothing is sent off this device.</p>";
-    await i18n.setLanguage("es");
-    expect(document.querySelector("p").textContent).toContain("eventos de telemetría");
   });
 });

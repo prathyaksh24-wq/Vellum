@@ -81,7 +81,7 @@ describe("Vellum Petdex companion", () => {
   });
 
   test("gallery supports search, filters, install, and size choices", () => {
-    expect(html).toContain("placeholder=\"Search the gallery…\"");
+    expect(html).toContain('placeholder={window.VellumI18n.t("Search the gallery…")}');
     expect(html).toContain("onToggleInstall(p.slug)");
     expect(html).toContain("onSetActive(p.slug)");
     expect(html).toContain("px-size");

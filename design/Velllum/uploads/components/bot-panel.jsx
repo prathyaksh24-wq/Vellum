@@ -113,27 +113,27 @@
     const recent = (local.history || []).slice(0, 4);
     return <div className="bp-stack">
       {user && setup.length > 0 && <div className="bp-card bp-setup">
-        <div className="bp-title">Setup ideas</div>
-        <p className="bp-hint">Optional ways to customize this bot. You can start chatting now.</p>
+        <div className="bp-title"><T>Setup ideas</T></div>
+        <p className="bp-hint"><T>Optional ways to customize this bot. You can start chatting now.</T></p>
         <ul>{setup.map(step => <li key={step.id}><button type="button" onClick={() => onOpen(step.section)}><Ic n="circle" s={14} className="dim"/><span>{step.label}</span><Ic n="right" s={14} className="dim"/></button></li>)}</ul>
       </div>}
       <Card>
         <div className="bp-title">{bot.name}</div>
         {bot.job && <div className="bp-hint">{bot.job}</div>}
-        {soul.trim() && <div className="bp-inset bp-lead"><p>{soul.trim().split(/\n+/)[0].slice(0, 240)}</p><button type="button" className="bp-link" onClick={() => onOpen('soul')}>Read all</button></div>}
+        {soul.trim() && <div className="bp-inset bp-lead"><p>{soul.trim().split(/\n+/)[0].slice(0, 240)}</p><button type="button" className="bp-link" onClick={() => onOpen('soul')}><T>Read all</T></button></div>}
       </Card>
-      <Card><div className="bp-title">Does</div>{(local.routines || []).length ? <ul className="bp-lines">{local.routines.map(r => <li key={r.id}>{r.what} · {r.when}</li>)}</ul> : <p className="bp-hint mt2">Nothing scheduled or learned yet.</p>}</Card>
-      <Card><div className="bp-title">Can reach</div><ul className="bp-lines">{reaches.map(line => <li key={line}>{line}</li>)}</ul></Card>
-      <Card><div className="bp-title">Won’t</div>{wont.length ? <ul className="bp-lines">{wont.map(line => <li key={line}>{line}</li>)}</ul> : <p className="bp-hint mt2">Nothing held back beyond your Full access setting.</p>}</Card>
+      <Card><div className="bp-title"><T>Does</T></div>{(local.routines || []).length ? <ul className="bp-lines">{local.routines.map(r => <li key={r.id}>{r.what} · {r.when}</li>)}</ul> : <p className="bp-hint mt2"><T>Nothing scheduled or learned yet.</T></p>}</Card>
+      <Card><div className="bp-title"><T>Can reach</T></div><ul className="bp-lines">{reaches.map(line => <li key={line}>{line}</li>)}</ul></Card>
+      <Card><div className="bp-title"><T>Won’t</T></div>{wont.length ? <ul className="bp-lines">{wont.map(line => <li key={line}>{line}</li>)}</ul> : <p className="bp-hint mt2"><T>Nothing held back beyond your Full access setting.</T></p>}</Card>
       <Card>
         <button type="button" className="bp-disclose" aria-expanded={promptOpen} onClick={() => setPromptOpen(!promptOpen)}>
           <span className="bp-title">{'Prompt preview · ' + total.toLocaleString() + ' bytes ≈ ' + Math.ceil(total / 4).toLocaleString() + ' tokens'}</span><Ic n="down" className={cx('dim', 'bp-chev', promptOpen && 'up')}/></button>
-        {promptOpen && <div className="bp-stack-sm mt3">{sections.map(s => <details key={s.id} className="bp-details"><summary><span>{s.label}</span><span className="dim">{s.bytes.toLocaleString()} bytes</span></summary><pre>{s.text}</pre></details>)}
-          <div className="bp-tiny">The parts of the system prompt this bot's profile adds. Vellum's own instructions and tools come on top.</div></div>}
+        {promptOpen && <div className="bp-stack-sm mt3">{sections.map(s => <details key={s.id} className="bp-details"><summary><span>{s.label}</span><span className="dim">{s.bytes.toLocaleString()} <T>bytes</T></span></summary><pre>{s.text}</pre></details>)}
+          <div className="bp-tiny"><T>The parts of the system prompt this bot's profile adds. Vellum's own instructions and tools come on top.</T></div></div>}
       </Card>
       <Card>
-        <div className="bp-row-base"><div className="bp-title">Recent changes</div><button type="button" className="bp-quiet-link" onClick={() => onOpen('history')}>View all <Ic n="right" s={14}/></button></div>
-        {recent.length === 0 ? <p className="bp-hint mt2">Nothing changed recently.</p> : <ul className="bp-recent">{recent.map(r => <li key={r.id}><span className="bp-trunc">{r.summary}</span><span className="dim">· {ago(r.at)}</span></li>)}</ul>}
+        <div className="bp-row-base"><div className="bp-title"><T>Recent changes</T></div><button type="button" className="bp-quiet-link" onClick={() => onOpen('history')}><T>View all</T> <Ic n="right" s={14}/></button></div>
+        {recent.length === 0 ? <p className="bp-hint mt2"><T>Nothing changed recently.</T></p> : <ul className="bp-recent">{recent.map(r => <li key={r.id}><span className="bp-trunc">{r.summary}</span><span className="dim">· {ago(r.at)}</span></li>)}</ul>}
       </Card>
       {(threads || []).length > 0 && <div className="bp-tiny">{threads.length === 1 ? '1 thread' : threads.length + ' threads'}</div>}
     </div>;
@@ -168,31 +168,31 @@
     };
     const pickFace = patch => save({face:{shape:face.shape || 0, color:face.color || COLORS[0], ...patch}}, 'Changed the avatar');
     return <div className="bp-avatar">
-      <div className="bp-avatar-h"><span className="bp-chip">Avatar</span><button type="button" className="bp-quiet" onClick={() => { setLook({eyes:null, finish:null, expression:null, crop:null, image:null}); record('Reset the mascot'); }}>Reset mascot</button></div>
+      <div className="bp-avatar-h"><span className="bp-chip"><T>Avatar</T></span><button type="button" className="bp-quiet" onClick={() => { setLook({eyes:null, finish:null, expression:null, crop:null, image:null}); record('Reset the mascot'); }}><T>Reset mascot</T></button></div>
       <div className="bp-avatar-b">
         <div className="bp-preview"><Face bot={bot.id} face={face} size={112} look={look} label={bot.name}/></div>
         <div className="bp-flex gap2 mt2">
           <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/gif,image/webp" className="bp-sr" onChange={e => { upload(e.target.files?.[0]); e.target.value = ''; }}/>
-          <Btn className="bp-grow" onClick={() => fileRef.current?.click()}><Ic n="image" s={14}/>Upload image</Btn>
-          {look.image && <button type="button" className="bp-icon-btn danger" aria-label="Remove custom avatar image" title="Remove custom image" onClick={() => { setLook({image:null, crop:'mascot'}); record('Removed the avatar picture'); }}><Ic n="trash" s={14}/></button>}
+          <Btn className="bp-grow" onClick={() => fileRef.current?.click()}><Ic n="image" s={14}/><T>Upload image</T></Btn>
+          {look.image && <button type="button" className="bp-icon-btn danger" aria-label={window.VellumI18n.t("Remove custom avatar image")} title={window.VellumI18n.t("Remove custom image")} onClick={() => { setLook({image:null, crop:'mascot'}); record('Removed the avatar picture'); }}><Ic n="trash" s={14}/></button>}
         </div>
-        <div className="bp-tiny mt15">PNG, JPEG, GIF, or WebP · up to 10 MB</div>
-        <Caps>Shape</Caps>
+        <div className="bp-tiny mt15"><T>PNG, JPEG, GIF, or WebP · up to 10 MB</T></div>
+        <Caps><T>Shape</T></Caps>
         <div className="bp-grid4">{[['mascot', 'Mascot'], ['circle', 'Circle'], ['rounded', 'Rounded'], ['square', 'Square']].map(([v, l]) =>
           <button key={v} type="button" aria-pressed={crop === v} disabled={v !== 'mascot' && !look.image} className={crop === v ? 'on' : ''} onClick={() => setLook({crop:v})}>{l}</button>)}</div>
         {crop === 'mascot' && <>
-          <div className="bp-sub-h mt3"><span>Facial features</span>{!look.eyes && <span className="ter">Body default</span>}</div>
-          <Segmented label="Facial features" value={look.eyes || null} onChange={v => setLook({eyes:v})} options={[{value:'white', label:'White'}, {value:'black', label:'Black'}]}/>
-          <div className="bp-sub-h mt3"><span>Finish</span></div>
-          <Segmented label="Finish" value={look.finish || 'off'} onChange={v => setLook({finish:v === 'off' ? null : v})} options={[['off', 'Flat'], ['matte', 'Matte'], ['metallic', 'Metallic'], ['fluffy', 'Fluffy']].map(([value, label]) => ({value, label}))}/>
-          <Caps>Expression</Caps>
+          <div className="bp-sub-h mt3"><span><T>Facial features</T></span>{!look.eyes && <span className="ter"><T>Body default</T></span>}</div>
+          <Segmented label={window.VellumI18n.t("Facial features")} value={look.eyes || null} onChange={v => setLook({eyes:v})} options={[{value:'white', label:'White'}, {value:'black', label:'Black'}]}/>
+          <div className="bp-sub-h mt3"><span><T>Finish</T></span></div>
+          <Segmented label={window.VellumI18n.t("Finish")} value={look.finish || 'off'} onChange={v => setLook({finish:v === 'off' ? null : v})} options={[['off', 'Flat'], ['matte', 'Matte'], ['metallic', 'Metallic'], ['fluffy', 'Fluffy']].map(([value, label]) => ({value, label}))}/>
+          <Caps><T>Expression</T></Caps>
           <div className="bp-grid5">{EXPRESSIONS.map(([v, l]) => <button key={v} type="button" title={l} aria-label={'Use ' + l + ' expression'} aria-pressed={(look.expression || 'idle') === v} className={cx('bp-expr', (look.expression || 'idle') === v && 'on')} onClick={() => setLook({expression:v === 'idle' ? null : v})}><Face bot={bot.id} face={face} size={42} state={v} look={{...look, expression:v}}/></button>)}</div>
         </>}
-        <Caps>Color</Caps>
+        <Caps><T>Color</T></Caps>
         <div className="bp-colors">{COLORS.map(c => <button key={c} type="button" aria-pressed={face.color === c} aria-label={'Use ' + c + ' mascot color'} className={face.color === c ? 'on' : ''} style={{background:c}} onClick={() => pickFace({color:c})}/>)}
-          <label className={cx('bp-custom-color', !COLORS.includes(face.color) && 'on')} title="Any colour" style={{'--c':face.color}}><input type="color" value={/^#[0-9a-f]{6}$/i.test(face.color || '') ? face.color : '#888888'} onChange={e => pickFace({color:e.target.value})}/></label></div>
+          <label className={cx('bp-custom-color', !COLORS.includes(face.color) && 'on')} title={window.VellumI18n.t("Any colour")} style={{'--c':face.color}}><input type="color" value={/^#[0-9a-f]{6}$/i.test(face.color || '') ? face.color : '#888888'} onChange={e => pickFace({color:e.target.value})}/></label></div>
         {crop === 'mascot' && <>
-          <Caps>Body</Caps>
+          <Caps><T>Body</T></Caps>
           <div className="bp-grid5 bodies">{F.userShapes.map((_, i) => <button key={i} type="button" aria-pressed={(face.shape || 0) === i} aria-label={'Use body ' + (i + 1)} className={(face.shape || 0) === i ? 'on' : ''} onClick={() => pickFace({shape:i})}><Face bot={bot.id} face={{...face, shape:i}} size={34} look={look}/></button>)}</div>
         </>}
         {error && <div role="alert" className="bp-error mt3">{error}</div>}
@@ -206,15 +206,15 @@
     return <div className="bp-stack">
       {user && <AvatarCard bot={bot} save={save} record={record}/>}
       <div>
-        <label htmlFor={'bp-name-' + bot.id} className="bp-label">Name</label>
+        <label htmlFor={'bp-name-' + bot.id} className="bp-label"><T>Name</T></label>
         <input id={'bp-name-' + bot.id} className="bp-input" maxLength={40} value={name} onChange={e => setName(e.target.value)}
           onBlur={() => { const v = name.trim(); if (v && v !== bot.name) save({name:v}, 'Renamed to ' + v); else setName(bot.name); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }}/>
       </div>
       <div>
-        <div className="bp-row-base"><label htmlFor={'bp-job-' + bot.id} className="bp-label">Blurb</label><button type="button" className="bp-accent-btn" onClick={() => setFull(true)}><Ic n="book" s={12}/>View full</button></div>
-        <textarea id={'bp-job-' + bot.id} className="bp-input bp-area-sm" maxLength={4000} placeholder="One line on what this bot is for" value={job} onChange={e => setJob(e.target.value)}
+        <div className="bp-row-base"><label htmlFor={'bp-job-' + bot.id} className="bp-label"><T>Blurb</T></label><button type="button" className="bp-accent-btn" onClick={() => setFull(true)}><Ic n="book" s={12}/><T>View full</T></button></div>
+        <textarea id={'bp-job-' + bot.id} className="bp-input bp-area-sm" maxLength={4000} placeholder={window.VellumI18n.t("One line on what this bot is for")} value={job} onChange={e => setJob(e.target.value)}
           onBlur={() => { if (job.trim() !== (bot.job || '')) save({job:job.trim()}, 'Changed the blurb'); }}/>
-        <div className="bp-foot-note"><span>Shown in rosters, on the phone, and to other bots. Standing instructions belong in Soul, which has room for a full document.</span>{blurbLen > 3000 && <span className="tab">{blurbLen.toLocaleString()} / 4,000</span>}</div>
+        <div className="bp-foot-note"><span><T>Shown in rosters, on the phone, and to other bots. Standing instructions belong in Soul, which has room for a full document.</T></span>{blurbLen > 3000 && <span className="tab">{blurbLen.toLocaleString()} / 4,000</span>}</div>
       </div>
       {full && <BigText title={bot.name + ' · Blurb'} text={job} readOnly onClose={() => setFull(false)}/>}
     </div>;
@@ -226,7 +226,7 @@
       <div className="bp-large" role="dialog" aria-modal="true" aria-label={title}>
         <h2>{title}</h2>
         <textarea ref={ref} className="bp-input bp-mono" value={text} readOnly={readOnly} onChange={e => onChange && onChange(e.target.value)}/>
-        <footer><span className="dim">{count}</span><Btn onClick={onClose}>Done</Btn></footer>
+        <footer><span className="dim">{count}</span><Btn onClick={onClose}><T>Done</T></Btn></footer>
       </div></div>, document.body);
   }
 
@@ -246,19 +246,19 @@
     const count = <span className={cx('tab', over && 'bp-over')}>{bytes.toLocaleString() + ' / ' + SOUL_LIMIT.toLocaleString() + ' bytes' + (over ? ' — not saved' : '')}</span>;
     const style = local.replyStyle || 'default';
     return <div className="bp-stack">
-      <p className="bp-hint">Who this bot is and the rules it never breaks. Always in its context.</p>
+      <p className="bp-hint"><T>Who this bot is and the rules it never breaks. Always in its context.</T></p>
       <div>
-        <div className="bp-row-base"><label htmlFor={'bp-soul-' + bot.id} className="bp-label">Standing instructions (SOUL.md)</label><button type="button" className="bp-accent-btn" onClick={() => setLarge(true)}>Open large</button></div>
+        <div className="bp-row-base"><label htmlFor={'bp-soul-' + bot.id} className="bp-label"><T>Standing instructions (SOUL.md)</T></label><button type="button" className="bp-accent-btn" onClick={() => setLarge(true)}><T>Open large</T></button></div>
         <textarea id={'bp-soul-' + bot.id} dir="auto" className={cx('bp-input', 'bp-mono', 'bp-area-lg', over && 'bp-invalid')} aria-invalid={over || undefined}
-          placeholder="Who this bot is and the rules it never breaks. Keep it short; put step-by-step procedure into a skill." value={draft} onChange={e => change(e.target.value)}/>
-        <div className="bp-foot-note"><span>In this bot’s context on every turn.</span>{count}</div>
+          placeholder={window.VellumI18n.t("Who this bot is and the rules it never breaks. Keep it short; put step-by-step procedure into a skill.")} value={draft} onChange={e => change(e.target.value)}/>
+        <div className="bp-foot-note"><span><T>In this bot’s context on every turn.</T></span>{count}</div>
       </div>
       <Card>
-        <div className="bp-title">Reply style</div><div className="bp-hint">How this bot writes back to you.</div>
-        <div role="radiogroup" aria-label="Reply style" className="bp-radios">{[['default', 'Default', 'Full answers, formatted however the bot sees fit'], ['conversational', 'Conversational', 'Short, plain replies sent as a few small messages, often with a quick follow-up question. Simple messages are answered by the same AI\'s fastest model']].map(([v, l, h]) =>
+        <div className="bp-title"><T>Reply style</T></div><div className="bp-hint"><T>How this bot writes back to you.</T></div>
+        <div role="radiogroup" aria-label={window.VellumI18n.t("Reply style")} className="bp-radios">{[['default', 'Default', 'Full answers, formatted however the bot sees fit'], ['conversational', 'Conversational', 'Short, plain replies sent as a few small messages, often with a quick follow-up question. Simple messages are answered by the same AI\'s fastest model']].map(([v, l, h]) =>
           <label key={v}><input type="radio" name={'bp-style-' + bot.id} checked={style === v} onChange={() => { patchLocal({replyStyle:v}); record('Reply style set to ' + l); }}/><span>{l}<small>{h}</small></span></label>)}</div>
       </Card>
-      {large && <BigText title="Standing instructions (SOUL.md)" text={draft} onChange={change} count={count} onClose={() => setLarge(false)}/>}
+      {large && <BigText title={window.VellumI18n.t("Standing instructions (SOUL.md)")} text={draft} onChange={change} count={count} onClose={() => setLarge(false)}/>}
     </div>;
   }
 
@@ -277,14 +277,14 @@
     };
     return <div className="bp-stack">
       <Card>
-        <div className="bp-flex gap2"><Ic n="book" className="dim"/><div className="bp-title">Learned skills</div></div>
-        <div className="bp-tiny lh mt1">Save a bot's verification run as a skill from the Verify card, or import one below. Each new or changed skill shows in the chat with Undo.</div>
+        <div className="bp-flex gap2"><Ic n="book" className="dim"/><div className="bp-title"><T>Learned skills</T></div></div>
+        <div className="bp-tiny lh mt1"><T>Save a bot's verification run as a skill from the Verify card, or import one below. Each new or changed skill shows in the chat with Undo.</T></div>
         <form className="bp-flex gap2 mt3" onSubmit={importSkill}>
-          <input className="bp-input" placeholder="owner/repo, https://github.com/…/SKILL.md, or https://skills.sh/…" aria-label="Import a skill" value={source} onChange={e => setSource(e.target.value)}/>
-          <Btn type="submit" disabled={!source.trim()} className="bp-none">Import</Btn>
+          <input className="bp-input" placeholder={window.VellumI18n.t("owner/repo, https://github.com/…/SKILL.md, or https://skills.sh/…")} aria-label={window.VellumI18n.t("Import a skill")} value={source} onChange={e => setSource(e.target.value)}/>
+          <Btn type="submit" disabled={!source.trim()} className="bp-none"><T>Import</T></Btn>
         </form>
         {note && <div role="status" className="bp-tiny mt1">{note}</div>}
-        {skills.length === 0 ? <div className="bp-inset-note mt3">No installed skills yet.</div> :
+        {skills.length === 0 ? <div className="bp-inset-note mt3"><T>No installed skills yet.</T></div> :
           <div className="bp-rows mt3">{skills.map(skill => <div key={skill.name} className="bp-skill">
             <div className="bp-flex gap2">
               <button type="button" className="bp-skill-main" onClick={() => setViewing(viewing === skill.name ? null : skill.name)}>
@@ -293,24 +293,24 @@
                 <div className="bp-micro">{skill.enabled ? 'Used when relevant' : 'Off for this bot'}</div>
               </button>
               <Switch checked={skill.enabled} label={(skill.enabled ? 'Turn off ' : 'Turn on ') + skill.name} onClick={() => setSkills(skills.map(s => s.name === skill.name ? {...s, enabled:!s.enabled} : s), (skill.enabled ? 'Turned off ' : 'Turned on ') + skill.name)}/>
-              <button type="button" className="bp-icon-btn danger" aria-label={'Remove ' + skill.name} title="Remove skill" onClick={() => { if (window.confirm('Remove “' + skill.name + '” from this bot?')) setSkills(skills.filter(s => s.name !== skill.name), 'Removed the ' + skill.name + ' skill'); }}><Ic n="trash" s={15}/></button>
+              <button type="button" className="bp-icon-btn danger" aria-label={'Remove ' + skill.name} title={window.VellumI18n.t("Remove skill")} onClick={() => { if (window.confirm('Remove “' + skill.name + '” from this bot?')) setSkills(skills.filter(s => s.name !== skill.name), 'Removed the ' + skill.name + ' skill'); }}><Ic n="trash" s={15}/></button>
             </div>
-            <div className="bp-micro bp-trunc">Source: {skill.source || 'written here'}</div>
+            <div className="bp-micro bp-trunc"><T>Source:</T> {skill.source || 'written here'}</div>
             {viewing === skill.name && <pre className="bp-pre mt2">{skill.instructions || skill.description}</pre>}
           </div>)}</div>}
       </Card>
       <Card>
-        <div className="bp-flex gap2"><Ic n="slash" className="dim"/><div className="bp-title">Write a command</div></div>
-        <div className="bp-tiny lh mt1">Give the bot a short command for something you ask often. Type /name in a chat to run it. Anything after the name fills in {'{input}'}.</div>
+        <div className="bp-flex gap2"><Ic n="slash" className="dim"/><div className="bp-title"><T>Write a command</T></div></div>
+        <div className="bp-tiny lh mt1"><T>Give the bot a short command for something you ask often. Type /name in a chat to run it. Anything after the name fills in</T> {window.VellumI18n.t("{input}")}.</div>
         <form className="bp-stack-sm mt3" onSubmit={e => { e.preventDefault(); setTouched(true); if (problem) return;
           setSkills([...skills, {name, description:desc.trim(), instructions:instr.trim(), source:'written here', origin:'private', enabled:true}], 'Wrote the /' + name + ' command');
           setName(''); setDesc(''); setInstr(''); setTouched(false); }}>
           <div className="bp-flex gap2">
-            <div className="bp-slash"><span>/</span><input className="bp-input bp-mono" placeholder="name" aria-label="Command name" maxLength={64} value={name} onChange={e => setName(e.target.value.toLowerCase().replace(/\s+/g, '-'))}/></div>
-            <input className="bp-input" placeholder="What it does, in one line" aria-label="What it does" maxLength={1024} value={desc} onChange={e => setDesc(e.target.value)}/>
+            <div className="bp-slash"><span>/</span><input className="bp-input bp-mono" placeholder={window.VellumI18n.t("name")} aria-label={window.VellumI18n.t("Command name")} maxLength={64} value={name} onChange={e => setName(e.target.value.toLowerCase().replace(/\s+/g, '-'))}/></div>
+            <input className="bp-input" placeholder={window.VellumI18n.t("What it does, in one line")} aria-label={window.VellumI18n.t("What it does")} maxLength={1024} value={desc} onChange={e => setDesc(e.target.value)}/>
           </div>
-          <textarea className="bp-input bp-area-md" placeholder="What the bot should do. Use {input} for the text typed after the command." aria-label="Instructions" value={instr} onChange={e => setInstr(e.target.value)}/>
-          <div className="bp-row-c"><div className="bp-tiny">{touched && problem ? problem : ''}</div><Btn type="submit" disabled={touched && !!problem}>Save command</Btn></div>
+          <textarea className="bp-input bp-area-md" placeholder={window.VellumI18n.t("What the bot should do. Use {input} for the text typed after the command.")} aria-label={window.VellumI18n.t("Instructions")} value={instr} onChange={e => setInstr(e.target.value)}/>
+          <div className="bp-row-c"><div className="bp-tiny">{touched && problem ? problem : ''}</div><Btn type="submit" disabled={touched && !!problem}><T>Save command</T></Btn></div>
         </form>
       </Card>
     </div>;
@@ -363,51 +363,51 @@
     const topics = Object.fromEntries(topicList.map(t => [t.name, t]));
     return <div className="bp-stack">
       <Card>
-        <div className="bp-title">Memory</div>
-        <label className="bp-check mt3"><input type="checkbox" checked={enabled} onChange={e => { patchLocal({memoryEnabled:e.target.checked}); record(e.target.checked ? 'Turned memory on' : 'Turned memory off'); }}/>Let this bot use memory</label>
-        <p className="bp-hint mt1">Off stops memory prompts, recall, native memory tools, upkeep, and automatic turn logs. Existing files remain available for review.</p>
-        <p className="bp-hint mt1 lh">Notes this bot keeps between tasks. They are plain markdown files in a folder on this computer. Open them in any editor, or in Obsidian.</p>
+        <div className="bp-title"><T>Memory</T></div>
+        <label className="bp-check mt3"><input type="checkbox" checked={enabled} onChange={e => { patchLocal({memoryEnabled:e.target.checked}); record(e.target.checked ? 'Turned memory on' : 'Turned memory off'); }}/><T>Let this bot use memory</T></label>
+        <p className="bp-hint mt1"><T>Off stops memory prompts, recall, native memory tools, upkeep, and automatic turn logs. Existing files remain available for review.</T></p>
+        <p className="bp-hint mt1 lh"><T>Notes this bot keeps between tasks. They are plain markdown files in a folder on this computer. Open them in any editor, or in Obsidian.</T></p>
         <div className="bp-flex wrap gap2 mt3">
           <span className="bp-path" title={mem?.folder || ''}>{mem?.folder || '…'}</span>
-          <Btn onClick={() => openFolder('obsidian')}>Open in Obsidian</Btn>
-          <Btn onClick={() => openFolder('folder')}><Ic n="folder" s={14}/>Show in file manager</Btn>
+          <Btn onClick={() => openFolder('obsidian')}><T>Open in Obsidian</T></Btn>
+          <Btn onClick={() => openFolder('folder')}><Ic n="folder" s={14}/><T>Show in file manager</T></Btn>
         </div>
       </Card>
       <div className={cx('bp-card', level === 'over' && 'bp-card-danger')}>
-        <div className="bp-row-c"><span className="bp-strong">How much of MEMORY.md loads</span><span className={cx('bp-tiny', level === 'over' && 'bp-danger')}>{lines + ' / ' + MAX_LINES + ' lines · ' + fmtBytes(size) + ' / ' + fmtBytes(MAX_BYTES)}</span></div>
+        <div className="bp-row-c"><span className="bp-strong"><T>How much of MEMORY.md loads</T></span><span className={cx('bp-tiny', level === 'over' && 'bp-danger')}>{lines + ' / ' + MAX_LINES + ' lines · ' + fmtBytes(size) + ' / ' + fmtBytes(MAX_BYTES)}</span></div>
         {[['Lines', lines / MAX_LINES], ['Size', size / MAX_BYTES]].map(([label, s]) => <div key={label} className="bp-gauge"><span>{label}</span><div role="meter" aria-label={label + ' used'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, Math.round(s * 100))}><i className={level} style={{width:Math.max(level === 'ok' && s > 0 ? 2 : 0, Math.min(100, Math.round(s * 100))) + '%'}}/></div></div>)}
         <p className={cx('bp-hint', 'mt2', 'lh', level === 'over' && 'bp-danger')}>{level === 'over' ? 'MEMORY.md is over the limit; lines past ' + MAX_LINES + ' don’t load. Move detail into topic files.' : lines + ' of ' + MAX_LINES + ' lines · ' + fmtBytes(size) + ' of ' + fmtBytes(MAX_BYTES) + '. Only the first ' + MAX_LINES + ' lines load each turn.'}</p>
       </div>
       {enabled && <Card>
-        <div className="bp-card-head top"><div className="bp-min"><div className="bp-title">Memory upkeep</div><p className="bp-hint mt1 lh">Keeps these notes in shape without the bot having to remember: notices facts you mention in chats and files them (core facts here, detail in topic files it creates) and tidies up every night: expired notes are archived, duplicates merged, contradicted notes crossed out. Facts about you are added to About me (Settings → You and your bots), where every bot reads them and you can remove any. Every change shows below and can be undone.</p></div>
-          <Switch checked={upkeep} label="Memory upkeep" onClick={() => { patchLocal({memoryUpkeep:!upkeep}); record(upkeep ? 'Turned memory upkeep off' : 'Turned memory upkeep on'); }}/></div>
-        {upkeep && <div className="bp-split"><div className="bp-row-c"><div className="bp-min"><div className="bp-strong-sm">Memory upkeep model</div><div className="bp-tiny">The quick background model that notices and tidies.</div></div>
-          <Select size="sm" aria-label="Memory upkeep model" value={local.upkeepModel || ''} onChange={e => patchLocal({upkeepModel:e.target.value})}><option value="">Automatic</option>{(window.__vellumBotModels || []).map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</Select></div></div>}
-        {upkeep && <div className="bp-split"><div className="bp-card-head top"><div className="bp-min"><div className="bp-strong-sm">Learn from group chats</div><p className="bp-hint mt05 lh">For every bot: also notice facts from the group chats a bot is in. Your own words count as yours; other bots' only when they're checked results or decisions you agreed to. A group chat fewer people can see than the bot never feeds its memory. Off by default.</p></div>
-          <Switch checked={!!local.learnRooms} label="Learn from group chats" onClick={() => patchLocal({learnRooms:!local.learnRooms})}/></div></div>}
-        {upkeep && <div className="bp-split"><div className="bp-card-head top"><div className="bp-min"><div className="bp-strong-sm">Learn facts into About me</div><p className="bp-hint mt05 lh">Add lasting facts this bot notices about you to About me, where every bot reads them. Off, this bot still keeps its own notes and tidies them.</p></div>
-          <Switch checked={local.aboutMe !== false} label="Learn facts into About me" onClick={() => patchLocal({aboutMe:local.aboutMe === false})}/></div></div>}
-        {upkeep && <div className="bp-flex wrap gap3 mt3"><Btn onClick={() => later('Tidying up')}>Tidy up now</Btn></div>}
+        <div className="bp-card-head top"><div className="bp-min"><div className="bp-title"><T>Memory upkeep</T></div><p className="bp-hint mt1 lh"><T>Keeps these notes in shape without the bot having to remember: notices facts you mention in chats and files them (core facts here, detail in topic files it creates) and tidies up every night: expired notes are archived, duplicates merged, contradicted notes crossed out. Facts about you are added to About me (Settings → You and your bots), where every bot reads them and you can remove any. Every change shows below and can be undone.</T></p></div>
+          <Switch checked={upkeep} label={window.VellumI18n.t("Memory upkeep")} onClick={() => { patchLocal({memoryUpkeep:!upkeep}); record(upkeep ? 'Turned memory upkeep off' : 'Turned memory upkeep on'); }}/></div>
+        {upkeep && <div className="bp-split"><div className="bp-row-c"><div className="bp-min"><div className="bp-strong-sm"><T>Memory upkeep model</T></div><div className="bp-tiny"><T>The quick background model that notices and tidies.</T></div></div>
+          <Select size="sm" aria-label={window.VellumI18n.t("Memory upkeep model")} value={local.upkeepModel || ''} onChange={e => patchLocal({upkeepModel:e.target.value})}><option value=""><T>Automatic</T></option>{(window.__vellumBotModels || []).map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</Select></div></div>}
+        {upkeep && <div className="bp-split"><div className="bp-card-head top"><div className="bp-min"><div className="bp-strong-sm"><T>Learn from group chats</T></div><p className="bp-hint mt05 lh"><T>For every bot: also notice facts from the group chats a bot is in. Your own words count as yours; other bots' only when they're checked results or decisions you agreed to. A group chat fewer people can see than the bot never feeds its memory. Off by default.</T></p></div>
+          <Switch checked={!!local.learnRooms} label={window.VellumI18n.t("Learn from group chats")} onClick={() => patchLocal({learnRooms:!local.learnRooms})}/></div></div>}
+        {upkeep && <div className="bp-split"><div className="bp-card-head top"><div className="bp-min"><div className="bp-strong-sm"><T>Learn facts into About me</T></div><p className="bp-hint mt05 lh"><T>Add lasting facts this bot notices about you to About me, where every bot reads them. Off, this bot still keeps its own notes and tidies them.</T></p></div>
+          <Switch checked={local.aboutMe !== false} label={window.VellumI18n.t("Learn facts into About me")} onClick={() => patchLocal({aboutMe:local.aboutMe === false})}/></div></div>}
+        {upkeep && <div className="bp-flex wrap gap3 mt3"><Btn onClick={() => later('Tidying up')}><T>Tidy up now</T></Btn></div>}
       </Card>}
       <Card>
-        <div className="bp-row-c"><span className="bp-mono-sm bp-trunc">{open === 'MEMORY.md' ? 'MEMORY.md' : 'memory/' + open}</span>{open !== 'MEMORY.md' && <button type="button" className="bp-quiet" onClick={() => openDoc('MEMORY.md')}>Back to MEMORY.md</button>}</div>
+        <div className="bp-row-c"><span className="bp-mono-sm bp-trunc">{open === 'MEMORY.md' ? 'MEMORY.md' : 'memory/' + open}</span>{open !== 'MEMORY.md' && <button type="button" className="bp-quiet" onClick={() => openDoc('MEMORY.md')}><T>Back to MEMORY.md</T></button>}</div>
         <textarea className="bp-input bp-mono bp-area-mem mt2" value={text} aria-label={open === 'MEMORY.md' ? 'Bot memory' : 'Memory file ' + open}
           placeholder={open === 'MEMORY.md' ? 'Nothing remembered yet. The bot writes durable notes here, or add your own.' : 'Write the note here.'} onChange={e => { setText(e.target.value); setDirty(true); }}/>
-        <div className="bp-flex gap3 mt2"><Btn disabled={!dirty} onClick={saveDoc}>Save</Btn>{dirty && <button type="button" className="bp-quiet" onClick={() => openDoc(open)}>Discard changes</button>}</div>
+        <div className="bp-flex gap3 mt2"><Btn disabled={!dirty} onClick={saveDoc}><T>Save</T></Btn>{dirty && <button type="button" className="bp-quiet" onClick={() => openDoc(open)}><T>Discard changes</T></button>}</div>
       </Card>
       <Card>
-        <Caps>Topic files</Caps><div className="bp-tiny mt05">Longer notes the bot reads on demand. Click one to edit it.</div>
-        {topicFiles.length === 0 ? <div className="bp-hint mt2">None yet.</div> : <div className="bp-rows mt2">{topicFiles.map(file => <div key={file} className={cx('bp-file', open === file && 'on')}>
+        <Caps><T>Topic files</T></Caps><div className="bp-tiny mt05"><T>Longer notes the bot reads on demand. Click one to edit it.</T></div>
+        {topicFiles.length === 0 ? <div className="bp-hint mt2"><T>None yet.</T></div> : <div className="bp-rows mt2">{topicFiles.map(file => <div key={file} className={cx('bp-file', open === file && 'on')}>
           <button type="button" onClick={() => openDoc(file)}><Ic n="file" s={14} className="dim"/><span className="bp-mono-sm bp-trunc">{file}</span><span className="bp-tiny nowrap">{fmtBytes(bytesOf(topics[file].text))} · {topics[file].at ? ago(topics[file].at) : ''}</span></button>
-          <button type="button" className="bp-icon-btn sm danger" aria-label={'Delete ' + file} title="Delete" onClick={() => remove(file)}><Ic n="trash" s={14}/></button></div>)}</div>}
-        <div className="bp-flex gap2 mt3"><input className="bp-input bp-input-sm" value={topic} placeholder="New topic name, e.g. clients" aria-label="New topic name" onChange={e => setTopic(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') createTopic(); }}/><Btn disabled={!topic.trim()} className="bp-none" onClick={createTopic}>New topic</Btn></div>
+          <button type="button" className="bp-icon-btn sm danger" aria-label={'Delete ' + file} title={window.VellumI18n.t("Delete")} onClick={() => remove(file)}><Ic n="trash" s={14}/></button></div>)}</div>}
+        <div className="bp-flex gap2 mt3"><input className="bp-input bp-input-sm" value={topic} placeholder={window.VellumI18n.t("New topic name, e.g. clients")} aria-label={window.VellumI18n.t("New topic name")} onChange={e => setTopic(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') createTopic(); }}/><Btn disabled={!topic.trim()} className="bp-none" onClick={createTopic}><T>New topic</T></Btn></div>
       </Card>
       <Card>
-        <div className="bp-title">Changes</div>
-        <p className="bp-hint mt1 lh">Every change to these files, whoever made it. Undo puts a file back the way it was before that change.</p>
-        <div className="mt3">{journal.length === 0 ? <div className="bp-hint">No changes recorded yet.</div> : <div className="bp-stack-sm">{journal.map(row => <div key={row.id} className="bp-journal">
-          <div className="bp-row-s"><div className="bp-min lh">{row.summary} · <span className="dim">{ago(row.at)}</span></div><button type="button" className="bp-accent-btn" onClick={() => undo(row)}><Ic n="undo" s={12}/>Undo</button></div>
-          <details><summary>{(row.author === 'bot' ? bot.name : row.author === 'outside' ? 'Outside Vellum' : 'You') + ' · +' + row.added + ' −' + row.removed} · show what changed</summary><pre className="bp-pre">{row.after || '(deleted)'}</pre></details>
+        <div className="bp-title"><T>Changes</T></div>
+        <p className="bp-hint mt1 lh"><T>Every change to these files, whoever made it. Undo puts a file back the way it was before that change.</T></p>
+        <div className="mt3">{journal.length === 0 ? <div className="bp-hint"><T>No changes recorded yet.</T></div> : <div className="bp-stack-sm">{journal.map(row => <div key={row.id} className="bp-journal">
+          <div className="bp-row-s"><div className="bp-min lh">{row.summary} · <span className="dim">{ago(row.at)}</span></div><button type="button" className="bp-accent-btn" onClick={() => undo(row)}><Ic n="undo" s={12}/><T>Undo</T></button></div>
+          <details><summary>{(row.author === 'bot' ? bot.name : row.author === 'outside' ? 'Outside Vellum' : 'You') + ' · +' + row.added + ' −' + row.removed} <T>· show what changed</T></summary><pre className="bp-pre">{row.after || '(deleted)'}</pre></details>
         </div>)}</div>}</div>
       </Card>
       {notice && <div className="bp-hint">{notice}</div>}
@@ -422,10 +422,10 @@
       (m.attachments || m.files || []).forEach(f => files.push({name:f.name || f.filename || String(f.path || '').split(/[\\/]/).pop(), thread:t.title || 'New thread'}));
       (m.artifacts || []).forEach(a => pages.push({title:a.title || a.name || 'Page', thread:t.title || 'New thread'}));
     }));
-    if (!pages.length && !files.length) return <p className="bp-lib-empty">Pages, files, and apps this bot makes show up here</p>;
+    if (!pages.length && !files.length) return <p className="bp-lib-empty"><T>Pages, files, and apps this bot makes show up here</T></p>;
     return <div className="bp-stack">
-      {pages.length > 0 && <section><div className="bp-card-label">Pages</div><div className="bp-navcard">{pages.slice(0, 5).map((p, i) => <div key={i} className="bp-nav"><Ic n="file" s={16} className="dim"/><div className="bp-min"><div className="bp-trunc">{p.title}</div><div className="bp-tiny bp-trunc">{p.thread}</div></div></div>)}</div></section>}
-      {files.length > 0 && <section><div className="bp-card-label">Files</div><ul className="bp-stack-sm">{files.slice(0, 8).map((f, i) => <li key={i} className="bp-filechip"><Ic n="file" s={14} className="dim"/><span className="bp-trunc">{f.name}</span><span className="bp-micro">{f.thread}</span></li>)}</ul></section>}
+      {pages.length > 0 && <section><div className="bp-card-label"><T>Pages</T></div><div className="bp-navcard">{pages.slice(0, 5).map((p, i) => <div key={i} className="bp-nav"><Ic n="file" s={16} className="dim"/><div className="bp-min"><div className="bp-trunc">{p.title}</div><div className="bp-tiny bp-trunc">{p.thread}</div></div></div>)}</div></section>}
+      {files.length > 0 && <section><div className="bp-card-label"><T>Files</T></div><ul className="bp-stack-sm">{files.slice(0, 8).map((f, i) => <li key={i} className="bp-filechip"><Ic n="file" s={14} className="dim"/><span className="bp-trunc">{f.name}</span><span className="bp-micro">{f.thread}</span></li>)}</ul></section>}
     </div>;
   }
 
@@ -437,11 +437,11 @@
     const [editing, setEditing] = useState(null);
     return <div className="bp-stack om-root">
       <Card>
-        <div className="bp-flex gap2"><Ic n="calendar" className="bp-accent"/><h2 className="bp-title bp-grow">Routines</h2><span className="bp-tiny">{routines.length}</span></div>
-        <div className="bp-flex wrap gap2 mt3"><Btn kind="primary" className="bp-grow center" onClick={() => setEditing('new')}><Ic n="plus" s={14}/>Create schedule</Btn><Btn onClick={() => onRunHistory()}><Ic n="logs" s={13}/>Run logs</Btn></div>
+        <div className="bp-flex gap2"><Ic n="calendar" className="bp-accent"/><h2 className="bp-title bp-grow"><T>Routines</T></h2><span className="bp-tiny">{routines.length}</span></div>
+        <div className="bp-flex wrap gap2 mt3"><Btn kind="primary" className="bp-grow center" onClick={() => setEditing('new')}><Ic n="plus" s={14}/><T>Create schedule</T></Btn><Btn onClick={() => onRunHistory()}><Ic n="logs" s={13}/><T>Run logs</T></Btn></div>
       </Card>
       <R.RoutineList routines={routines} bots={[bot]} onOpen={setEditing} onLogs={onRunHistory} onToggle={r => R.store.patch(r.id, {enabled:!r.enabled})}/>
-      <button type="button" className="bp-link self-start" onClick={() => onRunHistory()}>Open schedules <Ic n="right" s={14}/></button>
+      <button type="button" className="bp-link self-start" onClick={() => onRunHistory()}><T>Open schedules</T> <Ic n="right" s={14}/></button>
       {editing && <R.RoutineEditor routine={editing === 'new' ? undefined : editing} bots={[bot]} lockedBotId={bot.id} threadsFor={() => (threads || []).map(t => ({id:t.id, title:t.title}))} onClose={() => setEditing(null)}/>}
     </div>;
   }
@@ -458,40 +458,40 @@
     const where = ({cloud:'Cloud desktop', vm:'Private desktop', local:'This computer', browser:'Browser', off:'Off'})[local.worksOn] || 'Auto';
     const set = (patch, summary) => { patchLocal(patch); if (summary) record(summary); };
     return <div className="bp-stack">
-      <Card><div className="bp-title">{'Where ' + bot.name + ' works: ' + where}</div><Btn className="mt3" onClick={onComputer}>Open the Screen panel</Btn></Card>
+      <Card><div className="bp-title">{'Where ' + bot.name + ' works: ' + where}</div><Btn className="mt3" onClick={onComputer}><T>Open the Screen panel</T></Btn></Card>
       <Card>
-        <div className="bp-title">Working folder</div><div className="bp-hint">Where this bot runs its shell and file tools.</div>
-        <div className="bp-flex gap2 mt3"><input className="bp-input bp-input-sm" aria-label="Working folder" placeholder="Private bot folder, or an absolute path" value={folder} onChange={e => setFolder(e.target.value)}/>
-          <Btn className="bp-none" disabled={folder.trim() === (local.folder || '')} onClick={() => set({folder:folder.trim()}, folder.trim() ? 'Working folder set to ' + folder.trim() : 'Working folder cleared')}>Save</Btn>
-          {local.folder && <button type="button" className="bp-quiet" onClick={() => { setFolder(''); set({folder:''}, 'Working folder cleared'); }}>Clear</button>}</div>
+        <div className="bp-title"><T>Working folder</T></div><div className="bp-hint"><T>Where this bot runs its shell and file tools.</T></div>
+        <div className="bp-flex gap2 mt3"><input className="bp-input bp-input-sm" aria-label={window.VellumI18n.t("Working folder")} placeholder={window.VellumI18n.t("Private bot folder, or an absolute path")} value={folder} onChange={e => setFolder(e.target.value)}/>
+          <Btn className="bp-none" disabled={folder.trim() === (local.folder || '')} onClick={() => set({folder:folder.trim()}, folder.trim() ? 'Working folder set to ' + folder.trim() : 'Working folder cleared')}><T>Save</T></Btn>
+          {local.folder && <button type="button" className="bp-quiet" onClick={() => { setFolder(''); set({folder:''}, 'Working folder cleared'); }}><T>Clear</T></button>}</div>
         <div className="bp-tiny mt2">{local.folder ? 'New tasks start in ' + local.folder + '.' : 'New tasks start in this bot’s private folder.'}</div>
       </Card>
       <Card>
-        <CardHead title="Connected apps" hint={!appsReady ? 'Connect apps in Apps before giving this bot access.' : apps ? (Array.isArray(local.appsOnly) ? 'Only the apps switched on below.' : 'Let this bot use your connected Gmail, Calendar, Slack, and other apps.') : 'Keep your connected apps unavailable to this bot.'}>
-          <Switch checked={apps} label="Allow this bot to use connected apps" disabled={!apps && !appsReady} title={!apps && !appsReady ? 'Connect apps in Apps first' : undefined} onClick={() => set({apps:!apps, appsOnly:null}, apps ? 'Connected apps turned off' : 'Connected apps turned on')}/></CardHead>
+        <CardHead title={window.VellumI18n.t("Connected apps")} hint={!appsReady ? 'Connect apps in Apps before giving this bot access.' : apps ? (Array.isArray(local.appsOnly) ? 'Only the apps switched on below.' : 'Let this bot use your connected Gmail, Calendar, Slack, and other apps.') : 'Keep your connected apps unavailable to this bot.'}>
+          <Switch checked={apps} label={window.VellumI18n.t("Allow this bot to use connected apps")} disabled={!apps && !appsReady} title={!apps && !appsReady ? 'Connect apps in Apps first' : undefined} onClick={() => set({apps:!apps, appsOnly:null}, apps ? 'Connected apps turned off' : 'Connected apps turned on')}/></CardHead>
         {apps && <div className="mt3"><BotsApps.BotAppsList bot={bot} settings={local} onPatch={p => set(p, 'Apps updated')}/></div>}
-        {!apps && <Btn className="mt3" onClick={() => window.VellumBotApps && window.VellumBotApps.open()}><Ic n="plus" s={14}/>Connect an app…</Btn>}
+        {!apps && <Btn className="mt3" onClick={() => window.VellumBotApps && window.VellumBotApps.open()}><Ic n="plus" s={14}/><T>Connect an app…</T></Btn>}
       </Card>
       <Card>
-        <div className="bp-title">MCP servers</div><div className="bp-hint">Controls which servers are offered to this bot. Individual tool approvals depend on the model provider and approval mode.</div>
+        <div className="bp-title"><T>MCP servers</T></div><div className="bp-hint"><T>Controls which servers are offered to this bot. Individual tool approvals depend on the model provider and approval mode.</T></div>
         <div className="mt3"><BotsMcp.BotMcpList bot={bot} settings={local} onPatch={p => set(p, 'MCP servers updated')}/></div>
       </Card>
       <Card data-testid="access-tool-groups">
-        <div className="bp-title">Tools</div><p className="bp-hint">Turn off what this bot doesn't need, so every message to its AI is smaller.</p>
+        <div className="bp-title"><T>Tools</T></div><p className="bp-hint"><T>Turn off what this bot doesn't need, so every message to its AI is smaller.</T></p>
         <div className="bp-stack-md mt3">{TOOL_GROUPS.map(([id, label, hint]) => <div key={id} className="bp-row-c"><div className="bp-min"><div className="bp-strong-sm">{label}</div><div className="bp-micro2">{hint}</div></div>
           <Switch checked={!off.includes(id)} label={label} onClick={() => set({toolsOff:off.includes(id) ? off.filter(x => x !== id) : [...off, id]}, (off.includes(id) ? 'Turned on ' : 'Turned off ') + label)}/></div>)}</div>
-        <p className="bp-micro2 mt3">Memory, Browser, Connected apps and Research have their own switches.</p>
+        <p className="bp-micro2 mt3"><T>Memory, Browser, Connected apps and Research have their own switches.</T></p>
       </Card>
       <Card>
-        <CardHead title="Browser" hint={browser ? 'This bot has its own browser with its own logins.' : 'Keep the built-in browser unavailable to this bot.'}>
-          <Switch checked={browser} label="Give this bot a built-in browser" onClick={() => set({browser:!browser}, browser ? 'Browser turned off' : 'Browser turned on')}/></CardHead>
-        <div className="bp-inset-row mt3"><div className="bp-min"><div className="bp-strong-sm">Record browser steps</div><div className="bp-tiny mt05">{!browser ? 'Turn on the browser first.' : local.recordSteps ? 'Saves a screenshot and a short note of each click, typing and page change, with any errors the page reported. Kept with this conversation for 30 days.' : 'Browser steps are not saved.'}</div></div>
-          <Switch checked={!!local.recordSteps && browser} disabled={!browser} label="Record browser steps" onClick={() => set({recordSteps:!local.recordSteps})}/></div>
+        <CardHead title={window.VellumI18n.t("Browser")} hint={browser ? 'This bot has its own browser with its own logins.' : 'Keep the built-in browser unavailable to this bot.'}>
+          <Switch checked={browser} label={window.VellumI18n.t("Give this bot a built-in browser")} onClick={() => set({browser:!browser}, browser ? 'Browser turned off' : 'Browser turned on')}/></CardHead>
+        <div className="bp-inset-row mt3"><div className="bp-min"><div className="bp-strong-sm"><T>Record browser steps</T></div><div className="bp-tiny mt05">{!browser ? 'Turn on the browser first.' : local.recordSteps ? 'Saves a screenshot and a short note of each click, typing and page change, with any errors the page reported. Kept with this conversation for 30 days.' : 'Browser steps are not saved.'}</div></div>
+          <Switch checked={!!local.recordSteps && browser} disabled={!browser} label={window.VellumI18n.t("Record browser steps")} onClick={() => set({recordSteps:!local.recordSteps})}/></div>
       </Card>
-      <Card><div className="bp-title">Webhooks</div><div className="bp-hint">Inbound triggers wired to this bot.</div><div className="bp-inset-note mt3">No webhooks for this bot.</div></Card>
+      <Card><div className="bp-title"><T>Webhooks</T></div><div className="bp-hint"><T>Inbound triggers wired to this bot.</T></div><div className="bp-inset-note mt3"><T>No webhooks for this bot.</T></div></Card>
       <Card>
-        <div className="bp-title">Always allowed</div><div className="bp-hint">Tools this bot no longer asks about.</div>
-        {always.length === 0 ? <div className="bp-inset-note mt3">Nothing standing yet.</div> : <div className="bp-rows mt3">{always.map(entry => <div key={entry} className="bp-row-c bp-pad"><span className="bp-mono-sm bp-trunc">{entry}</span><button type="button" className="bp-remove" aria-label={'Remove ' + entry + ' from always allowed'} onClick={() => set({alwaysAllow:always.filter(k => k !== entry)}, 'Removed ' + entry + ' from always allowed')}>Remove</button></div>)}</div>}
+        <div className="bp-title"><T>Always allowed</T></div><div className="bp-hint"><T>Tools this bot no longer asks about.</T></div>
+        {always.length === 0 ? <div className="bp-inset-note mt3"><T>Nothing standing yet.</T></div> : <div className="bp-rows mt3">{always.map(entry => <div key={entry} className="bp-row-c bp-pad"><span className="bp-mono-sm bp-trunc">{entry}</span><button type="button" className="bp-remove" aria-label={'Remove ' + entry + ' from always allowed'} onClick={() => set({alwaysAllow:always.filter(k => k !== entry)}, 'Removed ' + entry + ' from always allowed')}><T>Remove</T></button></div>)}</div>}
       </Card>
     </div>;
   }
@@ -503,29 +503,29 @@
     const pool = (models || []).filter(m => m.id !== bot.model && !backups.includes(m.id));
     return <div className="bp-stack">
       <Card>
-        <div className="bp-title">Default model</div>
-        <div className="bp-hint">For groups and every thread that uses the bot's model. A thread keeps its own model only when you pick one in it.</div>
+        <div className="bp-title"><T>Default model</T></div>
+        <div className="bp-hint"><T>For groups and every thread that uses the bot's model. A thread keeps its own model only when you pick one in it.</T></div>
         <div className="mt3 bp-engine">{E ? <E.BotEngine bot={bot} vellumModels={models} onSave={save}/> :
-          <Select size="lg" className="bp-full" aria-label="Default model" value={bot.model || ''} onChange={e => save({model:e.target.value || null}, 'Model set to ' + (e.target.value || 'the composer’s'))}>
-            <option value="">Same as the composer</option>{(models || []).map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</Select>}</div>
-        <div className="bp-hint mt3">A new bot starts on this installation's default model unless you pick another here. To switch automatically when this model is at its usage limit, add backup models below.</div>
+          <Select size="lg" className="bp-full" aria-label={window.VellumI18n.t("Default model")} value={bot.model || ''} onChange={e => save({model:e.target.value || null}, 'Model set to ' + (e.target.value || 'the composer’s'))}>
+            <option value=""><T>Same as the composer</T></option>{(models || []).map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</Select>}</div>
+        <div className="bp-hint mt3"><T>A new bot starts on this installation's default model unless you pick another here. To switch automatically when this model is at its usage limit, add backup models below.</T></div>
       </Card>
       {engine === 'vellum' && <Card>
-        <div className="bp-title">Reasoning</div>
+        <div className="bp-title"><T>Reasoning</T></div>
         <div className="bp-hint">{bot.reasoning && bot.reasoning !== 'default' ? 'How hard this bot thinks in groups and every thread that uses its model.' : 'How hard this bot thinks in groups and every thread that uses its model. By default, no level is sent.'}</div>
-        <div className="mt3"><Segmented label="Reasoning" value={bot.reasoning || 'default'} onChange={v => save({reasoning:v}, 'Reasoning set to ' + v)} options={[['default', 'Default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([value, label]) => ({value, label}))}/></div>
+        <div className="mt3"><Segmented label={window.VellumI18n.t("Reasoning")} value={bot.reasoning || 'default'} onChange={v => save({reasoning:v}, 'Reasoning set to ' + v)} options={[['default', 'Default'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']].map(([value, label]) => ({value, label}))}/></div>
       </Card>}
       <Card data-check-work>
-        <CardHead title="Check before done" hint="Another bot or AI checks each finished answer against your request before it counts as done: up to 3 checks and 2 fixes per answer, each a full AI turn.">
-          <Switch checked={!!check} label="Check before done" onClick={() => { patchLocal({checkWork:check ? null : {checker:''}}); record(check ? 'Check before done turned off' : 'Check before done turned on'); }}/></CardHead>
-        {check && <label className="bp-row-c start mt3 bp-hint"><span className="nowrap">Checked by</span><Select size="sm" value={check.checker || ''} onChange={e => patchLocal({checkWork:{checker:e.target.value}})}><option value="">Its own thread on another AI</option>{(others || []).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</Select></label>}
+        <CardHead title={window.VellumI18n.t("Check before done")} hint="Another bot or AI checks each finished answer against your request before it counts as done: up to 3 checks and 2 fixes per answer, each a full AI turn.">
+          <Switch checked={!!check} label={window.VellumI18n.t("Check before done")} onClick={() => { patchLocal({checkWork:check ? null : {checker:''}}); record(check ? 'Check before done turned off' : 'Check before done turned on'); }}/></CardHead>
+        {check && <label className="bp-row-c start mt3 bp-hint"><span className="nowrap"><T>Checked by</T></span><Select size="sm" value={check.checker || ''} onChange={e => patchLocal({checkWork:{checker:e.target.value}})}><option value=""><T>Its own thread on another AI</T></option>{(others || []).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</Select></label>}
       </Card>
       <Card>
-        <div className="bp-title">Backup models for this bot</div>
-        <div className="bp-hint">Used in order, with no other setting, when this bot's AI is at its usage limit or the provider proves a request never started. Work that may have run is not replayed. Only that thread switches; bot defaults and other threads stay unchanged. Backup provider charges may apply.</div>
+        <div className="bp-title"><T>Backup models for this bot</T></div>
+        <div className="bp-hint"><T>Used in order, with no other setting, when this bot's AI is at its usage limit or the provider proves a request never started. Work that may have run is not replayed. Only that thread switches; bot defaults and other threads stay unchanged. Backup provider charges may apply.</T></div>
         {backups.length > 0 && <ol className="bp-backups mt3">{backups.map((id, i) => { const m = (models || []).find(x => x.id === id); return <li key={id}><span className="tab dim">{i + 1}.</span><span className="bp-trunc bp-grow">{m ? (m.label || m.name || m.id) : id}</span>
           <button type="button" aria-label={'Remove ' + id + ' from the fallback list'} onClick={() => patchLocal({backups:backups.filter(x => x !== id)})}><Ic n="x" s={13}/></button></li>; })}</ol>}
-        {backups.length < 5 && <div className={backups.length ? 'mt2' : 'mt3'}><Select size="sm" value="" aria-label="Add a backup AI" disabled={!pool.length} onChange={e => { if (e.target.value) { patchLocal({backups:[...backups, e.target.value]}); record('Added a backup model'); } }}>
+        {backups.length < 5 && <div className={backups.length ? 'mt2' : 'mt3'}><Select size="sm" value="" aria-label={window.VellumI18n.t("Add a backup AI")} disabled={!pool.length} onChange={e => { if (e.target.value) { patchLocal({backups:[...backups, e.target.value]}); record('Added a backup model'); } }}>
           <option value="">{pool.length ? 'Add an AI…' : 'No other AI is available'}</option>{pool.map(m => <option key={m.id} value={m.id}>{m.label || m.name || m.id}</option>)}</Select></div>}
       </Card>
     </div>;
@@ -552,18 +552,18 @@
     const shown = local.approvalExtra && approval !== 'full' ? local.approvalExtra : approval;
     return <div className="bp-stack">
       <div className={cx('bp-card', 'bp-chief', isChief && 'on')}>
-        <div className="bp-flex gap3"><span className="bp-crown"><Ic n="crown" s={17}/></span><div className="bp-min bp-grow"><div className="bp-title">Chief of Staff</div><div className="bp-tiny">One for General</div></div><Switch checked={!!isChief} label="Chief of Staff" onClick={onChief}/></div>
+        <div className="bp-flex gap3"><span className="bp-crown"><Ic n="crown" s={17}/></span><div className="bp-min bp-grow"><div className="bp-title"><T>Chief of Staff</T></div><div className="bp-tiny"><T>One for General</T></div></div><Switch checked={!!isChief} label={window.VellumI18n.t("Chief of Staff")} onClick={onChief}/></div>
         <div className="bp-hint mt3 lh">{isChief ? 'This is the primary contact for General. It can create and coordinate specialists in this department, then combine their work into one answer.' : 'Make this bot the primary contact for the General department.'}</div>
       </div>
       <Card>
-        <div className="bp-title">Approval level</div>
-        <div className="bp-hint">Default for new threads, routines and work handed to it. Ask for approval and Full access also apply at once to every existing thread.</div>
+        <div className="bp-title"><T>Approval level</T></div>
+        <div className="bp-hint"><T>Default for new threads, routines and work handed to it. Ask for approval and Full access also apply at once to every existing thread.</T></div>
         <div className="mt3"><ApprovalPicker value={shown} provider={bot.name} onSelect={v => { if (v === 'ask' || v === 'full') patchLocal({approvalExtra:null}); pick(v); }}/></div>
-        {approval === 'full' && <button type="button" className="bp-link mt3" onClick={() => save({approval:'full'}, 'Applied Full access to all threads')}>Apply Full access to all threads</button>}
+        {approval === 'full' && <button type="button" className="bp-link mt3" onClick={() => save({approval:'full'}, 'Applied Full access to all threads')}><T>Apply Full access to all threads</T></button>}
       </Card>
       <Card>
-        <div className="bp-title">Sending on your behalf</div>
-        <div className="bp-hint">Emails, messages, posts, invites, and payments through connected apps. Reading and drafting don't count as sending. Full access sends without asking unless you set a rule here.</div>
+        <div className="bp-title"><T>Sending on your behalf</T></div>
+        <div className="bp-hint"><T>Emails, messages, posts, invites, and payments through connected apps. Reading and drafting don't count as sending. Full access sends without asking unless you set a rule here.</T></div>
         <div className="bp-tabs mt3">{[['ask', 'Ask every time', 'Every send waits for your tap.'], ['allow', 'Send without asking', 'Sends go out without waiting for your tap.']].map(([v, l, h]) =>
           <button key={v} type="button" title={h} aria-pressed={outbound === v} className={outbound === v ? 'on' : ''} onClick={() => { patchLocal({outbound:v}); record('Sending set to ' + l); }}>{l}</button>)}</div>
       </Card>
@@ -578,19 +578,19 @@
     const tryVoice = () => { const s = window.speechSynthesis; if (!s) return; s.cancel(); const u = new SpeechSynthesisUtterance('Hi, I’m ' + bot.name + '. This is how I sound.'); const v = voices.find(x => x.name === voice); if (v) u.voice = v; u.rate = Number(local.voiceSpeed || 1); s.speak(u); };
     return <div className="bp-stack">
       <Card>
-        <div className="bp-title">Voice</div>
-        <div className="bp-hint lh">Give this agent a voice for calls and spoken replies. The voice choice belongs to this agent; the voices are the ones already installed on this computer.</div>
-        <label className="bp-field-row mt3"><span>Voice provider</span><Select size="sm" value={provider} onChange={e => patchLocal({voiceProvider:e.target.value})}><option value="system">Built-in voices</option><option value="openai">OpenAI</option><option value="elevenlabs">ElevenLabs</option><option value="cartesia">Cartesia</option><option value="chatterbox">Chatterbox server</option></Select></label>
-        {provider !== 'system' && <div className="bp-tiny mt2">Add a key for this provider in Settings → AI to use it. Until then, built-in voices read aloud.</div>}
-        <label className="bp-field-row mt3"><span>Voice</span><span className="bp-flex gap2"><Select size="sm" aria-label="Current agent voice" value={voice} onChange={e => patchLocal({voice:e.target.value})}><option value="">Default</option>{voices.map(v => <option key={v.name} value={v.name}>{v.name.replace(/^Microsoft /, '').replace(/ Online \(Natural\)/, '')}</option>)}</Select>
-          <Btn className="bp-btn-sm" aria-label="Hear this voice" onClick={tryVoice}>Try</Btn></span></label>
-        <div className="bp-split"><div className="bp-row-c"><div className="bp-min"><div className="bp-strong-sm">Read replies aloud</div><div className="bp-tiny">Speak this agent’s answers as they arrive, even from another chat.</div></div><Switch checked={!!local.readAloud} label="Read replies aloud" onClick={() => patchLocal({readAloud:!local.readAloud})}/></div></div>
-        <div className="bp-split"><div className="bp-row-c"><div className="bp-min"><div className="bp-strong-sm">Voice notes</div><div className="bp-tiny">Let this agent send spoken notes; on unless switched off here.</div></div><Switch checked={local.voiceNotes !== false} label="Voice notes" onClick={() => patchLocal({voiceNotes:local.voiceNotes === false})}/></div></div>
-        <label className="bp-field-row bp-split"><span>Playback speed</span><Select size="sm" value={String(local.voiceSpeed || 1)} onChange={e => patchLocal({voiceSpeed:Number(e.target.value)})}>{[0.75, 1, 1.25, 1.5, 2].map(v => <option key={v} value={v}>{v + '×'}</option>)}</Select></label>
+        <div className="bp-title"><T>Voice</T></div>
+        <div className="bp-hint lh"><T>Give this agent a voice for calls and spoken replies. The voice choice belongs to this agent; the voices are the ones already installed on this computer.</T></div>
+        <label className="bp-field-row mt3"><span><T>Voice provider</T></span><Select size="sm" value={provider} onChange={e => patchLocal({voiceProvider:e.target.value})}><option value="system"><T>Built-in voices</T></option><option value="openai"><T>OpenAI</T></option><option value="elevenlabs"><T>ElevenLabs</T></option><option value="cartesia"><T>Cartesia</T></option><option value="chatterbox"><T>Chatterbox server</T></option></Select></label>
+        {provider !== 'system' && <div className="bp-tiny mt2"><T>Add a key for this provider in Settings → AI to use it. Until then, built-in voices read aloud.</T></div>}
+        <label className="bp-field-row mt3"><span><T>Voice</T></span><span className="bp-flex gap2"><Select size="sm" aria-label={window.VellumI18n.t("Current agent voice")} value={voice} onChange={e => patchLocal({voice:e.target.value})}><option value=""><T>Default</T></option>{voices.map(v => <option key={v.name} value={v.name}>{v.name.replace(/^Microsoft /, '').replace(/ Online \(Natural\)/, '')}</option>)}</Select>
+          <Btn className="bp-btn-sm" aria-label={window.VellumI18n.t("Hear this voice")} onClick={tryVoice}><T>Try</T></Btn></span></label>
+        <div className="bp-split"><div className="bp-row-c"><div className="bp-min"><div className="bp-strong-sm"><T>Read replies aloud</T></div><div className="bp-tiny"><T>Speak this agent’s answers as they arrive, even from another chat.</T></div></div><Switch checked={!!local.readAloud} label={window.VellumI18n.t("Read replies aloud")} onClick={() => patchLocal({readAloud:!local.readAloud})}/></div></div>
+        <div className="bp-split"><div className="bp-row-c"><div className="bp-min"><div className="bp-strong-sm"><T>Voice notes</T></div><div className="bp-tiny"><T>Let this agent send spoken notes; on unless switched off here.</T></div></div><Switch checked={local.voiceNotes !== false} label={window.VellumI18n.t("Voice notes")} onClick={() => patchLocal({voiceNotes:local.voiceNotes === false})}/></div></div>
+        <label className="bp-field-row bp-split"><span><T>Playback speed</T></span><Select size="sm" value={String(local.voiceSpeed || 1)} onChange={e => patchLocal({voiceSpeed:Number(e.target.value)})}>{[0.75, 1, 1.25, 1.5, 2].map(v => <option key={v} value={v}>{v + '×'}</option>)}</Select></label>
       </Card>
       <Card className="bp-row-c">
-        <div><div className="bp-title">Notifications</div><div className="bp-hint">Get notified when this agent finishes or needs input</div></div>
-        <Switch checked={!!local.notifications} label="Agent notifications" onClick={() => { const on = !local.notifications; if (on && window.Notification && Notification.permission === 'default') Notification.requestPermission(); patchLocal({notifications:on}); }}/>
+        <div><div className="bp-title"><T>Notifications</T></div><div className="bp-hint"><T>Get notified when this agent finishes or needs input</T></div></div>
+        <Switch checked={!!local.notifications} label={window.VellumI18n.t("Agent notifications")} onClick={() => { const on = !local.notifications; if (on && window.Notification && Notification.permission === 'default') Notification.requestPermission(); patchLocal({notifications:on}); }}/>
       </Card>
     </div>;
   }
@@ -598,11 +598,11 @@
   /* ---------- History ---------- */
   function History({bot, local, save, patchLocal}) {
     const rows = local.history || [];
-    if (!rows.length) return <div className="bp-hint">No changes recorded yet.</div>;
+    if (!rows.length) return <div className="bp-hint"><T>No changes recorded yet.</T></div>;
     return <div className="bp-stack-sm">{rows.map(row => <div key={row.id} className="bp-card">
-      <div className="bp-row-s"><div className="bp-min lh"><span className="dim">{whenLabel(row.at)}</span>{' · '}<span>You via the bot panel</span>{' · '}<span>{row.summary}</span></div>
-        {row.field === 'instructions' && typeof row.before === 'string' && <button type="button" className="bp-accent-btn" onClick={() => { save({instructions:row.before}, 'Undid a change to the standing instructions'); }}>Undo this change</button>}</div>
-    </div>)}<button type="button" className="bp-quiet self-start" onClick={() => patchLocal({history:[]})}>Clear history</button></div>;
+      <div className="bp-row-s"><div className="bp-min lh"><span className="dim">{whenLabel(row.at)}</span>{' · '}<span><T>You via the bot panel</T></span>{' · '}<span>{row.summary}</span></div>
+        {row.field === 'instructions' && typeof row.before === 'string' && <button type="button" className="bp-accent-btn" onClick={() => { save({instructions:row.before}, 'Undid a change to the standing instructions'); }}><T>Undo this change</T></button>}</div>
+    </div>)}<button type="button" className="bp-quiet self-start" onClick={() => patchLocal({history:[]})}><T>Clear history</T></button></div>;
   }
 
   /* ---------- Usage ---------- */
@@ -610,10 +610,10 @@
     let turns = 0, tokens = 0, cost = 0, priced = false;
     (threads || []).forEach(t => (t.messages || []).forEach(m => { if (m.role !== 'assistant') return; turns++; const u = m.usage || {};
       tokens += Number(u.total_tokens || (u.prompt_tokens || 0) + (u.completion_tokens || 0) || 0); if (u.cost_usd != null) { cost += Number(u.cost_usd) || 0; priced = true; } }));
-    if (!turns) return <div className="bp-card bp-hint">No usage recorded yet for this bot.</div>;
+    if (!turns) return <div className="bp-card bp-hint"><T>No usage recorded yet for this bot.</T></div>;
     return <Card>
-      <div className="bp-row-base"><div className="bp-title">Usage</div><button type="button" className="bp-quiet-link" onClick={onAllBots}>All bots <Ic n="right" s={14}/></button></div>
-      <div className="bp-usage mt3"><div><div className="bp-caps0">Turns</div><div className="tab">{turns}</div></div><div><div className="bp-caps0">Tokens</div><div className="tab">{tokens ? tokens.toLocaleString() : '—'}</div></div><div><div className="bp-caps0">Cost</div><div className="tab">{priced ? '$' + cost.toFixed(2) : '—'}</div></div></div>
+      <div className="bp-row-base"><div className="bp-title"><T>Usage</T></div><button type="button" className="bp-quiet-link" onClick={onAllBots}><T>All bots</T> <Ic n="right" s={14}/></button></div>
+      <div className="bp-usage mt3"><div><div className="bp-caps0"><T>Turns</T></div><div className="tab">{turns}</div></div><div><div className="bp-caps0"><T>Tokens</T></div><div className="tab">{tokens ? tokens.toLocaleString() : '—'}</div></div><div><div className="bp-caps0"><T>Cost</T></div><div className="tab">{priced ? '$' + cost.toFixed(2) : '—'}</div></div></div>
       <div className="bp-tiny mt2">{priced ? 'Cost is what the provider reported.' : "This provider doesn't report a price; tokens are counted."}</div>
     </Card>;
   }
@@ -662,8 +662,8 @@
       }
     };
     return <aside ref={ref} className="bm-panel bp-panel" role="dialog" aria-labelledby="bot-settings-title" aria-label={bot.name + "'s settings"}>
-      <div className="bp-top"><span id="bot-settings-title" className="bp-name">{bot.name}</span><button type="button" className="bp-x" aria-label="Close" onClick={onClose}><Ic n="x" s={18}/></button></div>
-      <label className="bp-search"><Ic n="search" s={14}/><input value={query} placeholder="Search" aria-label="Search this bot's settings" onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); if (query) setQuery(''); else onClose(); } }}/></label>
+      <div className="bp-top"><span id="bot-settings-title" className="bp-name">{bot.name}</span><button type="button" className="bp-x" aria-label={window.VellumI18n.t("Close")} onClick={onClose}><Ic n="x" s={18}/></button></div>
+      <label className="bp-search"><Ic n="search" s={14}/><input value={query} placeholder={window.VellumI18n.t("Search")} aria-label={window.VellumI18n.t("Search this bot's settings")} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); if (query) setQuery(''); else onClose(); } }}/></label>
       <div className="bp-scroll">
         {visible.length === 0 && <div className="bp-none-found">{'Nothing in ' + bot.name + "'s settings matches “" + query.trim() + '”.'}</div>}
         {visible.map(entry => { const isOpen = open === entry.id || (!!q && visible.length === 1);

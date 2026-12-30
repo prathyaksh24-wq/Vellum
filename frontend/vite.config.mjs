@@ -20,7 +20,7 @@ function copyStaticUiAssets() {
       const target = resolve(outDir, 'ui/terminal/vellum');
       rmSync(target, { recursive: true, force: true });
       cpSync(resolve(here, 'ui/terminal/vellum'), target, { recursive: true });
-      for (const directory of ['api', 'components', 'provider-icons', 'assets/browser-home',
+      for (const directory of ['api', 'components', 'i18n', 'provider-icons', 'assets/browser-home',
         'assets/backgrounds', 'assets/music', 'assets/brand', 'assets/pets', 'assets/plugins', 'assets/icons/openai']) {
         cpSync(resolve(designUploadsRoot, directory), resolve(outDir, directory), { recursive: true });
       }
@@ -143,6 +143,7 @@ export default defineConfig({
     root: here,
     include: ['ui/**/*.test.js'],
     exclude: ['node_modules/**', 'ui-dist/**', '.pytest_cache/**'],
+    setupFiles: ['./ui/i18n-setup.js'],
     // Node 25+ has its own localStorage, which hides jsdom's (no clear(), nothing kept): tests run with jsdom's.
     execArgv: Number(process.versions.node.split('.')[0]) >= 25 ? ['--no-experimental-webstorage'] : [],
   },

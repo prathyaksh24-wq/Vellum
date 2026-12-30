@@ -107,7 +107,7 @@
           {actionable && <span className="vn-toast-action">{note.actionLabel || 'Open'}</span>}
         </span>
       </button>
-      <button type="button" className="vn-toast-close" aria-label="Dismiss notification" onClick={close}>
+      <button type="button" className="vn-toast-close" aria-label={window.VellumI18n.t("Dismiss notification")} onClick={close}>
         <svg viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"/></svg>
       </button>
     </article>;
@@ -124,8 +124,8 @@
     const visible = queue.slice(-MAX_VISIBLE);
     const hidden = queue.length - visible.length;
     if (!visible.length) return null;
-    return ReactDOM.createPortal(<section className="vn-toasts" aria-label="Notifications" aria-live="polite">
-      {hidden > 0 && <button type="button" className="vn-toasts-more" onClick={() => {queue.splice(0, hidden); setVersion(v => v + 1);}}>+{hidden} more · Clear</button>}
+    return ReactDOM.createPortal(<section className="vn-toasts" aria-label={window.VellumI18n.t("Notifications")} aria-live="polite">
+      {hidden > 0 && <button type="button" className="vn-toasts-more" onClick={() => {queue.splice(0, hidden); setVersion(v => v + 1);}}>+{hidden} <T>more · Clear</T></button>}
       {visible.map(note => <Toast key={note.id} note={note}/>)}
     </section>, document.body);
   }

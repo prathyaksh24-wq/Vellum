@@ -131,7 +131,7 @@
     useEffect(()=>{ref.current?.focus();const key=event=>{if(event.key==='Escape'){event.stopPropagation();resolve(false);}};document.addEventListener('keydown',key,true);return()=>document.removeEventListener('keydown',key,true);},[]);
     return ReactDOM.createPortal(<div className="gh-scrim" onMouseDown={event=>{if(event.target===event.currentTarget)resolve(false);}}>
       <div className="gh-dialog" role="alertdialog" aria-modal="true" aria-label={title}><p>{message}</p><div className="gh-dialog-actions">
-        <button type="button" className="gh-button" onClick={()=>resolve(false)}>Cancel</button>
+        <button type="button" className="gh-button" onClick={()=>resolve(false)}><T>Cancel</T></button>
         <button type="button" ref={ref} className={'gh-button primary'+(title==='Remove'?' danger':'')} onClick={()=>resolve(true)}>{title}</button></div></div>
     </div>,document.body);
   }
@@ -160,7 +160,7 @@
     return <><td className={'gh-number gh-'+row.kind}>{split?number:row.before}</td>{!split&&<td className={'gh-number gh-'+row.kind}>{row.after}</td>}<td className={'gh-line gh-'+row.kind}><span className="gh-mark">{mark}</span>{row.text}</td></>;
   }
   function Remarks({thread,columns}){
-    return <tr className="gh-remarks"><td colSpan={columns}><div className="gh-remark-box" data-resolved={thread.resolved}>{thread.comments.map(said=><div key={said.id} className="gh-remark"><header><b>{said.author}</b><time>{ago(said.at)}</time>{thread.resolved&&<span>Resolved</span>}</header><Markdown text={said.body}/></div>)}</div></td></tr>;
+    return <tr className="gh-remarks"><td colSpan={columns}><div className="gh-remark-box" data-resolved={thread.resolved}>{thread.comments.map(said=><div key={said.id} className="gh-remark"><header><b>{said.author}</b><time>{ago(said.at)}</time>{thread.resolved&&<span><T>Resolved</T></span>}</header><Markdown text={said.body}/></div>)}</div></td></tr>;
   }
   function FileDiff({file,layout,wrap,spaces,viewed,onViewed,threads,closed}){
     const [open,setOpen]=useState(!closed&&!viewed);
@@ -173,7 +173,7 @@
         <button type="button" className="gh-file-name" aria-expanded={open} onClick={()=>setOpen(!open)}><Icon name="down" size={13} className={open?'':'gh-turned'}/><span>{file.previous_path&&<i>{file.previous_path} → </i>}{file.path}</span></button>
         {file.status!=='modified'&&<span className={'gh-tag gh-'+({added:'green',removed:'red'}[file.status]||'dim')}>{file.status}</span>}
         <Size additions={file.additions} deletions={file.deletions}/>
-        {onViewed&&<label className="gh-viewed"><input type="checkbox" checked={viewed} onChange={event=>{onViewed(event.target.checked);setOpen(!event.target.checked);}}/>Viewed</label>}
+        {onViewed&&<label className="gh-viewed"><input type="checkbox" checked={viewed} onChange={event=>{onViewed(event.target.checked);setOpen(!event.target.checked);}}/><T>Viewed</T></label>}
       </header>
       {open&&(file.patch?<div className={'gh-code'+(wrap?' gh-wrap':'')}><table className={split?'gh-split':''}>{split&&<colgroup><col className="gh-col-n"/><col/><col className="gh-col-n"/><col/></colgroup>}<tbody>{hunks.map((hunk,index)=><React.Fragment key={index}>
         <tr className="gh-hunk"><td colSpan={columns}>{hunk.label||'Line '+hunk.start}</td></tr>
@@ -196,17 +196,17 @@
     // Very large changes start folded so the page stays quick.
     const folded=useMemo(()=>{let rows=0;return files.map(file=>{const size=file.patch.split('\n').length;rows+=size;return size>500||rows>4000;});},[files]);
     if(error)return <p className="gh-problem" role="alert">{error}</p>;
-    if(!data)return <Loading label="Loading the changes"/>;
-    if(!files.length)return <p className="gh-empty">No changes yet.</p>;
+    if(!data)return <Loading label={window.VellumI18n.t("Loading the changes")}/>;
+    if(!files.length)return <p className="gh-empty"><T>No changes yet.</T></p>;
     const viewed=files.filter(file=>seen[file.path]).length;
     const jump=index=>document.getElementById('gh-file-'+index)?.scrollIntoView({block:'start',behavior:'auto'});
     return <div className="gh-diff">
       <div className="gh-diff-bar"><span>{plural(files.length,'file')}{data.truncated?' (first '+files.length+')':''}</span><Size additions={files.reduce((sum,file)=>sum+file.additions,0)} deletions={files.reduce((sum,file)=>sum+file.deletions,0)}/>
-        {viewKey&&viewed>0&&<span className="gh-quiet">{viewed} viewed</span>}<span className="gh-grow"/>{toolbar}
-        <div className="gh-segment" role="group" aria-label="Diff layout">{[['stacked','Stacked'],['split','Split']].map(([id,label])=><button type="button" key={id} aria-pressed={layout===id} onClick={()=>setLayout(id)}>{label}</button>)}</div>
-        <button type="button" className="gh-toggle" aria-pressed={!!wrap} onClick={()=>setWrap(wrap?'':'1')}>Wrap lines</button>
-        <button type="button" className="gh-toggle" aria-pressed={!!spaces} onClick={()=>setSpaces(spaces?'':'1')}>Hide whitespace</button></div>
-      <div className="gh-diff-body"><nav className="gh-tree" aria-label="Changed files">{tree.map((row,index)=>row.folder?<div key={index} className="gh-tree-folder" style={{paddingLeft:8+row.depth*12}}>{row.folder}</div>
+        {viewKey&&viewed>0&&<span className="gh-quiet">{viewed} <T>viewed</T></span>}<span className="gh-grow"/>{toolbar}
+        <div className="gh-segment" role="group" aria-label={window.VellumI18n.t("Diff layout")}>{[['stacked','Stacked'],['split','Split']].map(([id,label])=><button type="button" key={id} aria-pressed={layout===id} onClick={()=>setLayout(id)}>{label}</button>)}</div>
+        <button type="button" className="gh-toggle" aria-pressed={!!wrap} onClick={()=>setWrap(wrap?'':'1')}><T>Wrap lines</T></button>
+        <button type="button" className="gh-toggle" aria-pressed={!!spaces} onClick={()=>setSpaces(spaces?'':'1')}><T>Hide whitespace</T></button></div>
+      <div className="gh-diff-body"><nav className="gh-tree" aria-label={window.VellumI18n.t("Changed files")}>{tree.map((row,index)=>row.folder?<div key={index} className="gh-tree-folder" style={{paddingLeft:8+row.depth*12}}>{row.folder}</div>
         :<button type="button" key={index} title={row.file.path} data-viewed={!!seen[row.file.path]} style={{paddingLeft:8+row.depth*12}} onClick={()=>jump(row.index)}><Icon name={seen[row.file.path]?'check':'file'} size={13}/><span>{row.name}</span><Size additions={row.file.additions} deletions={row.file.deletions}/></button>)}</nav>
         <div className="gh-files">{files.map((file,index)=><FileDiff key={viewKey+file.path} file={{...file,index}} layout={layout} wrap={!!wrap} spaces={!!spaces} closed={folded[index]} viewed={!!seen[file.path]} onViewed={viewKey?on=>mark(file.path,on):null} threads={threads.filter(thread=>thread.path===file.path&&!thread.outdated)}/>)}</div></div>
     </div>;
@@ -224,15 +224,15 @@
       {check.detail&&<span className="gh-quiet gh-check-detail">{check.detail}</span>}<span className="gh-grow"/><span className="gh-quiet">{check.state==='running'?'Running':took(check.seconds)}</span>
       {canRead&&<button type="button" className="gh-link" aria-expanded={open} onClick={show}>{open?'Hide log':'Log'}</button>}
       {check.url&&<a className="gh-ghost" href={check.url} target="_blank" rel="noreferrer" aria-label={'Open '+check.name+' on GitHub'}><Icon name="out" size={13}/></a>}</div>
-      {open&&(log?<pre className="gh-log" tabIndex="0" ref={logEnd}>{log.text||'The log is empty.'}</pre>:<Loading label="Reading the log"/>)}</li>;
+      {open&&(log?<pre className="gh-log" tabIndex="0" ref={logEnd}>{log.text||'The log is empty.'}</pre>:<Loading label={window.VellumI18n.t("Reading the log")}/>)}</li>;
   }
   function Checks({pull}){
     const [all,setAll]=useState(false);
     const list=pull.check_list,groups=[['Needs attention',list.filter(check=>['failing','cancelled'].includes(check.state))],['Running',list.filter(check=>check.state==='running')]].filter(([,rows])=>rows.length);
     const rest=list.filter(check=>['passed','skipped'].includes(check.state)),shown=all||!groups.length;
-    if(!list.length)return <p className="gh-empty">No checks run on this pull request.</p>;
+    if(!list.length)return <p className="gh-empty"><T>No checks run on this pull request.</T></p>;
     return <div className="gh-checks">{groups.map(([label,rows])=><section key={label}><h3>{label}</h3><ul>{rows.map(check=><CheckRow key={check.id} repo={pull.repo} check={check}/>)}</ul></section>)}
-      {rest.length>0&&<section><h3>Completed{groups.length>0&&<button type="button" className="gh-link" onClick={()=>setAll(!all)}>{all?'Show fewer':'Show all '+rest.length}</button>}</h3>{shown&&<ul>{rest.map(check=><CheckRow key={check.id} repo={pull.repo} check={check}/>)}</ul>}</section>}</div>;
+      {rest.length>0&&<section><h3><T>Completed</T>{groups.length>0&&<button type="button" className="gh-link" onClick={()=>setAll(!all)}>{all?'Show fewer':'Show all '+rest.length}</button>}</h3>{shown&&<ul>{rest.map(check=><CheckRow key={check.id} repo={pull.repo} check={check}/>)}</ul>}</section>}</div>;
   }
 
   // ---- one pull request or issue ----
@@ -251,7 +251,7 @@
   }
   function Timeline({detail}){
     const says={approved:'approved',changes_requested:'asked for changes',dismissed:'had their review dismissed',commented:'reviewed'};
-    if(!detail.timeline.length)return <p className="gh-empty">Nothing has happened here yet.</p>;
+    if(!detail.timeline.length)return <p className="gh-empty"><T>Nothing has happened here yet.</T></p>;
     return <ol className="gh-timeline">{detail.timeline.map(event=>event.kind==='commit'
       ?<li key={event.id} className="gh-event"><Icon name="commit" className="gh-dim"/><span className="gh-event-line">{event.body}</span><code>{event.id.slice(0,7)}</code><time>{ago(event.at)}</time></li>
       :<li key={event.id} className="gh-event gh-said"><Icon name={event.state==='approved'?'check':event.state==='changes_requested'?'cross':'note'} className={event.state==='approved'?'gh-green':event.state==='changes_requested'?'gh-red':'gh-dim'}/><div><header><b>{event.author}</b> {event.kind==='review'?says[event.state]||'reviewed':'commented'}<time>{ago(event.at)}</time></header><Markdown text={event.body}/></div></li>)}</ol>;
@@ -277,8 +277,8 @@
     const attempt=async work=>{setNotice('');setError('');try{const value=await work();if(value===null)return false;if(value?.message)setNotice(value.message);await load();onChanged?.();return true;}catch(failure){setError(problem(failure));return false;}};
     const start=(what,options={})=>attempt(()=>startWork(host,run,{kind:what,repo,number,...options}).then(value=>value&&{...value,message:''}));
     const update=(change,body='')=>attempt(()=>run('github.item.update',{repo,number,kind,change,body},change,!!body));
-    const back=onBack&&<button type="button" className="gh-ghost gh-back" aria-label="Back to the list" onClick={onBack}><Icon name="back"/></button>;
-    if(!detail)return <div className="gh-detail"><header className="gh-detail-head">{back}</header>{error?<p className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={load}>Try again</button></p>:<Loading/>}</div>;
+    const back=onBack&&<button type="button" className="gh-ghost gh-back" aria-label={window.VellumI18n.t("Back to the list")} onClick={onBack}><Icon name="back"/></button>;
+    if(!detail)return <div className="gh-detail"><header className="gh-detail-head">{back}</header>{error?<p className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={load}><T>Try again</T></button></p>:<Loading/>}</div>;
     const [icon,label,tone]=stateOf(detail),open=['open','draft'].includes(detail.state),pull=kind!=='issue';
     const counts=checkCounts(detail),waiting=openThreads(detail),summary=checkSummary(detail);
     const link=links.find(entry=>entry.repo.toLowerCase()===repo.toLowerCase()&&entry.number===number&&host.hasChat(entry.conversation_id));
@@ -307,24 +307,24 @@
     ].filter(Boolean):[{label:open?'Close issue':'Reopen issue',run:()=>update(open?'close':'reopen')}];
     return <article className="gh-detail" aria-busy={busy}>{dialog}
       <header className="gh-detail-head">{back}<span className={'gh-state gh-'+tone}><Icon name={icon} size={14}/>{label}</span><span className="gh-quiet">{repo} #{number}</span><span className="gh-grow"/>
-        {link&&<button type="button" className="gh-button" onClick={()=>host.openChat(link.conversation_id)}><Icon name="chat" size={14}/>Open chat</button>}
-        {pull&&open&&<Menu label="Review" disabled={busy} items={[{label:'Review in a chat',hint:'Reads it and lists problems',run:()=>start('review',{fresh:true})},...(canFix?[{label:'Review and fix',hint:'Then pushes the fixes',run:()=>start('review_and_fix')}]:[])]}/>}
-        {!pull&&open&&<button type="button" className="gh-button primary" disabled={busy} onClick={()=>start('fix_issue',{fresh:true})}>Fix in a chat</button>}
-        {pull&&detail.state==='open'&&detail.can_merge&&detail.merge_methods.length>0&&<Menu primary={!needs.length} label="Merge" disabled={busy||blocked&&detail.conflict} items={detail.merge_methods.map(method=>({label:{squash:'Squash and merge',merge:'Merge commit',rebase:'Rebase and merge'}[method],run:()=>attempt(()=>run('github.pull.merge',{repo,number,method,head_sha:detail.head_sha},'merge'))}))}/>}
-        {detail.can_update&&more.length>0&&<Menu label="More" disabled={busy} items={more}/>}
-        <button type="button" className="gh-ghost" aria-label="Refresh" onClick={load}><Icon name="refresh"/></button>
-        <a className="gh-ghost" href={detail.url} target="_blank" rel="noreferrer" aria-label="Open on GitHub"><Icon name="out"/></a></header>
-      <div className="gh-detail-title"><h2>{detail.title}</h2><p className="gh-meta"><b>{detail.author}</b>{pull&&<><span className="gh-branches"><code>{detail.head}</code><span aria-label="into">→</span><code>{detail.base}</code></span><Size additions={detail.additions} deletions={detail.deletions}/></>}<span>updated {ago(detail.updated_at)}</span>{detail.fork&&<span>from a fork</span>}</p></div>
-      {working&&['fix_checks','resolve_conflicts','address_comments','review','review_and_fix','fix_issue','auto-fix'].includes(working)&&<p className="gh-working" role="status"><Icon name="ring" spin/>Setting up a worktree for this {pull?'pull request':'issue'}…</p>}
+        {link&&<button type="button" className="gh-button" onClick={()=>host.openChat(link.conversation_id)}><Icon name="chat" size={14}/><T>Open chat</T></button>}
+        {pull&&open&&<Menu label={window.VellumI18n.t("Review")} disabled={busy} items={[{label:'Review in a chat',hint:'Reads it and lists problems',run:()=>start('review',{fresh:true})},...(canFix?[{label:'Review and fix',hint:'Then pushes the fixes',run:()=>start('review_and_fix')}]:[])]}/>}
+        {!pull&&open&&<button type="button" className="gh-button primary" disabled={busy} onClick={()=>start('fix_issue',{fresh:true})}><T>Fix in a chat</T></button>}
+        {pull&&detail.state==='open'&&detail.can_merge&&detail.merge_methods.length>0&&<Menu primary={!needs.length} label={window.VellumI18n.t("Merge")} disabled={busy||blocked&&detail.conflict} items={detail.merge_methods.map(method=>({label:{squash:'Squash and merge',merge:'Merge commit',rebase:'Rebase and merge'}[method],run:()=>attempt(()=>run('github.pull.merge',{repo,number,method,head_sha:detail.head_sha},'merge'))}))}/>}
+        {detail.can_update&&more.length>0&&<Menu label={window.VellumI18n.t("More")} disabled={busy} items={more}/>}
+        <button type="button" className="gh-ghost" aria-label={window.VellumI18n.t("Refresh")} onClick={load}><Icon name="refresh"/></button>
+        <a className="gh-ghost" href={detail.url} target="_blank" rel="noreferrer" aria-label={window.VellumI18n.t("Open on GitHub")}><Icon name="out"/></a></header>
+      <div className="gh-detail-title"><h2>{detail.title}</h2><p className="gh-meta"><b>{detail.author}</b>{pull&&<><span className="gh-branches"><code>{detail.head}</code><span aria-label={window.VellumI18n.t("into")}>→</span><code>{detail.base}</code></span><Size additions={detail.additions} deletions={detail.deletions}/></>}<span><T>updated</T> {ago(detail.updated_at)}</span>{detail.fork&&<span><T>from a fork</T></span>}</p></div>
+      {working&&['fix_checks','resolve_conflicts','address_comments','review','review_and_fix','fix_issue','auto-fix'].includes(working)&&<p className="gh-working" role="status"><Icon name="ring" spin/><T>Setting up a worktree for this</T> {pull?'pull request':'issue'}…</p>}
       {error&&<p className="gh-problem" role="alert">{error}</p>}{notice&&!error&&<p className="gh-notice" role="status">{notice}</p>}
       {pull&&open&&(needs.length>0||canFix)&&<div className="gh-needs">{needs.map(need=><div key={need.key}><Icon name={need.icon} size={14} className={'gh-'+need.tone}/><span>{need.text}</span><span className="gh-grow"/>{canFix&&<button type="button" className="gh-button" disabled={busy} onClick={need.run}>{need.action}</button>}</div>)}
         {!needs.length&&summary&&<div><CheckIcon state={summary.state}/><span>{summary.text}</span></div>}
-        {canFix&&<div className="gh-auto"><Switch on={!!link?.auto_fix} label="Auto-fix" disabled={busy} onChange={setAutoFix}/><span className="gh-quiet">{link?.paused||'Vellum fixes failing checks, conflicts and review comments while it’s open.'}</span></div>}</div>}
+        {canFix&&<div className="gh-auto"><Switch on={!!link?.auto_fix} label={window.VellumI18n.t("Auto-fix")} disabled={busy} onChange={setAutoFix}/><span className="gh-quiet">{link?.paused||'Vellum fixes failing checks, conflicts and review comments while it’s open.'}</span></div>}</div>}
       <nav className="gh-tabs" role="tablist" aria-label={pull?'Pull request':'Issue'}>{tabs.map(([id,name,count])=><button type="button" role="tab" key={id} aria-selected={tab===id} onClick={()=>setTab(id)}>{name}{count>0&&<span>{count}</span>}</button>)}</nav>
       <div className={'gh-tab-body gh-tab-'+tab} role="tabpanel">
-        {tab==='summary'&&<div className="gh-summary"><div className="gh-body">{plain(detail.body)?<Markdown text={detail.body}/>:<p className="gh-quiet">No description.</p>}</div>
-          {(detail.labels.length>0||detail.reviewers.length>0||detail.assignees.length>0||detail.review)&&<dl className="gh-facts">{detail.review&&<><dt>Review</dt><dd>{{approved:'Approved',changes_requested:'Changes requested',review_required:'Review required'}[detail.review]||detail.review}</dd></>}{detail.reviewers.length>0&&<><dt>Waiting on</dt><dd>{detail.reviewers.join(', ')}</dd></>}{detail.assignees.length>0&&<><dt>Assigned to</dt><dd>{detail.assignees.join(', ')}</dd></>}{detail.labels.length>0&&<><dt>Labels</dt><dd>{detail.labels.map(entry=>entry.name).join(', ')}</dd></>}</dl>}
-          {waiting.length>0&&<section className="gh-open-threads"><h3>Open review comments</h3>{waiting.map((thread,index)=><div className="gh-remark-box" key={index}><p className="gh-remark-place">{thread.path}{thread.line?':'+thread.line:''}</p>{thread.comments.map(said=><div key={said.id} className="gh-remark"><header><b>{said.author}</b><time>{ago(said.at)}</time></header><Markdown text={said.body}/></div>)}</div>)}</section>}</div>}
+        {tab==='summary'&&<div className="gh-summary"><div className="gh-body">{plain(detail.body)?<Markdown text={detail.body}/>:<p className="gh-quiet"><T>No description.</T></p>}</div>
+          {(detail.labels.length>0||detail.reviewers.length>0||detail.assignees.length>0||detail.review)&&<dl className="gh-facts">{detail.review&&<><dt><T>Review</T></dt><dd>{{approved:'Approved',changes_requested:'Changes requested',review_required:'Review required'}[detail.review]||detail.review}</dd></>}{detail.reviewers.length>0&&<><dt><T>Waiting on</T></dt><dd>{detail.reviewers.join(', ')}</dd></>}{detail.assignees.length>0&&<><dt><T>Assigned to</T></dt><dd>{detail.assignees.join(', ')}</dd></>}{detail.labels.length>0&&<><dt><T>Labels</T></dt><dd>{detail.labels.map(entry=>entry.name).join(', ')}</dd></>}</dl>}
+          {waiting.length>0&&<section className="gh-open-threads"><h3><T>Open review comments</T></h3>{waiting.map((thread,index)=><div className="gh-remark-box" key={index}><p className="gh-remark-place">{thread.path}{thread.line?':'+thread.line:''}</p>{thread.comments.map(said=><div key={said.id} className="gh-remark"><header><b>{said.author}</b><time>{ago(said.at)}</time></header><Markdown text={said.body}/></div>)}</div>)}</section>}</div>}
         {tab==='code'&&<Diff data={files} error={fileError} threads={detail.threads} viewKey={key+'@'+detail.head_sha.slice(0,10)}/>}
         {tab==='checks'&&<Checks pull={detail}/>}
         {tab==='timeline'&&<><Timeline detail={detail}/><Comment busy={busy} onPost={text=>update('comment',text)}/></>}
@@ -484,11 +484,11 @@
       else if(event.key==='Enter'&&event.target===input.current){event.preventDefault();const row=rows[at];if(row&&!busy&&(step!=='url'&&step!=='name'))row.run();else finish();}
     };
     return ReactDOM.createPortal(<div className="gh-scrim gh-scrim-top" data-card-popup="" data-shell-overlay="true" onMouseDown={event=>{if(event.target===event.currentTarget&&!busy)onClose();}}>
-      <section className="gh-palette" role="dialog" aria-modal="true" aria-label="Add a folder" onKeyDown={key}>
-        <div className="gh-palette-line">{step==='menu'&&!onBack?<Icon name="search"/>:<button type="button" className="gh-ghost" aria-label="Back" disabled={!!busy} onClick={goBack}><Icon name="back"/></button>}
+      <section className="gh-palette" role="dialog" aria-modal="true" aria-label={window.VellumI18n.t("Add a folder")} onKeyDown={key}>
+        <div className="gh-palette-line">{step==='menu'&&!onBack?<Icon name="search"/>:<button type="button" className="gh-ghost" aria-label={window.VellumI18n.t("Back")} disabled={!!busy} onClick={goBack}><Icon name="back"/></button>}
           <input ref={input} value={text} disabled={!!busy} placeholder={STEPS[step]} aria-label={STEPS[step]} spellCheck={false} onChange={event=>{setText(event.target.value);setAt(inFolder?-1:0);setError('');}}/>
           {['name','folder','destination'].includes(step)&&<button type="button" className="gh-button primary" disabled={!!busy||!text.trim()||tooBroad} onClick={finish}>{step==='name'?'Create':step==='destination'?'Clone':'Use folder'}</button>}</div>
-        {rows.length>0&&!busy&&<div className="gh-palette-rows" ref={panel} role="listbox" aria-label="Choices">{rows.map((row,index)=><React.Fragment key={row.key}>{row.group&&rows[index-1]?.group!==row.group&&<p className="gh-palette-group">{row.group}</p>}
+        {rows.length>0&&!busy&&<div className="gh-palette-rows" ref={panel} role="listbox" aria-label={window.VellumI18n.t("Choices")}>{rows.map((row,index)=><React.Fragment key={row.key}>{row.group&&rows[index-1]?.group!==row.group&&<p className="gh-palette-group">{row.group}</p>}
           <button type="button" role="option" tabIndex={-1} aria-selected={index===at} data-at={index===at} onPointerMove={()=>{if(!inFolder)setAt(index);}} onClick={row.run}><Icon name={row.icon}/><span>{row.label}{row.hint&&<small>{row.hint}</small>}</span>{row.badge&&<em>{row.badge}</em>}</button></React.Fragment>)}</div>}
         {busy&&<p className="gh-working" role="status"><Icon name="ring" spin/>{busy}…</p>}
         {(error||listing?.error&&inFolder)&&<p className="gh-problem" role="alert">{error||listing.error}</p>}
@@ -502,8 +502,8 @@
   function ItemRow({item,active,onSelect}){
     const [icon,label,tone]=stateOf(item),pull=item.kind==='pull';
     return <li><button type="button" className="gh-item" aria-current={active?'true':undefined} onClick={onSelect}>
-      <span className={'gh-item-state gh-'+tone}><Icon name={icon}/><span className="gh-sr">{label}</span>{item.conflict&&<span className="gh-item-warn" title="Conflicts with its base branch"><Icon name="alert" size={10}/></span>}</span>
-      <span className="gh-item-main"><span className="gh-item-title"><code>#{item.number}</code><span>{item.title}</span>{item.checks==='failing'&&<span title="Checks failing"><Icon name="bad" size={14} className="gh-red"/></span>}{item.checks==='running'&&<span title="Checks running"><Icon name="ring" size={13} className="gh-amber" spin/></span>}</span>
+      <span className={'gh-item-state gh-'+tone}><Icon name={icon}/><span className="gh-sr">{label}</span>{item.conflict&&<span className="gh-item-warn" title={window.VellumI18n.t("Conflicts with its base branch")}><Icon name="alert" size={10}/></span>}</span>
+      <span className="gh-item-main"><span className="gh-item-title"><code>#{item.number}</code><span>{item.title}</span>{item.checks==='failing'&&<span title={window.VellumI18n.t("Checks failing")}><Icon name="bad" size={14} className="gh-red"/></span>}{item.checks==='running'&&<span title={window.VellumI18n.t("Checks running")}><Icon name="ring" size={13} className="gh-amber" spin/></span>}</span>
         <span className="gh-item-meta"><Avatar login={item.author} url={item.avatar}/><span>{item.author}</span>{pull&&<span className="gh-item-repo">{item.repo}</span>}{item.labels.slice(0,4).map(entry=><Label key={entry.name} label={entry}/>)}</span></span>
       <span className="gh-item-end">{pull?<><Size additions={item.additions} deletions={item.deletions}/><time>{ago(item.updated_at)}</time></>
         :<span className="gh-item-side">{item.people.slice(0,3).map(person=><Avatar key={person.login} login={person.login} url={person.avatar} size={18}/>)}{item.comments>0&&<span className="gh-item-talk" title={plural(item.comments,'comment')}><Icon name="chat" size={13}/>{item.comments}</span>}<time>{ago(item.updated_at)}</time></span>}</span></button></li>;
@@ -536,9 +536,9 @@
       <div className="gh-cascade-main">{rows.map(row=><React.Fragment key={row[0]}>{row[0]==='repo'&&<hr/>}<button type="button" className="gh-cascade-row" aria-haspopup="menu" aria-expanded={open===row[0]}
         onPointerEnter={event=>show(row[0],event)} onFocus={event=>show(row[0],event)} onClick={event=>show(row[0],event)} onKeyDown={event=>{if(event.key==='ArrowRight'||event.key==='Enter')into(event);}}>
         <Icon name={row[2]} size={15}/><span>{row[1]}</span><small>{shown(row)}</small><Icon name="next" size={12}/></button></React.Fragment>)}
-        {changed&&<><hr/><button type="button" className="gh-cascade-row gh-cascade-clear" onPointerEnter={()=>setOpen('')} onClick={onClear}><Icon name="cross" size={13}/><span>Clear filters</span></button></>}</div>
+        {changed&&<><hr/><button type="button" className="gh-cascade-row gh-cascade-clear" onPointerEnter={()=>setOpen('')} onClick={onClear}><Icon name="cross" size={13}/><span><T>Clear filters</T></span></button></>}</div>
       {current&&<div className="gh-cascade-sub" role="menu" aria-label={current[1]} style={{top:Math.max(0,top-5),...((root.current?.getBoundingClientRect().right||0)+214>innerWidth?{left:'auto',right:'calc(100% + 11px)'}:{})}} onKeyDown={event=>{if(event.key==='ArrowLeft'||event.key==='Backspace'){event.preventDefault();root.current?.querySelector('[aria-expanded="true"]')?.focus();}}}>
-        <h4>{current[1]}</h4>{current[0]==='label'&&!seen.labels.length&&<p className="gh-cascade-note">No labels on these items yet.</p>}
+        <h4>{current[1]}</h4>{current[0]==='label'&&!seen.labels.length&&<p className="gh-cascade-note"><T>No labels on these items yet.</T></p>}
         {current[3].map(([id,name,icon])=><button type="button" role="menuitemradio" key={id} aria-checked={(filters[current[0]]||'')===id} className="gh-cascade-row" onClick={()=>set(current[0],id)}>
           {icon?<Icon name={icon} size={15}/>:current[0]==='author'&&id&&id!=='@me'?<Avatar login={id} size={15}/>:null}<span>{name}</span>{(filters[current[0]]||'')===id&&<Icon name="check" size={14}/>}</button>)}</div>}
     </div>;
@@ -550,7 +550,7 @@
   }
   function SaveView({onSave}){
     const [name,setName]=useState('');
-    return <form className="gh-pop-form" onSubmit={event=>{event.preventDefault();if(name.trim())onSave(name.trim());}}><input value={name} maxLength={40} placeholder="Name this view" aria-label="Name this view" onChange={event=>setName(event.target.value)}/><button type="submit" className="gh-button" disabled={!name.trim()}>Save</button></form>;
+    return <form className="gh-pop-form" onSubmit={event=>{event.preventDefault();if(name.trim())onSave(name.trim());}}><input value={name} maxLength={40} placeholder={window.VellumI18n.t("Name this view")} aria-label={window.VellumI18n.t("Name this view")} onChange={event=>setName(event.target.value)}/><button type="submit" className="gh-button" disabled={!name.trim()}><T>Save</T></button></form>;
   }
   // The row of tools above a list: search, Sort, Filters, Views, projects, refresh.
   function Tools({kind,text,setText,filters,setFilters,projects,seen,onAdd,onForget,onRefresh,loading}){
@@ -559,14 +559,14 @@
     const changed=FILTERS[kind].filter(([key])=>(filters[key]||'')!==ANY[key]).length;
     const project=projects.find(entry=>entry.repo&&entry.repo===filters.repo);
     return <div className="gh-tools"><label className="gh-search"><Icon name="search" size={15}/><input value={text} type="search" placeholder={kind==='pull'?'Search pull requests, or label:bug':'Search issues'} aria-label={kind==='pull'?'Search pull requests':'Search issues'} onChange={event=>setText(event.target.value)}/></label>
-      <Popover name="Sort" align="start" width={200} label={<><Icon name="sort" size={15}/><span>Sort</span></>}>{close=>SORTS[kind].map(([id,label])=><Option key={id} label={label} on={filters.sort===id} onClick={()=>{set('sort',id);close();}}/>)}</Popover>
-      <Popover name="Filters" align="end" width={232} panelClass="gh-pop-cascade" label={<><Icon name="filter" size={15}/><span>Filters</span>{changed>0&&<b className="gh-count">{changed}</b>}</>}>{()=><FilterMenu kind={kind} filters={filters} set={set} seen={seen} projects={projects} onClear={()=>setFilters({...ANY,repo:filters.repo,sort:filters.sort})}/>}</Popover>
-      <Popover name="Views" align="start" width={270} label={<><Icon name="bookmark" size={14}/><span>Views</span><Icon name="down" size={13}/></>}>{close=><>{views.map(view=><Option key={view.name} label={view.name} onClick={()=>{setText(view.q||'');setFilters({...ANY,...view.filters});close();}} end={<button type="button" className="gh-ghost" aria-label={'Delete '+view.name} onClick={()=>setViews(views.filter(entry=>entry!==view))}><Icon name="cross" size={12}/></button>}/>)}
-        {naming?<SaveView onSave={name=>{setViews([...views.filter(view=>view.name!==name),{name,q:text,filters}]);setNaming(false);}}/>:<Option icon="plus" label="Save current view…" hint="Keeps your search, filters and sort order on this device." onClick={()=>setNaming(true)}/>}</>}</Popover>
-      <Popover name="Repositories" width={290} label={<><Icon name="plug" size={15}/><span>{project?project.name:'All'}</span></>}>{close=><><Option label="All repositories" on={!project} onClick={()=>{set('repo','');close();}}/>
-        {projects.map(entry=><Option key={entry.path} icon={entry.repo?'mark':'folder'} label={entry.name} hint={entry.error||entry.repo||'Not on GitHub yet'} title={entry.path} on={!!project&&project===entry} disabled={!entry.repo} onClick={()=>{set('repo',entry.repo);close();}} end={<button type="button" className="gh-ghost" aria-label={'Take '+entry.name+' off this list'} title="Take off this list. Its files stay." onClick={()=>onForget(entry)}><Icon name="cross" size={12}/></button>}/>)}
-        <hr/><Option icon="plus" label="Add folder" onClick={()=>{close();onAdd();}}/></>}</Popover>
-      <button type="button" className="gh-tool gh-tool-icon" aria-label="Refresh" onClick={onRefresh}><Icon name="refresh" size={15} spin={loading}/></button></div>;
+      <Popover name="Sort" align="start" width={200} label={<><Icon name="sort" size={15}/><span><T>Sort</T></span></>}>{close=>SORTS[kind].map(([id,label])=><Option key={id} label={label} on={filters.sort===id} onClick={()=>{set('sort',id);close();}}/>)}</Popover>
+      <Popover name="Filters" align="end" width={232} panelClass="gh-pop-cascade" label={<><Icon name="filter" size={15}/><span><T>Filters</T></span>{changed>0&&<b className="gh-count">{changed}</b>}</>}>{()=><FilterMenu kind={kind} filters={filters} set={set} seen={seen} projects={projects} onClear={()=>setFilters({...ANY,repo:filters.repo,sort:filters.sort})}/>}</Popover>
+      <Popover name="Views" align="start" width={270} label={<><Icon name="bookmark" size={14}/><span><T>Views</T></span><Icon name="down" size={13}/></>}>{close=><>{views.map(view=><Option key={view.name} label={view.name} onClick={()=>{setText(view.q||'');setFilters({...ANY,...view.filters});close();}} end={<button type="button" className="gh-ghost" aria-label={'Delete '+view.name} onClick={()=>setViews(views.filter(entry=>entry!==view))}><Icon name="cross" size={12}/></button>}/>)}
+        {naming?<SaveView onSave={name=>{setViews([...views.filter(view=>view.name!==name),{name,q:text,filters}]);setNaming(false);}}/>:<Option icon="plus" label={window.VellumI18n.t("Save current view…")} hint="Keeps your search, filters and sort order on this device." onClick={()=>setNaming(true)}/>}</>}</Popover>
+      <Popover name="Repositories" width={290} label={<><Icon name="plug" size={15}/><span>{project?project.name:'All'}</span></>}>{close=><><Option label={window.VellumI18n.t("All repositories")} on={!project} onClick={()=>{set('repo','');close();}}/>
+        {projects.map(entry=><Option key={entry.path} icon={entry.repo?'mark':'folder'} label={entry.name} hint={entry.error||entry.repo||'Not on GitHub yet'} title={entry.path} on={!!project&&project===entry} disabled={!entry.repo} onClick={()=>{set('repo',entry.repo);close();}} end={<button type="button" className="gh-ghost" aria-label={'Take '+entry.name+' off this list'} title={window.VellumI18n.t("Take off this list. Its files stay.")} onClick={()=>onForget(entry)}><Icon name="cross" size={12}/></button>}/>)}
+        <hr/><Option icon="plus" label={window.VellumI18n.t("Add folder")} onClick={()=>{close();onAdd();}}/></>}</Popover>
+      <button type="button" className="gh-tool gh-tool-icon" aria-label={window.VellumI18n.t("Refresh")} onClick={onRefresh}><Icon name="refresh" size={15} spin={loading}/></button></div>;
   }
   function Items({kind,selected,onSelect,revision,projects,onAdd,onForget}){
     const [filters,setFilters]=useStored('filters-'+kind,ANY),[text,setText]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
@@ -588,12 +588,12 @@
     const row=item=><ItemRow key={item.repo+item.number} item={item} active={selected?.repo===item.repo&&selected?.number===item.number} onSelect={()=>onSelect({kind,repo:item.repo,number:item.number})}/>;
     const narrowed=query||FILTERS[kind].some(([key])=>(filters[key]||'')!==ANY[key])||repo;
     return <><Tools kind={kind} text={text} setText={setText} filters={{...ANY,...filters,repo}} setFilters={setFilters} projects={projects} seen={seen} loading={loading} onAdd={onAdd} onForget={onForget} onRefresh={()=>load()}/>
-      <div className="gh-items">{error?<div className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={()=>load()}>Try again</button></div>
-        :!repos.length?<Empty icon={kind} title="Nothing on GitHub yet" text={'Publish a folder to GitHub and its '+(kind==='pull'?'pull requests':'issues')+' appear here.'}/>
+      <div className="gh-items">{error?<div className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={()=>load()}><T>Try again</T></button></div>
+        :!repos.length?<Empty icon={kind} title={window.VellumI18n.t("Nothing on GitHub yet")} text={'Publish a folder to GitHub and its '+(kind==='pull'?'pull requests':'issues')+' appear here.'}/>
         :!page?<Loading/>
         :!items.length?<Empty icon={kind} title={narrowed?'Nothing under these filters':kind==='pull'?'No pull requests':'No issues'} text={narrowed?'Widen the filters or the search to see more.':kind==='pull'?'Open pull requests from your repositories appear here.':'Open issues from your repositories appear here.'}/>
         :<>{kind==='pull'?GROUPS.map(([id,label,icon])=>{const list=items.filter(item=>item.group===id);return list.length>0&&<section key={id} className="gh-group"><h2><Icon name={icon} size={13}/>{label}<span>{list.length}</span></h2><ul>{list.map(row)}</ul></section>;})
-          :<section className="gh-group"><h2><Icon name="mark" size={13}/>GitHub<span>github.com · {plural(repo?1:repos.length,'repository','repositories')}</span></h2><ul>{items.map(row)}</ul></section>}
+          :<section className="gh-group"><h2><Icon name="mark" size={13}/><T>GitHub</T><span><T>github.com ·</T> {plural(repo?1:repos.length,'repository','repositories')}</span></h2><ul>{items.map(row)}</ul></section>}
           {page.next_cursor&&<button type="button" className="gh-more" disabled={loading} onClick={()=>load(page.next_cursor)}>{loading?'Loading…':'Show more of '+page.total}</button>}</>}</div></>;
   }
   const Empty=({icon,title,text,children})=><div className="gh-empty-page"><Icon name={icon} size={34}/><h2>{title}</h2><p>{text}</p>{children}</div>;
@@ -603,7 +603,7 @@
     const [diff,setDiff]=useState(null),[error,setError]=useState('');
     const load=useCallback(()=>api().diff(target.path,target.uncommitted).then(value=>{setDiff(value);setError('');},failure=>setError(problem(failure))),[target.path,target.uncommitted]);
     useEffect(()=>{setDiff(null);load();const timer=setInterval(()=>{if(!document.hidden)load();},10000);return()=>clearInterval(timer);},[load]);
-    return <article className="gh-detail"><header className="gh-detail-head">{onBack&&<button type="button" className="gh-ghost gh-back" aria-label="Back to the list" onClick={onBack}><Icon name="back"/></button>}<Icon name="branch" size={15}/><b className="gh-changes-name" title={target.path}>{target.branch}</b><span className="gh-quiet">{target.uncommitted?'Uncommitted changes':'Compared with '+target.base}</span><span className="gh-grow"/><button type="button" className="gh-ghost" aria-label="Refresh" onClick={load}><Icon name="refresh"/></button></header>
+    return <article className="gh-detail"><header className="gh-detail-head">{onBack&&<button type="button" className="gh-ghost gh-back" aria-label={window.VellumI18n.t("Back to the list")} onClick={onBack}><Icon name="back"/></button>}<Icon name="branch" size={15}/><b className="gh-changes-name" title={target.path}>{target.branch}</b><span className="gh-quiet">{target.uncommitted?'Uncommitted changes':'Compared with '+target.base}</span><span className="gh-grow"/><button type="button" className="gh-ghost" aria-label={window.VellumI18n.t("Refresh")} onClick={load}><Icon name="refresh"/></button></header>
       <div className="gh-tab-body gh-tab-code"><Diff data={diff} error={error} viewKey=""/></div></article>;
   }
 
@@ -627,7 +627,7 @@
     useEffect(()=>{setDiff(null);setCommits(null);setError('');load();if(shown?.kind!=='folder')return;const timer=setInterval(()=>{if(!document.hidden)load();},10000);return()=>clearInterval(timer);},[load]);
     useEffect(()=>{if(!open)return;const close=event=>{if(event.type==='keydown'?event.key==='Escape':!ref.current?.contains(event.target))setOpen(false);};document.addEventListener('pointerdown',close);document.addEventListener('keydown',close);return()=>{document.removeEventListener('pointerdown',close);document.removeEventListener('keydown',close);};},[open]);
     if(!turns&&!folder)return <Loading/>;
-    if(!shown)return <Empty icon="file" title="No changes yet" text="Files a coding app changes in this chat appear here, one reply at a time."/>;
+    if(!shown)return <Empty icon="file" title={window.VellumI18n.t("No changes yet")} text="Files a coding app changes in this chat appear here, one reply at a time."/>;
     const latest=turns?.[0]?.number,turn=shown.kind==='turn'&&turns?.find(item=>item.number===shown.number);
     const folderLabel=uncommitted?'Uncommitted changes':'Compared with '+card.compared;
     const label=shown.kind==='turn'?(shown.number===latest?'Latest turn':'Turn '+shown.number):shown.kind==='folder'?folderLabel:shown.kind==='commits'?'Commits':'Commit '+shown.sha.slice(0,7);
@@ -638,14 +638,14 @@
     ];
     const note=shown.kind==='turn'?(turn?.prompt||''):shown.kind==='commit'?shown.subject:shown.kind==='commits'?(commits?.since?'On '+card.branch+' since '+commits.since:card.branch?'Latest on '+card.branch:''):card.branch;
     return <article className="gh-detail"><header className="gh-detail-head">
-        {shown.kind==='commit'&&<button type="button" className="gh-ghost gh-back" aria-label="Back to the commits" onClick={()=>pick({kind:'commits'})}><Icon name="back"/></button>}
+        {shown.kind==='commit'&&<button type="button" className="gh-ghost gh-back" aria-label={window.VellumI18n.t("Back to the commits")} onClick={()=>pick({kind:'commits'})}><Icon name="back"/></button>}
         <div className="gh-menu" ref={ref}><button type="button" className="gh-button gh-scope" aria-haspopup="menu" aria-expanded={open} aria-label={'Diff scope: '+label} onClick={()=>setOpen(!open)}><Icon name={shown.kind==='turn'?'chat':shown.kind==='folder'?'branch':'commit'} size={13}/>{label}<Icon name="down" size={12}/></button>
           {open&&<div className="gh-menu-list gh-menu-left" role="menu">{choices.map(item=><button type="button" role="menuitemradio" aria-checked={item.on} key={item.id} onClick={item.run}><span className="gh-scope-row">{item.label}{item.on&&<Icon name="check" size={13}/>}</span>{item.hint&&<small>{item.hint}</small>}</button>)}</div>}</div>
         <span className="gh-quiet gh-changes-name gh-scope-note" title={note}>{note}</span><span className="gh-grow"/>
         {shown.kind==='turn'&&turn&&<time className="gh-quiet">{ago(turn.at)}</time>}
-        <button type="button" className="gh-ghost" aria-label="Refresh" onClick={()=>{loadTurns();load();}}><Icon name="refresh"/></button></header>
+        <button type="button" className="gh-ghost" aria-label={window.VellumI18n.t("Refresh")} onClick={()=>{loadTurns();load();}}><Icon name="refresh"/></button></header>
       <div className="gh-tab-body gh-tab-code">{shown.kind==='commits'
-        ?(error?<p className="gh-problem" role="alert">{error}</p>:!commits?<Loading label="Loading commits"/>:!commits.commits.length?<p className="gh-empty">No commits on this branch.</p>
+        ?(error?<p className="gh-problem" role="alert">{error}</p>:!commits?<Loading label={window.VellumI18n.t("Loading commits")}/>:!commits.commits.length?<p className="gh-empty"><T>No commits on this branch.</T></p>
           :<ul className="gh-commits">{commits.commits.map(item=><li key={item.sha}><button type="button" onClick={()=>pick({kind:'commit',sha:item.sha,subject:item.subject})}><Icon name="commit" size={13} className="gh-dim"/><span className="gh-commit-subject">{item.subject}</span><code>{item.sha.slice(0,7)}</code><time>{ago(item.at)}</time></button></li>)}</ul>)
         :<Diff data={diff} error={error} viewKey=""/>}</div></article>;
   }
@@ -671,11 +671,11 @@
     const forget=entry=>run('github.repository.forget',{path:entry.path}).then(load,failure=>host.toast(problem(failure)));
     const noun=kind==='pull'?'a pull request':'an issue';
     return <section className={'gh-page gh-home'+(compact?' gh-compact':'')} aria-label={PAGES[kind]}>{adding&&<AddProject host={host} onClose={()=>setAdding(false)}/>}
-      {!(compact&&shown)&&<header className="gh-home-head">{only?<h1>{PAGES[kind]}</h1>:<div className="gh-segment" role="group" aria-label="Show">{Object.entries(PAGES).map(([id,label])=><button type="button" key={id} aria-pressed={kind===id} onClick={()=>{setPicked(id);setPanel(false);}}>{label}</button>)}</div>}<span className="gh-grow"/>
+      {!(compact&&shown)&&<header className="gh-home-head">{only?<h1>{PAGES[kind]}</h1>:<div className="gh-segment" role="group" aria-label={window.VellumI18n.t("Show")}>{Object.entries(PAGES).map(([id,label])=><button type="button" key={id} aria-pressed={kind===id} onClick={()=>{setPicked(id);setPanel(false);}}>{label}</button>)}</div>}<span className="gh-grow"/>
         {!compact&&data?.projects.length>0&&<button type="button" className="gh-ghost" aria-label={shown?'Hide '+noun:'Show '+noun} aria-pressed={shown} disabled={!target} title={target?'Toggle panel':'Select '+noun+' first'} onClick={()=>setPanel(!panel)}><window.VellumUI.AppIcon name="SidebarRight" size={17}/></button>}</header>}
       <div className="gh-columns" data-open={shown}>
-        <div className="gh-list">{!data?(error?<p className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={load}>Try again</button></p>:<Loading/>)
-          :!data.projects.length?<Empty icon={kind} title="No repositories yet" text={'Add a folder, and the '+(kind==='pull'?'pull requests':'issues')+' from its repository appear here.'}><button type="button" className="gh-button primary" onClick={()=>setAdding(true)}><Icon name="plus" size={14}/>Add folder</button></Empty>
+        <div className="gh-list">{!data?(error?<p className="gh-problem" role="alert">{error} <button type="button" className="gh-link" onClick={load}><T>Try again</T></button></p>:<Loading/>)
+          :!data.projects.length?<Empty icon={kind} title={window.VellumI18n.t("No repositories yet")} text={'Add a folder, and the '+(kind==='pull'?'pull requests':'issues')+' from its repository appear here.'}><button type="button" className="gh-button primary" onClick={()=>setAdding(true)}><Icon name="plus" size={14}/><T>Add folder</T></button></Empty>
           :<Items key={kind} kind={kind} selected={shown?target:null} revision={revision} projects={data.projects} onSelect={choose} onAdd={()=>setAdding(true)} onForget={forget}/>}</div>
         {shown&&<div className="gh-pane">{target.changes?<Changes key={target.path} target={target} onBack={close}/>:<Detail key={kind+target.repo+target.number} target={target} host={host} onBack={close} onChanged={()=>setRevision(value=>value+1)}/>}</div>}
       </div>
@@ -698,10 +698,10 @@
     const target=picked?.chat===chatId?picked:own;
     const body=which==='diff'&&chatId?(card?<ChatChanges key={chatId} chatId={chatId} card={card} start={target}/>:<Loading/>)
       :target?(which==='diff'?<Changes key={target.path+target.uncommitted} target={target}/>:<Detail key={target.repo+target.number} target={target} host={host} onChanged={refreshPulls}/>)
-      :!chatId?<Empty icon={which==='diff'?'file':'pull'} title="No chat open" text={'Open a chat to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
+      :!chatId?<Empty icon={which==='diff'?'file':'pull'} title={window.VellumI18n.t("No chat open")} text={'Open a chat to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
       :!card?<Loading/>
-      :!card.folder?<Empty icon="folder" title="No folder" text={'This chat has no folder. Choose one in its details to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
-      :<Empty icon="pull" title="No pull request" text={'Nothing open for '+(card.branch||'this branch')+' yet. Use Commit, push & PR in this chat’s details.'}/>;
+      :!card.folder?<Empty icon="folder" title={window.VellumI18n.t("No folder")} text={'This chat has no folder. Choose one in its details to see its '+(which==='diff'?'changes':'pull request')+'.'}/>
+      :<Empty icon="pull" title={window.VellumI18n.t("No pull request")} text={'Nothing open for '+(card.branch||'this branch')+' yet. Use Commit, push & PR in this chat’s details.'}/>;
     return <section className="gh-page gh-compact gh-surface" aria-label={which==='diff'?'Diff':'Pull request'}>{body}</section>;
   }
 
@@ -783,15 +783,15 @@
     // Auto-fix is already on it, unless it has stopped.
     if(!error&&!working&&(!next||busy||link?.auto_fix&&!link.paused))return dialog||null;
     const [icon,,tone]=stateOf(pull);
-    return <div className="gh-bar" role="group" aria-label="Pull request">{dialog}
+    return <div className="gh-bar" role="group" aria-label={window.VellumI18n.t("Pull request")}>{dialog}
       <button type="button" className="gh-bar-name" title={pull.title} onClick={()=>onOpen({kind:'pull',repo:pull.repo,number:pull.number})}><Icon name={icon} size={15} className={'gh-'+tone}/><b>#{pull.number}</b><span>{pull.title}</span></button>
       {summary&&open&&<button type="button" className={'gh-bar-ci gh-'+CHECK[summary.state][1]} onClick={()=>onOpen({kind:'pull',repo:pull.repo,number:pull.number})}><CheckIcon state={summary.state}/>{summary.text}</button>}
-      {pull?.conflict&&<span className="gh-bar-ci gh-amber"><Icon name="warn" size={14}/>Conflicts</span>}
+      {pull?.conflict&&<span className="gh-bar-ci gh-amber"><Icon name="warn" size={14}/><T>Conflicts</T></span>}
       {error&&<span className="gh-red gh-bar-error" role="alert">{error}</span>}
       <span className="gh-grow"/>
       {next&&!busy&&<button type="button" className="gh-button" disabled={!!working} onClick={()=>ask(next[1])}>{next[0]}</button>}
-      {canFix&&<Switch on={!!link?.auto_fix} label="Auto-fix" disabled={!!working} onChange={autoFix} title={link?.paused||'Fixes failing checks, conflicts and review comments in this chat'}/>}
-      <button type="button" className="gh-ghost" aria-label="Hide this bar" onClick={()=>setHidden(name)}><Icon name="cross" size={13}/></button>
+      {canFix&&<Switch on={!!link?.auto_fix} label={window.VellumI18n.t("Auto-fix")} disabled={!!working} onChange={autoFix} title={link?.paused||'Fixes failing checks, conflicts and review comments in this chat'}/>}
+      <button type="button" className="gh-ghost" aria-label={window.VellumI18n.t("Hide this bar")} onClick={()=>setHidden(name)}><Icon name="cross" size={13}/></button>
     </div>;
   }
 

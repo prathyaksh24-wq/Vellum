@@ -233,7 +233,7 @@
     const previewChapter = preview && chapterAt(chapters, preview.t);
     const previewWidth = storyboard ? storyboard.width : 0;
     return (
-      <div className={'yt-seek' + (drag ? ' dragging' : '')} ref={bar} role="slider" tabIndex={-1} aria-label="Seek"
+      <div className={'yt-seek' + (drag ? ' dragging' : '')} ref={bar} role="slider" tabIndex={-1} aria-label={window.VellumI18n.t("Seek")}
         aria-valuemin={0} aria-valuemax={Math.round(duration)} aria-valuenow={Math.round(shown)} aria-valuetext={live ? label(shown) : clock(shown) + ' of ' + clock(duration)}
         onPointerMove={event => { const p = at(event); setHover(p); if (drag) { setDrag(p); onScrub(p.t); } }}
         onPointerLeave={() => setHover(null)}
@@ -281,10 +281,10 @@
       <div className="yt-menu" role="menu" onClick={event => event.stopPropagation()}>
         {panel === 'main' && (
           <React.Fragment>
-            {audios.length > 1 && <button type="button" className="yt-menu-row" onClick={() => setPanel('audio')}><span>Audio track</span><span className="yt-menu-value">{audioLabel}{Icon.next}</span></button>}
-            {captions.length > 0 && <button type="button" className="yt-menu-row" onClick={() => setPanel('captions')}><span>Subtitles/CC</span><span className="yt-menu-value">{captionLabel}{Icon.next}</span></button>}
-            <button type="button" className="yt-menu-row" onClick={() => setPanel('speed')}><span>Playback speed</span><span className="yt-menu-value">{rate === 1 ? 'Normal' : rate}{Icon.next}</span></button>
-            {levels.length > 0 && <button type="button" className="yt-menu-row" onClick={() => setPanel('quality')}><span>Quality</span><span className="yt-menu-value">{qualityLabel}{Icon.next}</span></button>}
+            {audios.length > 1 && <button type="button" className="yt-menu-row" onClick={() => setPanel('audio')}><span><T>Audio track</T></span><span className="yt-menu-value">{audioLabel}{Icon.next}</span></button>}
+            {captions.length > 0 && <button type="button" className="yt-menu-row" onClick={() => setPanel('captions')}><span><T>Subtitles/CC</T></span><span className="yt-menu-value">{captionLabel}{Icon.next}</span></button>}
+            <button type="button" className="yt-menu-row" onClick={() => setPanel('speed')}><span><T>Playback speed</T></span><span className="yt-menu-value">{rate === 1 ? 'Normal' : rate}{Icon.next}</span></button>
+            {levels.length > 0 && <button type="button" className="yt-menu-row" onClick={() => setPanel('quality')}><span><T>Quality</T></span><span className="yt-menu-value">{qualityLabel}{Icon.next}</span></button>}
           </React.Fragment>
         )}
         {panel === 'speed' && <React.Fragment>{head('Playback speed')}{SPEEDS.map(s => option(s, s === 1 ? 'Normal' : String(s), rate === s, () => setRate(s)))}</React.Fragment>}
@@ -639,21 +639,21 @@
           onClick={() => { if (panel) setPanel(null); else toggle(); }} onDoubleClick={toggleFullscreen} {...events}>
           {playback.captions.map(track => <track key={track.src} kind="subtitles" src={track.src} srcLang={track.lang} label={track.label}/>)}
         </video>
-        {waiting && <div className="yt-spinner" aria-label="Loading"/>}
+        {waiting && <div className="yt-spinner" aria-label={window.VellumI18n.t("Loading")}/>}
         {note && <div key={note.at} className="yt-player-note" role="status">{note.text}</div>}
         {stats && <div className="yt-nerds" onClick={event => event.stopPropagation()}>
-          <button type="button" className="yt-nerds-close" aria-label="Close stats" onClick={() => setStats(false)}>[x]</button>
+          <button type="button" className="yt-nerds-close" aria-label={window.VellumI18n.t("Close stats")} onClick={() => setStats(false)}><T>[x]</T></button>
           {nerd().map(([k, v]) => <div key={k}><b>{k}</b><span>{v}</span></div>)}
         </div>}
         {ctx && <div className="yt-menu yt-ctxmenu" role="menu" style={ctx} onClick={event => event.stopPropagation()} onContextMenu={event => { event.preventDefault(); event.stopPropagation(); }}>
-          {!live && <button type="button" role="menuitemcheckbox" aria-checked={loop} className="yt-menu-row" onClick={() => { toggleLoop(); setCtx(null); }}><span>Loop</span><span className={'yt-ctx-check' + (loop ? ' on' : '')} aria-hidden="true"/></button>}
-          <button type="button" role="menuitem" className="yt-menu-row" onClick={() => { copy(url, 'Link copied'); setCtx(null); }}><span>Copy video URL</span></button>
-          {!live && <button type="button" role="menuitem" className="yt-menu-row" onClick={() => { const v = videoRef.current; copy(url + '?t=' + Math.floor(v ? v.currentTime : time), 'Link copied'); setCtx(null); }}><span>Copy video URL at current time</span></button>}
-          <button type="button" role="menuitem" className="yt-menu-row" onClick={() => { copy('<iframe width="560" height="315" src="https://www.youtube.com/embed/' + videoId + '" title="' + String(playback.title || '').replace(/"/g, '&quot;') + '" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>', 'Embed code copied'); setCtx(null); }}><span>Copy embed code</span></button>
-          <button type="button" role="menuitemcheckbox" aria-checked={stats} className="yt-menu-row" onClick={() => { setStats(!stats); setCtx(null); }}><span>Stats for nerds</span></button>
+          {!live && <button type="button" role="menuitemcheckbox" aria-checked={loop} className="yt-menu-row" onClick={() => { toggleLoop(); setCtx(null); }}><span><T>Loop</T></span><span className={'yt-ctx-check' + (loop ? ' on' : '')} aria-hidden="true"/></button>}
+          <button type="button" role="menuitem" className="yt-menu-row" onClick={() => { copy(url, 'Link copied'); setCtx(null); }}><span><T>Copy video URL</T></span></button>
+          {!live && <button type="button" role="menuitem" className="yt-menu-row" onClick={() => { const v = videoRef.current; copy(url + '?t=' + Math.floor(v ? v.currentTime : time), 'Link copied'); setCtx(null); }}><span><T>Copy video URL at current time</T></span></button>}
+          <button type="button" role="menuitem" className="yt-menu-row" onClick={() => { copy('<iframe width="560" height="315" src="https://www.youtube.com/embed/' + videoId + '" title="' + String(playback.title || '').replace(/"/g, '&quot;') + '" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>', 'Embed code copied'); setCtx(null); }}><span><T>Copy embed code</T></span></button>
+          <button type="button" role="menuitemcheckbox" aria-checked={stats} className="yt-menu-row" onClick={() => { setStats(!stats); setCtx(null); }}><span><T>Stats for nerds</T></span></button>
         </div>}
-        {skipNote && <div className="yt-sb-note" role="status"><span>Skipped {skipNote.segment.label.toLowerCase()}</span>
-          <button type="button" onClick={event => { event.stopPropagation(); seek(skipNote.from); setSkipNote(null); }}>Undo</button></div>}
+        {skipNote && <div className="yt-sb-note" role="status"><span><T>Skipped</T> {skipNote.segment.label.toLowerCase()}</span>
+          <button type="button" onClick={event => { event.stopPropagation(); seek(skipNote.from); setSkipNote(null); }}><T>Undo</T></button></div>}
         {!skipNote && offer && !mini && <button type="button" className="yt-sb-skip" onClick={event => { event.stopPropagation(); seek(offer.poi ? offer.start : offer.end); setOffer(null); }}>
           <i style={{background: offer.color}}/><span>{offer.poi ? 'Skip to highlight' : 'Skip ' + offer.label.toLowerCase()}</span>{Icon.skip}</button>}
         {flash && <div key={flash.at} className={'yt-flash yt-flash-' + flash.kind} aria-hidden="true">{flash.kind === 'pause' ? Icon.pause : flash.kind === 'play' ? Icon.play : flash.kind === 'fwd' ? '+5' : '−5'}</div>}
@@ -663,20 +663,20 @@
             chapters={[]} storyboard={null} marks={[]} onSeek={t => seek(win.start + t)} onScrub={t => setScrub(t == null ? null : win.start + t)}/>}
           <div className="yt-control-row">
             <button type="button" className="yt-ctl" aria-label={playing ? 'Pause (k)' : 'Play (k)'} title={playing ? 'Pause (k)' : 'Play (k)'} onClick={toggle}>{playing ? Icon.pause : Icon.play}</button>
-            {onNext && <button type="button" className="yt-ctl yt-ctl-next" aria-label="Next (SHIFT+n)" title={nextTitle ? 'Next: ' + nextTitle + ' (SHIFT+n)' : 'Next (SHIFT+n)'} onClick={onNext}>{Icon.skip}</button>}
+            {onNext && <button type="button" className="yt-ctl yt-ctl-next" aria-label={window.VellumI18n.t("Next (SHIFT+n)")} title={nextTitle ? 'Next: ' + nextTitle + ' (SHIFT+n)' : 'Next (SHIFT+n)'} onClick={onNext}>{Icon.skip}</button>}
             <div className="yt-volume">
               <button type="button" className="yt-ctl" aria-label={muted ? 'Unmute (m)' : 'Mute (m)'} title={muted ? 'Unmute (m)' : 'Mute (m)'} onClick={toggleMute}>{muted || volume === 0 ? Icon.muted : Icon.volume}</button>
-              <input type="range" min="0" max="1" step="0.01" value={muted ? 0 : volume} aria-label="Volume" onChange={event => setVol(Number(event.target.value))}/>
+              <input type="range" min="0" max="1" step="0.01" value={muted ? 0 : volume} aria-label={window.VellumI18n.t("Volume")} onChange={event => setVol(Number(event.target.value))}/>
             </div>
             <div className={'yt-time' + (live ? ' yt-time-live' : '')}>{live
-              ? <button type="button" className={'yt-live-btn' + (atLive ? ' on' : '')} aria-label={atLive ? 'Watching live' : 'Skip ahead to live broadcast'} title={atLive ? 'Live' : 'Skip ahead to live broadcast (End)'} onClick={goLive}>LIVE</button>
+              ? <button type="button" className={'yt-live-btn' + (atLive ? ' on' : '')} aria-label={atLive ? 'Watching live' : 'Skip ahead to live broadcast'} title={atLive ? 'Live' : 'Skip ahead to live broadcast (End)'} onClick={goLive}><T>LIVE</T></button>
               : <span>{clock(current)} / {clock(duration)}</span>}</div>
             {chapter && chapter.title && <div className="yt-chapter-label" title={chapter.title}>• {chapter.title}</div>}
             <div className="yt-control-spacer"/>
             {onAutoplay && <button type="button" role="switch" aria-checked={!!autoplay} className={'yt-ctl yt-autoplay' + (autoplay ? ' on' : '')} aria-label={autoplay ? 'Autoplay is on' : 'Autoplay is off'} title={autoplay ? 'Autoplay is on' : 'Autoplay is off'} onClick={() => onAutoplay(!autoplay)}><span className="yt-autoplay-track"><span className="yt-autoplay-knob">{autoplay ? Icon.play : Icon.pause}</span></span></button>}
-            {playback.captions.length > 0 && <button type="button" className={'yt-ctl' + (caption >= 0 ? ' yt-ctl-on' : '')} aria-pressed={caption >= 0} aria-label="Subtitles/closed captions (c)" title="Subtitles/closed captions (c)" onClick={() => setCaption(caption >= 0 ? -1 : 0)}>{Icon.cc}</button>}
+            {playback.captions.length > 0 && <button type="button" className={'yt-ctl' + (caption >= 0 ? ' yt-ctl-on' : '')} aria-pressed={caption >= 0} aria-label={window.VellumI18n.t("Subtitles/closed captions (c)")} title={window.VellumI18n.t("Subtitles/closed captions (c)")} onClick={() => setCaption(caption >= 0 ? -1 : 0)}>{Icon.cc}</button>}
             <div className="yt-menu-anchor">
-              <button type="button" className={'yt-ctl yt-gear' + (panel ? ' open' : '')} aria-label="Settings" title="Settings" aria-haspopup="menu" aria-expanded={!!panel} onClick={event => { event.stopPropagation(); setPanel(panel ? null : 'main'); }}>{Icon.gear}</button>
+              <button type="button" className={'yt-ctl yt-gear' + (panel ? ' open' : '')} aria-label={window.VellumI18n.t("Settings")} title={window.VellumI18n.t("Settings")} aria-haspopup="menu" aria-expanded={!!panel} onClick={event => { event.stopPropagation(); setPanel(panel ? null : 'main'); }}>{Icon.gear}</button>
               {panel && <SettingsMenu panel={panel} setPanel={setPanel} rate={rate} setRate={setRate} levels={levels} level={level} autoHeight={autoHeight} setLevel={setLevel} captions={playback.captions} caption={caption} setCaption={setCaption} audios={audios} audio={audio} setAudio={setAudio}/>}
             </div>
             {!fullscreen && onMini && <button type="button" className="yt-ctl yt-ctl-mini" aria-label={mini ? 'Expand (i)' : 'Miniplayer (i)'} title={mini ? 'Expand (i)' : 'Miniplayer (i)'} onClick={() => onMini(!mini)}>{Icon.mini}</button>}
@@ -719,7 +719,7 @@
         {details.description && <div className="yt-description-text">{open ? <RichText text={details.description} onSeek={onSeek}/> : details.description}</div>}
         {open && details.chapters && details.chapters.length > 0 && (
           <div className="yt-chapters">
-            <div className="yt-chapters-head">Chapters</div>
+            <div className="yt-chapters-head"><T>Chapters</T></div>
             <div className="yt-chapters-row">
               {details.chapters.map(c => <button type="button" key={c.start} className="yt-chapter" onClick={event => { event.stopPropagation(); onSeek(c.start); }}>
                 {c.thumbnail ? <img src={c.thumbnail} alt="" loading="lazy" referrerPolicy="no-referrer"/> : null}
@@ -764,13 +764,13 @@
         <div className="yt-comment-body">
           {comment.pinned && <div className="yt-comment-pinned">📌 {comment.pinned_text || 'Pinned'}</div>}
           <div className="yt-comment-head">
-            <button type="button" className={'yt-comment-author' + (comment.is_creator ? ' yt-creator' : '')} onClick={() => onChannel(author)}>{comment.author}{comment.verified && <span className="yt-verified" title="Verified">{Icon.check}</span>}</button>
+            <button type="button" className={'yt-comment-author' + (comment.is_creator ? ' yt-creator' : '')} onClick={() => onChannel(author)}>{comment.author}{comment.verified && <span className="yt-verified" title={window.VellumI18n.t("Verified")}>{Icon.check}</span>}</button>
             <span className="yt-comment-time">{comment.published_text}</span>
           </div>
           <div className={'yt-comment-text' + (long && !expanded ? ' yt-clamp-4' : '')}><RichText text={comment.text} onSeek={onSeek}/></div>
           {long && <button type="button" className="yt-more" onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Read more'}</button>}
           <div className="yt-comment-toolbar">
-            <span className="yt-comment-likes" title="Likes">{Icon.like}{comment.likes_text && <span>{comment.likes_text}</span>}</span>
+            <span className="yt-comment-likes" title={window.VellumI18n.t("Likes")}>{Icon.like}{comment.likes_text && <span>{comment.likes_text}</span>}</span>
             {comment.hearted && <span className="yt-comment-heart" title={comment.hearted_by || 'Hearted by the creator'} aria-label={comment.hearted_by || 'Hearted by the creator'}>❤</span>}
           </div>
           {comment.replies_token && <button type="button" className="yt-replies-toggle" aria-expanded={repliesOpen} onClick={() => setRepliesOpen(!repliesOpen)}>
@@ -788,9 +788,9 @@
     return (
       <div className="yt-replies">
         {page.items.map(c => <Comment key={c.id} comment={c} reply onSeek={onSeek} onChannel={onChannel}/>)}
-        {page.busy && <div className="yt-spinner yt-spinner-small" aria-label="Loading replies"/>}
+        {page.busy && <div className="yt-spinner yt-spinner-small" aria-label={window.VellumI18n.t("Loading replies")}/>}
         {!page.busy && page.token && page.items.length > 0 && <button type="button" className="yt-replies-toggle" onClick={page.fetchPage}>
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span>Show more replies</span></button>}
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span><T>Show more replies</T></span></button>}
         {page.error && <div className="yt-card-meta">{page.error}</div>}
       </div>
     );
@@ -818,15 +818,15 @@
       return () => window.removeEventListener('click', close);
     }, [menu]);
     // A live stream has its chat instead of comments, as on youtube.com.
-    if (details.title && !details.comments_token && !details.is_live) return <section className="yt-comments" aria-label="Comments"><div className="yt-comments-off">Comments are turned off.</div></section>;
+    if (details.title && !details.comments_token && !details.is_live) return <section className="yt-comments" aria-label={window.VellumI18n.t("Comments")}><div className="yt-comments-off"><T>Comments are turned off.</T></div></section>;
     if (!details.comments_token) return null;
     return (
-      <section className="yt-comments" aria-label="Comments">
+      <section className="yt-comments" aria-label={window.VellumI18n.t("Comments")}>
         <div className="yt-comments-head">
           <h2>{details.comments_count_text ? details.comments_count_text + ' Comments' : 'Comments'}</h2>
           {sorts.newest && <div className="yt-menu-anchor">
             <button type="button" className="yt-sort-btn" aria-haspopup="menu" aria-expanded={menu} onClick={event => { event.stopPropagation(); setMenu(!menu); }}>
-              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span>Sort by</span></button>
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M7 12h10M10 17h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><span><T>Sort by</T></span></button>
             {menu && <div className="yt-sort-menu" role="menu">
               {[['top', 'Top comments'], ['newest', 'Newest first']].map(([key, label]) => (
                 <button type="button" key={key} role="menuitemradio" aria-checked={sort === key} className={'yt-menu-item' + (sort === key ? ' selected' : '')} onClick={() => { setSort(key); setMenu(false); }}>{label}</button>
@@ -836,7 +836,7 @@
         </div>
         {page.items.map(c => <Comment key={c.id} comment={c} onSeek={onSeek} onChannel={onChannel}/>)}
         {page.error && <div className="yt-card-meta">{page.error}</div>}
-        {page.token && <div ref={page.sentinel} className="yt-sentinel">{page.busy && <div className="yt-spinner" aria-label="Loading comments"/>}</div>}
+        {page.token && <div ref={page.sentinel} className="yt-sentinel">{page.busy && <div className="yt-spinner" aria-label={window.VellumI18n.t("Loading comments")}/>}</div>}
       </section>
     );
   }
@@ -902,7 +902,7 @@
         <button type="button" className="yt-thumb" onClick={() => onOpen(video)} aria-label={title}>
           <Thumb src={brand && brand.thumbnail} fallback={video.thumbnail}/>
           {hover.previewing && <HoverPreview video={video}/>}
-          {video.is_live ? <span className="yt-badge yt-badge-live">LIVE</span> : video.is_upcoming ? <span className="yt-badge">UPCOMING</span> : video.is_short ? <span className="yt-badge">SHORTS</span> : video.duration_text ? <span className="yt-badge">{video.duration_text}</span> : null}
+          {video.is_live ? <span className="yt-badge yt-badge-live"><T>LIVE</T></span> : video.is_upcoming ? <span className="yt-badge"><T>UPCOMING</T></span> : video.is_short ? <span className="yt-badge"><T>SHORTS</T></span> : video.duration_text ? <span className="yt-badge">{video.duration_text}</span> : null}
           {video.progress > 0 && <span className="yt-watched" aria-label={'Watched ' + Math.round(video.progress * 100) + '%'}><i style={{width: Math.max(4, video.progress * 100) + '%'}}/></span>}
         </button>
         <div className="yt-card-body">
@@ -913,7 +913,7 @@
             {video.channel_name && <button type="button" className="yt-card-channel" onClick={() => onChannel(video)}>{row && <Avatar src={video.channel_avatar} name={video.channel_name} size={24}/>}<span>{video.channel_name}</span></button>}
             {!row && meta && <div className="yt-card-meta">{meta}</div>}
           </div>
-          {onQueue && !video.is_live && !video.is_short && <button type="button" className="yt-card-action" aria-label={'Add ' + title + ' to queue'} title="Add to queue" onClick={() => onQueue(video)}>{Icon.queue}</button>}
+          {onQueue && !video.is_live && !video.is_short && <button type="button" className="yt-card-action" aria-label={'Add ' + title + ' to queue'} title={window.VellumI18n.t("Add to queue")} onClick={() => onQueue(video)}>{Icon.queue}</button>}
         </div>
       </div>
     );
@@ -945,7 +945,7 @@
           <div className="yt-card-text">
             <button type="button" className="yt-card-title" title={playlist.title} onClick={open}>{playlist.title}</button>
             {playlist.channel_name && <button type="button" className="yt-card-channel" onClick={() => playlist.channel_id && onChannel(playlist)}><span>{playlist.channel_name}</span></button>}
-            <button type="button" className="yt-card-meta yt-link-muted" onClick={open}>View full playlist</button>
+            <button type="button" className="yt-card-meta yt-link-muted" onClick={open}><T>View full playlist</T></button>
           </div>
         </div>
       </div>
@@ -993,7 +993,7 @@
             <span className="yt-card-meta">{(queue.channel ? queue.channel + ' - ' : '') + (queue.index + 1) + ' / ' + queue.items.length}</span>
           </button>
           <button type="button" className="yt-icon-btn" aria-label={open ? 'Collapse queue' : 'Expand queue'} onClick={() => setOpen(!open)}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
-          <button type="button" className="yt-icon-btn" aria-label="Clear queue" title="Clear queue" onClick={onClear}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+          <button type="button" className="yt-icon-btn" aria-label={window.VellumI18n.t("Clear queue")} title={window.VellumI18n.t("Clear queue")} onClick={onClear}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
         </div>
         {open && <div className="yt-queue-list" ref={list}>
           {queue.items.map((item, i) => (
@@ -1007,7 +1007,7 @@
                 <span className="yt-queue-video">{item.title || item.id}</span>
                 {item.channel_name && <span className="yt-card-meta">{item.channel_name}</span>}
               </button>
-              {!queue.playlist && i !== queue.index && <button type="button" className="yt-queue-remove" aria-label={'Remove ' + (item.title || 'video') + ' from queue'} title="Remove from queue" onClick={() => onRemove(i)}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>}
+              {!queue.playlist && i !== queue.index && <button type="button" className="yt-queue-remove" aria-label={'Remove ' + (item.title || 'video') + ' from queue'} title={window.VellumI18n.t("Remove from queue")} onClick={() => onRemove(i)}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>}
             </div>
           ))}
         </div>}
@@ -1024,13 +1024,13 @@
       return () => clearTimeout(timer);
     }, [left]);
     return (
-      <div className="yt-upnext" role="dialog" aria-label="Up next">
-        <div className="yt-upnext-label">Up next in {left}</div>
+      <div className="yt-upnext" role="dialog" aria-label={window.VellumI18n.t("Up next")}>
+        <div className="yt-upnext-label"><T>Up next in</T> {left}</div>
         <div className="yt-upnext-title">{video.title}</div>
         <div className="yt-upnext-channel">{[video.channel_name, video.views_text].filter(Boolean).join(' • ')}</div>
         <div className="yt-upnext-buttons">
-          <button type="button" className="yt-upnext-cancel" onClick={onCancel}>Cancel</button>
-          <button type="button" className="yt-upnext-play" onClick={onPlay}>Play now</button>
+          <button type="button" className="yt-upnext-cancel" onClick={onCancel}><T>Cancel</T></button>
+          <button type="button" className="yt-upnext-play" onClick={onPlay}><T>Play now</T></button>
         </div>
       </div>
     );
@@ -1061,13 +1061,13 @@
     };
     return (
       <div className="yt-menu-anchor">
-        <button type="button" className="yt-pill" aria-haspopup="menu" aria-expanded={menu} onClick={event => { event.stopPropagation(); setMenu(!menu); }}>{Icon.download}<span>Download</span></button>
+        <button type="button" className="yt-pill" aria-haspopup="menu" aria-expanded={menu} onClick={event => { event.stopPropagation(); setMenu(!menu); }}>{Icon.download}<span><T>Download</T></span></button>
         {menu && <div className="yt-sort-menu yt-download-menu" role="menu" onClick={event => event.stopPropagation()}>
           {DOWNLOAD_FORMATS.map(([id, label]) => <button type="button" key={id} role="menuitem" className={'yt-menu-item' + (prefs.downloadFormat === id ? ' selected' : '')} onClick={() => start(id)}>{label}</button>)}
         </div>}
         {note && <div className="yt-download-note" role="status">
-          {note === 'Downloading' ? <button type="button" className="yt-link" onClick={onShowDownloads}>Downloading. See Downloads</button> : note}
-          <button type="button" className="yt-download-note-close" aria-label="Dismiss" onClick={() => setNote('')}>{Icon.close}</button></div>}
+          {note === 'Downloading' ? <button type="button" className="yt-link" onClick={onShowDownloads}><T>Downloading. See Downloads</T></button> : note}
+          <button type="button" className="yt-download-note-close" aria-label={window.VellumI18n.t("Dismiss")} onClick={() => setNote('')}>{Icon.close}</button></div>}
       </div>
     );
   }
@@ -1101,31 +1101,31 @@
     }, [tokens.top, mode, open]);
     useEffect(() => { const node = list.current; if (node && stick.current) node.scrollTop = node.scrollHeight; }, [messages]);
     return (
-      <section className={'yt-chat' + (open ? '' : ' closed')} aria-label="Live chat">
+      <section className={'yt-chat' + (open ? '' : ' closed')} aria-label={window.VellumI18n.t("Live chat")}>
         <div className="yt-chat-head">
           <div className="yt-menu-anchor">
-            <select className="yt-chat-mode" value={mode} aria-label="Chat mode" onChange={event => setMode(event.target.value)}>
-              <option value="top">Top chat</option><option value="all">Live chat</option>
+            <select className="yt-chat-mode" value={mode} aria-label={window.VellumI18n.t("Chat mode")} onChange={event => setMode(event.target.value)}>
+              <option value="top"><T>Top chat</T></option><option value="all"><T>Live chat</T></option>
             </select>
           </div>
           <button type="button" className="yt-icon-btn" aria-label={open ? 'Hide chat' : 'Show chat'} title={open ? 'Hide chat' : 'Show chat'} onClick={() => setOpen(!open)}>
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
         </div>
         {open && <div className="yt-chat-list" ref={list} onScroll={event => { const n = event.currentTarget; stick.current = n.scrollHeight - n.scrollTop - n.clientHeight < 40; }}>
-          {!messages.length && !ended && <div className="yt-spinner yt-spinner-small" aria-label="Loading chat"/>}
+          {!messages.length && !ended && <div className="yt-spinner yt-spinner-small" aria-label={window.VellumI18n.t("Loading chat")}/>}
           {messages.map(m => (
             <div key={m.id} className={'yt-chat-msg' + (m.paid ? ' paid' : '')}>
               <Avatar src={m.author_photo} name={m.author.replace(/^@/, '')} size={24}/>
               <div className="yt-chat-text">
                 {m.paid && <span className="yt-chat-paid">{m.paid}</span>}
-                <span className={'yt-chat-author ' + m.role}>{m.author}{m.verified && <span className="yt-verified" title="Verified">{Icon.check}</span>}</span>
+                <span className={'yt-chat-author ' + m.role}>{m.author}{m.verified && <span className="yt-verified" title={window.VellumI18n.t("Verified")}>{Icon.check}</span>}</span>
                 {(m.parts && m.parts.length ? m.parts : [{text: m.text}]).map((part, i) => part.emoji
                   ? <img key={i} className="yt-chat-emoji" src={part.emoji} alt={part.alt} title={part.alt} referrerPolicy="no-referrer"/>
                   : <span key={i}>{part.text}</span>)}
               </div>
             </div>
           ))}
-          {ended && <div className="yt-card-meta yt-chat-ended">Chat has ended.</div>}
+          {ended && <div className="yt-card-meta yt-chat-ended"><T>Chat has ended.</T></div>}
         </div>}
       </section>
     );
@@ -1349,10 +1349,10 @@
           theater={theater} onTheater={onTheater} onFail={failed} onHealthy={() => { tries.current = 0; }} onEnded={finished} onNext={upNext ? onNext : null} nextTitle={upNext ? upNext.title : ''}
           autoplay={autoplay} onAutoplay={onAutoplay} mini={mini} onMini={onMini} segments={segments} videoId={video.id}
           onReport={state => onReport({...state, video_id:video.id, title, channel_name:channelName, up_next: upNext ? upNext.title || '' : ''})}/>
-          : error ? <div className="yt-stage-msg" role="alert"><p>{error}</p><button type="button" className="yt-stage-retry" onClick={retry}>{Icon.reload}<span>Try again</span></button></div>
-          : <div className="yt-stage-msg"><div className="yt-spinner" aria-label="Loading"/>
+          : error ? <div className="yt-stage-msg" role="alert"><p>{error}</p><button type="button" className="yt-stage-retry" onClick={retry}>{Icon.reload}<span><T>Try again</T></span></button></div>
+          : <div className="yt-stage-msg"><div className="yt-spinner" aria-label={window.VellumI18n.t("Loading")}/>
             {slow && <React.Fragment><p role="status">{load.again ? 'That stream did not work. Trying another…' : 'This is taking longer than usual…'}</p>
-              <button type="button" className="yt-stage-retry" onClick={retry}>{Icon.reload}<span>Reload</span></button></React.Fragment>}</div>}
+              <button type="button" className="yt-stage-retry" onClick={retry}>{Icon.reload}<span><T>Reload</T></span></button></React.Fragment>}</div>}
         {ended && upNext && <UpNext key={upNext.id} video={upNext} seconds={mini ? 5 : 8} onPlay={() => { setEnded(false); onNext(); }} onCancel={() => setEnded(false)}/>}
       </div>
     );
@@ -1362,7 +1362,7 @@
         {...(float ? {role: 'region', 'aria-label': 'YouTube video'} : {})} {...floating.props}>
         <div className="yt-watch-stage">
           {stage}
-          {float && !floating.small && <span className="yt-float-grip" onPointerDown={floating.grip} title="Drag to resize" aria-hidden="true"/>}
+          {float && !floating.small && <span className="yt-float-grip" onPointerDown={floating.grip} title={window.VellumI18n.t("Drag to resize")} aria-hidden="true"/>}
           {mini && <div className="yt-mini-bar">
             {floating.small && <button type="button" className="yt-icon-btn" aria-label={paused ? 'Play' : 'Pause'} title={paused ? 'Play' : 'Pause'} onClick={onToggle}>{paused ? Icon.play : Icon.pause}</button>}
             <button type="button" className="yt-mini-text" onClick={() => onMini(false)} title={float ? 'Back to YouTube' : 'Expand (i)'}>
@@ -1371,7 +1371,7 @@
             </button>
             {float && <button type="button" className="yt-icon-btn" aria-label={floating.small ? 'Show the video' : 'Hide the video'} title={floating.small ? 'Show the video' : 'Hide the video'} onClick={() => floating.fold(!floating.small)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d={floating.small ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
             <button type="button" className="yt-icon-btn" aria-label={float ? 'Back to YouTube' : 'Expand (i)'} title={float ? 'Back to YouTube' : 'Expand (i)'} onClick={() => onMini(false)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
-            <button type="button" className="yt-icon-btn" aria-label="Close player" title="Close" onClick={onClose}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+            <button type="button" className="yt-icon-btn" aria-label={window.VellumI18n.t("Close player")} title={window.VellumI18n.t("Close")} onClick={onClose}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
           </div>}
         </div>
         <div className="yt-watch-main">
@@ -1380,10 +1380,10 @@
           <div className="yt-owner">
             <button type="button" className="yt-owner-avatar" onClick={openChannel} aria-label={channelName}><Avatar src={avatar} name={channelName} size={40}/></button>
             <div className="yt-owner-text">
-              <button type="button" className="yt-owner-name" onClick={openChannel}>{channelName}{channel.verified && <span className="yt-verified" title="Verified">{Icon.check}</span>}</button>
+              <button type="button" className="yt-owner-name" onClick={openChannel}>{channelName}{channel.verified && <span className="yt-verified" title={window.VellumI18n.t("Verified")}>{Icon.check}</span>}</button>
               {channel.subscribers_text && <div className="yt-owner-subs">{channel.subscribers_text}</div>}
             </div>
-            {subscribed && <span className="yt-subscribed">Subscribed</span>}
+            {subscribed && <span className="yt-subscribed"><T>Subscribed</T></span>}
             <div className="yt-actions">
               {(() => { const on = liked.has(video.id); return <span className={'yt-pill yt-votes' + (on ? ' yt-liked' : '')}>
                 <button type="button" className="yt-votes-like" aria-pressed={on} aria-label={on ? 'Unlike this video' : 'I like this'} title={on ? 'Unlike' : 'I like this'}
@@ -1399,7 +1399,7 @@
           <Description details={info} fallback={[video.views_text, video.published_text].filter(Boolean).join('  ')} onSeek={seekTo}/>
           <Comments key={video.id} details={info} onSeek={seekTo} onChannel={onChannel}/>
         </div>
-        <aside className="yt-watch-side" aria-label="Related videos">
+        <aside className="yt-watch-side" aria-label={window.VellumI18n.t("Related videos")}>
           {info.live_chat && !mini && <LiveChat key={video.id} tokens={info.live_chat}/>}
           {queue && queue.items.length > 0 && <QueuePanel queue={queue} onPlay={onQueuePlay} onRemove={onQueueRemove} onClear={onQueueClear}/>}
           {related.map(item => <VideoCard key={item.id} video={item} compact onOpen={onOpen} onChannel={onChannel} onQueue={onQueueAdd}/>)}
@@ -1440,7 +1440,7 @@
       <form className="yt-search" role="search" onSubmit={event => { event.preventDefault(); setOpen(false); onSubmit(value); }}>
         <div className="yt-search-field">
           <input value={value} onChange={e => { typed.current = true; onChange(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
-            onKeyDown={onKey} placeholder="Search or paste a link" aria-label="Search YouTube or paste a link" spellCheck={false} autoComplete="off"
+            onKeyDown={onKey} placeholder={window.VellumI18n.t("Search or paste a link")} aria-label={window.VellumI18n.t("Search YouTube or paste a link")} spellCheck={false} autoComplete="off"
             role="combobox" aria-expanded={open && suggestions.length > 0} aria-controls="yt-suggest" aria-activedescendant={active >= 0 ? 'yt-suggest-' + active : undefined}/>
           {open && suggestions.length > 0 && (
             <ul className="yt-suggest" id="yt-suggest" role="listbox">
@@ -1449,13 +1449,13 @@
             </ul>
           )}
         </div>
-        <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.8-4.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+        <button type="submit" aria-label={window.VellumI18n.t("Search")}><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM20 20l-4.8-4.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
       </form>
     );
   }
 
-  const Loading = () => <div className="yt-loading"><div className="yt-spinner" aria-label="Loading"/></div>;
-  const MoreSentinel = ({more}) => more.token ? <div ref={more.sentinel} className="yt-sentinel">{more.busy && <div className="yt-spinner" aria-label="Loading"/>}</div> : null;
+  const Loading = () => <div className="yt-loading"><div className="yt-spinner" aria-label={window.VellumI18n.t("Loading")}/></div>;
+  const MoreSentinel = ({more}) => more.token ? <div ref={more.sentinel} className="yt-sentinel">{more.busy && <div className="yt-spinner" aria-label={window.VellumI18n.t("Loading")}/>}</div> : null;
 
   function SearchPage({route, go, cards}) {
     const [page, setPage] = useState(null);
@@ -1475,7 +1475,7 @@
       <div className="yt-results">
         <div className="yt-results-bar">
           <button type="button" className={'yt-chip' + (filtersOpen ? ' on' : '')} aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>Filters{active ? ' · ' + active : ''}</button>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg><T>Filters</T>{active ? ' · ' + active : ''}</button>
         </div>
         {filtersOpen && (
           <div className="yt-filters">
@@ -1490,7 +1490,7 @@
         )}
         {error && <div className="yt-empty">{error}</div>}
         {!page && !error && <Loading/>}
-        {page && !more.items.length && <div className="yt-empty">No results for “{route.query}”.</div>}
+        {page && !more.items.length && <div className="yt-empty"><T>No results for “</T>{route.query}”.</div>}
         <div className="yt-result-list">{more.items.map(item => <VideoCard key={item.type + item.id} video={item} row {...cards}/>)}</div>
         <MoreSentinel more={more}/>
       </div>
@@ -1529,14 +1529,14 @@
             <h1>{info.name}</h1>
             <div className="yt-card-meta">{[info.handle, info.subscribers_text, info.videos_text].filter(Boolean).join(' • ')}</div>
             {info.description && <button type="button" className={'yt-channel-desc' + (aboutOpen ? ' open' : '')} aria-expanded={aboutOpen} onClick={() => setAboutOpen(!aboutOpen)}>{info.description}</button>}
-            {subscribed && <span className="yt-subscribed">Subscribed</span>}
+            {subscribed && <span className="yt-subscribed"><T>Subscribed</T></span>}
           </div>
         </div>
         <div className="yt-tabs" role="tablist">
           {page.tabs.map(t => <button type="button" role="tab" key={t.kind} aria-selected={!!t.selected} className={'yt-tab' + (t.selected ? ' on' : '')} onClick={() => !t.selected && go({...route, tab: t.params}, {replace: true})}>{t.title}</button>)}
         </div>
         {page.chips.length > 0 && <div className="yt-chips">{page.chips.map(c => <button type="button" key={c.title} className={'yt-chip' + ((chip ? chip === c.title : c.selected) ? ' on' : '')} onClick={() => pickChip(c)}>{c.title}</button>)}</div>}
-        {!more.items.length && <div className="yt-empty">Nothing here yet.</div>}
+        {!more.items.length && <div className="yt-empty"><T>Nothing here yet.</T></div>}
         <div className={selected.kind === 'shorts' ? 'yt-grid yt-grid-shorts' : 'yt-grid'}>{more.items.filter(i => i.type !== 'channel').map(item => <VideoCard key={item.type + item.id} video={item} {...cards}/>)}</div>
         <MoreSentinel more={more}/>
       </div>
@@ -1566,11 +1566,11 @@
           <h1>{info.title}</h1>
           {info.channel_name && <button type="button" className="yt-owner-name" onClick={() => info.channel_id && cards.onChannel(info)}>{info.channel_name}</button>}
           <div className="yt-card-meta">{[info.videos_text, info.views_text, info.updated_text].filter(Boolean).join(' • ')}</div>
-          {first && <button type="button" className="yt-play-all" onClick={() => playFrom(0)}>{Icon.play}<span>Play all</span></button>}
+          {first && <button type="button" className="yt-play-all" onClick={() => playFrom(0)}>{Icon.play}<span><T>Play all</T></span></button>}
           {info.description && <p className="yt-playlist-desc">{info.description}</p>}
         </aside>
         <div className="yt-playlist-list">
-          {!more.items.length && <div className="yt-empty">This playlist is empty.</div>}
+          {!more.items.length && <div className="yt-empty"><T>This playlist is empty.</T></div>}
           {more.items.map((item, i) => <div className="yt-playlist-entry" key={item.id}><span className="yt-playlist-index">{i + 1}</span><VideoCard video={item} row {...cards} onOpen={() => playFrom(i)}/></div>)}
           <MoreSentinel more={more}/>
         </div>
@@ -1602,8 +1602,8 @@
     }, [watchingId]);
     if (!page) return <Loading/>;
     if (!page.items.length) return (
-      <div className="yt-empty">Home fills with videos related to what you watch and search here.
-        <div><button type="button" className="yt-chip on" onClick={() => go({page: 'subscriptions'})}>Go to Subscriptions</button></div></div>
+      <div className="yt-empty"><T>Home fills with videos related to what you watch and search here.</T>
+        <div><button type="button" className="yt-chip on" onClick={() => go({page: 'subscriptions'})}><T>Go to Subscriptions</T></button></div></div>
     );
     return <div className="yt-grid">{page.items.map(item => <VideoCard key={item.id} video={item} {...cards}/>)}</div>;
   }
@@ -1675,15 +1675,15 @@
     const groups = ['Today', 'This week', 'Older'].map(label => [label, list.filter(item => notificationGroup(item.created_at) === label)]).filter(([, rows]) => rows.length);
     return (
       <div className="yt-bell" ref={root}>
-        <button type="button" className="yt-icon-btn" aria-label={'Notifications' + (fresh ? ', ' + fresh + ' new' : '')} title="Notifications" aria-expanded={shown} onClick={toggle}>
+        <button type="button" className="yt-icon-btn" aria-label={'Notifications' + (fresh ? ', ' + fresh + ' new' : '')} title={window.VellumI18n.t("Notifications")} aria-expanded={shown} onClick={toggle}>
           {shown ? Icon.bellFilled : Icon.bell}{fresh > 0 && <span className="yt-bell-count" aria-hidden="true">{fresh > 9 ? '9+' : fresh}</span>}
         </button>
         {shown && (
-          <section className="yt-bell-panel" aria-label="YouTube notifications">
-            <header><h2>Notifications</h2>{unread.length > 0 && <button type="button" onClick={() => markRead(unread.map(item => item.id))}>Mark all as read</button>}</header>
+          <section className="yt-bell-panel" aria-label={window.VellumI18n.t("YouTube notifications")}>
+            <header><h2><T>Notifications</T></h2>{unread.length > 0 && <button type="button" onClick={() => markRead(unread.map(item => item.id))}><T>Mark all as read</T></button>}</header>
             <div className="yt-bell-list">
               {!items && (error ? <div className="yt-bell-empty">{error}</div> : <Loading/>)}
-              {items && !list.length && <div className="yt-bell-empty">{Icon.bell}<strong>Your notifications live here</strong><span>New uploads from the channels you follow show up here.</span></div>}
+              {items && !list.length && <div className="yt-bell-empty">{Icon.bell}<strong><T>Your notifications live here</T></strong><span><T>New uploads from the channels you follow show up here.</T></span></div>}
               {groups.map(([label, rows]) => <div key={label}><h3>{label}</h3>{rows.map(item => <NotificationRow key={item.id} item={item} onOpen={openItem}/>)}</div>)}
             </div>
           </section>
@@ -1743,10 +1743,10 @@
     items.forEach(item => { const label = dayLabel(item.watched_day); const at = days[days.length - 1]; if (at && at.label === label) at.items.push(item); else days.push({label, items: [item]}); });
     return (
       <div className="yt-history">
-        <h1 className="yt-history-title">Watch history</h1>
-        {account.busy && <div className="yt-history-note" role="status">Updating from YouTube…</div>}
-        {account.problem && <div className="yt-history-note" role="status">{account.problem} <button type="button" onClick={() => readAccount(true)}>Try again</button></div>}
-        {!items.length && <div className="yt-empty">Videos you watch here show up in your history.</div>}
+        <h1 className="yt-history-title"><T>Watch history</T></h1>
+        {account.busy && <div className="yt-history-note" role="status"><T>Updating from YouTube…</T></div>}
+        {account.problem && <div className="yt-history-note" role="status">{account.problem} <button type="button" onClick={() => readAccount(true)}><T>Try again</T></button></div>}
+        {!items.length && <div className="yt-empty"><T>Videos you watch here show up in your history.</T></div>}
         {days.map(day => (
           <section key={day.items[0].watched_day} aria-label={day.label}>
             <h2 className="yt-section-title">{day.label}</h2>
@@ -1763,8 +1763,8 @@
     const items = useLikedList();
     return (
       <div className="yt-history">
-        <h1 className="yt-history-title">Liked videos</h1>
-        {!items.length && <div className="yt-empty">Videos you like show up here. Use the thumbs up under a video.</div>}
+        <h1 className="yt-history-title"><T>Liked videos</T></h1>
+        {!items.length && <div className="yt-empty"><T>Videos you like show up here. Use the thumbs up under a video.</T></div>}
         <div className="yt-result-list">{items.map(item => <VideoCard key={item.id} video={item} row {...cards}/>)}</div>
       </div>
     );
@@ -1809,11 +1809,11 @@
     }, [items.length, total, load]);
     return (
       <React.Fragment>
-        <h2 className="yt-section-title">Latest</h2>
+        <h2 className="yt-section-title"><T>Latest</T></h2>
         {error && <div className="yt-empty">{error}</div>}
-        {refresh && refresh.running && <div className="yt-refreshing">Checking {refresh.done} of {refresh.total} channels for new uploads…</div>}
-        {!loading && subCount === 0 && <div className="yt-empty">No subscriptions found. Connect your account or import your YouTube Takeout in Plugins → YouTube to fill this feed.</div>}
-        {!loading && subCount > 0 && !items.length && !(refresh && refresh.running) && <div className="yt-empty">No uploads yet. Your channels are checked every half hour.</div>}
+        {refresh && refresh.running && <div className="yt-refreshing"><T>Checking</T> {refresh.done} <T>of</T> {refresh.total} <T>channels for new uploads…</T></div>}
+        {!loading && subCount === 0 && <div className="yt-empty"><T>No subscriptions found. Connect your account or import your YouTube Takeout in Plugins → YouTube to fill this feed.</T></div>}
+        {!loading && subCount > 0 && !items.length && !(refresh && refresh.running) && <div className="yt-empty"><T>No uploads yet. Your channels are checked every half hour.</T></div>}
         <div className="yt-grid">{items.map(video => <VideoCard key={video.id} video={video} {...cards}/>)}</div>
         <div ref={sentinel} className="yt-sentinel" aria-hidden="true"/>
       </React.Fragment>
@@ -1899,7 +1899,7 @@
           <span className="yt-short-action">{Icon.like}<span>{(details && details.likes_text) || (votes ? compact(votes.likes) : 'Like')}</span></span>
           <span className="yt-short-action" title={votes ? votes.dislikes.toLocaleString() + ' dislikes (Return YouTube Dislike estimate)' : 'Dislike'}>{Icon.dislike}<span>{votes ? compact(votes.dislikes) : 'Dislike'}</span></span>
           <span className="yt-short-action"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg><span>{(details && details.comments_count_text) || 'Comments'}</span></span>
-          <button type="button" className="yt-short-action" onClick={() => navigator.clipboard && navigator.clipboard.writeText('https://youtube.com/shorts/' + item.id).catch(() => {})}>{Icon.share}<span>Share</span></button>
+          <button type="button" className="yt-short-action" onClick={() => navigator.clipboard && navigator.clipboard.writeText('https://youtube.com/shorts/' + item.id).catch(() => {})}>{Icon.share}<span><T>Share</T></span></button>
         </div>
       </div>
     );
@@ -1957,8 +1957,8 @@
         {items.map((item, i) => <div key={item.id} data-slide={i} className="yt-short-slot">
           <ShortSlide item={item} active={i === active} near={Math.abs(i - active) <= 1} muted={muted} setMuted={setMuted} onChannel={cards.onChannel}/></div>)}
         <div className="yt-short-nav">
-          <button type="button" className="yt-short-btn" aria-label="Previous Short" disabled={active === 0} onClick={() => step(-1)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
-          <button type="button" className="yt-short-btn" aria-label="Next Short" disabled={active >= items.length - 1} onClick={() => step(1)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+          <button type="button" className="yt-short-btn" aria-label={window.VellumI18n.t("Previous Short")} disabled={active === 0} onClick={() => step(-1)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+          <button type="button" className="yt-short-btn" aria-label={window.VellumI18n.t("Next Short")} disabled={active >= items.length - 1} onClick={() => step(1)}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
         </div>
       </div>
     );
@@ -1978,14 +1978,14 @@
     return (
       <div className="yt-downloads">
         <div className="yt-downloads-head">
-          <h2 className="yt-section-title">Downloads</h2>
-          <button type="button" className="yt-chip" onClick={() => api().revealDownload('').catch(() => {})}>{Icon.folder}<span>Open folder</span></button>
-          {finished && <button type="button" className="yt-chip" onClick={() => api().clearDownloads().then(refresh).catch(() => {})}>Clear finished</button>}
+          <h2 className="yt-section-title"><T>Downloads</T></h2>
+          <button type="button" className="yt-chip" onClick={() => api().revealDownload('').catch(() => {})}>{Icon.folder}<span><T>Open folder</T></span></button>
+          {finished && <button type="button" className="yt-chip" onClick={() => api().clearDownloads().then(refresh).catch(() => {})}><T>Clear finished</T></button>}
         </div>
-        <div className="yt-card-meta">Saved to {data.folder}</div>
-        {!data.tools.yt_dlp && <div className="yt-notice">Downloads need the optional yt-dlp tool, which this install does not have.</div>}
-        {data.tools.yt_dlp && !data.tools.ffmpeg && <div className="yt-notice">FFmpeg is missing, so each video downloads as one file of up to 1080p instead of merging the best video and audio.</div>}
-        {!data.jobs.length && <div className="yt-empty">Nothing downloaded yet. Use Download under a video.</div>}
+        <div className="yt-card-meta"><T>Saved to</T> {data.folder}</div>
+        {!data.tools.yt_dlp && <div className="yt-notice"><T>Downloads need the optional yt-dlp tool, which this install does not have.</T></div>}
+        {data.tools.yt_dlp && !data.tools.ffmpeg && <div className="yt-notice"><T>FFmpeg is missing, so each video downloads as one file of up to 1080p instead of merging the best video and audio.</T></div>}
+        {!data.jobs.length && <div className="yt-empty"><T>Nothing downloaded yet. Use Download under a video.</T></div>}
         <div className="yt-download-list">
           {data.jobs.map(job => (
             <div key={job.id} className={'yt-download ' + job.status}>
@@ -1998,13 +1998,13 @@
                   <div className="yt-download-bar" role="progressbar" aria-valuenow={Math.round(job.progress * 100)} aria-label={'Downloading ' + (job.title || '')}><i style={{width: Math.max(2, job.progress * 100) + '%'}}/></div>
                   <div className="yt-card-meta">{job.detail}</div></React.Fragment>}
                 {job.status === 'failed' && <div className="yt-download-error">{job.error || 'The download failed.'}</div>}
-                {job.status === 'cancelled' && <div className="yt-card-meta">Cancelled</div>}
+                {job.status === 'cancelled' && <div className="yt-card-meta"><T>Cancelled</T></div>}
               </div>
               <div className="yt-download-actions">
-                {job.status === 'running' && <button type="button" className="yt-chip" onClick={() => api().cancelDownload(job.id).then(refresh).catch(() => {})}>Cancel</button>}
-                {job.status === 'done' && <button type="button" className="yt-chip" onClick={() => api().revealDownload(job.id).catch(() => {})}>{Icon.folder}<span>Show in folder</span></button>}
-                {(job.status === 'failed' || job.status === 'cancelled') && <button type="button" className="yt-chip" onClick={() => retry(job)}>Retry</button>}
-                {job.status !== 'running' && <button type="button" className="yt-icon-btn" aria-label={'Remove ' + (job.title || 'download') + ' from the list'} title="Remove from list" onClick={() => api().removeDownload(job.id).then(refresh).catch(() => {})}>{Icon.close}</button>}
+                {job.status === 'running' && <button type="button" className="yt-chip" onClick={() => api().cancelDownload(job.id).then(refresh).catch(() => {})}><T>Cancel</T></button>}
+                {job.status === 'done' && <button type="button" className="yt-chip" onClick={() => api().revealDownload(job.id).catch(() => {})}>{Icon.folder}<span><T>Show in folder</T></span></button>}
+                {(job.status === 'failed' || job.status === 'cancelled') && <button type="button" className="yt-chip" onClick={() => retry(job)}><T>Retry</T></button>}
+                {job.status !== 'running' && <button type="button" className="yt-icon-btn" aria-label={'Remove ' + (job.title || 'download') + ' from the list'} title={window.VellumI18n.t("Remove from list")} onClick={() => api().removeDownload(job.id).then(refresh).catch(() => {})}>{Icon.close}</button>}
               </div>
             </div>
           ))}
@@ -2026,10 +2026,10 @@
     );
     return (
       <div className="yt-settings">
-        <h2 className="yt-section-title">Settings</h2>
+        <h2 className="yt-section-title"><T>Settings</T></h2>
         <section className="yt-settings-group" aria-labelledby="yt-sb-head">
-          <h3 id="yt-sb-head">SponsorBlock</h3>
-          <div className="yt-card-meta yt-settings-note">Community-marked parts of videos, coloured on the seek bar. SponsorBlock is asked with a short hash of the video id, so it does not learn which video you watch.</div>
+          <h3 id="yt-sb-head"><T>SponsorBlock</T></h3>
+          <div className="yt-card-meta yt-settings-note"><T>Community-marked parts of videos, coloured on the seek bar. SponsorBlock is asked with a short hash of the video id, so it does not learn which video you watch.</T></div>
           {SB_CATEGORIES.map(([id, label, color, help]) => {
             const choices = id === 'poi_highlight' || id === 'exclusive_access' ? [['show', 'Show'], ['off', 'Off']] : [['skip', 'Skip automatically'], ['show', 'Show a skip button'], ['off', 'Off']];
             return (
@@ -2044,21 +2044,21 @@
           })}
         </section>
         <section className="yt-settings-group" aria-labelledby="yt-other-head">
-          <h3 id="yt-other-head">Titles and ratings</h3>
+          <h3 id="yt-other-head"><T>Titles and ratings</T></h3>
           {toggle('dearrow', 'DeArrow', 'Show community-written titles and thumbnails instead of clickbait. Hover a title to see the original.')}
           {toggle('dislikes', 'Return YouTube Dislike', 'Show an estimated dislike count next to likes. It is asked by video id.')}
         </section>
         <section className="yt-settings-group" aria-labelledby="yt-dl-head">
-          <h3 id="yt-dl-head">Downloads</h3>
+          <h3 id="yt-dl-head"><T>Downloads</T></h3>
           <div className="yt-setting">
-            <div className="yt-setting-text"><div className="yt-setting-name">Default format</div><div className="yt-card-meta">Picked first in the Download menu.</div></div>
-            <select className="yt-select" aria-label="Default download format" value={p.downloadFormat} onChange={event => setPrefs({downloadFormat: event.target.value})}>
+            <div className="yt-setting-text"><div className="yt-setting-name"><T>Default format</T></div><div className="yt-card-meta"><T>Picked first in the Download menu.</T></div></div>
+            <select className="yt-select" aria-label={window.VellumI18n.t("Default download format")} value={p.downloadFormat} onChange={event => setPrefs({downloadFormat: event.target.value})}>
               {DOWNLOAD_FORMATS.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
             </select>
           </div>
           <div className="yt-setting">
-            <div className="yt-setting-text"><div className="yt-setting-name">Folder</div><div className="yt-card-meta">{folder || '…'}</div></div>
-            <button type="button" className="yt-chip" onClick={() => api().revealDownload('').catch(() => {})}>{Icon.folder}<span>Open</span></button>
+            <div className="yt-setting-text"><div className="yt-setting-name"><T>Folder</T></div><div className="yt-card-meta">{folder || '…'}</div></div>
+            <button type="button" className="yt-chip" onClick={() => api().revealDownload('').catch(() => {})}>{Icon.folder}<span><T>Open</T></span></button>
           </div>
         </section>
       </div>
@@ -2096,19 +2096,19 @@
     useEffect(() => { const node = strip.current && strip.current.querySelector('[aria-selected="true"]'); if (node && node.scrollIntoView) node.scrollIntoView({block: 'nearest', inline: 'nearest'}); }, [activeId, tabs.length]);
     return (
       <div className="yt-tabstrip">
-        <div className="yt-wtabs" role="tablist" aria-label="YouTube tabs" ref={strip}>
+        <div className="yt-wtabs" role="tablist" aria-label={window.VellumI18n.t("YouTube tabs")} ref={strip}>
           {tabs.map(t => { const name = label(t); return (
             <div key={t.id} className={'yt-wtab' + (t.id === activeId ? ' on' : '')}
               onMouseDown={event => { if (event.button === 1) event.preventDefault(); }} onAuxClick={event => { if (event.button === 1) { event.stopPropagation(); onClose(t.id); } }}>
               <button type="button" role="tab" aria-selected={t.id === activeId} className="yt-wtab-name" title={name} onClick={() => onSelect(t.id)}>
-                {t.id === playingId ? <span className="yt-wtab-icon" title="Playing">{Icon.volume}</span> : t.video ? <img src={'https://i.ytimg.com/vi/' + t.video.id + '/default.jpg'} alt="" referrerPolicy="no-referrer"/>
+                {t.id === playingId ? <span className="yt-wtab-icon" title={window.VellumI18n.t("Playing")}>{Icon.volume}</span> : t.video ? <img src={'https://i.ytimg.com/vi/' + t.video.id + '/default.jpg'} alt="" referrerPolicy="no-referrer"/>
                   : <svg viewBox="0 0 28 20" width="17" height="12" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#ff0033"/><path d="M11.2 5.8l7.3 4.2-7.3 4.2z" fill="#fff"/></svg>}
                 <span>{name}</span></button>
-              <button type="button" className="yt-wtab-close" aria-label={'Close ' + name} title="Close tab (Ctrl+W)" onClick={() => onClose(t.id)}>{Icon.close}</button>
+              <button type="button" className="yt-wtab-close" aria-label={'Close ' + name} title={window.VellumI18n.t("Close tab (Ctrl+W)")} onClick={() => onClose(t.id)}>{Icon.close}</button>
             </div>); })}
         </div>
-        <button type="button" className="yt-wtab-new" aria-label="New YouTube tab" title="New tab (Ctrl+T)" onClick={onNew}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
-        {onWeb && <button type="button" className="yt-wtab-web" title="Open a web page beside YouTube" aria-label="Open a web page beside YouTube" onClick={onWeb}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg><span>Web</span></button>}
+        <button type="button" className="yt-wtab-new" aria-label={window.VellumI18n.t("New YouTube tab")} title={window.VellumI18n.t("New tab (Ctrl+T)")} onClick={onNew}><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
+        {onWeb && <button type="button" className="yt-wtab-web" title={window.VellumI18n.t("Open a web page beside YouTube")} aria-label={window.VellumI18n.t("Open a web page beside YouTube")} onClick={onWeb}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg><span><T>Web</T></span></button>}
       </div>
     );
   }
@@ -2535,11 +2535,11 @@
         onMouseDown={event => { if (event.button === 1 && event.target.closest('.yt-card,.yt-guide,.yt-bell-row,.yt-owner,.yt-channel-row')) event.preventDefault(); }}>
         <TabStrip tabs={tabs} activeId={tabId} playingId={watching && !nowPlaying.paused ? owner : null} label={tabLabel} onSelect={id => selectTab(id)} onClose={closeTab} onNew={() => newTab()} onWeb={onWeb}/>
         <header className="yt-masthead">
-          {(history.length > 0 || full) && <button type="button" className="yt-icon-btn" aria-label="Back" title="Back" onClick={back}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
+          {(history.length > 0 || full) && <button type="button" className="yt-icon-btn" aria-label={window.VellumI18n.t("Back")} title={window.VellumI18n.t("Back")} onClick={back}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M20 12H5M11 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/></svg></button>}
           {(full || route.page !== 'home') && <button type="button" className="yt-icon-btn" aria-label={full ? 'Reload video' : 'Reload page'} title={full ? 'Reload video' : 'Reload page'} onClick={full ? () => reloadVideo() : reloadPage}>{Icon.reload}</button>}
           <button type="button" className="yt-icon-btn" aria-label={guideOpen ? 'Hide guide' : 'Show guide'} onClick={() => { const next = !guideOpen; setGuideOpen(next); window.dispatchEvent(new CustomEvent('vellum:sidebar-pin', {detail:{visible:next}})); }}><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg></button>
-          <button type="button" className="yt-logo" onClick={refreshHome} aria-label="YouTube Home" title="Refresh Home">
-            <svg viewBox="0 0 28 20" width="29" height="20" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#ff0033"/><path d="M11.2 5.8l7.3 4.2-7.3 4.2z" fill="#fff"/></svg><span>YouTube</span>
+          <button type="button" className="yt-logo" onClick={refreshHome} aria-label={window.VellumI18n.t("YouTube Home")} title={window.VellumI18n.t("Refresh Home")}>
+            <svg viewBox="0 0 28 20" width="29" height="20" aria-hidden="true"><rect width="28" height="20" rx="5.5" fill="#ff0033"/><path d="M11.2 5.8l7.3 4.2-7.3 4.2z" fill="#fff"/></svg><span><T>YouTube</T></span>
           </button>
           <SearchBox value={query} onChange={setQuery} onSubmit={submit}/>
           <NotificationBell onOpen={open}/>
@@ -2547,16 +2547,16 @@
         </header>
         <div className="yt-body">
           {guideOpen && (
-            <nav className="yt-guide" aria-label="Guide">
+            <nav className="yt-guide" aria-label={window.VellumI18n.t("Guide")}>
               {guideRow('home', 'Home', <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V20h-5.5v-6h-5v6H4z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>)}
               {guideRow('shorts', 'Shorts', Icon.shorts)}
               {guideRow('subscriptions', 'Subscriptions', <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 6h16v12H4zM10 9.5l4.5 2.5-4.5 2.5z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round"/></svg>)}
-              <div className="yt-guide-head">You</div>
+              <div className="yt-guide-head"><T>You</T></div>
               {guideRow('history', 'History', Icon.history)}
               {guideRow('liked', 'Liked videos', Icon.like)}
               {guideRow('downloads', 'Downloads', Icon.downloads)}
               {guideRow('settings', 'Settings', Icon.settings)}
-              <div className="yt-guide-head">Subscriptions{subCount ? ' · ' + subCount : ''}</div>
+              <div className="yt-guide-head"><T>Subscriptions</T>{subCount ? ' · ' + subCount : ''}</div>
               {subs.map(sub => (
                 <button type="button" key={sub.channel_id} className={'yt-guide-row' + (route.page === 'channel' && route.channel === sub.channel_id && !full ? ' active' : '')} onClick={() => navigate({page: 'channel', channel: sub.channel_id})} title={sub.name}>
                   <Avatar src={sub.avatar} name={sub.name} size={24}/><span>{sub.name}</span>

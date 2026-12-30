@@ -149,7 +149,7 @@
     t,
     sub,
     close
-  }) => <div className="dh">{p && <Tile p={p} sz={44} i={26} r={10} />}<div><h2>{t}</h2>{sub}</div><button className="ib" aria-label="Close" onClick={close}><Ic n="x" /></button></div>;
+  }) => <div className="dh">{p && <Tile p={p} sz={44} i={26} r={10} />}<div><h2>{t}</h2>{sub}</div><button className="ib" aria-label={window.VellumI18n.t("Close")} onClick={close}><Ic n="x" /></button></div>;
   function Add({
     settings
   }) {
@@ -162,7 +162,7 @@
       trigger.current?.focus();
       setDlg({t: kind});
     };
-    return <><button ref={trigger} className={settings ? 'addb wt' : 'add'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>Add <Ic n="chevD" s={14} /></button>{open && <Pop cls="am" close={() => setOpen(false)} items={[...(createPlugin ? [{
+    return <><button ref={trigger} className={settings ? 'addb wt' : 'add'} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><T>Add</T> <Ic n="chevD" s={14} /></button>{open && <Pop cls="am" close={() => setOpen(false)} items={[...(createPlugin ? [{
         icon: 'plug',
         label: 'Create plugin',
         action: createPlugin
@@ -266,9 +266,9 @@
     const match = p => (p.name + ' ' + p.description).toLowerCase().includes(q.toLowerCase()) && (seg !== 'Personal' || p.id.startsWith('custom-'));
     return <div className="cc">{category ? <><nav className="bc"><ActionLink onClick={() => go({
             v: 'directory'
-          })}>Plugins</ActionLink><Ic n="chevR" s={14} /><b>{category}</b></nav><h1>{category}</h1><p className="sub">A curated selection of useful and noteworthy plugins.</p></> : <><div className="hd"><div><h1>Plugins</h1><p className="sub">Connect plugins to let Vellum work across your tools</p></div><div className="tl"><Search q={q} setQ={setQ} ph="Search plugins" /><button className="ib" aria-label="Refresh" disabled={loading} onClick={refresh}><Ic n="refresh" /></button><button className="ib f" aria-label="Manage plugins" onClick={() => go({
+          })}><T>Plugins</T></ActionLink><Ic n="chevR" s={14} /><b>{category}</b></nav><h1>{category}</h1><p className="sub"><T>A curated selection of useful and noteworthy plugins.</T></p></> : <><div className="hd"><div><h1><T>Plugins</T></h1><p className="sub"><T>Connect plugins to let Vellum work across your tools</T></p></div><div className="tl"><Search q={q} setQ={setQ} ph="Search plugins" /><button className="ib" aria-label={window.VellumI18n.t("Refresh")} disabled={loading} onClick={refresh}><Ic n="refresh" /></button><button className="ib f" aria-label={window.VellumI18n.t("Manage plugins")} onClick={() => go({
               v: 'settings'
-            })}><Ic n="gear" /></button><Add /></div></div><div className="seg">{['Public', 'Personal'].map(s => <button key={s} className={seg === s ? 'on' : ''} onClick={() => setSeg(s)}>{s}</button>)}</div></>}{loading && <p className="notice" role="status">Loading your plugins…</p>}{sections.filter(([t]) => !category || t === category).map(([t, list]) => {
+            })}><Ic n="gear" /></button><Add /></div></div><div className="seg">{['Public', 'Personal'].map(s => <button key={s} className={seg === s ? 'on' : ''} onClick={() => setSeg(s)}>{s}</button>)}</div></>}{loading && <p className="notice" role="status"><T>Loading your plugins…</T></p>}{sections.filter(([t]) => !category || t === category).map(([t, list]) => {
         const rows = list.filter(match);
         return rows.length > 0 && <section key={t}>{!category && <ActionLink className="sh" onClick={() => go({
             v: 'category',
@@ -435,19 +435,19 @@
     p
   }) {
     const {setError}=useX();
-    return <>{c.status?.configured && !c.status.connected && !c.error && <p className="notice" role="status">{c.status.message}</p>}{c.error && <p className="error" role="alert">{c.error}</p>}{c.flow && <p className="notice" role="status">{c.flow.message || 'Waiting for authorization…'}{c.flow.status === 'pending' && <button className="bs" disabled={c.busy} onClick={() => c.continueSignIn ? c.continueSignIn() : window.VellumApi.plugins.openOAuthFlow(p.id,c.flow.flow_id).catch(e=>setError(e.message))}>Continue to {p.name}</button>}{c.flow.status === 'pending' && c.run && <button className="bs" disabled={c.busy} onClick={() => c.cancelSignIn ? c.cancelSignIn() : c.run(p.id + '.connection.oauth.cancel', {
+    return <>{c.status?.configured && !c.status.connected && !c.error && <p className="notice" role="status">{c.status.message}</p>}{c.error && <p className="error" role="alert">{c.error}</p>}{c.flow && <p className="notice" role="status">{c.flow.message || 'Waiting for authorization…'}{c.flow.status === 'pending' && <button className="bs" disabled={c.busy} onClick={() => c.continueSignIn ? c.continueSignIn() : window.VellumApi.plugins.openOAuthFlow(p.id,c.flow.flow_id).catch(e=>setError(e.message))}><T>Continue to</T> {p.name}</button>}{c.flow.status === 'pending' && c.run && <button className="bs" disabled={c.busy} onClick={() => c.cancelSignIn ? c.cancelSignIn() : c.run(p.id + '.connection.oauth.cancel', {
           flow_id: c.flow.flow_id
-        })}>Cancel sign-in</button>}</p>}{c.pending && <div className="ds" role="group" aria-label="Review connection change"><h3>Review connection change</h3><p>{c.pending.receipt?.message || 'Review this change before applying it.'}</p><div className="df"><button className="bs" disabled={c.busy} onClick={() => c.decide(false)}>Cancel</button><button className="bt" disabled={c.busy} onClick={() => c.decide(true)}>Confirm</button></div></div>}</>;
+        })}><T>Cancel sign-in</T></button>}</p>}{c.pending && <div className="ds" role="group" aria-label={window.VellumI18n.t("Review connection change")}><h3><T>Review connection change</T></h3><p>{c.pending.receipt?.message || 'Review this change before applying it.'}</p><div className="df"><button className="bs" disabled={c.busy} onClick={() => c.decide(false)}><T>Cancel</T></button><button className="bt" disabled={c.busy} onClick={() => c.decide(true)}><T>Confirm</T></button></div></div>}</>;
   }
   function Setup({
     c,
     p
   }) {
-    if (c.reviewSetup) return <details className="ds" open={!c.status?.app_registered}><summary>Set up your {p.name} app</summary><label className="fd">Client ID<input className="fi" value={c.clientId} onChange={e => c.setClientId(e.target.value)} autoComplete="off" /></label><label className="fd">Client secret<input className="fi" type="password" value={c.clientSecret} onChange={e => c.setClientSecret(e.target.value)} autoComplete="off" /></label><button className="bs" disabled={c.busy || !c.clientId || !c.clientSecret} onClick={c.reviewSetup}>Review app setup</button></details>;
-    if (p.id === 'slack' && !c.status?.oauth_available) return <div className="ds"><h3>Set up your Slack app</h3>{c.setup && <details><summary>App manifest</summary><pre className="tool-schema">{JSON.stringify(c.setup.manifest, null, 2)}</pre></details>}<label className="fd">App ID<input className="fi" value={c.appId} onChange={e => c.setAppId(e.target.value)} /></label><label className="fd">Client ID<input className="fi" value={c.clientId} onChange={e => c.setClientId(e.target.value)} /></label><button className="bs" disabled={c.busy || !c.appId || !c.clientId} onClick={() => c.run('slack.connection.configure', {
+    if (c.reviewSetup) return <details className="ds" open={!c.status?.app_registered}><summary><T>Set up your</T> {p.name} <T>app</T></summary><label className="fd"><T>Client ID</T><input className="fi" value={c.clientId} onChange={e => c.setClientId(e.target.value)} autoComplete="off" /></label><label className="fd"><T>Client secret</T><input className="fi" type="password" value={c.clientSecret} onChange={e => c.setClientSecret(e.target.value)} autoComplete="off" /></label><button className="bs" disabled={c.busy || !c.clientId || !c.clientSecret} onClick={c.reviewSetup}><T>Review app setup</T></button></details>;
+    if (p.id === 'slack' && !c.status?.oauth_available) return <div className="ds"><h3><T>Set up your Slack app</T></h3>{c.setup && <details><summary><T>App manifest</T></summary><pre className="tool-schema">{JSON.stringify(c.setup.manifest, null, 2)}</pre></details>}<label className="fd"><T>App ID</T><input className="fi" value={c.appId} onChange={e => c.setAppId(e.target.value)} /></label><label className="fd"><T>Client ID</T><input className="fi" value={c.clientId} onChange={e => c.setClientId(e.target.value)} /></label><button className="bs" disabled={c.busy || !c.appId || !c.clientId} onClick={() => c.run('slack.connection.configure', {
         app_id: c.appId.trim(),
         client_id: c.clientId.trim()
-      })}>Save app registration</button></div>;
+      })}><T>Save app registration</T></button></div>;
     if (c.stage || p.id === 'serpapi') return <form className="ds" onSubmit={c.stage || c.connect}><label className="fd">{c.apiKey || p.id === 'serpapi' ? 'API key' : 'Developer token'}<input type="password" className="fi" autoComplete="off" value={c.token ?? c.key ?? ''} onChange={e => (c.setToken || c.setKey)(e.target.value)} /></label><button className="bt" disabled={c.busy || !!c.pending || !(c.token || c.key)}>{c.apiKey?'Verify and connect':'Review connection'}</button></form>;
     return null;
   }
@@ -455,7 +455,7 @@
     p,
     c
   }) {
-    return <Dlg w={560} close={() => c.setOpen(false)} label="Choose Google plugins to install"><DH p={p} t="Choose Google plugins to install" close={() => c.setOpen(false)} /><p className="sub">You can revisit this anytime in settings</p><div className="ds">{c.status?.services?.map(s => <div className="ln" key={s.id}><span className="gr">{s.name}</span><Sw value={c.selected.includes(s.id)} label={s.name} onChange={v => c.setSelected(old => v ? [...old, s.id] : old.filter(x => x !== s.id))} /></div>)}</div><label className="fd">Access<select className="fi" value={c.access} onChange={e => c.setAccess(e.target.value)}><option value="read">Read</option><option value="manage">Read, create, edit and delete</option></select></label><Feedback p={p} c={c} /><div className="df"><button className="bs" onClick={() => c.setOpen(false)}>Cancel</button><button className="bt" disabled={c.busy} onClick={c.install}>Install selected plugins</button></div></Dlg>;
+    return <Dlg w={560} close={() => c.setOpen(false)} label={window.VellumI18n.t("Choose Google plugins to install")}><DH p={p} t="Choose Google plugins to install" close={() => c.setOpen(false)} /><p className="sub"><T>You can revisit this anytime in settings</T></p><div className="ds">{c.status?.services?.map(s => <div className="ln" key={s.id}><span className="gr">{s.name}</span><Sw value={c.selected.includes(s.id)} label={s.name} onChange={v => c.setSelected(old => v ? [...old, s.id] : old.filter(x => x !== s.id))} /></div>)}</div><label className="fd"><T>Access</T><select className="fi" value={c.access} onChange={e => c.setAccess(e.target.value)}><option value="read"><T>Read</T></option><option value="manage"><T>Read, create, edit and delete</T></option></select></label><Feedback p={p} c={c} /><div className="df"><button className="bs" onClick={() => c.setOpen(false)}><T>Cancel</T></button><button className="bt" disabled={c.busy} onClick={c.install}><T>Install selected plugins</T></button></div></Dlg>;
   }
   function Accounts({
     p,
@@ -468,18 +468,18 @@
       connected = c.status?.connected,
       account = c.status?.email || c.status?.account_name || c.status?.workspace_name || 'Authorized account',
       connect = () => c.choose ? c.choose() : c.connect?.();
-    if(c.youtube)return <section className="ds" aria-label="YouTube Google connection"><h2 className="h2s">YouTube Google connection</h2>
+    if(c.youtube)return <section className="ds" aria-label={window.VellumI18n.t("YouTube Google connection")}><h2 className="h2s"><T>YouTube Google connection</T></h2>
       <p className="notice">{c.status?.channel_title || (c.busy?'Checking connection…':'Read-only YouTube access')}</p>
-      {c.status?.authorization_required ? <p className="error" role="alert">Reconnect with Google to resume upload notifications. Saved uploads and creator choices are retained.</p> : c.status?.connected && <p className="notice">Google connection ready.</p>}
-      {c.status?.authorization_expires_at && <p className="notice" role={c.status.authorization_expiring?'alert':'status'}>Google access expires {new Date(c.status.authorization_expires_at).toLocaleString()}. Renew access before then to keep notifications running.</p>}
-      <div className="df"><button className="bt" disabled={p.enabled===false} onClick={c.connect}>{c.status?.authorization_required?'Reconnect with Google':c.status?.connected?'Manage Google connection':'Connect with Google'}</button><button className="bs" disabled={c.busy} onClick={c.readStatus}>Refresh status</button></div><Feedback p={p} c={c}/>
+      {c.status?.authorization_required ? <p className="error" role="alert"><T>Reconnect with Google to resume upload notifications. Saved uploads and creator choices are retained.</T></p> : c.status?.connected && <p className="notice"><T>Google connection ready.</T></p>}
+      {c.status?.authorization_expires_at && <p className="notice" role={c.status.authorization_expiring?'alert':'status'}><T>Google access expires</T> {new Date(c.status.authorization_expires_at).toLocaleString()}. Renew access before then to keep notifications running.</p>}
+      <div className="df"><button className="bt" disabled={p.enabled===false} onClick={c.connect}>{c.status?.authorization_required?'Reconnect with Google':c.status?.connected?'Manage Google connection':'Connect with Google'}</button><button className="bs" disabled={c.busy} onClick={c.readStatus}><T>Refresh status</T></button></div><Feedback p={p} c={c}/>
     </section>;
-    if(c.apiKey)return <div className="ds"><h2 className="h2s">{p.name} connection</h2><p className="notice">{c.status?.message||'Checking connection…'}</p><Setup p={p} c={c}/><div className="df">{c.status?.configured_key_available&&<button className="bs" disabled={c.busy||!!c.pending||p.enabled===false} onClick={()=>c.run(p.id+'.connection.use_configured')}>Use configured API key</button>}{c.status?.configured&&<><button className="bs" disabled={c.busy||!!c.pending||p.enabled===false} onClick={()=>c.run(p.id+'.connection.verify')}>Verify connection</button><button className="bs rd" disabled={c.busy||!!c.pending} onClick={()=>c.run(p.id+'.connection.disconnect')}>Disconnect</button></>}</div><Feedback p={p} c={c}/></div>;
-    if(c.bot)return <div className="ds"><h2 className="h2s">Discord bot connection</h2><p className="notice">{c.status?.message||'Checking Discord connection…'}</p><div className="df"><button className="bt" disabled={c.busy||p.enabled===false} onClick={c.connect}>Install bot</button><button className="bs" disabled={c.busy||p.enabled===false} onClick={c.readStatus}>Verify connection</button></div><Feedback p={p} c={c}/></div>;
-    if(c.anonymous)return <div className="ds"><h2 className="h2s">Public MCP connection</h2><p className="notice">{c.status.message}</p><button className="bs" disabled={c.busy||p.enabled===false} onClick={c.browse}>{c.busy?'Verifying…':'Verify connection'}</button>{c.tools&&<p className="notice" role="status">Connected · {c.tools.length} published tools available</p>}<Feedback p={p} c={c}/></div>;
-    return <><Setup p={p} c={c} />{connected ? <><h2 className="h2s">Connected accounts</h2><div className="lc" style={{
+    if(c.apiKey)return <div className="ds"><h2 className="h2s">{p.name} <T>connection</T></h2><p className="notice">{c.status?.message||'Checking connection…'}</p><Setup p={p} c={c}/><div className="df">{c.status?.configured_key_available&&<button className="bs" disabled={c.busy||!!c.pending||p.enabled===false} onClick={()=>c.run(p.id+'.connection.use_configured')}><T>Use configured API key</T></button>}{c.status?.configured&&<><button className="bs" disabled={c.busy||!!c.pending||p.enabled===false} onClick={()=>c.run(p.id+'.connection.verify')}><T>Verify connection</T></button><button className="bs rd" disabled={c.busy||!!c.pending} onClick={()=>c.run(p.id+'.connection.disconnect')}><T>Disconnect</T></button></>}</div><Feedback p={p} c={c}/></div>;
+    if(c.bot)return <div className="ds"><h2 className="h2s"><T>Discord bot connection</T></h2><p className="notice">{c.status?.message||'Checking Discord connection…'}</p><div className="df"><button className="bt" disabled={c.busy||p.enabled===false} onClick={c.connect}><T>Install bot</T></button><button className="bs" disabled={c.busy||p.enabled===false} onClick={c.readStatus}><T>Verify connection</T></button></div><Feedback p={p} c={c}/></div>;
+    if(c.anonymous)return <div className="ds"><h2 className="h2s"><T>Public MCP connection</T></h2><p className="notice">{c.status.message}</p><button className="bs" disabled={c.busy||p.enabled===false} onClick={c.browse}>{c.busy?'Verifying…':'Verify connection'}</button>{c.tools&&<p className="notice" role="status"><T>Connected ·</T> {c.tools.length} <T>published tools available</T></p>}<Feedback p={p} c={c}/></div>;
+    return <><Setup p={p} c={c} />{connected ? <><h2 className="h2s"><T>Connected accounts</T></h2><div className="lc" style={{
           marginTop: 0
-        }}><div className="li"><span className="av2">{account[0]?.toUpperCase()}</span><span className="gr">{account}</span><button className="ib" aria-label="Account actions" aria-haspopup="menu" onClick={() => setMenu(!menu)}><Ic n="dots" /></button>{menu && <Pop close={() => setMenu(false)} style={{
+        }}><div className="li"><span className="av2">{account[0]?.toUpperCase()}</span><span className="gr">{account}</span><button className="ib" aria-label={window.VellumI18n.t("Account actions")} aria-haspopup="menu" onClick={() => setMenu(!menu)}><Ic n="dots" /></button>{menu && <Pop close={() => setMenu(false)} style={{
               top: 54,
               width: 200
             }} items={[{
@@ -496,7 +496,7 @@
               label: 'Disconnect',
               danger: true,
               action: () => c.disconnect ? c.disconnect() : c.run?.((p.id.startsWith('app-') ? 'producthunt' : p.id) + '.connection.disconnect')
-            }]} />}</div><div className="li" role="button" tabIndex={0} onClick={() => setError('This connector supports one account on this device. Reconnect to change accounts.')} onKeyDown={e => e.target === e.currentTarget && e.key === 'Enter' && setError('Reconnect to change accounts.')}><span className="pls"><Ic n="plus" /></span><span>Connect another account</span></div></div></> : <div className="lc" style={{
+            }]} />}</div><div className="li" role="button" tabIndex={0} onClick={() => setError('This connector supports one account on this device. Reconnect to change accounts.')} onKeyDown={e => e.target === e.currentTarget && e.key === 'Enter' && setError('Reconnect to change accounts.')}><span className="pls"><Ic n="plus" /></span><span><T>Connect another account</T></span></div></div></> : <div className="lc" style={{
         marginTop: 28
       }}><div className="li" style={{
           minHeight: 64
@@ -524,7 +524,7 @@
       mcpItems=components(p).filter(row=>row.kind==='mcp'),
       meta = p.metadata || {},
       info = [['Developer', p.developer || meta.provider || 'Not supplied'], ['Version', p.version || 'Not supplied'], ['Website', meta.website || p.website], ['Source', meta.integration || p.source], ['Authorization supported', meta.connection?.auth_type || 'Provider managed'], ['Authorization used', meta.connection?.auth_type || 'Not connected']];
-    return <div className="cc"><nav className="bc" aria-label="Breadcrumb"><ActionLink onClick={() => go({
+    return <div className="cc"><nav className="bc" aria-label={window.VellumI18n.t("Breadcrumb")}><ActionLink onClick={() => go({
           v: settings ? 'settings' : 'directory'
         })}>{settings ? 'Plugin settings' : 'Plugins'}</ActionLink><Ic n="chevR" s={14} /><b>{p.name}</b></nav>{settings ? <div className="hd3"><Tile p={p} sz={76} i={44} r={18} /><div className="gr"><h1 style={{
             fontSize: 24
@@ -534,21 +534,21 @@
           }}>{p.description}</span></div><button className="bo" onClick={() => go({
           v: 'detail',
           p: p.id
-        })}>View details</button><button className="dn2" disabled={p.protected || p.required || p.manageable === false} onClick={() => setDlg({
+        })}><T>View details</T></button><button className="dn2" disabled={p.protected || p.required || p.manageable === false} onClick={() => setDlg({
           t: 'uninstall',
           p
-        })}>Uninstall</button></div> : <div className="dc" style={{
+        })}><T>Uninstall</T></button></div> : <div className="dc" style={{
         paddingTop: 8
       }}><Tile p={p} sz={76} i={44} r={18} /><div className="dt"><h1 style={{
             fontSize: 24
           }}>{p.name}</h1><div className="dact" style={{
             position: 'relative'
-          }}>{p.installed !== false ? <><button className="ib" aria-label="More actions" aria-haspopup="menu" onClick={() => setOpen(!open)}><Ic n="dots" s={20} /></button>{open && <Pop close={() => setOpen(false)} style={{
+          }}>{p.installed !== false ? <><button className="ib" aria-label={window.VellumI18n.t("More actions")} aria-haspopup="menu" onClick={() => setOpen(!open)}><Ic n="dots" s={20} /></button>{open && <Pop close={() => setOpen(false)} style={{
                 top: 44
-              }} items={items} />}<button className="bt" onClick={() => tryNow(p)}><Ic n="chat" s={14} />Try now</button></> : <button className="bt" onClick={() => setDlg({
+              }} items={items} />}<button className="bt" onClick={() => tryNow(p)}><Ic n="chat" s={14} /><T>Try now</T></button></> : <button className="bt" onClick={() => setDlg({
               t: 'install',
               p
-            })}><Ic n="plus" s={14} />Install plugin</button>}</div></div><p className="sub">{p.description}</p></div>}{!settings && p.id==='youtube' && <Connection key={p.id} p={p}>{c => <Accounts p={p} c={c}/>}</Connection>}{settings ? <Connection key={p.id} p={p}>{c => <Accounts p={p} c={c} />}</Connection> : <><div className="hero">{(A.prompts[brand(p)] || [p.description, p.notes || 'Use the connected account’s available tools.', meta.integration || p.category || 'Explore this plugin']).map((t, i) => <button type="button" className="pr" key={i} onClick={() => tryNow(p, t)} aria-label={`Try ${p.name}: ${t}`}><Tile p={p} sz={20} i={16} r={4} /><span className="pr-text"><b>{p.name}</b> {t}</span><span className="ar" aria-hidden="true"><Ic n="fwd" s={14} /></span></button>)}</div><p className="ds0">{p.notes || p.description}</p><h2 className="sc">Apps <span>{appItems.length}</span></h2>{appItems.map(a => <div className="sr" role="button" tabIndex={0} key={a.id || a.name} onClick={() => setDlg({
+            })}><Ic n="plus" s={14} /><T>Install plugin</T></button>}</div></div><p className="sub">{p.description}</p></div>}{!settings && p.id==='youtube' && <Connection key={p.id} p={p}>{c => <Accounts p={p} c={c}/>}</Connection>}{settings ? <Connection key={p.id} p={p}>{c => <Accounts p={p} c={c} />}</Connection> : <><div className="hero">{(A.prompts[brand(p)] || [p.description, p.notes || 'Use the connected account’s available tools.', meta.integration || p.category || 'Explore this plugin']).map((t, i) => <button type="button" className="pr" key={i} onClick={() => tryNow(p, t)} aria-label={`Try ${p.name}: ${t}`}><Tile p={p} sz={20} i={16} r={4} /><span className="pr-text"><b>{p.name}</b> {t}</span><span className="ar" aria-hidden="true"><Ic n="fwd" s={14} /></span></button>)}</div><p className="ds0">{p.notes || p.description}</p><h2 className="sc"><T>Apps</T> <span>{appItems.length}</span></h2>{appItems.map(a => <div className="sr" role="button" tabIndex={0} key={a.id || a.name} onClick={() => setDlg({
           t: 'app',
           p,
           app: a
@@ -556,7 +556,7 @@
           t: 'app',
           p,
           app: a
-        })}><Tile p={p} sz={44} i={26} r={10} /><div className="m"><b>{name(a)}</b><span>{a.description || p.description}</span></div><Ic n="chevR" s={16} /></div>)}</>}{p.id==='discord'&&renderDiscord&&<details className="ds" onToggle={e=>setWorkspaceOpen(e.currentTarget.open)}><summary>Discord workspace and data import</summary>{workspaceOpen&&renderDiscord()}</details>}{mcpItems.length>0&&<section aria-label="MCP servers"><h2 className="sc">MCP servers <span>{mcpItems.length}</span></h2>{mcpItems.map(server=><div className="sr" role="button" tabIndex={0} key={server.name||server.id} aria-label={'Open MCP server '+name(server)} onClick={()=>setDlg({t:'app',p,app:server,mcp:true})} onKeyDown={e=>e.target===e.currentTarget&&e.key==='Enter'&&setDlg({t:'app',p,app:server,mcp:true})}><Tile p={p} sz={44} i={26} r={10}/><div className="m"><b>{name(server)}</b><span>{server.description||p.description}</span></div><Ic n="chevR" s={16}/></div>)}</section>}{included.length > 0 && <><h2 className={settings ? 'h2s' : 'sc'}>Skills <span>{included.length}</span></h2><div className={settings ? 'lc' : ''} style={settings ? {
+        })}><Tile p={p} sz={44} i={26} r={10} /><div className="m"><b>{name(a)}</b><span>{a.description || p.description}</span></div><Ic n="chevR" s={16} /></div>)}</>}{p.id==='discord'&&renderDiscord&&<details className="ds" onToggle={e=>setWorkspaceOpen(e.currentTarget.open)}><summary><T>Discord workspace and data import</T></summary>{workspaceOpen&&renderDiscord()}</details>}{mcpItems.length>0&&<section aria-label={window.VellumI18n.t("MCP servers")}><h2 className="sc"><T>MCP servers</T> <span>{mcpItems.length}</span></h2>{mcpItems.map(server=><div className="sr" role="button" tabIndex={0} key={server.name||server.id} aria-label={'Open MCP server '+name(server)} onClick={()=>setDlg({t:'app',p,app:server,mcp:true})} onKeyDown={e=>e.target===e.currentTarget&&e.key==='Enter'&&setDlg({t:'app',p,app:server,mcp:true})}><Tile p={p} sz={44} i={26} r={10}/><div className="m"><b>{name(server)}</b><span>{server.description||p.description}</span></div><Ic n="chevR" s={16}/></div>)}</section>}{included.length > 0 && <><h2 className={settings ? 'h2s' : 'sc'}><T>Skills</T> <span>{included.length}</span></h2><div className={settings ? 'lc' : ''} style={settings ? {
           marginTop: 0
         } : undefined}>{included.map(s => <div className={settings ? 'li' : 'sr'} key={s.id || s.name} role="button" tabIndex={0} onClick={() => setDlg({
             t: 'skill',
@@ -564,12 +564,12 @@
           })} onKeyDown={e => e.target === e.currentTarget && e.key === 'Enter' && setDlg({
             t: 'skill',
             s
-          })}><Ic n="cubeo" s={22} /><div className="m"><b>{name(s)}</b><span>{s.description}</span></div><Ic n="chevR" s={16} /></div>)}</div></>}{settings ? <><h2 className="h2s">About</h2><div className="lc" style={{
+          })}><Ic n="cubeo" s={22} /><div className="m"><b>{name(s)}</b><span>{s.description}</span></div><Ic n="chevR" s={16} /></div>)}</div></>}{settings ? <><h2 className="h2s"><T>About</T></h2><div className="lc" style={{
           marginTop: 0
-        }}>{info.map(([a, b]) => <div className="ab" key={a}><span>{a}</span><span>{link(b) ? <a href={b} target="_blank" rel="noopener noreferrer">{b}</a> : b || 'Not supplied'}</span></div>)}</div></> : <><h2 className="sc">Information</h2><dl className="in" aria-label="Plugin information">{[['Capabilities', (p.capabilities || []).join(', ') || 'Published tools'], ...info.slice(0, 2), ['Category', p.category], ['Source', meta.integration || p.source]].map(([a, b]) => <React.Fragment key={a}><dt>{a}</dt><dd>{b}</dd></React.Fragment>)}{[['Website', meta.website || p.website], ['Documentation', meta.documentation_url]].map(([a, b]) => <React.Fragment key={a}><dt>{a}</dt><dd>{link(b) ? <a href={b} target="_blank" rel="noopener noreferrer" aria-label={a}><Ic n="globe" /></a> : 'Not supplied'}</dd></React.Fragment>)}</dl><p className="lg">Manage account access and available tools in <ActionLink onClick={() => go({
+        }}>{info.map(([a, b]) => <div className="ab" key={a}><span>{a}</span><span>{link(b) ? <a href={b} target="_blank" rel="noopener noreferrer">{b}</a> : b || 'Not supplied'}</span></div>)}</div></> : <><h2 className="sc"><T>Information</T></h2><dl className="in" aria-label={window.VellumI18n.t("Plugin information")}>{[['Capabilities', (p.capabilities || []).join(', ') || 'Published tools'], ...info.slice(0, 2), ['Category', p.category], ['Source', meta.integration || p.source]].map(([a, b]) => <React.Fragment key={a}><dt>{a}</dt><dd>{b}</dd></React.Fragment>)}{[['Website', meta.website || p.website], ['Documentation', meta.documentation_url]].map(([a, b]) => <React.Fragment key={a}><dt>{a}</dt><dd>{link(b) ? <a href={b} target="_blank" rel="noopener noreferrer" aria-label={a}><Ic n="globe" /></a> : 'Not supplied'}</dd></React.Fragment>)}</dl><p className="lg"><T>Manage account access and available tools in</T> <ActionLink onClick={() => go({
             v: 'settings',
             p: p.id
-          })}>plugin settings</ActionLink>.</p></>}</div>;
+          })}><T>plugin settings</T></ActionLink>.</p></>}</div>;
   }
   function SkillRow({
     s
@@ -637,9 +637,9 @@
     if (!learned.length) return null;
     return <><h2 className="shd" style={{
         marginTop: 34
-      }}>Learned by Vellum</h2><p className="lsk-note">Written when a cloud model finished a task {local} couldn’t. {local} tries these first next time.</p><div className="sgrid" style={{
+      }}><T>Learned by Vellum</T></h2><p className="lsk-note"><T>Written when a cloud model finished a task</T> {local} <T>couldn’t.</T> {local} <T>tries these first next time.</T></p><div className="sgrid" style={{
         marginTop: 8
-      }}>{learned.map(s => <div className="sk3" role="button" tabIndex={0} key={s.name} onClick={() => open(s)} onKeyDown={e => e.target === e.currentTarget && e.key === 'Enter' && open(s)}><Ic n="cubeo" s={32} /><div className="m"><b>{s.title}</b><span>Taught by {s.taught_by} · {learnedDate(s.created_at)} · used {s.used}×, worked {s.worked}×</span></div><span className={learnedPill(s)}>{learnedStatus(s, local)}</span></div>)}</div></>;
+      }}>{learned.map(s => <div className="sk3" role="button" tabIndex={0} key={s.name} onClick={() => open(s)} onKeyDown={e => e.target === e.currentTarget && e.key === 'Enter' && open(s)}><Ic n="cubeo" s={32} /><div className="m"><b>{s.title}</b><span><T>Taught by</T> {s.taught_by} · {learnedDate(s.created_at)} <T>· used</T> {s.used}<T>×, worked</T> {s.worked}×</span></div><span className={learnedPill(s)}>{learnedStatus(s, local)}</span></div>)}</div></>;
   }
   function LearnedSkillDlg({s, local, close, changed}) {
     const [busy, setBusy] = useState(''),
@@ -660,7 +660,7 @@
     const progress = s.status === 'solo' ? local + ' does this on its own now.' : s.status === 'retired' ? s.stopped && s.failed < 2 ? 'Vellum stopped using it, so this task is handed off again.' : 'It kept failing, so Vellum hands this task off again.' : 'After ' + s.needed + ' wins ' + local + ' handles it without the cloud (' + s.worked + ' of ' + s.needed + ' so far).';
     return <Dlg w={600} close={close} label={s.title + ' skill'}><div className="dh"><Ic n="cubeo" s={36} /><div><h2>{s.title}</h2><span className={learnedPill(s)} style={{
             marginTop: 6
-          }}>{learnedStatus(s, local)}</span></div><button className="ib" aria-label="Close" onClick={close}><Ic n="x" /></button></div><div className="lsk-body"><p className="lsk-note">Learned by Vellum · taught by {s.taught_by} on {learnedDate(s.created_at)}</p>{s.paused && s.status !== 'retired' && <p className="lsk-note lsk-paused" role="status">{pausedNote(s)}</p>}{s.builds_on && <p className="lsk-note">Builds on the {s.builds_on} skill; this one adds what it missed.</p>}<h3>Steps {local} follows</h3>{s.steps.length ? <ol>{s.steps.map((t, i) => <li key={i}>{t}</li>)}</ol> : <p className="lsk-note">The steps file is missing.</p>}{s.tools?.length > 0 && <><h3>Tools it uses</h3><p className="lsk-note">{s.tools.join(', ')}</p></>}<h3>How it’s going</h3><p>Used {s.used}× · worked {s.worked}×. {progress}</p><h3>Who can use it</h3><div className="seg lsk-seg">{['private', 'shareable'].map(v => <button key={v} className={s.sensitivity === v ? 'on' : ''} disabled={!!busy} aria-pressed={s.sensitivity === v} onClick={() => s.sensitivity !== v && change(v)}>{v === 'private' ? 'Private' : 'Shareable'}</button>)}</div><p className="lsk-note">{s.sensitivity === 'private' ? 'Only Vellum uses it.' : 'Coding agents (Claude Code, Codex) may use it too.'}</p>{error && <p className="error" role="alert">{error}</p>}<div className="lsk-acts">{s.stopped ? <button className="bs" disabled={!!busy} onClick={() => change('resume')}>Use again</button> : <button className="bs" disabled={!!busy} onClick={() => change('stop')}>Stop using</button>}{sure ? <button className="bs rd" disabled={!!busy} onClick={() => change('delete')}>Delete for good</button> : <button className="bs rd" disabled={!!busy} onClick={() => setSure(true)}>Delete</button>}</div></div></Dlg>;
+          }}>{learnedStatus(s, local)}</span></div><button className="ib" aria-label={window.VellumI18n.t("Close")} onClick={close}><Ic n="x" /></button></div><div className="lsk-body"><p className="lsk-note"><T>Learned by Vellum · taught by</T> {s.taught_by} <T>on</T> {learnedDate(s.created_at)}</p>{s.paused && s.status !== 'retired' && <p className="lsk-note lsk-paused" role="status">{pausedNote(s)}</p>}{s.builds_on && <p className="lsk-note"><T>Builds on the</T> {s.builds_on} <T>skill; this one adds what it missed.</T></p>}<h3><T>Steps</T> {local} <T>follows</T></h3>{s.steps.length ? <ol>{s.steps.map((t, i) => <li key={i}>{t}</li>)}</ol> : <p className="lsk-note"><T>The steps file is missing.</T></p>}{s.tools?.length > 0 && <><h3><T>Tools it uses</T></h3><p className="lsk-note">{s.tools.join(', ')}</p></>}<h3><T>How it’s going</T></h3><p><T>Used</T> {s.used}<T>× · worked</T> {s.worked}×. {progress}</p><h3><T>Who can use it</T></h3><div className="seg lsk-seg">{['private', 'shareable'].map(v => <button key={v} className={s.sensitivity === v ? 'on' : ''} disabled={!!busy} aria-pressed={s.sensitivity === v} onClick={() => s.sensitivity !== v && change(v)}>{v === 'private' ? 'Private' : 'Shareable'}</button>)}</div><p className="lsk-note">{s.sensitivity === 'private' ? 'Only Vellum uses it.' : 'Coding agents (Claude Code, Codex) may use it too.'}</p>{error && <p className="error" role="alert">{error}</p>}<div className="lsk-acts">{s.stopped ? <button className="bs" disabled={!!busy} onClick={() => change('resume')}><T>Use again</T></button> : <button className="bs" disabled={!!busy} onClick={() => change('stop')}><T>Stop using</T></button>}{sure ? <button className="bs rd" disabled={!!busy} onClick={() => change('delete')}><T>Delete for good</T></button> : <button className="bs rd" disabled={!!busy} onClick={() => setSure(true)}><T>Delete</T></button>}</div></div></Dlg>;
   }
   function Skills() {
     const {
@@ -685,18 +685,18 @@
       loadLearned();
     }, [skills]);
     const shownLearned = learned.skills.filter(s => s.title.toLowerCase().includes(q.toLowerCase()));
-    return <div className="cc"><div className="hd"><div><h1>Skills</h1><p className="sub">Extend Vellum with task-specific skills</p></div><div className="tl"><Search q={q} setQ={setQ} ph="Search skills" /><button className="ib" aria-label="Refresh skills" onClick={refresh}><Ic n="refresh" /></button><button className="ib" aria-label="Manage skills" onClick={() => go({
+    return <div className="cc"><div className="hd"><div><h1><T>Skills</T></h1><p className="sub"><T>Extend Vellum with task-specific skills</T></p></div><div className="tl"><Search q={q} setQ={setQ} ph="Search skills" /><button className="ib" aria-label={window.VellumI18n.t("Refresh skills")} onClick={refresh}><Ic n="refresh" /></button><button className="ib" aria-label={window.VellumI18n.t("Manage skills")} onClick={() => go({
             v: 'settings',
             tab: 'skills'
           })}><Ic n="gear" /></button><button className="addp" onClick={() => setDlg({
             t: 'skillAdd'
-          })}>Add</button></div></div><LearnedSkills learned={shownLearned} local={learned.local} open={setOpenLearned} />{openLearned && <LearnedSkillDlg s={learned.skills.find(s => s.name === openLearned.name) || openLearned} local={learned.local} close={() => setOpenLearned(null)} changed={async gone => {
+          })}><T>Add</T></button></div></div><LearnedSkills learned={shownLearned} local={learned.local} open={setOpenLearned} />{openLearned && <LearnedSkillDlg s={learned.skills.find(s => s.name === openLearned.name) || openLearned} local={learned.local} close={() => setOpenLearned(null)} changed={async gone => {
         await loadLearned();
         if (gone) setOpenLearned(null);
         refresh();
       }} />}<h2 className="shd" style={{
         marginTop: 34
-      }}>Installed</h2><div className="sgrid" style={{
+      }}><T>Installed</T></h2><div className="sgrid" style={{
         marginTop: 14
       }}>{(showAll ? rows : rows.slice(0, 6)).map(s => <div className="sk3" role="button" tabIndex={0} key={s.id || s.name} onClick={() => setDlg({
           t: 'skill',
@@ -728,7 +728,7 @@
       [q, setQ] = useState('');
     if (plugin) {
       const p = plugins.find(p => p.id === plugin);
-      return p ? <Detail p={p} settings /> : <div className="cc">Plugin no longer available.</div>;
+      return p ? <Detail p={p} settings /> : <div className="cc"><T>Plugin no longer available.</T></div>;
     }
     const apps = plugins.flatMap(p => components(p).filter(row=>row.kind==='app').map(item => ({
         p,
@@ -745,9 +745,9 @@
         skills: skillsLoaded ? skills.length : '…'
       },
       match = t => String(t).toLowerCase().includes(q.toLowerCase());
-    return <div className="cc"><div className="hd"><div><h1>Plugins</h1><p className="sub">Manage plugins, apps, MCPs, and skills</p></div><div className="tl"><button className="bo" onClick={() => go({
+    return <div className="cc"><div className="hd"><div><h1><T>Plugins</T></h1><p className="sub"><T>Manage plugins, apps, MCPs, and skills</T></p></div><div className="tl"><button className="bo" onClick={() => go({
             v: 'directory'
-          })}>Browse directory</button><Add settings /></div></div><div className="hd" style={{
+          })}><T>Browse directory</T></button><Add settings /></div></div><div className="hd" style={{
         marginTop: 34,
         alignItems: 'center'
       }}><div className="pl">{[['plugins', 'Plugins'], ['apps', 'Apps'], ['mcps', 'MCPs'], ['skills', 'Skills']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => {
@@ -806,9 +806,9 @@
                 p: p.id
               })}>{custom ? <Ic n="gear" /> : p.metadata?.connection?.connected ? 'Manage' : 'Authenticate'}</button>{custom && <Sw value={p.enabled !== false} label={'Enable ' + name(item)} disabled={busy || p.required || p.manageable===false} onChange={v => changePlugin(p, v)} />}</div>)}</div></React.Fragment>)}<h2 className="h2s" style={{
           fontSize: 15
-        }}>MCP Apps</h2><div className="lc" style={{
+        }}><T>MCP Apps</T></h2><div className="lc" style={{
           marginTop: 0
-        }}><div className="li"><div className="m"><b>App data</b><span>Clear site data and cache from all MCP apps</span></div><button className="bo" disabled title="Vellum does not yet host MCP app widgets or their site-data store.">Clear all app data</button></div></div></>}{tab === 'skills' && <div style={{
+        }}><div className="li"><div className="m"><b><T>App data</T></b><span><T>Clear site data and cache from all MCP apps</T></span></div><button className="bo" disabled title={window.VellumI18n.t("Vellum does not yet host MCP app widgets or their site-data store.")}><T>Clear all app data</T></button></div></div></>}{tab === 'skills' && <div style={{
         marginTop: 26
       }}>{skills.filter(s => match(name(s) + ' ' + s.description)).map(s => <SkillRow key={s.id || s.name} s={s} />)}</div>}</div>;
   }
@@ -820,7 +820,7 @@
     return <><p style={{
         margin: '18px 0 0',
         color: 'var(--dim,#BDBDBD)'
-      }}>The app contains {tools.length} tools ({groups[0][2].length} write, {groups[1][2].length} read)</p><div className="gc" style={{
+      }}><T>The app contains</T> {tools.length} <T>tools (</T>{groups[0][2].length} <T>write,</T> {groups[1][2].length} <T>read)</T></p><div className="gc" style={{
         marginTop: 18
       }}>{groups.map(([id, label, list]) => <React.Fragment key={id}><button className="gcr" style={{
             width: '100%',
@@ -829,7 +829,7 @@
             cursor: 'pointer'
           }} aria-expanded={expanded === id} onClick={() => setExpanded(expanded === id ? null : id)}><span>{label} <span style={{
                 color: 'var(--dim,#9A9A9A)'
-              }}>{list.length}</span></span><Ic n={expanded === id ? 'chevD' : 'chevR'} s={16} /></button>{expanded === id && list.map(t => <div className="tr2" key={t.name || t.id}><span>{t.name || t.id}</span><span>{t.description}{t.input_schema && <details><summary>Schema</summary><pre className="tool-schema">{JSON.stringify(t.input_schema, null, 2)}</pre></details>}</span></div>)}</React.Fragment>)}</div></>;
+              }}>{list.length}</span></span><Ic n={expanded === id ? 'chevD' : 'chevR'} s={16} /></button>{expanded === id && list.map(t => <div className="tr2" key={t.name || t.id}><span>{t.name || t.id}</span><span>{t.description}{t.input_schema && <details><summary><T>Schema</T></summary><pre className="tool-schema">{JSON.stringify(t.input_schema, null, 2)}</pre></details>}</span></div>)}</React.Fragment>)}</div></>;
   }
   function PublishedTools({
     p,
@@ -893,7 +893,7 @@
         alignItems: 'flex-start'
       }}><Tile p={p} sz={50} i={28} r={14} /><span style={{
           flex: 1
-        }} /><Sw value={p.enabled !== false} label={'Enable ' + p.name} disabled={busy || p.required || p.manageable === false} onChange={v => changePlugin(p, v)} /><button className="ib" aria-label="Close" onClick={close}><Ic n="x" /></button></div><h2 style={{
+        }} /><Sw value={p.enabled !== false} label={'Enable ' + p.name} disabled={busy || p.required || p.manageable === false} onChange={v => changePlugin(p, v)} /><button className="ib" aria-label={window.VellumI18n.t("Close")} onClick={close}><Ic n="x" /></button></div><h2 style={{
         margin: '18px 0 0',
         fontSize: 24
       }}>{app ? name(app) : p.name} <span style={{
@@ -906,7 +906,7 @@
         color: 'var(--dim,#C8C8C8)'
       }}>{app?.description || p.description}</p><Connection p={p}>{c => <><PublishedTools p={p} c={c} /><Feedback p={p} c={c} /></>}</Connection><div className="df" style={{
         justifyContent: 'flex-end'
-      }}><button className="bt" onClick={close}>Close</button></div></Dlg>;
+      }}><button className="bt" onClick={close}><T>Close</T></button></div></Dlg>;
   }
   function SkillDialog({
     s,
@@ -932,10 +932,10 @@
     return <Dlg w={750} close={close} label={n + ' skill'}><div className="dh"><Ic n="cubeo" s={36} /><div><h2>{n}</h2><span className="tg" style={{
             marginTop: 6,
             display: 'inline-block'
-          }}>SKILL.md</span></div><Sw label={'Enable ' + n} value={s.state !== 'archived'} disabled={busy || s.origin === 'builtin'} onChange={v => skillAction(v ? 'restore' : 'archive', s)} /><button className="ib" aria-label="Close" onClick={close}><Ic n="x" /></button></div><div className="mdc"><span>Name</span><span>{n}</span><span>Description</span><span>{detail?.description || s.description}</span>{details && <><span>Source</span><span>{detail?.provenance?.repository_url || detail?.provenance?.source || s.source}</span><span>Owner</span><span>{detail?.owner_plugin || s.owner_plugin || 'Personal'}</span></>}</div>{error ? <p className="error" role="alert">{error}</p> : detail ? <><div className="df"><button className="bs" onClick={() => setRaw(!raw)}>{raw ? 'Preview' : 'Source'}</button><button className="bs" disabled={!detail.skill_md} onClick={() => navigator.clipboard.writeText(detail.skill_md).catch(() => setError('Clipboard is unavailable. Select and copy the source.'))}>Copy Markdown</button>{window.VellumDesktop && <button className="bs" onClick={() => window.VellumDesktop.invoke('skill_file', {
+          }}><T>SKILL.md</T></span></div><Sw label={'Enable ' + n} value={s.state !== 'archived'} disabled={busy || s.origin === 'builtin'} onChange={v => skillAction(v ? 'restore' : 'archive', s)} /><button className="ib" aria-label={window.VellumI18n.t("Close")} onClick={close}><Ic n="x" /></button></div><div className="mdc"><span><T>Name</T></span><span>{n}</span><span><T>Description</T></span><span>{detail?.description || s.description}</span>{details && <><span><T>Source</T></span><span>{detail?.provenance?.repository_url || detail?.provenance?.source || s.source}</span><span><T>Owner</T></span><span>{detail?.owner_plugin || s.owner_plugin || 'Personal'}</span></>}</div>{error ? <p className="error" role="alert">{error}</p> : detail ? <><div className="df"><button className="bs" onClick={() => setRaw(!raw)}>{raw ? 'Preview' : 'Source'}</button><button className="bs" disabled={!detail.skill_md} onClick={() => navigator.clipboard.writeText(detail.skill_md).catch(() => setError('Clipboard is unavailable. Select and copy the source.'))}><T>Copy Markdown</T></button>{window.VellumDesktop && <button className="bs" onClick={() => window.VellumDesktop.invoke('skill_file', {
             name: n,
             operation: 'open'
-          }).catch(() => setError('The file could not be opened.'))}>Open file</button>}</div><div className="md">{detail.skill_md ? raw || !Markdown ? <pre>{detail.skill_md}</pre> : <Markdown text={detail.skill_md} /> : <p>SKILL.md is unavailable from this source.</p>}</div></> : <p className="notice" role="status">Loading SKILL.md…</p>}</Dlg>;
+          }).catch(() => setError('The file could not be opened.'))}><T>Open file</T></button>}</div><div className="md">{detail.skill_md ? raw || !Markdown ? <pre>{detail.skill_md}</pre> : <Markdown text={detail.skill_md} /> : <p><T>SKILL.md is unavailable from this source.</T></p>}</div></> : <p className="notice" role="status"><T>Loading SKILL.md…</T></p>}</Dlg>;
   }
   function Uninstall({
     p,
@@ -949,13 +949,13 @@
     return <Dlg w={480} close={close} label={'Uninstall ' + p.name}><div className="wi"><Ic n="warn" s={22} /></div><h2 style={{
         margin: 0,
         fontSize: 18
-      }}>Uninstall {p.name}?</h2><p style={{
+      }}><T>Uninstall</T> {p.name}?</h2><p style={{
         color: 'var(--dim,#BDBDBD)',
         lineHeight: 1.8,
         margin: '10px 0 0'
-      }}>This removes {p.name} and its tools from your Vellum installation. Your {p.name} account, source files and data aren’t deleted.</p><label className="ck" title="Disconnect separately in the account menu before uninstalling."><input type="checkbox" disabled checked={false} readOnly /> Also disconnect my {p.name} account</label>{error && <p className="error" role="alert">{error}</p>}<div className="df" style={{
+      }}><T>This removes</T> {p.name} <T>and its tools from your Vellum installation. Your</T> {p.name} <T>account, source files and data aren’t deleted.</T></p><label className="ck" title={window.VellumI18n.t("Disconnect separately in the account menu before uninstalling.")}><input type="checkbox" disabled checked={false} readOnly /> <T>Also disconnect my</T> {p.name} <T>account</T></label>{error && <p className="error" role="alert">{error}</p>}<div className="df" style={{
         justifyContent: 'flex-end'
-      }}><button className="bs" disabled={busy} onClick={close}>Cancel</button><button className="bt dn" disabled={busy} onClick={async () => {
+      }}><button className="bs" disabled={busy} onClick={close}><T>Cancel</T></button><button className="bt dn" disabled={busy} onClick={async () => {
           try {
             await applyReviewed('plugin.uninstall', {
               plugin_id: p.id
@@ -964,7 +964,7 @@
           } catch (e) {
             setError(e.message);
           }
-        }}>Uninstall</button></div></Dlg>;
+        }}><T>Uninstall</T></button></div></Dlg>;
   }
   function Manage({
     p,
@@ -988,27 +988,27 @@
       {install && <ol className="stp">{['Review permissions', 'Connect ' + p.name + ' account', 'Install plugin'].map((t, i) => <li key={t}><span className={'d' + (i === step ? ' c' : '')} style={i > step ? {
             background: '#444'
           } : undefined}>{i < step ? <Ic n="check" s={13} /> : i + 1}</span>{t}</li>)}</ol>}
-      {install && step === 0 ? <><div className="ds"><h3>This plugin can</h3>{(p.capabilities || []).length ? p.capabilities.map(t => <div className="ln" key={t}><div className="gr">{t}</div></div>) : <p>Use the tools and permissions published by {p.name}. Review account access on its consent screen.</p>}</div><div className="df" style={{
+      {install && step === 0 ? <><div className="ds"><h3><T>This plugin can</T></h3>{(p.capabilities || []).length ? p.capabilities.map(t => <div className="ln" key={t}><div className="gr">{t}</div></div>) : <p><T>Use the tools and permissions published by</T> {p.name}. Review account access on its consent screen.</p>}</div><div className="df" style={{
           justifyContent: 'flex-end'
-        }}><button className="bs" onClick={close}>Cancel</button><button className="bt" disabled={busy} onClick={async () => {
+        }}><button className="bs" onClick={close}><T>Cancel</T></button><button className="bt" disabled={busy} onClick={async () => {
             if (p.installed === false) await submit('plugin.install', {
               plugin_id: p.id
             });else if (p.enabled === false && !(await changePlugin(p, true))) return;
             setStep(1);
-          }}>Continue</button></div></> : <Connection p={p}>{c => {
+          }}><T>Continue</T></button></div></> : <Connection p={p}>{c => {
           const connected = !!c.status?.connected,
             provider = p.id.startsWith('app-') ? 'producthunt' : p.id,
             connect = () => c.choose ? c.choose() : c.connect?.();
-          if(c.anonymous||c.bot||c.apiKey)return <><Accounts p={p} c={c}/>{(c.anonymous||c.apiKey)&&<PublishedTools p={p} c={c}/>}<div className="df"><button className="bs" onClick={close}>Close</button>{!install&&<button className="bs rd" disabled={!canRemove} onClick={()=>setDlg({t:'uninstall',p})}>Uninstall</button>}{install&&<button className="bt" disabled={!connected} onClick={close}>Done</button>}</div></>;
+          if(c.anonymous||c.bot||c.apiKey)return <><Accounts p={p} c={c}/>{(c.anonymous||c.apiKey)&&<PublishedTools p={p} c={c}/>}<div className="df"><button className="bs" onClick={close}><T>Close</T></button>{!install&&<button className="bs rd" disabled={!canRemove} onClick={()=>setDlg({t:'uninstall',p})}><T>Uninstall</T></button>}{install&&<button className="bt" disabled={!connected} onClick={close}><T>Done</T></button>}</div></>;
           return <><Setup c={c} p={p} />{install ? <p style={{
               color: 'var(--dim,#BDBDBD)',
               lineHeight: 1.8
-            }}>Sign in so Vellum can act on your {p.name} workspace. You can disconnect anytime in settings.</p> : <>
-          <div className="ds"><h3>Connection</h3><div className="ln"><div className="gr"><b>{connected ? 'Workspace connected' : 'Not connected'}</b><span>{connected ? c.status.email || c.status.account_name || 'Vellum can use the authorized workspace.' : 'Connect your account to use its tools.'}</span></div><button className="bs" disabled={c.busy || p.enabled === false || !c.connect && !c.choose || !!c.pending || c.flow?.status === 'pending'} onClick={connect}>{c.status?.configured || connected ? 'Reconnect' : 'Sign in with '+p.name}</button><button className="bs" disabled={!connected || c.busy || !!c.pending} onClick={() => c.disconnect ? c.disconnect() : c.run?.(provider + '.connection.disconnect')}>Disconnect</button></div></div>
-          <div className="ds"><h3>Permissions</h3><div className="ln"><div className="gr">Read your {p.name} content</div><span className="tg">Read</span><Sw value={connected} label="Read" disabled onChange={() => {}} /></div><div className="ln"><div className="gr">Create and update items</div><span className="tg">Write</span><Sw value={connected && c.status?.auth_type === 'oauth'} label="Write" disabled onChange={() => {}} /></div><div className="ln"><div className="gr">Delete items</div><span className="pill mute">Provider permissions</span></div></div>
-          {(p.skills || []).length > 0 && <div className="ds"><h3>Included</h3>{p.skills.map(s => <div className="ln" key={s.id || s.name}><Ic n="cubeo" /><div className="gr"><b>{name(s)}</b><span>Skill</span></div><Sw value={s.enabled !== false} label={name(s)} disabled={s.read_only || s.owner_plugin || busy} onChange={v => skillAction(v ? 'restore' : 'archive', s)} /></div>)}</div>}
+            }}><T>Sign in so Vellum can act on your</T> {p.name} <T>workspace. You can disconnect anytime in settings.</T></p> : <>
+          <div className="ds"><h3><T>Connection</T></h3><div className="ln"><div className="gr"><b>{connected ? 'Workspace connected' : 'Not connected'}</b><span>{connected ? c.status.email || c.status.account_name || 'Vellum can use the authorized workspace.' : 'Connect your account to use its tools.'}</span></div><button className="bs" disabled={c.busy || p.enabled === false || !c.connect && !c.choose || !!c.pending || c.flow?.status === 'pending'} onClick={connect}>{c.status?.configured || connected ? 'Reconnect' : 'Sign in with '+p.name}</button><button className="bs" disabled={!connected || c.busy || !!c.pending} onClick={() => c.disconnect ? c.disconnect() : c.run?.(provider + '.connection.disconnect')}><T>Disconnect</T></button></div></div>
+          <div className="ds"><h3><T>Permissions</T></h3><div className="ln"><div className="gr"><T>Read your</T> {p.name} <T>content</T></div><span className="tg"><T>Read</T></span><Sw value={connected} label={window.VellumI18n.t("Read")} disabled onChange={() => {}} /></div><div className="ln"><div className="gr"><T>Create and update items</T></div><span className="tg"><T>Write</T></span><Sw value={connected && c.status?.auth_type === 'oauth'} label={window.VellumI18n.t("Write")} disabled onChange={() => {}} /></div><div className="ln"><div className="gr"><T>Delete items</T></div><span className="pill mute"><T>Provider permissions</T></span></div></div>
+          {(p.skills || []).length > 0 && <div className="ds"><h3><T>Included</T></h3>{p.skills.map(s => <div className="ln" key={s.id || s.name}><Ic n="cubeo" /><div className="gr"><b>{name(s)}</b><span><T>Skill</T></span></div><Sw value={s.enabled !== false} label={name(s)} disabled={s.read_only || s.owner_plugin || busy} onChange={v => skillAction(v ? 'restore' : 'archive', s)} /></div>)}</div>}
         </>}
-        {install && step === 2 && <><div className="pg" role="progressbar" aria-label="Install progress" aria-valuenow={100} aria-valuemin={0} aria-valuemax={100}><i style={{
+        {install && step === 2 && <><div className="pg" role="progressbar" aria-label={window.VellumI18n.t("Install progress")} aria-valuenow={100} aria-valuemin={0} aria-valuemax={100}><i style={{
                   width: '100%'
                 }} /></div><ul className="stp" style={{
                 marginTop: 14,
@@ -1017,10 +1017,10 @@
         <Feedback c={c} p={p} />{c.open && <GoogleChooser c={c} p={p} />}
         <div className="df" style={install ? {
               justifyContent: 'flex-end'
-            } : undefined}>{install ? <button className="bs" onClick={() => setStep(Math.max(0, step - 1))}>Back</button> : <button className="bs rd" disabled={!canRemove} onClick={() => setDlg({
+            } : undefined}>{install ? <button className="bs" onClick={() => setStep(Math.max(0, step - 1))}><T>Back</T></button> : <button className="bs rd" disabled={!canRemove} onClick={() => setDlg({
                 t: 'uninstall',
                 p
-              })}><Ic n="trash" s={14} /> Uninstall</button>}{install && step === 1 && !connected ? <button className="bt" disabled={c.busy || p.enabled === false || !c.connect && !c.choose || !!c.pending} onClick={connect}>Connect {p.name}</button> : <button className="bt" disabled={install && step === 2 && !connected} onClick={() => install && step === 1 ? setStep(2) : close()}>{install && step === 1 ? 'Install plugin' : 'Done'}</button>}</div></>;
+              })}><Ic n="trash" s={14} /> <T>Uninstall</T></button>}{install && step === 1 && !connected ? <button className="bt" disabled={c.busy || p.enabled === false || !c.connect && !c.choose || !!c.pending} onClick={connect}><T>Connect</T> {p.name}</button> : <button className="bt" disabled={install && step === 2 && !connected} onClick={() => install && step === 1 ? setStep(2) : close()}>{install && step === 1 ? 'Install plugin' : 'Done'}</button>}</div></>;
         }}</Connection>}
     </Dlg>;
   }
@@ -1116,14 +1116,14 @@
     };
     const valid = kind === 'marketplace' || kind === 'skillAdd' ? source.trim() : kind === 'archive' ? file : kind === 'mcp' ? n.trim() && url.trim() && ack : n.trim();
     return <Dlg w={kind === 'archive' ? 512 : 600} className={`plugin-add-dialog plugin-add-${kind}`} close={close} label={label}>
-      <DH t={label} close={close} sub={kind === 'marketplace' ? <p className="sub">Add from a public GitHub repository.</p> : null} />
+      <DH t={label} close={close} sub={kind === 'marketplace' ? <p className="sub"><T>Add from a public GitHub repository.</T></p> : null} />
       <div className="plugin-add-fields">
         {kind === 'marketplace' && <>
-          <Field label="Source" value={source} setValue={ss} placeholder="vellum/plugins or git@github.com:org/repo.git" />
-          <Field label="Git ref" value={ref} setValue={sr} placeholder="Default branch" />
-          <Field label="Sparse paths" value={paths} setValue={sp} placeholder="plugins/vellum" multiline />
+          <Field label={window.VellumI18n.t("Source")} value={source} setValue={ss} placeholder={window.VellumI18n.t("vellum/plugins or git@github.com:org/repo.git")} />
+          <Field label={window.VellumI18n.t("Git ref")} value={ref} setValue={sr} placeholder={window.VellumI18n.t("Default branch")} />
+          <Field label={window.VellumI18n.t("Sparse paths")} value={paths} setValue={sp} placeholder={window.VellumI18n.t("plugins/vellum")} multiline />
         </>}
-        {kind === 'skillAdd' && <Field label="Skill source" value={source} setValue={ss} placeholder="Marketplace skill identifier" />}
+        {kind === 'skillAdd' && <Field label={window.VellumI18n.t("Skill source")} value={source} setValue={ss} placeholder={window.VellumI18n.t("Marketplace skill identifier")} />}
         {kind === 'archive' && <>
           <input ref={fileInput} type="file" hidden accept=".zip,application/zip" onChange={e => sf(e.target.files[0] || null)} />
           <button type="button" className="dz" data-dragging={dragging} onClick={() => fileInput.current?.click()}
@@ -1131,45 +1131,45 @@
             onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget)) setDragging(false); }}
             onDrop={e => { e.preventDefault(); setDragging(false); sf(e.dataTransfer.files[0] || null); }}>
             <window.VellumUI.AppIcon name="UploadDocuments" size={22} />
-            <span>{file ? file.name : <>Drag and drop your plugin here, or <span className="lk">click to upload</span></>}</span>
-            <small>Only .zip archives are supported</small>
-            <small>Maximum size: 2 MiB</small>
+            <span>{file ? file.name : <><T>Drag and drop your plugin here, or</T> <span className="lk"><T>click to upload</T></span></>}</span>
+            <small><T>Only .zip archives are supported</T></small>
+            <small><T>Maximum size: 2 MiB</T></small>
           </button>
         </>}
         {kind === 'mcp' && <>
           <div className="plugin-icon-field">
-            <button className="ch" disabled title="Custom icon storage is not supported by this backend yet.">Choose icon</button>
-            <span>Optional PNG, up to 10 KB</span>
+            <button className="ch" disabled title={window.VellumI18n.t("Custom icon storage is not supported by this backend yet.")}><T>Choose icon</T></button>
+            <span><T>Optional PNG, up to 10 KB</T></span>
           </div>
-          <Field label="Name" value={n} setValue={sn} placeholder="Custom Tool" />
-          <Field label="Description (optional)" value={d} setValue={sd} placeholder="Explain what it does in a few words" />
+          <Field label={window.VellumI18n.t("Name")} value={n} setValue={sn} placeholder={window.VellumI18n.t("Custom Tool")} />
+          <Field label={window.VellumI18n.t("Description (optional)")} value={d} setValue={sd} placeholder={window.VellumI18n.t("Explain what it does in a few words")} />
           <div className="fd">
-            <span>Connection</span>
-            <div className="cn" role="group" aria-label="Connection type">
+            <span><T>Connection</T></span>
+            <div className="cn" role="group" aria-label={window.VellumI18n.t("Connection type")}>
               {['Server URL', 'Tunnel'].map(t => <button key={t} className={tab === t ? 'on' : ''} aria-pressed={tab === t} onClick={() => st(t)}>{t}</button>)}
             </div>
             <input className="fi" aria-label={tab} placeholder="https://example.com/mcp" value={url} onChange={e => su(e.target.value)} />
           </div>
-          <label className="fd">Authentication
-            <select className="fi" value={auth} onChange={e => sa(e.target.value)}><option>OAuth</option><option>API key</option><option>None</option></select>
+          <label className="fd"><T>Authentication</T>
+            <select className="fi" value={auth} onChange={e => sa(e.target.value)}><option><T>OAuth</T></option><option><T>API key</T></option><option><T>None</T></option></select>
           </label>
           <button className="adv" disabled>
-            <span className="gr"><b>Advanced OAuth settings</b><span>Review discovered OAuth settings, or enter them manually, then choose a client setup method and configure default scopes.</span></span>
+            <span className="gr"><b><T>Advanced OAuth settings</T></b><span><T>Review discovered OAuth settings, or enter them manually, then choose a client setup method and configure default scopes.</T></span></span>
             <Ic n="chevR" s={16} />
           </button>
-          <div className="wn"><Ic n="warn" /><span>Custom MCP servers introduce risk.</span></div>
+          <div className="wn"><Ic n="warn" /><span><T>Custom MCP servers introduce risk.</T></span></div>
           <label className="cs">
             <input type="checkbox" checked={ack} onChange={e => sc(e.target.checked)} />
-            <span className="gr"><b>I understand and want to continue</b><span>Only connect to MCP servers you trust. An untrusted server may access or steal information shared through app use, or trick Vellum into using tools in unintended ways, including changing or deleting data.</span></span>
+            <span className="gr"><b><T>I understand and want to continue</T></b><span><T>Only connect to MCP servers you trust. An untrusted server may access or steal information shared through app use, or trick Vellum into using tools in unintended ways, including changing or deleting data.</T></span></span>
           </label>
         </>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="df">
-        {kind === 'archive' && <button className="bs sec2" onClick={() => setDlg({t: 'mcp'})}>Add custom MCP server</button>}
-        {kind === 'mcp' && <button className="bs sec2" onClick={() => setDlg({t: 'archive'})}>Upload plugin archive</button>}
+        {kind === 'archive' && <button className="bs sec2" onClick={() => setDlg({t: 'mcp'})}><T>Add custom MCP server</T></button>}
+        {kind === 'mcp' && <button className="bs sec2" onClick={() => setDlg({t: 'archive'})}><T>Upload plugin archive</T></button>}
         <div className="plugin-add-actions">
-          <button className="bs" disabled={busy} onClick={close}>Cancel</button>
+          <button className="bs" disabled={busy} onClick={close}><T>Cancel</T></button>
           <button className="bt" disabled={busy || !valid} onClick={save}>{busy ? 'Checking…' : kind === 'marketplace' ? 'Add marketplace' : kind === 'mcp' ? 'Create as a plugin' : kind === 'skillAdd' ? 'Review skill' : 'Add plugin'}</button>
         </div>
       </div>
@@ -1184,7 +1184,7 @@
       plugins,
       busy
     } = useX();
-    return <Dlg close={close} label="Review change"><DH t="Review change" close={close} /><p className="notice">{pending.receipt.message}</p><div className="mdc"><span>Action</span><span>{pending.request.action_id}</span><span>Target</span><span>{plugins.find(p=>p.id===pending.request.arguments.plugin_id)?.name || pending.request.arguments.name || pending.request.arguments.repo || pending.request.arguments.operation}</span></div><div className="df"><button className="bs" disabled={busy} onClick={() => decide(false)}>Cancel</button><button className="bt" disabled={busy} onClick={() => decide(true)}>Confirm</button></div></Dlg>;
+    return <Dlg close={close} label={window.VellumI18n.t("Review change")}><DH t="Review change" close={close} /><p className="notice">{pending.receipt.message}</p><div className="mdc"><span><T>Action</T></span><span>{pending.request.action_id}</span><span><T>Target</T></span><span>{plugins.find(p=>p.id===pending.request.arguments.plugin_id)?.name || pending.request.arguments.name || pending.request.arguments.repo || pending.request.arguments.operation}</span></div><div className="df"><button className="bs" disabled={busy} onClick={() => decide(false)}><T>Cancel</T></button><button className="bt" disabled={busy} onClick={() => decide(true)}><T>Confirm</T></button></div></Dlg>;
   }
   function Workspace({
     sidebarPeeking=false, onPreviewEnter, onPreviewLeave, navigationTarget,
@@ -1417,16 +1417,16 @@
       tryNow,
       createPlugin: onCreatePlugin,
       loading: catalogState?.loading
-    }}><div className="vplug" data-ui-reference="plugins" data-sidebar-layout={mode} data-variant="inset" data-collapsible="offcanvas" data-sidebar-state={sidebarVisible?'open':'closed'}><div className="bd"><div className="ct">{mode === 'directory' && <aside id="vellum-plugin-sidebar" data-ui-reference="plugin-sidebar" className="pn" aria-label="Plugins sidebar" data-shell-overlay={sidebarPeeking&&!sidebarVisible?'true':undefined} data-sidebar-preview={sidebarPeeking&&!sidebarVisible} onPointerEnter={onPreviewEnter} onPointerLeave={onPreviewLeave} inert={!sidebarVisible&&!sidebarPeeking} aria-hidden={!sidebarVisible&&!sidebarPeeking}><div className="pnh"><h2>Customize</h2>{onSidebarVisibility&&<button ref={sidebarHideRef} className="ib" aria-label="Hide plugin sidebar" aria-controls="vellum-plugin-sidebar" aria-expanded="true" disabled={busy} onClick={toggleSidebar}>{SidebarIcon?<SidebarIcon size={18}/>:<Ic n="window"/>}</button>}</div><ActionLink className={'ni2' + (r.v !== 'skills' ? ' on' : '')} onClick={() => go({
+    }}><div className="vplug" data-ui-reference="plugins" data-sidebar-layout={mode} data-variant="inset" data-collapsible="offcanvas" data-sidebar-state={sidebarVisible?'open':'closed'}><div className="bd"><div className="ct">{mode === 'directory' && <aside id="vellum-plugin-sidebar" data-ui-reference="plugin-sidebar" className="pn" aria-label={window.VellumI18n.t("Plugins sidebar")} data-shell-overlay={sidebarPeeking&&!sidebarVisible?'true':undefined} data-sidebar-preview={sidebarPeeking&&!sidebarVisible} onPointerEnter={onPreviewEnter} onPointerLeave={onPreviewLeave} inert={!sidebarVisible&&!sidebarPeeking} aria-hidden={!sidebarVisible&&!sidebarPeeking}><div className="pnh"><h2><T>Customize</T></h2>{onSidebarVisibility&&<button ref={sidebarHideRef} className="ib" aria-label={window.VellumI18n.t("Hide plugin sidebar")} aria-controls="vellum-plugin-sidebar" aria-expanded="true" disabled={busy} onClick={toggleSidebar}>{SidebarIcon?<SidebarIcon size={18}/>:<Ic n="window"/>}</button>}</div><ActionLink className={'ni2' + (r.v !== 'skills' ? ' on' : '')} onClick={() => go({
                 v: 'directory'
-              })}><Ic n="plug" />Plugins</ActionLink><ActionLink className={'ni2' + (r.v === 'skills' ? ' on' : '')} onClick={() => go({
+              })}><Ic n="plug" /><T>Plugins</T></ActionLink><ActionLink className={'ni2' + (r.v === 'skills' ? ' on' : '')} onClick={() => go({
                 v: 'skills'
-              })}><Ic n="grid" />Skills</ActionLink><div className="lbl">Installed</div>{plugins.filter(p => p.installed !== false).map(p => <ActionLink key={p.id} className="pi" onClick={() => go({
+              })}><Ic n="grid" /><T>Skills</T></ActionLink><div className="lbl"><T>Installed</T></div>{plugins.filter(p => p.installed !== false).map(p => <ActionLink key={p.id} className="pi" onClick={() => go({
                 v: 'detail',
                 p: p.id
-              })}><Tile p={p} sz={22} i={14} r={6} />{p.name}</ActionLink>)}</aside>}{mode==='directory'&&sidebarVisible&&<button type="button" className="plugin-sidebar-backdrop" aria-label="Close plugin sidebar" disabled={busy} onClick={toggleSidebar}/>}<main className="mn" ref={scroll}>{mode==='directory'&&!sidebarVisible&&<button ref={sidebarToggleRef} className="ib plugin-sidebar-reveal" aria-label="Show plugin sidebar" aria-controls="vellum-plugin-sidebar" aria-expanded="false" disabled={busy} onClick={toggleSidebar}>{SidebarIcon?<SidebarIcon size={18}/>:<Ic n="window"/>}</button>}{(error || catalogState?.error) && <div className="cc" style={{
+              })}><Tile p={p} sz={22} i={14} r={6} />{p.name}</ActionLink>)}</aside>}{mode==='directory'&&sidebarVisible&&<button type="button" className="plugin-sidebar-backdrop" aria-label={window.VellumI18n.t("Close plugin sidebar")} disabled={busy} onClick={toggleSidebar}/>}<main className="mn" ref={scroll}>{mode==='directory'&&!sidebarVisible&&<button ref={sidebarToggleRef} className="ib plugin-sidebar-reveal" aria-label={window.VellumI18n.t("Show plugin sidebar")} aria-controls="vellum-plugin-sidebar" aria-expanded="false" disabled={busy} onClick={toggleSidebar}>{SidebarIcon?<SidebarIcon size={18}/>:<Ic n="window"/>}</button>}{(error || catalogState?.error) && <div className="cc" style={{
                 paddingBottom: 0
-              }}><p className="error" role="alert">{error || catalogState.error}</p><button className="bs" onClick={refresh}>Retry</button></div>}{r.v === 'directory' && <Directory />}{r.v === 'category' && <Directory category={r.category} />} {r.v === 'detail' && p && <Detail key={p.id} p={p} />} {r.v === 'skills' && <Skills />}{settings && <Settings key={r.tab || r.p || 'plugins'} tab={r.tab} plugin={r.p} />}</main></div></div>{dlg?.t === 'uninstall' && <Uninstall p={dlg.p} close={close} />} {dlg?.t === 'manage' && <Manage p={plugins.find(p => p.id === dlg.p.id) || dlg.p} close={close} />} {dlg?.t === 'install' && <Manage p={plugins.find(p => p.id === dlg.p.id) || dlg.p} close={close} install />}{dlg?.t === 'app' && <AppDialog p={plugins.find(p => p.id === dlg.p.id) || dlg.p} app={dlg.app} mcp={dlg.mcp} close={close} />} {dlg?.t === 'skill' && <SkillDialog s={dlg.s} details={dlg.details} close={close} />} {['archive', 'marketplace', 'mcp', 'skillAdd'].includes(dlg?.t) && <AddDialog kind={dlg.t} close={close} />} {pending && <Review pending={pending} close={() => decide(false)} />}</div></X.Provider>;
+              }}><p className="error" role="alert">{error || catalogState.error}</p><button className="bs" onClick={refresh}><T>Retry</T></button></div>}{r.v === 'directory' && <Directory />}{r.v === 'category' && <Directory category={r.category} />} {r.v === 'detail' && p && <Detail key={p.id} p={p} />} {r.v === 'skills' && <Skills />}{settings && <Settings key={r.tab || r.p || 'plugins'} tab={r.tab} plugin={r.p} />}</main></div></div>{dlg?.t === 'uninstall' && <Uninstall p={dlg.p} close={close} />} {dlg?.t === 'manage' && <Manage p={plugins.find(p => p.id === dlg.p.id) || dlg.p} close={close} />} {dlg?.t === 'install' && <Manage p={plugins.find(p => p.id === dlg.p.id) || dlg.p} close={close} install />}{dlg?.t === 'app' && <AppDialog p={plugins.find(p => p.id === dlg.p.id) || dlg.p} app={dlg.app} mcp={dlg.mcp} close={close} />} {dlg?.t === 'skill' && <SkillDialog s={dlg.s} details={dlg.details} close={close} />} {['archive', 'marketplace', 'mcp', 'skillAdd'].includes(dlg?.t) && <AddDialog kind={dlg.t} close={close} />} {pending && <Review pending={pending} close={() => decide(false)} />}</div></X.Provider>;
   }
   window.VellumUI = window.VellumUI || {};
   window.VellumUI.PluginWorkspace = Workspace;

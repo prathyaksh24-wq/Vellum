@@ -27,6 +27,7 @@ export function desktopWorkspaceBuild(root=uploads) {
       for(const node of nodes.filter(node=>node.tagName==='script')){
         const src=attribute(node,'src');
         if(src && /^https:\/\/unpkg\.com\/(?:react(?:-dom)?@|@babel\/standalone@)/.test(src)){remove(node);continue;}
+        if(src && /^(?:components\/gt-react\.js|i18n\/(?:locales|runtime)\.js)(?:\?|$)/.test(src.split('#')[0])){remove(node);continue;}
         if(!['text/babel','text/jsx'].includes((attribute(node,'type')||'').trim().toLowerCase()))continue;
         if(src){
           if(/^(?:https?:|\/\/)/i.test(src))throw new Error('Desktop JSX must come from the local workspace source.');
@@ -58,10 +59,23 @@ export function desktopWorkspaceBuild(root=uploads) {
           ${imports}
           window.React=React;
           window.ReactDOM={...DOM,createRoot,hydrateRoot};
+          function loadScript(src){
+            return new Promise((resolve,reject)=>{
+              const script=document.createElement('script');
+              script.src=src;
+              script.onload=()=>resolve();
+              script.onerror=()=>reject(new Error('Could not load '+src));
+              document.head.appendChild(script);
+            });
+          }
           async function initializeWorkspace(){
             try {
               // The workspace renders at once; the API client waits for the backend
               // and shows last-known data meanwhile, so nothing blocks on startup.
+              await loadScript('components/gt-react.js');
+              await loadScript('i18n/locales.js');
+              await loadScript('i18n/runtime.js');
+              if(window.VellumI18n&&window.VellumI18n.whenReady)await window.VellumI18n.whenReady();
               ${sources.map((_,index)=>'init'+index+'();').join('\n')}
             } catch(error){
               const root=document.getElementById('root');

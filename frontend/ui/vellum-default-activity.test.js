@@ -27,7 +27,7 @@ describe("Vellum default activity status", () => {
     expect(html).toContain("onStop");
     expect(html).toContain("stopActiveTurn");
     expect(html).toContain("controller.abort()");
-    expect(html).toContain("title=\"Stop answering\"");
+    expect(html).toContain('title={window.VellumI18n.t("Stop answering")}');
     expect(html).toContain("IcStop");
   });
 
@@ -96,8 +96,8 @@ describe("Vellum default activity status", () => {
     const page = fs.readFileSync(memoryPagePath, "utf8");
 
     expect(page).toContain("(item.suppressed || archived ? ' is-dim' : '')");
-    expect(page).toContain('<span className="mp-flag">Not used</span>');
-    expect(page).toContain('<span className="mp-flag">Archived</span>');
+    expect(page).toContain('<span className="mp-flag"><T>Not used</T></span>');
+    expect(page).toContain('<span className="mp-flag"><T>Archived</T></span>');
     expect(page).toContain('className="mp-origin"');
   });
 

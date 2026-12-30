@@ -78,10 +78,10 @@
   function Accent({value, onChange}) {
     const [open, setOpen] = useState(false);
     return <span className="pv-accent">
-      <button type="button" className={'pv-accent-dot' + (value ? ' set' : '')} style={value ? {background:value} : undefined} aria-label="Accent color" aria-expanded={open} onClick={() => setOpen(!open)}>{!value && <Ic n="plus" s={12}/>}</button>
-      {open && <span className="pv-accent-menu" role="group" aria-label="Accent colors">
+      <button type="button" className={'pv-accent-dot' + (value ? ' set' : '')} style={value ? {background:value} : undefined} aria-label={window.VellumI18n.t("Accent color")} aria-expanded={open} onClick={() => setOpen(!open)}>{!value && <Ic n="plus" s={12}/>}</button>
+      {open && <span className="pv-accent-menu" role="group" aria-label={window.VellumI18n.t("Accent colors")}>
         {ACCENTS.map(color => <button type="button" key={color} style={{background:color}} aria-label={color} aria-pressed={value === color} onClick={() => { onChange(color); setOpen(false); }}/>)}
-        <button type="button" className="none" aria-label="No color" onClick={() => { onChange(''); setOpen(false); }}><Ic n="x" s={11}/></button>
+        <button type="button" className="none" aria-label={window.VellumI18n.t("No color")} onClick={() => { onChange(''); setOpen(false); }}><Ic n="x" s={11}/></button>
       </span>}
     </span>;
   }
@@ -100,14 +100,14 @@
       catch (err) { onError(errorText(err)); }
     };
     return <>
-      <Row title="Variables" help="API keys, base URLs, and other per-instance CLI settings."><button type="button" className="pv-btn" onClick={() => { setDirty(true); setRows([...rows, {name:'', value:'', sensitive:false}]); }}><Ic n="plus" s={13}/>Add variable</button></Row>
+      <Row title={window.VellumI18n.t("Variables")} help="API keys, base URLs, and other per-instance CLI settings."><button type="button" className="pv-btn" onClick={() => { setDirty(true); setRows([...rows, {name:'', value:'', sensitive:false}]); }}><Ic n="plus" s={13}/><T>Add variable</T></button></Row>
       {rows.map((row, i) => <div className="pv-var" key={i}>
-        <input className="pv-input mono" aria-label="Variable name" placeholder="NAME" value={row.name} spellCheck={false} onChange={e => edit(i, {name:e.target.value})}/>
-        <input className="pv-input mono" aria-label="Variable value" type={row.sensitive ? 'password' : 'text'} autoComplete="off" placeholder={row.sensitive ? 'Saved in your credential store' : 'value'} value={row.value} spellCheck={false} onChange={e => edit(i, {value:e.target.value})}/>
-        <button type="button" className={'pv-icon' + (row.sensitive ? ' on' : '')} aria-pressed={!!row.sensitive} aria-label="Keep secret" data-tip="Keep secret" onClick={() => edit(i, {sensitive:!row.sensitive})}><Ic n="lock" s={14}/></button>
+        <input className="pv-input mono" aria-label={window.VellumI18n.t("Variable name")} placeholder={window.VellumI18n.t("NAME")} value={row.name} spellCheck={false} onChange={e => edit(i, {name:e.target.value})}/>
+        <input className="pv-input mono" aria-label={window.VellumI18n.t("Variable value")} type={row.sensitive ? 'password' : 'text'} autoComplete="off" placeholder={row.sensitive ? 'Saved in your credential store' : 'value'} value={row.value} spellCheck={false} onChange={e => edit(i, {value:e.target.value})}/>
+        <button type="button" className={'pv-icon' + (row.sensitive ? ' on' : '')} aria-pressed={!!row.sensitive} aria-label={window.VellumI18n.t("Keep secret")} data-tip="Keep secret" onClick={() => edit(i, {sensitive:!row.sensitive})}><Ic n="lock" s={14}/></button>
         <button type="button" className="pv-icon" aria-label={'Remove ' + (row.name || 'variable')} data-tip="Remove" onClick={() => { setDirty(true); setRows(rows.filter((_, j) => j !== i)); }}><Ic n="trash" s={14}/></button>
       </div>)}
-      {dirty && <div className="pv-end"><button type="button" className="pv-btn ghost" onClick={() => setDirty(false)}>Cancel</button><button type="button" className="pv-btn primary" onClick={store}>Save variables</button></div>}
+      {dirty && <div className="pv-end"><button type="button" className="pv-btn ghost" onClick={() => setDirty(false)}><T>Cancel</T></button><button type="button" className="pv-btn primary" onClick={store}><T>Save variables</T></button></div>}
     </>;
   }
 
@@ -119,8 +119,8 @@
     const move = (index, by) => { const order = [...slugs]; const [slug] = order.splice(index, 1); order.splice(index + by, 0, slug); save({models:{order}}); };
     const allOff = list.length > 0 && hidden.length === list.length;
     const addCustom = () => { const slug = draft.trim(); if (slug && !slugs.includes(slug)) save({models:{custom:[...custom, slug]}}); setDraft(''); setAdding(false); };
-    return <Section title="Models" end={list.length > 0 && <span className="pv-sec-end"><button type="button" className="pv-link" onClick={() => save({models:{hidden:allOff ? [] : slugs}})}>{allOff ? 'Enable all' : 'Disable all'}</button><i>·</i>{list.length} model{list.length === 1 ? '' : 's'}</span>}>
-      <p className="pv-note">Choose which models appear in the composer’s picker. Starred models come first.</p>
+    return <Section title={window.VellumI18n.t("Models")} end={list.length > 0 && <span className="pv-sec-end"><button type="button" className="pv-link" onClick={() => save({models:{hidden:allOff ? [] : slugs}})}>{allOff ? 'Enable all' : 'Disable all'}</button><i>·</i>{list.length} <T>model</T>{list.length === 1 ? '' : 's'}</span>}>
+      <p className="pv-note"><T>Choose which models appear in the composer’s picker. Starred models come first.</T></p>
       <div className="pv-models">
         {list.map((m, i) => <div className={'pv-model' + (m.hidden ? ' off' : '')} key={m.slug}>
           <button type="button" className={'pv-icon star' + (m.favorite ? ' on' : '')} aria-pressed={m.favorite} aria-label={(m.favorite ? 'Unstar ' : 'Star ') + m.name} onClick={() => save({models:{favorites:flip(favorites, m.slug)}})}><Ic n="star" s={14} fill={m.favorite ? 'currentColor' : 'none'}/></button>
@@ -132,8 +132,8 @@
         </div>)}
         {!list.length && <p className="pv-note">{provider.status === 'checking' ? 'Checking for models…' : 'Models appear here once it’s signed in.'}</p>}
       </div>
-      {adding ? <form className="pv-var" onSubmit={e => { e.preventDefault(); addCustom(); }}><input className="pv-input mono" autoFocus aria-label="Model name" placeholder="model-name" value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setAdding(false); } }}/><button type="submit" className="pv-btn primary">Add</button></form>
-        : <button type="button" className="pv-btn ghost" onClick={() => setAdding(true)}><Ic n="plus" s={13}/>Add custom model</button>}
+      {adding ? <form className="pv-var" onSubmit={e => { e.preventDefault(); addCustom(); }}><input className="pv-input mono" autoFocus aria-label={window.VellumI18n.t("Model name")} placeholder={window.VellumI18n.t("model-name")} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setAdding(false); } }}/><button type="submit" className="pv-btn primary"><T>Add</T></button></form>
+        : <button type="button" className="pv-btn ghost" onClick={() => setAdding(true)}><Ic n="plus" s={13}/><T>Add custom model</T></button>}
     </Section>;
   }
 
@@ -146,26 +146,26 @@
     return <div className="pv-detail">
       <header className="pv-detail-head"><Logo icon={p.icon} name={p.name} size={22}/><h2>{p.name}</h2>{p.version && <code>v{p.version}</code>}
         {p.update_available && <button type="button" className="pv-btn" disabled={!!busy} onClick={() => run('providers.update_app', {provider:p.id})}><Ic n="up" s={13}/>{busy === 'providers.update_app' ? 'Updating…' : 'Update to ' + p.latest}</button>}</header>
-      <Section title="Status"><div className="pv-status"><span className={'pv-dot ' + (p.enabled ? p.status : 'disabled')}/><span>
-        {signedIn && p.enabled ? <>Authenticated{email && <> as {email}</>}{p.auth.label && <> · {p.auth.label}</>}</> : <>{p.enabled && p.message || subtitle(p)}{!p.installed && p.install_command && <> Install it with <code>{p.install_command}</code>, then check again.</>}</>}
+      <Section title={window.VellumI18n.t("Status")}><div className="pv-status"><span className={'pv-dot ' + (p.enabled ? p.status : 'disabled')}/><span>
+        {signedIn && p.enabled ? <><T>Authenticated</T>{email && <> <T>as</T> {email}</>}{p.auth.label && <> · {p.auth.label}</>}</> : <>{p.enabled && p.message || subtitle(p)}{!p.installed && p.install_command && <> <T>Install it with</T> <code>{p.install_command}</code>, then check again.</>}</>}
       </span></div></Section>
-      <Row title="Display name" help="Shown in the provider list and the model picker."><Accent value={p.accent} onChange={accent => save({accent})}/><Field label="Display name" value={p.name} placeholder={p.driver_name} onSave={name => save({name})}/></Row>
-      {engine && <><Row title="Usage access" help="Reads how much of the plan is used."><Toggle on={p.usage_access} label="Usage access" onChange={usage_access => save({usage_access})}/></Row>
+      <Row title={window.VellumI18n.t("Display name")} help="Shown in the provider list and the model picker."><Accent value={p.accent} onChange={accent => save({accent})}/><Field label={window.VellumI18n.t("Display name")} value={p.name} placeholder={p.driver_name} onSave={name => save({name})}/></Row>
+      {engine && <><Row title={window.VellumI18n.t("Usage access")} help="Reads how much of the plan is used."><Toggle on={p.usage_access} label={window.VellumI18n.t("Usage access")} onChange={usage_access => save({usage_access})}/></Row>
         {p.usage_access && signedIn && p.enabled && Usage && <div className="pv-usage"><Usage engine={engine}/></div>}</>}
-      <Row title="Vellum tools" help="Lets it use your apps, chats, schedule and settings in Vellum."><Toggle on={p.vellum_tools} label="Vellum tools" onChange={vellum_tools => save({vellum_tools})}/></Row>
-      <Section title="Setup">
-        <Row title="Environment" help="Device that runs this provider."><Device device={device}/></Row>
-        <Row title="Runtime" help={'Install and manage ' + p.driver_name + '.'}>{p.installed ? <span className="pv-dim">Installed.</span> : <span className="pv-dim">{p.status === 'checking' ? 'Checking…' : 'Not installed.'}{p.docs && <a className="pv-link" href={p.docs} target="_blank" rel="noreferrer">Get it</a>}</span>}</Row>
-        <Row title="Account" help={signedIn ? <>Signed in{email && <> as {email}</>}.</> : 'Sign in with your own account.'}>
+      <Row title={window.VellumI18n.t("Vellum tools")} help="Lets it use your apps, chats, schedule and settings in Vellum."><Toggle on={p.vellum_tools} label={window.VellumI18n.t("Vellum tools")} onChange={vellum_tools => save({vellum_tools})}/></Row>
+      <Section title={window.VellumI18n.t("Setup")}>
+        <Row title={window.VellumI18n.t("Environment")} help="Device that runs this provider."><Device device={device}/></Row>
+        <Row title={window.VellumI18n.t("Runtime")} help={'Install and manage ' + p.driver_name + '.'}>{p.installed ? <span className="pv-dim"><T>Installed.</T></span> : <span className="pv-dim">{p.status === 'checking' ? 'Checking…' : 'Not installed.'}{p.docs && <a className="pv-link" href={p.docs} target="_blank" rel="noreferrer"><T>Get it</T></a>}</span>}</Row>
+        <Row title={window.VellumI18n.t("Account")} help={signedIn ? <><T>Signed in</T>{email && <> <T>as</T> {email}</>}.</> : 'Sign in with your own account.'}>
           {p.can_sign_in && <button type="button" className={'pv-btn' + (signedIn ? '' : ' primary')} disabled={!!busy} onClick={() => run('providers.sign_in', {provider:p.id})}>{signedIn ? 'Change account' : 'Sign in'}</button>}
-          {p.can_sign_out && <button type="button" className="pv-btn" disabled={!!busy} onClick={() => run('providers.sign_out', {provider:p.id}, true)}>Sign out</button>}
+          {p.can_sign_out && <button type="button" className="pv-btn" disabled={!!busy} onClick={() => run('providers.sign_out', {provider:p.id}, true)}><T>Sign out</T></button>}
           {!p.can_sign_in && !p.can_sign_out && <span className="pv-dim">{signedIn ? 'Managed by its own app.' : '—'}</span>}
         </Row>
       </Section>
-      {p.fields.length > 0 && <Section title="Runtime">{p.fields.map(f => <Row key={f.key} stack title={f.label} help={f.help}><Field label={f.label} value={p.config[f.key]} placeholder={f.placeholder} mono onSave={value => save({config:{[f.key]:value}})}/></Row>)}</Section>}
-      <Section title="Environment"><Variables provider={p} save={save} onError={onError}/></Section>
+      {p.fields.length > 0 && <Section title={window.VellumI18n.t("Runtime")}>{p.fields.map(f => <Row key={f.key} stack title={f.label} help={f.help}><Field label={f.label} value={p.config[f.key]} placeholder={f.placeholder} mono onSave={value => save({config:{[f.key]:value}})}/></Row>)}</Section>}
+      <Section title={window.VellumI18n.t("Environment")}><Variables provider={p} save={save} onError={onError}/></Section>
       <Models provider={p} save={save}/>
-      {!p.default && <div className="pv-end"><button type="button" className="pv-btn danger" disabled={!!busy} onClick={() => run('providers.remove', {provider:p.id}, true)}><Ic n="trash" s={13}/>Remove provider</button></div>}
+      {!p.default && <div className="pv-end"><button type="button" className="pv-btn danger" disabled={!!busy} onClick={() => run('providers.remove', {provider:p.id}, true)}><Ic n="trash" s={13}/><T>Remove provider</T></button></div>}
     </div>;
   }
 
@@ -209,40 +209,40 @@
     const tile = d => <button type="button" key={d.id} className={'pv-tile' + (driver === d.id ? ' on' : '')} aria-pressed={driver === d.id} onClick={() => pick(d.id)}><Logo icon={d.icon} name={d.name} size={20}/><b>{d.name}</b>{d.badge && <em>{d.badge}</em>}{driver === d.id && <span className="pv-tick"><Ic n="check" s={11}/></span>}</button>;
     const hits = (registry?.agents || []).filter(a => `${a.name} ${a.description} ${a.id}`.toLowerCase().includes(query.trim().toLowerCase()));
     const account = !agent && ['codex', 'claude'].includes(driver);
-    return <Dialog label="Add provider" className="pv-add" onClose={() => { if (!busy) onClose(); }}>
-      <header><h2>Add provider</h2><p>Add an account or configure a provider on {view.device.name}.</p><button type="button" className="pv-icon pv-x" aria-label="Close" disabled={!!busy} onClick={onClose}><Ic n="x" s={16}/></button></header>
+    return <Dialog label={window.VellumI18n.t("Add provider")} className="pv-add" onClose={() => { if (!busy) onClose(); }}>
+      <header><h2><T>Add provider</T></h2><p><T>Add an account or configure a provider on</T> {view.device.name}.</p><button type="button" className="pv-icon pv-x" aria-label={window.VellumI18n.t("Close")} disabled={!!busy} onClick={onClose}><Ic n="x" s={16}/></button></header>
       <ol className="pv-steps">{STEPS.map((label, i) => <li key={label} className={i === step ? 'now' : i < step ? 'done' : ''} aria-current={i === step ? 'step' : undefined}><span>{i < step ? <Ic n="check" s={12}/> : i + 1}</span>{label}</li>)}</ol>
       <div className="pv-add-body">
         {step === 0 && <>
           <div className="pv-tiles">{drivers.filter(d => !d.more || (more && d.id !== 'acp')).map(tile)}</div>
-          {!more ? <button type="button" className="pv-more" onClick={() => setMore(true)}>Show more</button> : <>
-            <div className="pv-or"><span>Or choose from ACP Registry</span></div>
-            <label className="pv-search"><Ic n="search" s={14}/><input type="search" aria-label="Search agents" placeholder="Search agents…" value={query} onChange={e => setQuery(e.target.value)}/></label>
+          {!more ? <button type="button" className="pv-more" onClick={() => setMore(true)}><T>Show more</T></button> : <>
+            <div className="pv-or"><span><T>Or choose from ACP Registry</T></span></div>
+            <label className="pv-search"><Ic n="search" s={14}/><input type="search" aria-label={window.VellumI18n.t("Search agents")} placeholder={window.VellumI18n.t("Search agents…")} value={query} onChange={e => setQuery(e.target.value)}/></label>
             <div className="pv-reg" role="list">
-              <div className="pv-reg-row" role="listitem"><span className="pv-reg-ic"><Ic n="terminal" s={16}/></span><span className="pv-reg-t"><b>Enter manually</b><small>Local ACP command</small></span><button type="button" className="pv-btn" onClick={() => identify('acp', null)}>Add</button></div>
+              <div className="pv-reg-row" role="listitem"><span className="pv-reg-ic"><Ic n="terminal" s={16}/></span><span className="pv-reg-t"><b><T>Enter manually</T></b><small><T>Local ACP command</T></small></span><button type="button" className="pv-btn" onClick={() => identify('acp', null)}><T>Add</T></button></div>
               {hits.map(a => <div className="pv-reg-row" role="listitem" key={a.id}><span className="pv-reg-ic"><Logo icon={a.icon} name={a.name} size={18}/></span><span className="pv-reg-t"><b>{a.name}</b><small>{a.description}</small></span>
-                {a.link && <a className="pv-icon" href={a.link} target="_blank" rel="noreferrer" aria-label={a.name + ' website'}><Ic n="link" s={14}/></a>}<button type="button" className="pv-btn" aria-label={'Add ' + a.name} onClick={() => identify('acp', a)}>Add</button></div>)}
-              {!registry && <p className="pv-note">Loading the ACP Registry…</p>}
+                {a.link && <a className="pv-icon" href={a.link} target="_blank" rel="noreferrer" aria-label={a.name + ' website'}><Ic n="link" s={14}/></a>}<button type="button" className="pv-btn" aria-label={'Add ' + a.name} onClick={() => identify('acp', a)}><T>Add</T></button></div>)}
+              {!registry && <p className="pv-note"><T>Loading the ACP Registry…</T></p>}
               {registry?.error && <p className="pv-note" role="alert">{registry.error}</p>}
-              {registry && !hits.length && query && <p className="pv-note">No agents match “{query}”.</p>}
+              {registry && !hits.length && query && <p className="pv-note"><T>No agents match “</T>{query}”.</p>}
             </div></>}
         </>}
         {step === 1 && <div className="pv-form">
-          <label><b>Label</b><input className="pv-input" autoFocus placeholder={agent ? agent.name : chosen?.name} value={name} maxLength={60} onChange={e => setName(e.target.value)}/><small>Shown in the provider list.</small></label>
-          <label><b>Instance ID</b><input className="pv-input mono" value={id} maxLength={41} spellCheck={false} aria-invalid={!idOk || !idFree} onChange={e => setId(e.target.value)}/><small>{!idFree ? id + ' is already in use.' : 'Letters, digits, ‘-’, or ‘_’.'}</small></label>
-          <div className="pv-form-l"><b>Accent color</b><span className="pv-colors">{ACCENTS.map(c => <button type="button" key={c} style={{background:c}} aria-label={c} aria-pressed={accent === c} onClick={() => setAccent(accent === c ? '' : c)}/>)}</span><small>Optional marker shown in the picker.</small></div>
+          <label><b><T>Label</T></b><input className="pv-input" autoFocus placeholder={agent ? agent.name : chosen?.name} value={name} maxLength={60} onChange={e => setName(e.target.value)}/><small><T>Shown in the provider list.</T></small></label>
+          <label><b><T>Instance ID</T></b><input className="pv-input mono" value={id} maxLength={41} spellCheck={false} aria-invalid={!idOk || !idFree} onChange={e => setId(e.target.value)}/><small>{!idFree ? id + ' is already in use.' : 'Letters, digits, ‘-’, or ‘_’.'}</small></label>
+          <div className="pv-form-l"><b><T>Accent color</T></b><span className="pv-colors">{ACCENTS.map(c => <button type="button" key={c} style={{background:c}} aria-label={c} aria-pressed={accent === c} onClick={() => setAccent(accent === c ? '' : c)}/>)}</span><small><T>Optional marker shown in the picker.</T></small></div>
         </div>}
         {step === 2 && <div className="pv-form">
           {fields.map((f, i) => <label key={f.key}><b>{f.label}</b><input className="pv-input mono" autoFocus={i === 0} placeholder={f.placeholder} value={config[f.key] || ''} spellCheck={false} onChange={e => setConfig({...config, [f.key]:e.target.value})}/><small>{f.help}</small></label>)}
-          {agent && <p className="pv-note">Vellum downloads {agent.name}’s {agent.install === 'download' ? 'program' : 'package'} and runs it on this computer.</p>}
+          {agent && <p className="pv-note"><T>Vellum downloads</T> {agent.name}<T>’s</T> {agent.install === 'download' ? 'program' : 'package'} <T>and runs it on this computer.</T></p>}
         </div>}
         {error && <p className="pv-error" role="alert">{error}</p>}
       </div>
       <footer>
-        {step === 0 ? <button type="button" className="pv-btn" disabled={!!busy} onClick={onClose}>Cancel</button> : <button type="button" className="pv-btn" disabled={!!busy} onClick={back}>Back</button>}
-        {step === 0 && account && <><button type="button" className="pv-btn" disabled={!!busy} onClick={() => identify(driver, null)}>Configure manually</button><button type="button" className="pv-btn primary" disabled={!!busy} onClick={signInNew}>{busy === 'sign' ? 'Opening sign-in…' : 'Sign in to ' + chosen.name}</button></>}
-        {step === 0 && !account && <button type="button" className="pv-btn primary" onClick={() => identify(driver, null)}>Next</button>}
-        {step === 1 && <button type="button" className="pv-btn primary" disabled={!idOk || !idFree} onClick={() => setStep(2)}>Next</button>}
+        {step === 0 ? <button type="button" className="pv-btn" disabled={!!busy} onClick={onClose}><T>Cancel</T></button> : <button type="button" className="pv-btn" disabled={!!busy} onClick={back}><T>Back</T></button>}
+        {step === 0 && account && <><button type="button" className="pv-btn" disabled={!!busy} onClick={() => identify(driver, null)}><T>Configure manually</T></button><button type="button" className="pv-btn primary" disabled={!!busy} onClick={signInNew}>{busy === 'sign' ? 'Opening sign-in…' : 'Sign in to ' + chosen.name}</button></>}
+        {step === 0 && !account && <button type="button" className="pv-btn primary" onClick={() => identify(driver, null)}><T>Next</T></button>}
+        {step === 1 && <button type="button" className="pv-btn primary" disabled={!idOk || !idFree} onClick={() => setStep(2)}><T>Next</T></button>}
         {step === 2 && <button type="button" className="pv-btn primary" disabled={!!busy || (driver === 'acp' && !agent && !config.command?.trim())} onClick={() => add({...(agent ? {agent:agent.id} : {driver}), id, name, accent, config})}>{busy ? (agent ? 'Downloading…' : 'Adding…') : 'Add instance'}</button>}
       </footer>
     </Dialog>;
@@ -278,33 +278,33 @@
     // Back from the browser or the sign-in window: see whether it worked.
     useEffect(() => { if (!signingIn) return; const back = () => run('providers.check', {provider:signingIn}); window.addEventListener('focus', back); return () => window.removeEventListener('focus', back); }, [signingIn, run]);
     useEffect(() => { const p = view?.instances.find(x => x.id === signingIn); if (p && p.auth.status === 'authenticated' && p.status === 'ready') { setSigningIn(''); setNote(p.name + ' is signed in.'); } }, [view, signingIn]);
-    if (!view) return <div className="pv-page"><header className="pv-head"><h1>Providers</h1></header>{error ? <p className="pv-error" role="alert">{error}</p> : <p className="pv-note">Looking for your AI accounts…</p>}</div>;
+    if (!view) return <div className="pv-page"><header className="pv-head"><h1><T>Providers</T></h1></header>{error ? <p className="pv-error" role="alert">{error}</p> : <p className="pv-note"><T>Looking for your AI accounts…</T></p>}</div>;
     const current = view.instances.find(p => p.id === selected) || view.instances[0];
     const updates = view.instances.filter(p => p.enabled && p.update_available).length;
     const working = busy === 'providers.check' || checking;
     return <div className="pv-page">
-      <p className="pv-scope">Applying settings on <Device device={view.device}/></p>
-      <header className="pv-head"><h1>Providers</h1><button type="button" className="pv-icon" aria-label="Add provider" data-tip="Add provider" onClick={() => setAdding(true)}><Ic n="plus" s={16}/></button>
+      <p className="pv-scope"><T>Applying settings on</T> <Device device={view.device}/></p>
+      <header className="pv-head"><h1><T>Providers</T></h1><button type="button" className="pv-icon" aria-label={window.VellumI18n.t("Add provider")} data-tip="Add provider" onClick={() => setAdding(true)}><Ic n="plus" s={16}/></button>
         <span className="pv-head-end">{updates > 0 && <button type="button" className="pv-btn" disabled={!!busy} onClick={() => run('providers.update_app', {})}>{busy === 'providers.update_app' ? 'Updating…' : 'Update all'}</button>}
           <button type="button" className={'pv-checked' + (working ? ' spin' : '')} disabled={working} onClick={() => run('providers.check', {})}><Ic n="refresh" s={13}/>{working ? 'Checking…' : ago(view.checked_at)}</button></span></header>
       {(error || note) && <p className={error ? 'pv-error' : 'pv-said'} role={error ? 'alert' : 'status'}>{error || note}</p>}
       <div className="pv-card">
-        <div className="pv-list" role="listbox" aria-label="Providers">
+        <div className="pv-list" role="listbox" aria-label={window.VellumI18n.t("Providers")}>
           {view.instances.map(p => <div key={p.id} role="option" tabIndex={0} aria-selected={p.id === current.id} className={'pv-item' + (p.id === current.id ? ' on' : '') + (p.enabled ? '' : ' off')} style={p.accent ? {'--pv-accent':p.accent} : undefined}
             onClick={() => setSelected(p.id)} onKeyDown={e => { if (e.target === e.currentTarget && ['Enter', ' '].includes(e.key)) { e.preventDefault(); setSelected(p.id); } }}>
             <Logo icon={p.icon} name={p.name}/><span className="pv-item-t"><span><b>{p.name}</b>{p.version && <code>v{p.version}</code>}{p.update_available && <span className="pv-up" data-tip={'Version ' + p.latest + ' is out'}><Ic n="up" s={10}/></span>}</span><small>{subtitle(p)}</small></span>
             <Toggle on={p.enabled} label={'Use ' + p.name} onChange={enabled => run('providers.update', {provider:p.id, enabled})}/>
           </div>)}
-          <button type="button" className="pv-item pv-item-add" onClick={() => setAdding(true)}><Ic n="plus" s={15}/>Add provider</button>
+          <button type="button" className="pv-item pv-item-add" onClick={() => setAdding(true)}><Ic n="plus" s={15}/><T>Add provider</T></button>
         </div>
         <Detail key={current.id} provider={current} device={view.device} run={run} busy={busy} onError={setError}/>
       </div>
-      <section className="pv-advanced" aria-label="Advanced"><h3>Advanced</h3><div className="pv-adv-card"><Row title="Health check interval" help="Refresh provider status, versions, and models in the background. Set to 0 to disable.">
-        <span className="pv-stepper"><button type="button" aria-label="Less" disabled={view.health_interval <= 0} onClick={() => run('providers.interval', {seconds:Math.max(0, view.health_interval - 30)})}>−</button>
-          <Field label="Health check interval in seconds" numeric value={String(view.health_interval)} onSave={v => run('providers.interval', {seconds:Math.max(0, Math.min(86400, parseInt(v, 10) || 0))})}/>
-          <button type="button" aria-label="More" onClick={() => run('providers.interval', {seconds:view.health_interval + 30})}>+</button></span><span className="pv-dim">seconds</span></Row></div></section>
+      <section className="pv-advanced" aria-label={window.VellumI18n.t("Advanced")}><h3><T>Advanced</T></h3><div className="pv-adv-card"><Row title={window.VellumI18n.t("Health check interval")} help="Refresh provider status, versions, and models in the background. Set to 0 to disable.">
+        <span className="pv-stepper"><button type="button" aria-label={window.VellumI18n.t("Less")} disabled={view.health_interval <= 0} onClick={() => run('providers.interval', {seconds:Math.max(0, view.health_interval - 30)})}>−</button>
+          <Field label={window.VellumI18n.t("Health check interval in seconds")} numeric value={String(view.health_interval)} onSave={v => run('providers.interval', {seconds:Math.max(0, Math.min(86400, parseInt(v, 10) || 0))})}/>
+          <button type="button" aria-label={window.VellumI18n.t("More")} onClick={() => run('providers.interval', {seconds:view.health_interval + 30})}>+</button></span><span className="pv-dim"><T>seconds</T></span></Row></div></section>
       {adding && <AddDialog view={view} onClose={() => setAdding(false)} onAdded={(id, text, signIn) => { setAdding(false); setSelected(id); setNote(text); if (signIn) setSigningIn(id); load(); }}/>}
-      {question && <Dialog label={question.message} className="pv-ask" onClose={() => question.answer(false)}><p>{question.message}</p><footer><button type="button" className="pv-btn" autoFocus onClick={() => question.answer(false)}>Cancel</button><button type="button" className="pv-btn danger" onClick={() => question.answer(true)}>{/^Sign out/.test(question.message) ? 'Sign out' : 'Remove'}</button></footer></Dialog>}
+      {question && <Dialog label={question.message} className="pv-ask" onClose={() => question.answer(false)}><p>{question.message}</p><footer><button type="button" className="pv-btn" autoFocus onClick={() => question.answer(false)}><T>Cancel</T></button><button type="button" className="pv-btn danger" onClick={() => question.answer(true)}>{/^Sign out/.test(question.message) ? 'Sign out' : 'Remove'}</button></footer></Dialog>}
     </div>;
   }
 

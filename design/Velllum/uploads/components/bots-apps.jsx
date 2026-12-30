@@ -41,14 +41,14 @@
       A().saveKey(key.trim()).then(() => { setKey(''); onSaved && onSaved(); }, err => setError(A().message(err))).finally(() => setBusy(false));
     };
     return <form className="ba-setup" onSubmit={save}>
-      <div className="ba-setup-title"><Ic n="key" s={15}/>Set up connected apps for bots</div>
-      <p>Bots connect apps through your own Composio account, apart from Vellum’s Plugins, so nothing Vellum has connected carries over. Paste your Composio key (it starts with ck_) from composio.dev, under For You, AI clients.</p>
+      <div className="ba-setup-title"><Ic n="key" s={15}/><T>Set up connected apps for bots</T></div>
+      <p><T>Bots connect apps through your own Composio account, apart from Vellum’s Plugins, so nothing Vellum has connected carries over. Paste your Composio key (it starts with ck_) from composio.dev, under For You, AI clients.</T></p>
       <div className="ba-setup-row">
-        <input className="og-input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={e => setKey(e.target.value)} placeholder="ck_…" aria-label="Composio key"/>
+        <input className="og-input" type="password" autoComplete="off" spellCheck={false} value={key} onChange={e => setKey(e.target.value)} placeholder={window.VellumI18n.t("ck_…")} aria-label={window.VellumI18n.t("Composio key")}/>
         <button type="submit" className="om-btn-primary" disabled={busy || !key.trim()}>{busy ? 'Checking…' : 'Save'}</button>
       </div>
       {error && <p role="alert" className="og-error">{error}</p>}
-      <p className="ba-fine">Kept in this computer’s credential store, never in a file.</p>
+      <p className="ba-fine"><T>Kept in this computer’s credential store, never in a file.</T></p>
     </form>;
   }
 
@@ -67,16 +67,16 @@
       </div>
       {app.connected
         ? <div className="ba-tile-act">
-            <span className="ba-connected"><Ic n="check" s={14}/>Connected</span>
+            <span className="ba-connected"><Ic n="check" s={14}/><T>Connected</T></span>
             <button type="button" className="ba-more" aria-label={'More for ' + app.label} aria-expanded={menu} onClick={() => setMenu(!menu)}><Ic n="more" s={16}/></button>
             {menu && <div className="ba-menu om-pop-in" onMouseLeave={() => setMenu(false)}>
-              <button type="button" onClick={() => { setMenu(false); onConnect(app); }}>Add account</button>
-              <button type="button" className="danger" onClick={() => { setMenu(false); onDisconnect(app); }}>Disconnect</button>
+              <button type="button" onClick={() => { setMenu(false); onConnect(app); }}><T>Add account</T></button>
+              <button type="button" className="danger" onClick={() => { setMenu(false); onDisconnect(app); }}><T>Disconnect</T></button>
             </div>}
           </div>
         : waiting
-          ? <button type="button" className="ba-btn" onClick={() => onOpenAgain(app)}><Ic n="external" s={14}/>Open again</button>
-          : <button type="button" className="ba-btn" disabled={!keySaved} title={keySaved ? undefined : 'Add your Composio key first'} onClick={() => onConnect(app)}>Connect</button>}
+          ? <button type="button" className="ba-btn" onClick={() => onOpenAgain(app)}><Ic n="external" s={14}/><T>Open again</T></button>
+          : <button type="button" className="ba-btn" disabled={!keySaved} title={keySaved ? undefined : 'Add your Composio key first'} onClick={() => onConnect(app)}><T>Connect</T></button>}
     </div>;
   }
 
@@ -142,7 +142,7 @@
           <div className="ba-head-row">
             <h2 id="ba-title">{view === 'mcp' ? 'Your MCP servers' : 'Apps'}</h2>
             <div className="ba-head-tools">
-              <div className="bx-seg" role="tablist" aria-label="Apps or MCP servers">
+              <div className="bx-seg" role="tablist" aria-label={window.VellumI18n.t("Apps or MCP servers")}>
                 {[['apps', 'Apps'], ['mcp', 'MCP servers']].map(([v, l]) => <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{l}</button>)}
               </div>
               {view === 'apps' && <React.Fragment>
@@ -150,17 +150,17 @@
                 {allConnected.length > 0 && <span className="ba-stack" aria-hidden="true">{allConnected.slice(0, 4).map(a => <span key={a.slug}><AppLogo app={a} size={20}/></span>)}</span>}
                 <span>{allConnected.length ? allConnected.length + ' connected' : 'Connected'}</span><Ic n="right" s={14}/>
               </button>
-              <button type="button" className="ba-round" title="Refresh connection status" aria-label="Refresh connection status" disabled={apps.loading} onClick={() => A().load(true).catch(() => {})}><Ic n="refresh" s={16} className={apps.loading ? 'ba-spin' : ''}/></button>
+              <button type="button" className="ba-round" title={window.VellumI18n.t("Refresh connection status")} aria-label={window.VellumI18n.t("Refresh connection status")} disabled={apps.loading} onClick={() => A().load(true).catch(() => {})}><Ic n="refresh" s={16} className={apps.loading ? 'ba-spin' : ''}/></button>
               </React.Fragment>}
-              {view === 'mcp' && <button type="button" className="ba-round" title="Refresh MCP servers" aria-label="Refresh MCP servers" onClick={() => window.VellumBotMcp.load(true).catch(() => {})}><Ic n="refresh" s={16}/></button>}
-              <button type="button" className="ba-round" aria-label="Close apps" onClick={onClose}><Ic n="x" s={18}/></button>
+              {view === 'mcp' && <button type="button" className="ba-round" title={window.VellumI18n.t("Refresh MCP servers")} aria-label={window.VellumI18n.t("Refresh MCP servers")} onClick={() => window.VellumBotMcp.load(true).catch(() => {})}><Ic n="refresh" s={16}/></button>}
+              <button type="button" className="ba-round" aria-label={window.VellumI18n.t("Close apps")} onClick={onClose}><Ic n="x" s={18}/></button>
             </div>
           </div>
-          {view === 'mcp' && <p className="ba-sub">Add an MCP server once (a command that runs on this computer, or a server at a URL) and every bot can use its tools, unless you switch it off in that bot's settings.</p>}
-          {view === 'apps' && <React.Fragment><p className="ba-sub">Connect an app once. Then choose which bots may use it.</p>
-          <label className="ba-search"><Ic n="search" s={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search apps" aria-label="Search apps"/></label>
-          <div className="ba-pills" role="group" aria-label="Categories">
-            <button type="button" className={cx('ba-pill', filter === 'all' && !category && 'on')} aria-pressed={filter === 'all' && !category} onClick={() => { setFilter('all'); setCategory(null); }}>All</button>
+          {view === 'mcp' && <p className="ba-sub"><T>Add an MCP server once (a command that runs on this computer, or a server at a URL) and every bot can use its tools, unless you switch it off in that bot's settings.</T></p>}
+          {view === 'apps' && <React.Fragment><p className="ba-sub"><T>Connect an app once. Then choose which bots may use it.</T></p>
+          <label className="ba-search"><Ic n="search" s={15}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder={window.VellumI18n.t("Search apps")} aria-label={window.VellumI18n.t("Search apps")}/></label>
+          <div className="ba-pills" role="group" aria-label={window.VellumI18n.t("Categories")}>
+            <button type="button" className={cx('ba-pill', filter === 'all' && !category && 'on')} aria-pressed={filter === 'all' && !category} onClick={() => { setFilter('all'); setCategory(null); }}><T>All</T></button>
             {categories.map(c => <button key={c} type="button" className={cx('ba-pill', filter === 'all' && category === c && 'on')} aria-pressed={filter === 'all' && category === c} onClick={() => { setFilter('all'); setCategory(category === c ? null : c); }}>{c}</button>)}
           </div></React.Fragment>}
         </header>
@@ -168,21 +168,21 @@
           {apps.loaded && !apps.keySaved && <KeySetup/>}
           {apps.error && <div role="alert" className="ba-warn"><Ic n="alert" s={14}/><span>{apps.error}</span></div>}
           {note && <div role="status" className="ba-note">{note}</div>}
-          {!apps.loaded && <p className="ba-empty">Checking connected apps…</p>}
-          {apps.loaded && filter === 'all' && !category && connected.length > 0 && <section className="ba-section"><h3>Connected</h3><div className="ba-grid">{connected.map(tile)}</div></section>}
+          {!apps.loaded && <p className="ba-empty"><T>Checking connected apps…</T></p>}
+          {apps.loaded && filter === 'all' && !category && connected.length > 0 && <section className="ba-section"><h3><T>Connected</T></h3><div className="ba-grid">{connected.map(tile)}</div></section>}
           {apps.loaded && <section className="ba-section"><h3>{filter === 'connected' ? 'Connected' : category || 'All apps'}</h3>
             {shown.length ? <div className="ba-grid">{shown.filter(a => filter === 'connected' || category || !a.connected).map(tile)}</div>
               : <p className="ba-empty">{filter === 'connected' ? 'No connected apps yet. Connect one from All.' : 'No apps match that search.'}</p>}
             {canTry && filter === 'all' && <div className="ba-grid mt3">{tile({slug:slugGuess, label:search.trim(), blurb:'Connect it through Composio by its name', category:'Other', logo:null, connected:false, accounts:[]})}</div>}
           </section>}
-          {apps.keySaved && <p className="ba-fine ba-foot">Connections live in your Composio account. <button type="button" className="og-link" onClick={() => A().forgetKey().catch(() => {})}>Remove the key from this computer</button></p>}
+          {apps.keySaved && <p className="ba-fine ba-foot"><T>Connections live in your Composio account.</T> <button type="button" className="og-link" onClick={() => A().forgetKey().catch(() => {})}><T>Remove the key from this computer</T></button></p>}
         </div>}
         {confirm && <div className="og-scrim" onMouseDown={e => e.target === e.currentTarget && setConfirm(null)}>
           <div role="alertdialog" aria-modal="true" aria-label={'Disconnect ' + confirm.label} className="og-room-dialog om-pop-in">
             <h2 className="og-17 om-semibold">{'Disconnect ' + confirm.label + '?'}</h2>
-            <p className="ba-sub mt2">Your bots stop using it. You can connect it again any time.</p>
-            <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={() => setConfirm(null)}>Cancel</button>
-              <button type="button" className="om-btn-primary ba-danger" onClick={() => disconnect(confirm)}>Disconnect</button></div>
+            <p className="ba-sub mt2"><T>Your bots stop using it. You can connect it again any time.</T></p>
+            <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={() => setConfirm(null)}><T>Cancel</T></button>
+              <button type="button" className="om-btn-primary ba-danger" onClick={() => disconnect(confirm)}><T>Disconnect</T></button></div>
           </div>
         </div>}
       </div>

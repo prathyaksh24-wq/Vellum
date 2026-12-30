@@ -26,11 +26,11 @@
     return <div className="bx-field">
       <span className="bx-label">{label}</span>
       {rows.map((r, i) => <div key={i} className="bx-pair">
-        <input value={r.key} placeholder="Name" aria-label={label + ' name'} onChange={e => change(i, 'key', e.target.value)}/>
+        <input value={r.key} placeholder={window.VellumI18n.t("Name")} aria-label={label + ' name'} onChange={e => change(i, 'key', e.target.value)}/>
         <input type="password" value={r.value} placeholder={saved.indexOf(r.key) >= 0 ? 'Saved · leave blank to keep it' : 'Value'} aria-label={label + ' value'} onChange={e => change(i, 'value', e.target.value)}/>
         <button type="button" className="ba-round" aria-label={'Remove ' + (r.key || 'row')} onClick={() => setRows(rows.filter((_, j) => j !== i))}><Ic n="x" s={14}/></button>
       </div>)}
-      <button type="button" className="og-link" onClick={() => setRows(rows.concat([{key:'', value:''}]))}>Add {label.toLowerCase().replace(/s$/, '')}</button>
+      <button type="button" className="og-link" onClick={() => setRows(rows.concat([{key:'', value:''}]))}><T>Add</T> {label.toLowerCase().replace(/s$/, '')}</button>
       {hint && <span className="ba-fine">{hint}</span>}
     </div>;
   }
@@ -59,24 +59,24 @@
     };
     return <form className="bx-editor" onSubmit={save}>
       <h3>{isNew ? 'Add MCP server' : 'Edit ' + server.name}</h3>
-      <div className="bx-seg" role="radiogroup" aria-label="Connection">
+      <div className="bx-seg" role="radiogroup" aria-label={window.VellumI18n.t("Connection")}>
         {[['remote', 'Connect to a URL'], ['stdio', 'Run a command']].map(([v, l]) =>
           <button key={v} type="button" role="radio" aria-checked={kind === v} className={kind === v ? 'on' : ''} onClick={() => setKind(v)}>{l}</button>)}
       </div>
-      <label className="bx-field"><span className="bx-label">Server name</span><input value={name} onChange={e => setName(e.target.value)} maxLength={48} autoFocus/></label>
+      <label className="bx-field"><span className="bx-label"><T>Server name</T></span><input value={name} onChange={e => setName(e.target.value)} maxLength={48} autoFocus/></label>
       {kind === 'remote' ? <React.Fragment>
-        <label className="bx-field"><span className="bx-label">Server URL</span><input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com/mcp"/></label>
-        <label className="bx-field"><span className="bx-label">Connection</span>
-          <select value={type} onChange={e => setType(e.target.value)}><option value="http">Streamable HTTP (most servers)</option><option value="sse">SSE (older servers)</option></select></label>
-        <Pairs label="Headers" rows={rows} setRows={setRows} saved={saved} hint="For example Authorization, with Bearer and your key as its value. Values stay hidden; leave a saved one blank to keep it."/>
+        <label className="bx-field"><span className="bx-label"><T>Server URL</T></span><input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://example.com/mcp"/></label>
+        <label className="bx-field"><span className="bx-label"><T>Connection</T></span>
+          <select value={type} onChange={e => setType(e.target.value)}><option value="http"><T>Streamable HTTP (most servers)</T></option><option value="sse"><T>SSE (older servers)</T></option></select></label>
+        <Pairs label={window.VellumI18n.t("Headers")} rows={rows} setRows={setRows} saved={saved} hint="For example Authorization, with Bearer and your key as its value. Values stay hidden; leave a saved one blank to keep it."/>
       </React.Fragment> : <React.Fragment>
-        <label className="bx-field"><span className="bx-label">Executable command</span><input value={command} onChange={e => setCommand(e.target.value)} placeholder="npx"/></label>
-        <label className="bx-field"><span className="bx-label">Arguments · one per line</span><textarea rows={3} value={args} onChange={e => setArgs(e.target.value)} placeholder={'-y\n@modelcontextprotocol/server-everything'}/></label>
-        <Pairs label="Environment variables" rows={rows} setRows={setRows} saved={saved} hint="Values stay hidden in this computer's credential store; leave a saved one blank to keep it."/>
+        <label className="bx-field"><span className="bx-label"><T>Executable command</T></span><input value={command} onChange={e => setCommand(e.target.value)} placeholder={window.VellumI18n.t("npx")}/></label>
+        <label className="bx-field"><span className="bx-label"><T>Arguments · one per line</T></span><textarea rows={3} value={args} onChange={e => setArgs(e.target.value)} placeholder={window.VellumI18n.t("-y\n@modelcontextprotocol/server-everything")}/></label>
+        <Pairs label={window.VellumI18n.t("Environment variables")} rows={rows} setRows={setRows} saved={saved} hint="Values stay hidden in this computer's credential store; leave a saved one blank to keep it."/>
       </React.Fragment>}
       {error && <div role="alert" className="ba-warn"><Ic n="alert" s={14}/><span>{error}</span></div>}
       <div className="og-actions">
-        <button type="button" className="om-btn-ghost" onClick={() => onDone(null)}>Cancel</button>
+        <button type="button" className="om-btn-ghost" onClick={() => onDone(null)}><T>Cancel</T></button>
         <button type="submit" className="om-btn-primary" disabled={busy}>{busy ? (isNew ? 'Adding and testing…' : 'Saving…') : 'Save'}</button>
       </div>
     </form>;
@@ -103,11 +103,11 @@
       <span className="bx-icon"><Ic n="server" s={18}/></span>
       <div className="bx-main">
         <div className="bx-name">{server.name}<span className={cx('bx-badge', server.enabled && 'on')}>{server.enabled ? 'On' : 'Off'}</span>
-          {server.signedIn && <span className="bx-badge">Signed in</span>}
-          {server.needsSignIn && <span className="bx-badge warn">Needs sign-in</span>}</div>
+          {server.signedIn && <span className="bx-badge"><T>Signed in</T></span>}
+          {server.needsSignIn && <span className="bx-badge warn"><T>Needs sign-in</T></span>}</div>
         <div className="bx-where" title={where}>{where}</div>
-        {waiting && <div className="bx-err info">Finish signing in in your browser… <button type="button" className="og-link" onClick={() => window.open(waiting, '_blank', 'noopener,noreferrer')}>Open sign-in page</button></div>}
-        {server.needsSignIn && !waiting && <div className="ba-fine">This server needs you to sign in. Sign in opens it in your browser.</div>}
+        {waiting && <div className="bx-err info"><T>Finish signing in in your browser…</T> <button type="button" className="og-link" onClick={() => window.open(waiting, '_blank', 'noopener,noreferrer')}><T>Open sign-in page</T></button></div>}
+        {server.needsSignIn && !waiting && <div className="ba-fine"><T>This server needs you to sign in. Sign in opens it in your browser.</T></div>}
         {server.error ? <div className="bx-err">{server.error}</div>
           : <div className="ba-fine">{tools.length ? tools.length + (tools.length === 1 ? ' tool: ' : ' tools: ') + tools.slice(0, 6).map(t => t.name).join(', ') + (tools.length > 6 ? '…' : '') : server.needsSignIn ? '' : 'Not tested yet.'}</div>}
         {server.secretKeys && server.secretKeys.length > 0 && <div className="ba-fine">{(server.type === 'stdio' ? 'Secrets saved: ' : 'Headers saved: ') + server.secretKeys.join(', ')}</div>}
@@ -115,7 +115,7 @@
       <div className="bx-actions">
         {server.type !== 'stdio' && (server.needsSignIn || busy === 'sign-in')
           && <button type="button" className="om-btn-primary" disabled={!!busy} onClick={signIn}>{busy === 'sign-in' ? 'Waiting…' : 'Sign in'}</button>}
-        {server.signedIn && <button type="button" className="om-btn-ghost" disabled={!!busy} onClick={() => run('sign-out', M().signOut(server.name), s => 'Signed out of ' + s.name + '.')}>Sign out</button>}
+        {server.signedIn && <button type="button" className="om-btn-ghost" disabled={!!busy} onClick={() => run('sign-out', M().signOut(server.name), s => 'Signed out of ' + s.name + '.')}><T>Sign out</T></button>}
         <button type="button" className="om-btn-ghost" disabled={!!busy} onClick={() => run('test', M().test(server.name), s => s.name + ' answered with ' + (s.tools || []).length + ' tools.')}>{busy === 'test' ? 'Testing…' : 'Test'}</button>
         <button type="button" role="switch" aria-checked={!!server.enabled} aria-label={'Turn ' + server.name + (server.enabled ? ' off' : ' on')} disabled={!!busy || (!server.enabled && !tools.length)}
           title={!server.enabled && !tools.length ? 'Test it first.' : ''} className={cx('om-switch', server.enabled && 'on')}
@@ -138,20 +138,20 @@
     if (editing !== undefined) return <Editor server={editing} onDone={done}/>;
     return <div className="bx-panel">
       <div className="bx-top">
-        <p className="ba-fine">Commands run on this computer with the environment variables you provide; URL servers receive the headers you provide. Only add software and addresses you trust. A new server is turned on once it answers.</p>
-        <button type="button" className="om-btn-primary" onClick={() => { setNote(''); setEditing(null); }}><Ic n="plus" s={15}/> Add server</button>
+        <p className="ba-fine"><T>Commands run on this computer with the environment variables you provide; URL servers receive the headers you provide. Only add software and addresses you trust. A new server is turned on once it answers.</T></p>
+        <button type="button" className="om-btn-primary" onClick={() => { setNote(''); setEditing(null); }}><Ic n="plus" s={15}/> <T>Add server</T></button>
       </div>
       {note && <div role="status" className="ba-note">{note}</div>}
       {mcp.error && <div role="alert" className="ba-warn"><Ic n="alert" s={14}/><span>{mcp.error}</span></div>}
-      {!mcp.loaded ? <p className="ba-empty">Loading MCP servers…</p>
-        : !mcp.servers.length ? <div className="bx-empty"><strong>No MCP servers yet</strong><span>Add a trusted MCP server (a local command or a URL) to give your bots more tools.</span></div>
+      {!mcp.loaded ? <p className="ba-empty"><T>Loading MCP servers…</T></p>
+        : !mcp.servers.length ? <div className="bx-empty"><strong><T>No MCP servers yet</T></strong><span><T>Add a trusted MCP server (a local command or a URL) to give your bots more tools.</T></span></div>
         : <div className="bx-list">{mcp.servers.map(s => <ServerRow key={s.name} server={s} setNote={setNote} onEdit={() => { setNote(''); setEditing(s); }} onRemove={() => setConfirm(s)}/>)}</div>}
       {confirm && <div className="og-scrim" onMouseDown={e => e.target === e.currentTarget && setConfirm(null)}>
         <div role="alertdialog" aria-modal="true" aria-label={'Remove ' + confirm.name} className="og-room-dialog om-pop-in">
           <h2 className="og-17 om-semibold">{'Remove the “' + confirm.name + '” MCP server?'}</h2>
-          <p className="ba-sub mt2">Your bots stop using its tools, and its saved headers or secrets are deleted.</p>
-          <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={() => setConfirm(null)}>Cancel</button>
-            <button type="button" className="om-btn-primary ba-danger" onClick={() => remove(confirm)}>Remove</button></div>
+          <p className="ba-sub mt2"><T>Your bots stop using its tools, and its saved headers or secrets are deleted.</T></p>
+          <div className="og-actions"><button type="button" className="om-btn-ghost" onClick={() => setConfirm(null)}><T>Cancel</T></button>
+            <button type="button" className="om-btn-primary ba-danger" onClick={() => remove(confirm)}><T>Remove</T></button></div>
         </div>
       </div>}
     </div>;
@@ -165,18 +165,18 @@
     const on = M() ? M().enabled(settings || {}) : [];
     const own = settings && Array.isArray(settings.mcpServers);
     return <div className={cx('ba-botlist', compact && 'compact')}>
-      {!mcp.loaded && <div className="ba-botrow"><span className="ba-hint">Checking…</span></div>}
-      {mcp.loaded && !mcp.servers.length && <div className="ba-botrow"><span className="ba-hint">No MCP servers added yet.</span></div>}
+      {!mcp.loaded && <div className="ba-botrow"><span className="ba-hint"><T>Checking…</T></span></div>}
+      {mcp.loaded && !mcp.servers.length && <div className="ba-botrow"><span className="ba-hint"><T>No MCP servers added yet.</T></span></div>}
       {ready.map(s => <div key={s.name} className="ba-botrow" data-bot-mcp-switch={s.name}>
         <span className="bx-icon sm"><Ic n="server" s={15}/></span><span className="ba-botname">{s.name}</span>
         <button type="button" role="switch" aria-checked={on.indexOf(s.name) >= 0} aria-label={'Let ' + bot.name + ' use ' + s.name}
           className={cx('om-switch', on.indexOf(s.name) >= 0 && 'on')} onClick={() => onPatch(M().switchPatch(settings || {}, s.name, on.indexOf(s.name) < 0))}><span/></button>
       </div>)}
-      {off.map(s => <div key={s.name} className="ba-botrow dim" title="Switched off in Apps → MCP servers. Test it and turn it on there first.">
-        <span className="bx-icon sm"><Ic n="server" s={15}/></span><span className="ba-botname">{s.name}</span><span className="ba-hint">Off</span>
+      {off.map(s => <div key={s.name} className="ba-botrow dim" title={window.VellumI18n.t("Switched off in Apps → MCP servers. Test it and turn it on there first.")}>
+        <span className="bx-icon sm"><Ic n="server" s={15}/></span><span className="ba-botname">{s.name}</span><span className="ba-hint"><T>Off</T></span>
       </div>)}
-      {own && ready.length > 0 && <button type="button" className="ba-botrow ba-link" onClick={() => onPatch({mcpServers:null})}>Use every enabled server</button>}
-      <button type="button" className="ba-botrow ba-link" onClick={() => M().open()}><Ic n="plus" s={16}/>Add an MCP server…</button>
+      {own && ready.length > 0 && <button type="button" className="ba-botrow ba-link" onClick={() => onPatch({mcpServers:null})}><T>Use every enabled server</T></button>}
+      <button type="button" className="ba-botrow ba-link" onClick={() => M().open()}><Ic n="plus" s={16}/><T>Add an MCP server…</T></button>
     </div>;
   }
 

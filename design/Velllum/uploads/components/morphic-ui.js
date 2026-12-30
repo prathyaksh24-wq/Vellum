@@ -48,7 +48,7 @@
         if(described.some(id=>id!==panel.id && document.getElementById(id)?.getAttribute('role')==='tooltip'))return null;
         return el;
       };
-      const label=el=>el.getAttribute('data-tip') || el.getAttribute('data-tooltip') || el.getAttribute('title') || titles.get(el) || el.getAttribute('aria-label') || '';
+      const label=el=>{const raw=el.getAttribute('data-tip') || el.getAttribute('data-tooltip') || el.getAttribute('title') || titles.get(el) || el.getAttribute('aria-label') || '';return window.VellumI18n&&window.VellumI18n.t?window.VellumI18n.t(raw):raw;};
       const unlink=()=>{
         if(!current)return;
         const ids=(current.getAttribute('aria-describedby') || '').split(/\s+/).filter(id=>id && id!==panel.id);

@@ -189,7 +189,7 @@
           <span className="av-dot" style={{background: p.color}}/><span className="av-bd-name">{p.label}</span>
           <span className="av-bd-val">{format(p.value)}</span><span className="av-bd-pct">{fmtPct(p.value / total)}</span>
         </li>)}</ul>
-      </React.Fragment> : <p className="av-empty">Nothing recorded in this period.</p>}
+      </React.Fragment> : <p className="av-empty"><T>Nothing recorded in this period.</T></p>}
     </section>;
   }
 
@@ -235,7 +235,7 @@
     if (!shape || !shape.context_window) {
       return <section className={'av-card av-ctx' + (compact ? ' is-compact' : '')}>
         <header className="av-ctx-head"><h3>{title}</h3></header>
-        <p className="av-empty">Vellum records the context after the next reply in this chat.</p>
+        <p className="av-empty"><T>Vellum records the context after the next reply in this chat.</T></p>
       </section>;
     }
     const window = Number(shape.context_window);
@@ -279,8 +279,8 @@
       </ul>
       {history && history.length > 1 && <ContextHistory history={history} window={window}/>}
       <footer className="av-ctx-foot">
-        <span className={left < window * 0.1 ? 'warn' : ''}>{fmtTokens(left)} left before compaction</span>
-        {shape.compacted ? <span>Compacted · {shape.removed_messages} earlier {shape.removed_messages === 1 ? 'message' : 'messages'} summarised</span>
+        <span className={left < window * 0.1 ? 'warn' : ''}>{fmtTokens(left)} <T>left before compaction</T></span>
+        {shape.compacted ? <span><T>Compacted ·</T> {shape.removed_messages} <T>earlier</T> {shape.removed_messages === 1 ? 'message' : 'messages'} <T>summarised</T></span>
           : <span>{relTime(shape.ts)}</span>}
       </footer>
     </section>;
@@ -289,10 +289,10 @@
   // Fill per turn in this chat; a notch marks turns where Vellum compacted.
   function ContextHistory({history, window}) {
     const max = Math.max(window, ...history.map(p => p.input_limit || 0));
-    return <div className="av-ctx-hist" aria-label="Context fill per turn">
+    return <div className="av-ctx-hist" aria-label={window.VellumI18n.t("Context fill per turn")}>
       <div className="av-ctx-hist-bars">{history.map((point, i) => <i key={point.response_id} className={'av-grow-y' + (point.compacted ? ' compacted' : '')}
         style={{height: Math.max(6, point.input_used / max * 100) + '%', '--slot': i, '--step': '.03s'}} title={`${fmtTokens(point.input_used)} · ${relTime(point.ts)}${point.compacted ? ' · compacted' : ''}`}/>)}</div>
-      <div className="av-ctx-hist-k"><span>Last {history.length} turns</span><span>{history.some(p => p.compacted) ? 'notch = compacted' : ''}</span></div>
+      <div className="av-ctx-hist-k"><span><T>Last</T> {history.length} <T>turns</T></span><span>{history.some(p => p.compacted) ? 'notch = compacted' : ''}</span></div>
     </div>;
   }
 
@@ -362,12 +362,12 @@
         onClick={() => { setOpen(!open); if (!open) load(); }}>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r={r} className="track"/>
           <circle cx="8" cy="8" r={r} className="arc" strokeDasharray={`${fill * c} ${c}`} transform="rotate(-90 8 8)"/></svg>
-        {placement === 'below' && <span className="av-meter-k">Context</span>}
+        {placement === 'below' && <span className="av-meter-k"><T>Context</T></span>}
         <span className="av-meter-v">{latest ? fmtPct(fill) : '—'}</span>
       </button>}
-      {open && <div className="av-meter-pop" role="dialog" aria-label="Context window for this chat">
-        <ContextWindowCard shape={latest} model={model} history={data && data.history} compact title="Context window"/>
-        {data && data.compactions > 0 && <p className="av-meter-note">Compacted {data.compactions} {data.compactions === 1 ? 'time' : 'times'} in the last {data.history.length} turns. Type /compact to do it now.</p>}
+      {open && <div className="av-meter-pop" role="dialog" aria-label={window.VellumI18n.t("Context window for this chat")}>
+        <ContextWindowCard shape={latest} model={model} history={data && data.history} compact title={window.VellumI18n.t("Context window")}/>
+        {data && data.compactions > 0 && <p className="av-meter-note"><T>Compacted</T> {data.compactions} {data.compactions === 1 ? 'time' : 'times'} <T>in the last</T> {data.history.length} <T>turns. Type /compact to do it now.</T></p>}
       </div>}
     </div>;
   }
@@ -408,7 +408,7 @@
   const STAGGER_CAP = 14;
 
   function TraceSkeleton() {
-    return <section className="av-card av-trace is-loading" aria-busy="true" aria-label="Loading trace">
+    return <section className="av-card av-trace is-loading" aria-busy="true" aria-label={window.VellumI18n.t("Loading trace")}>
       <header className="av-trace-head"><span className="av-skel" style={{width: 52, height: 12}}/><span className="av-skel" style={{width: 140, height: 10}}/></header>
       <div className="av-trace-stats">{[0, 1, 2, 3, 4, 5].map(i => <div key={i}><span className="av-skel" style={{width: 46, height: 8}}/><span className="av-skel" style={{width: 30, height: 14, marginTop: 6}}/></div>)}</div>
       <div className="av-trace-body">{[0, 1, 2, 3, 4, 5].map(i => <div className="av-trace-row" key={i}>
@@ -442,7 +442,7 @@
       return seen.current.slots.get(id);
     };
     if (loading) return <TraceSkeleton/>;
-    if (!trace) return <section className="av-card av-trace"><p className="av-empty">Pick a run to see its trace.</p></section>;
+    if (!trace) return <section className="av-card av-trace"><p className="av-empty"><T>Pick a run to see its trace.</T></p></section>;
     const liveEnd = live && trace.origin_at_ms ? Math.max(0, now - trace.origin_at_ms) : 0;
     const spans = (trace.spans || []).map(span => live && span.status === 'in_progress' ? {...span, end_ms: Math.max(span.end_ms, liveEnd)} : span);
     const total = Math.max(1, trace.duration_ms || 0, liveEnd, ...spans.map(s => s.end_ms || 0));
@@ -462,21 +462,21 @@
     return <section className="av-card av-trace">
       <header className="av-trace-head">
         <span className="av-trace-mark"><Glyph d={G.spark} size={13}/></span>
-        <strong>Trace</strong><span className="av-muted">Run {shortId(run.response_id)} · {relTime(run.started_at)}</span>
+        <strong><T>Trace</T></strong><span className="av-muted"><T>Run</T> {shortId(run.response_id)} · {relTime(run.started_at)}</span>
         <span className={'av-status ' + status}>{status === 'live' ? 'Live' : status === 'failed' ? 'Failed' : 'Done'}</span>
       </header>
       <dl className="av-trace-stats">
-        <div><dt>Duration</dt><dd>{fmtMs(live ? total : trace.duration_ms)}</dd></div>
-        <div><dt>Events</dt><dd>{(trace.stats.events || 0).toLocaleString()}</dd></div>
-        <div><dt>Sub-agents</dt><dd>{trace.stats.agents}</dd></div>
-        <div><dt>Tool calls</dt><dd>{trace.stats.tool_calls}</dd></div>
-        <div><dt>Sources</dt><dd>{trace.stats.sources}</dd></div>
-        <div><dt>Errors</dt><dd className={trace.stats.errors ? 'bad' : ''}>{trace.stats.errors}</dd></div>
+        <div><dt><T>Duration</T></dt><dd>{fmtMs(live ? total : trace.duration_ms)}</dd></div>
+        <div><dt><T>Events</T></dt><dd>{(trace.stats.events || 0).toLocaleString()}</dd></div>
+        <div><dt><T>Sub-agents</T></dt><dd>{trace.stats.agents}</dd></div>
+        <div><dt><T>Tool calls</T></dt><dd>{trace.stats.tool_calls}</dd></div>
+        <div><dt><T>Sources</T></dt><dd>{trace.stats.sources}</dd></div>
+        <div><dt><T>Errors</T></dt><dd className={trace.stats.errors ? 'bad' : ''}>{trace.stats.errors}</dd></div>
       </dl>
       <div className="av-trace-grid">
-        <div className="av-trace-axis-l">Span</div>
+        <div className="av-trace-axis-l"><T>Span</T></div>
         <div className="av-trace-axis">{ticks.map(t => <span key={t} style={{left: (t / total * 100) + '%'}}>{fmtMs(t)}</span>)}
-          {live && <b className="av-now-tag" style={{left: (liveEnd / total * 100) + '%'}}>now</b>}</div>
+          {live && <b className="av-now-tag" style={{left: (liveEnd / total * 100) + '%'}}><T>now</T></b>}</div>
       </div>
       <div className="av-trace-body" ref={bodyRef}>
         {rows.length ? rows.map(({span, depth, hasKids}) => {
@@ -494,7 +494,7 @@
               <span className="av-trace-label">{spanName(span)}</span>
               {meta && <span className="av-muted">{meta}</span>}
               {span.count > 1 && span.kind !== 'source' && <span className="av-count">×{span.count}</span>}
-              {span.status === 'failed' && <span className="av-flag">failed</span>}
+              {span.status === 'failed' && <span className="av-flag"><T>failed</T></span>}
             </div>
             <div className="av-trace-lane">
               {ticks.map(t => <i key={t} className="av-gridline" style={{left: (t / total * 100) + '%'}}/>)}
@@ -504,21 +504,21 @@
               {!point && <span className="av-bar-t" style={{left: `calc(${Math.min(start + width, 88)}% + 6px)`}}>{fmtMs(span.end_ms - span.start_ms)}</span>}
             </div>
           </div>;
-        }) : <p className="av-empty">This run recorded no steps.</p>}
+        }) : <p className="av-empty"><T>This run recorded no steps.</T></p>}
         {sel && <div className="av-trace-pop" style={{top: 8 + (selIndex + 1) * 32}}>
           <div className="av-trace-pop-h"><span className="av-kind" style={{background: (KIND[sel.kind] || KIND.context).color}}/><strong>{spanName(sel)}</strong>
             <span className={'av-status ' + (sel.status === 'failed' ? 'failed' : sel.status === 'in_progress' ? 'live' : 'done')}>{sel.status.replace('_', ' ')}</span>
-            <button type="button" className="av-x" aria-label="Close" onClick={() => setSelected(null)}><Glyph d={G.close} size={12}/></button></div>
-          <div className="av-trace-pop-k"><div><dt>Duration</dt><dd>{fmtMs(sel.end_ms - sel.start_ms)}</dd></div><div><dt>Started</dt><dd>+{fmtMs(sel.start_ms)}</dd></div><div><dt>Kind</dt><dd>{(KIND[sel.kind] || {}).label}</dd></div></div>
+            <button type="button" className="av-x" aria-label={window.VellumI18n.t("Close")} onClick={() => setSelected(null)}><Glyph d={G.close} size={12}/></button></div>
+          <div className="av-trace-pop-k"><div><dt><T>Duration</T></dt><dd>{fmtMs(sel.end_ms - sel.start_ms)}</dd></div><div><dt><T>Started</T></dt><dd>+{fmtMs(sel.start_ms)}</dd></div><div><dt><T>Kind</T></dt><dd>{(KIND[sel.kind] || {}).label}</dd></div></div>
           {sel.label && sel.label !== spanName(sel) && <p className="av-muted">{sel.label}</p>}
         </div>}
       </div>
       {trace.context && <div className="av-trace-ctx">
-        <span>Context this turn</span>
+        <span><T>Context this turn</T></span>
         <div className="av-mini-ctx">{contextSegments(trace.context).filter(s => s.value > 0).map(s => <i key={s.key} title={`${s.label} ${fmtTokens(s.value)}`} style={{width: (s.value / trace.context.context_window * 100) + '%', background: s.color}}/>)}</div>
         <span>{fmtTokens(trace.context.input_used)} / {fmtTokens(trace.context.context_window)}</span>
       </div>}
-      {!trace.precise && <p className="av-foot-note">This run was recorded before millisecond timing; steps inside the same second line up together.</p>}
+      {!trace.precise && <p className="av-foot-note"><T>This run was recorded before millisecond timing; steps inside the same second line up together.</T></p>}
     </section>;
   }
 
@@ -545,7 +545,7 @@
       <header className="av-usage-head">
         <span className="av-muted">{periodLabel}</span><strong><CountUp value={total || 0} format={fmt}/></strong>
         <Delta now={total} before={before} suffix="vs previous" tone={metric === 'cost' ? 'down' : 'neutral'}/>
-        <Segmented label="Usage metric" value={metric} onChange={setMetric} options={[['tokens', 'Tokens'], ['cost', 'Cost'], ['turns', 'Turns']]}/>
+        <Segmented label={window.VellumI18n.t("Usage metric")} value={metric} onChange={setMetric} options={[['tokens', 'Tokens'], ['cost', 'Cost'], ['turns', 'Turns']]}/>
       </header>
       {bars.length ? <div className="av-usage-chart">
         <div className="av-usage-y">{scale.map((v, i) => <span key={i}>{fmt(v)}</span>)}</div>
@@ -566,10 +566,10 @@
         </div>
         <div/>
         <div className="av-usage-x">{bars.map(m => <span key={m.model}><b>{m.other ? `Other (${m.other})` : modelName(m.model)}</b><small>{providerLabel(m.model, m.provider)}</small></span>)}</div>
-      </div> : <p className="av-empty">No model calls in this period.</p>}
-      {metric === 'tokens' && bars.length > 0 && <p className="av-usage-key"><span className="av-sq solid"/>Input <span className="av-sq light"/>Output</p>}
+      </div> : <p className="av-empty"><T>No model calls in this period.</T></p>}
+      {metric === 'tokens' && bars.length > 0 && <p className="av-usage-key"><span className="av-sq solid"/><T>Input</T> <span className="av-sq light"/><T>Output</T></p>}
       {tools.length > 0 && <div className="av-usage-tasks">
-        <div className="av-usage-tasks-h">What turns reached for <small>share of the {withTools.toLocaleString()} turns that used a tool</small></div>
+        <div className="av-usage-tasks-h"><T>What turns reached for</T> <small><T>share of the</T> {withTools.toLocaleString()} <T>turns that used a tool</T></small></div>
         <ul>{tools.slice(0, 8).map((tool, i) => <li key={tool.name}><span className="av-task-name">{humanize(tool.name)}</span>
           <span className="av-task-bar"><i className="av-fill" style={{width: Math.min(100, tool.turns / withTools * 100) + '%', background: MODEL_TONES[i % MODEL_TONES.length], '--slot': i}}/></span>
           <span className="av-task-pct av-late" style={{'--slot': i}}>{fmtPct(tool.turns / withTools)}</span></li>)}</ul>
@@ -595,7 +595,7 @@
           </div>}
         </div>
         <span className="av-ledger-when">{relTime(row.at)}{row.topic ? ` · ${row.topic}` : row.origin ? ` · ${humanize(row.origin)}` : ''}</span>
-      </li>)}</ol> : <p className="av-empty">No changes yet.</p>}
+      </li>)}</ol> : <p className="av-empty"><T>No changes yet.</T></p>}
     </section>;
   }
 
@@ -606,7 +606,7 @@
   function GrowthChart({series}) {
     const [hover, setHover] = useState(null);
     const points = series || [];
-    if (points.length < 2) return <p className="av-empty">The chart fills in after a second day of memories.</p>;
+    if (points.length < 2) return <p className="av-empty"><T>The chart fills in after a second day of memories.</T></p>;
     const W = 640, H = 180, top = 12, base = 132, barH = 34;
     const maxKnown = Math.max(1, ...points.map(p => p.known));
     const maxAdded = Math.max(1, ...points.map(p => p.added));
@@ -639,11 +639,11 @@
       </svg>
       <div className="av-growth-x"><span>{shortDay(points[0].day)}</span><span>{shortDay(points[points.length - 1].day)}</span></div>
       {h && <div className="av-growth-tip" style={{left: `clamp(0px, calc(${(hover + .5) / points.length * 100}% - 90px), calc(100% - 180px))`}}>
-        <b>{shortDay(h.day)}</b><span>{h.known} known</span>
-        {h.added ? origins.filter(o => (h.by_origin || {})[o]).map(o => <span key={o}><i style={{background: ORIGIN_TONE[o]}}/>+{h.by_origin[o]} {ORIGIN_LABEL[o].toLowerCase()}</span>) : <span className="av-muted">nothing new</span>}
-        {h.archived > 0 && <span className="av-muted">{h.archived} archived</span>}
+        <b>{shortDay(h.day)}</b><span>{h.known} <T>known</T></span>
+        {h.added ? origins.filter(o => (h.by_origin || {})[o]).map(o => <span key={o}><i style={{background: ORIGIN_TONE[o]}}/>+{h.by_origin[o]} {ORIGIN_LABEL[o].toLowerCase()}</span>) : <span className="av-muted"><T>nothing new</T></span>}
+        {h.archived > 0 && <span className="av-muted">{h.archived} <T>archived</T></span>}
       </div>}
-      <div className="av-growth-key">{origins.filter(o => points.some(p => (p.by_origin || {})[o])).map(o => <span key={o}><i style={{background: ORIGIN_TONE[o]}}/>{ORIGIN_LABEL[o]}</span>)}<span><i className="line"/>Known</span></div>
+      <div className="av-growth-key">{origins.filter(o => points.some(p => (p.by_origin || {})[o])).map(o => <span key={o}><i style={{background: ORIGIN_TONE[o]}}/>{ORIGIN_LABEL[o]}</span>)}<span><i className="line"/><T>Known</T></span></div>
     </div>;
   }
 

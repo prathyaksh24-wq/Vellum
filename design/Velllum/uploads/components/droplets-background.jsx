@@ -58,8 +58,8 @@
       finally{busy.current=false;setPending(false);}
     }
     return <React.Fragment>
-      <div className="set-row"><div>Droplets<span className="sr-sub">Rain on your current background. Keeps the same effect when you change scenes.</span></div>
-        <span className="sr-end"><button type="button" className={'sw'+(enabled?' on':'')} style={{border:0,padding:0}} role="switch" aria-label="Droplets" aria-checked={enabled} disabled={pending||!onDeviceSettings} onClick={toggle}/></span>
+      <div className="set-row"><div><T>Droplets</T><span className="sr-sub"><T>Rain on your current background. Keeps the same effect when you change scenes.</T></span></div>
+        <span className="sr-end"><button type="button" className={'sw'+(enabled?' on':'')} style={{border:0,padding:0}} role="switch" aria-label={window.VellumI18n.t("Droplets")} aria-checked={enabled} disabled={pending||!onDeviceSettings} onClick={toggle}/></span>
       </div>
       {error&&<div className="cfg-note" role="alert">{error}</div>}
     </React.Fragment>;
