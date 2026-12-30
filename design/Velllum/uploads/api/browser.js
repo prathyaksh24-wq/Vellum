@@ -184,6 +184,11 @@
       });
     },
     settings: function () { return client.request('/api/browser/settings'); },
+    isOwnPage: function (url) {
+      // href="#" and other addresses on this origin are the Vellum window, not a site to browse.
+      try { return new URL(url, window.location.href).origin === window.location.origin; }
+      catch (_) { return false; }
+    },
     linkDestination: function (url, preferences) {
       var target = new URL(url);
       if (!['http:', 'https:'].includes(target.protocol)) throw new Error('Open an http or https website.');

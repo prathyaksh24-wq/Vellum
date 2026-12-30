@@ -18,6 +18,8 @@
     menuWidth,
     sharedLayout = false,
     floating = false,
+    displayValue,
+    alignEnd = false,
   }) => {
     const items = normalizeOptions(options);
     const rootRef = useRef(null);
@@ -108,7 +110,7 @@
         const width = Math.min(menuWidth || rect.width, window.innerWidth - 16);
         panel.style.setProperty("--select-available-height", height + "px");
         panel.style.width = width + "px";
-        panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + "px";
+        panel.style.left = Math.max(8, Math.min(alignEnd ? rect.right - width : rect.left, window.innerWidth - width - 8)) + "px";
         panel.style.top = (up ? rect.top - 6 - panel.offsetHeight : rect.bottom + 6) + "px";
       };
       panel.showPopover();
@@ -185,8 +187,8 @@
           onClick={() => open ? closeMenu() : openMenu()}
           onKeyDown={onTriggerKeyDown}
         >
-          {selected?.icon && ((selected.icon.includes('google-deepmind') || selected.icon.includes('ollama-color')) ? <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${selected.icon})`,WebkitMaskImage:`url(${selected.icon})`}} aria-hidden="true"/> : <img className="model-vendor-icon" src={selected.icon} alt=""/>)}
-          <span className={`v-select-value ${selected ? "" : "placeholder"}`}>{window.VellumI18n?.t ? window.VellumI18n.t(selected?.label ?? placeholder) : (selected?.label ?? placeholder)}</span>
+          {selected?.icon && (typeof selected.icon !== "string" ? selected.icon : (selected.icon.includes('google-deepmind') || selected.icon.includes('ollama-color')) ? <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${selected.icon})`,WebkitMaskImage:`url(${selected.icon})`}} aria-hidden="true"/> : <img className="model-vendor-icon" src={selected.icon} alt=""/>)}
+          <span className={`v-select-value ${selected ? "" : "placeholder"}`}>{window.VellumI18n?.t ? window.VellumI18n.t(displayValue ?? selected?.label ?? placeholder) : (displayValue ?? selected?.label ?? placeholder)}</span>
           <span className="v-select-chevron"><ChevronIcon size={14} /></span>
         </button>
         <div
@@ -217,7 +219,7 @@
                 onClick={() => choose(index)}
                 onKeyDown={event => onOptionKeyDown(event, index)}
               >
-                {item.icon && ((item.icon.includes('google-deepmind') || item.icon.includes('ollama-color')) ? <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${item.icon})`,WebkitMaskImage:`url(${item.icon})`}} aria-hidden="true"/> : <img className="model-vendor-icon" src={item.icon} alt=""/>)}
+                {item.icon && (typeof item.icon !== "string" ? item.icon : (item.icon.includes('google-deepmind') || item.icon.includes('ollama-color')) ? <span className="model-vendor-icon model-monochrome-mark" style={{maskImage:`url(${item.icon})`,WebkitMaskImage:`url(${item.icon})`}} aria-hidden="true"/> : <img className="model-vendor-icon" src={item.icon} alt=""/>)}
                 <span className="v-select-option-copy">
                   <span>{window.VellumI18n?.t ? window.VellumI18n.t(item.label) : item.label}</span>
                   {item.sub && <span className="v-select-option-sub">{window.VellumI18n?.t ? window.VellumI18n.t(item.sub) : item.sub}</span>}

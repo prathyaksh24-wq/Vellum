@@ -111,6 +111,10 @@ class MusicJobRequest(BaseModel):
     operation: Literal['cancel', 'retry']
 
 
+class MusicCancelDownloadsRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+
+
 class MusicPlaylistListRequest(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
@@ -182,6 +186,7 @@ class LocalMusicLibrary(BaseModel):
     collections: list[LocalMusicCollection] = Field(default_factory=list)
     pending_imports: list[LocalMusicCollection] = Field(default_factory=list)
     jobs: list[LocalMusicJob] = Field(default_factory=list)
+    storage_path: str = ''
     player: LocalPlayerState
     downloader_available: bool
     discovery_available: bool

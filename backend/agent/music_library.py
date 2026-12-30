@@ -644,6 +644,7 @@ class MusicLibrary:
         downloader = find_spec('yt_dlp') is not None
         return LocalMusicLibrary(collections=collections, pending_imports=pending_imports,
             jobs=[LocalMusicJob(**dict(row)) for row in jobs], player=player,
+            storage_path=str(self.assets.resolve()),
             downloader_available=downloader, discovery_available=find_spec('ytmusicapi') is not None,
             mp3_available=downloader and bool(ffmpeg_path()))
 
@@ -983,6 +984,20 @@ class MusicLibrary:
             else: raise MusicLibraryError('This download has already changed. Refresh the library.')
         self._ensure_worker()
         return {'changed':True,'_message':'Download '+ ('cancelled.' if operation=='cancel' else 'queued for retry.')}
+
+    def cancel_downloads(self):
+        with self.db() as db:
+            rows = db.execute("SELECT id FROM jobs WHERE status IN ('queued','running')").fetchall()
+            for row in rows:
+                db.execute("UPDATE jobs SET status='cancelled',stage='',progress=NULL,error='' WHERE id=?",(row['id'],))
+                cancel = self._cancels.get(row['id'])
+                if cancel:
+                    cancel.set()
+        count = len(rows)
+        if not count:
+            return {'changed':False,'cancelled':0,'_message':'No music downloads are active.'}
+        return {'changed':True,'cancelled':count,
+            '_message':f'Stopped {count} music download'+('s.' if count != 1 else '.')}
 
     def _work(self):
         while not self._stopped.is_set():

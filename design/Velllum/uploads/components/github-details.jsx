@@ -472,7 +472,7 @@
         <SetRow title={window.VellumI18n.t("Keep threads with a PR")} note={window.VellumI18n.t("Inactivity does not settle threads with a pull request. Merge and close still do.")}>{toggle('keepPulls','Keep threads with a PR')}</SetRow>
       </SetSection>
       <SetSection title={window.VellumI18n.t("Text generation")} onReset={resetSection(['titleWriter','streaming','titleInstructions'])}>
-        <SetRow title={window.VellumI18n.t("Text generation model")} note={window.VellumI18n.t("For thread titles. The memory model is the one Vellum learns with; a local model keeps titles on this computer.")}>
+        <SetRow title={window.VellumI18n.t("Text generation model")} note={window.VellumI18n.t("For thread titles and next prompt suggestions. The memory model is the one Vellum learns with; a local model keeps them on this computer.")}>
           <SetSelect label={window.VellumI18n.t("Text generation model")} value={prefs.titleWriter} options={TITLE_WRITERS.map(([value,label])=>({value,label}))} onChange={value=>set({titleWriter:value})}/>
         </SetRow>
         <SetRow title={window.VellumI18n.t("Response streaming")} note={window.VellumI18n.t("Live shows a reply as it is written. Finished paragraphs shows each paragraph once it is complete.")}>

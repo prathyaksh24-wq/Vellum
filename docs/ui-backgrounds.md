@@ -40,7 +40,7 @@ records the pixel comparisons against the unmodified source image and canvas.
 The production entry is `design/Velllum/uploads/Vellum Default Re-designed.html`.
 Its `BACKGROUND_REGISTRY` supplies renderers, picker labels, preview settings,
 surface colors, and stable device preference IDs. Appearance offers twenty-three live
-or animated backgrounds and three static scenes. The hidden `ambient` entry
+or animated backgrounds and four static scenes. The hidden `ambient` entry
 remains a legacy fallback.
 
 Pattern Waves (`pattern-waves`) and Particles (`particles`) are adaptations of
@@ -127,3 +127,21 @@ picker posters are captures of the original scripts; other cards use the
 supplied small scene images. No new dependency or remote runtime fetch is added.
 See `docs/verification/backgrounds-2026-10-28-more.md` for the nine additions,
 original-script comparisons covering all fifteen DVK options, and check results.
+
+## Cloudbreaker
+
+`cloudbreaker` adds the Cloudbreaker theme from
+<https://github.com/Haaris-7/Cloudbreaker> (MIT License, Copyright (c) 2026
+Haaris-7) to Appearance > Static scenes. It uses the original Evening
+cloud-and-mountain image (`themes/cloudbreaker-evening.png`, copied unchanged to
+`assets/backgrounds/cloudbreaker-evening.png`; upstream license and provenance
+are bundled beside it as `CLOUDBREAKER-LICENSE.txt` and
+`cloudbreaker-provenance.json`) and projects Cloudbreaker's
+shared palette onto Vellum's tokens: `#4e707f` accent, `#7896a3` gradient end,
+`#0c0e0f` glass surfaces over `#000000`, `#f5f5f5` text, `#cbd0d2` secondary
+text, and `#b1b6b8` faint text. The smooth JPEG variant and optional usage,
+context, and limits panels are not included. Light mode uses the same image
+with a daylight frosted-glass adaptation. Selecting it uses the existing
+`settings.device.update` device-settings action, the registry `image` renderer,
+and the static-scene picker row; no second settings path or runtime fetch is
+added. See `docs/verification/cloudbreaker-2026-12-27.md`.

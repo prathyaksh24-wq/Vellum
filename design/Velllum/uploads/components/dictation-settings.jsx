@@ -41,13 +41,22 @@
     const prefs=usePreferences();
     useEffect(()=>{
       if(!prefs.ready)return;
-      let held=false,locked=false,timer=null,pressedAt=0,active=false;
+      let held=false,locked=false,timer=null,pressedAt=0,active=false,chordKey='';
+      const mode=prefs.settings.shortcut_mode;
       const send=detail=>window.dispatchEvent(new CustomEvent('vellum-composer',{detail}));
       const reset=()=>{clearTimeout(timer);timer=null;held=false;locked=false;};
       const state=event=>{active=!['idle','error'].includes(event.detail);if(!active)reset();};
       const down=event=>{
         if(event.repeat || event.defaultPrevented || event.target?.closest?.('[data-shortcut-capture]'))return;
         const key=chord(event);if(!key)return;
+        if(mode){
+          // Either chord follows the chosen mode: auto taps to toggle and holds to talk.
+          if(key!==prefs.settings.toggle_shortcut && key!==prefs.settings.hold_shortcut)return;
+          event.preventDefault();
+          if(active){reset();send('dictation-stop');return;}
+          if(mode!=='toggle'){held=true;pressedAt=Date.now();chordKey=key.split('+').pop();}
+          send('dictation-start');return;
+        }
         if(key===prefs.settings.toggle_shortcut){event.preventDefault();send('dictation');return;}
         if(key!==prefs.settings.hold_shortcut)return;
         event.preventDefault();
@@ -58,16 +67,17 @@
       const release=event=>{
         if(!held)return;
         // Releasing either the main key or a modifier ends a held chord.
-        const key=prefs.settings.hold_shortcut.split('+').pop();
+        const key=mode?chordKey:prefs.settings.hold_shortcut.split('+').pop();
         if(event.code!==('Key'+key) && event.code!==('Digit'+key) && event.code!==key && !/^(Control|Shift|Alt|Meta)/.test(event.code))return;
         held=false;
+        if(mode){if(mode==='hold' || Date.now()-pressedAt>=300)send('dictation-stop');return;}
         if(Date.now()-pressedAt<250)timer=setTimeout(()=>{timer=null;send('dictation-stop');},300);
         else send('dictation-stop');
       };
       const blur=()=>{if(held || timer){reset();send('dictation-stop');}};
       window.addEventListener('keydown',down);window.addEventListener('keyup',release);window.addEventListener('blur',blur);window.addEventListener('vellum:dictation-state',state);
       return()=>{blur();reset();window.removeEventListener('keydown',down);window.removeEventListener('keyup',release);window.removeEventListener('blur',blur);window.removeEventListener('vellum:dictation-state',state);};
-    },[prefs.ready,prefs.settings.hold_shortcut,prefs.settings.toggle_shortcut]);
+    },[prefs.ready,prefs.settings.hold_shortcut,prefs.settings.toggle_shortcut,prefs.settings.shortcut_mode]);
     return prefs.settings;
   }
   function Language({value='auto',languages=fallback.available_languages,onChange,disabled=false}) {

@@ -45,6 +45,9 @@
 <script src="api/setup.js"></script>
 <link rel="stylesheet" href="components/dictation-settings.css"/>
 <script type="text/babel" data-presets="react" src="components/dictation-settings.jsx"></script>
+<script src="api/speech.js"></script>
+<link rel="stylesheet" href="components/speech-settings.css"/>
+<script type="text/babel" data-presets="react" src="components/speech-settings.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/plugin-add.jsx"></script>
 <link rel="stylesheet" href="components/product-hunt.css"/>
 <link rel="stylesheet" href="components/linear.css"/>
@@ -3725,10 +3728,10 @@ const BACKGROUND_REGISTRY = [
     }}
   },
   {
-    id:'cloudbreaker', label:'Cloudbreaker', description:'A dark mountain ridge under an evening sky.', kind:'image', component:StaticImageBackground, props:{src:'assets/backgrounds/cloudbreaker.webp',position:'center'},
+    id:'cloudbreaker', label:'Cloudbreaker', description:'A dark mountain ridge under an evening sky.', kind:'image', component:StaticImageBackground, props:{src:'assets/backgrounds/cloudbreaker-evening.png',position:'center'},
     tokens:{dark:{cover:'0%',sideCover:'0%',blur:'0px'},light:{cover:'0%',sideCover:'0%',blur:'0px'}},
     theme:{modes:{
-      dark:{tone:'dark',base:'#0c0e0f',surfaceRgb:'12,14,15',foreground:'#f5f5f5',foregroundStrong:'#ffffff',muted:'#b1b6b8',faint:'#8b9296',accent:'#4e707f',accent2:'#7896a3',shadow:'#000000',darkDensity:.82,lightDensity:.74,textShadow:'0 2px 4px rgba(0,0,0,.96),0 0 18px rgba(0,0,0,.74)'},
+      dark:{tone:'dark',base:'#0c0e0f',surfaceRgb:'12,14,15',foreground:'#f5f5f5',foregroundStrong:'#ffffff',muted:'#cbd0d2',faint:'#b1b6b8',accent:'#4e707f',accent2:'#7896a3',shadow:'#000000',darkDensity:.82,lightDensity:.74,textShadow:'0 2px 4px rgba(0,0,0,.96),0 0 18px rgba(0,0,0,.74)'},
       light:{tone:'light',base:'#c3d3da',surfaceRgb:'241,243,247',foreground:'#1b2428',foregroundStrong:'#0c0e0f',muted:'#4e707f',faint:'#7896a3',accent:'#4e707f',accent2:'#3e5966',shadow:'#1b2428',darkDensity:.80,lightDensity:.77,textShadow:'0 1px 2px rgba(255,255,255,.95),0 0 7px rgba(255,255,255,.68)'}
     }}
   },
@@ -6330,6 +6333,34 @@ const RichComposerEditor = props => {
   return Editor ? <Editor {...props}/> : <div role="status"><T>Loading editor…</T></div>;
 };
 
+const VoiceMound = ({runtime, ...props}) => {
+  const host = useRef(null), mounted = useRef(null);
+  useLayoutEffect(() => {
+    mounted.current = runtime.mount(host.current, props);
+    return () => { mounted.current?.unmount(); mounted.current = null; };
+  }, [runtime]);
+  useLayoutEffect(() => { mounted.current?.update(props); });
+  return <div ref={host} className="gmv-host"/>;
+};
+// Sits exactly where the editor draws its first line, whatever the font or layout.
+const DictationHint = ({editorRef, children}) => {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const hint = ref.current, field = editorRef.current?.dom?.();
+    if (!hint || !field) return;
+    const place = () => {
+      const box = hint.offsetParent?.getBoundingClientRect(), at = field.getBoundingClientRect(), style = getComputedStyle(field);
+      if (!box) return;
+      Object.assign(hint.style, {left:(at.left - box.left) + 'px', top:(at.top - box.top) + 'px', padding:style.padding, fontFamily:style.fontFamily, fontSize:style.fontSize, fontWeight:style.fontWeight, lineHeight:style.lineHeight, letterSpacing:style.letterSpacing});
+    };
+    place();
+    const observer = new ResizeObserver(place); observer.observe(field);
+    return () => observer.disconnect();
+  }, [editorRef]);
+  return <span ref={ref} className="gmv-hint" aria-hidden="true">{children}</span>;
+};
+const COMPOSER_EXTRA_LOGOS = {'openai-system-skills':'provider-icons/openai.svg', openai:'provider-icons/openai.svg', 'vellum-harness':'assets/brand/vellum-icon-blue.png', 'memory-orchestrator':'assets/brand/vellum-icon-blue.png'};
+
 const ChatHeadMenu = ({chat, projects, pos, onAction, onMove, onNewProject, onClose}) => {
   const [sub, setSub] = useState(false);
   return (
@@ -6472,7 +6503,7 @@ const FollowUpTray = ({items = [], mode = 'steer', onSteer, onDelete, onEdit}) =
   </div>;
 };
 
-const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDeleteFollowUp, pluginDraft, onPluginDraftConsumed, text, setText, model, setModel, models = MODELS, onSend, onStop, busy, ph, drop = 'up', library, projects, chats = [], browserTabs = [], onOpenLibrary, onOpenProject, onViewImage, apps, skills = [], agents = AGENTS, appSel = [], onToggleSel, onConnectApp, onOpenAgent, onOpenPlugins, onOpenSkills, memoryEnabled = true, onMemoryChange, onAppActionReceipt, presentation = {}, voiceEnabled = true, animated=false, reasoningMode='', onReasoningChange, providerSources, modelProvider, onProviderChange, onOpenContext, toolsSlot, sessionBar}) => {
+const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDeleteFollowUp, pluginDraft, onPluginDraftConsumed, text, setText, model, setModel, models = MODELS, onSend, onStop, busy, ph, drop = 'up', library, projects, chats = [], browserTabs = [], onOpenLibrary, onOpenProject, onViewImage, apps, skills = [], agents = AGENTS, appSel = [], onToggleSel, onConnectApp, onOpenAgent, onOpenPlugins, onOpenSkills, memoryEnabled = true, onMemoryChange, onAppActionReceipt, presentation = {}, voiceEnabled = true, animated=false, reasoningMode='', onReasoningChange, providerSources, modelProvider, onProviderChange, onOpenContext, toolsSlot, sessionBar, prediction='', onDismissPrediction}) => {
   const [voiceMenu, setVoiceMenu] = useState(null);
   const [attach, setAttach] = useState([]);
   const [contextSignal, setContextSignal] = useState(0);
@@ -6486,6 +6517,22 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
   const draftSetterRef = useRef(setText);
   draftSetterRef.current = setText;
   const dictationActive = !['idle','error'].includes(dictation.state);
+  const takeId = useRef(0);
+  // The mound outlives the take briefly so it can fade while the field closes.
+  const [moundLeaving, setMoundLeaving] = useState(false), [unheard, setUnheard] = useState(false);
+  const leaveTimer = useRef(0), unheardTimer = useRef(0), wasListening = useRef(false), heardSeconds = useRef(0);
+  useEffect(() => () => { clearTimeout(leaveTimer.current); clearTimeout(unheardTimer.current); }, []);
+  const liveDraft = useRef(null), liveWords = useRef('');
+  const writeLive = (value, discard=false) => {
+    const draft = liveDraft.current;
+    if (!draft) return;
+    draftSetterRef.current(current => {
+      const next = discard ? draft.discard(current) : draft.update(current, value);
+      const count = draft.trailingWords();
+      liveWords.current = count ? String(value).trim().split(/\s+/).slice(-count).join(' ') : '';
+      return next;
+    });
+  };
 
   const [voiceState, setVoiceState] = useState('idle'); // idle | connecting | listening
   const voiceRef = useRef({timers: []});
@@ -6546,20 +6593,56 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
   },[animated,glow]);
   const modelTriggerRef = useRef(null);
   const closeModel = (restoreFocus=false) => { setModelOpen(false); if(restoreFocus)requestAnimationFrame(()=>modelTriggerRef.current?.focus()); };
+  // Speech model setup and short notes float above the microphone.
+  const [speechNote, setSpeechNote] = useState(null);
+  const speechSetup = useRef(null), speechTimer = useRef(0), draftNow = useRef(text);
+  draftNow.current = text;
+  const noteSpeech = (note, ms=0) => { clearTimeout(speechTimer.current); setSpeechNote(note); if (ms) speechTimer.current = setTimeout(() => setSpeechNote(null), ms); };
+  const openVoiceSettings = () => { noteSpeech(null); window.dispatchEvent(new CustomEvent('vellum:open-voice-settings')); };
   useEffect(() => {
     if (!API.voice?.createDictation) return;
+    const setup = API.speech?.createSetup?.(value => {
+      if (value.phase === 'idle') noteSpeech(null);
+      else if (value.phase === 'ready') noteSpeech({phase:'note', message:'Voice input is ready. Press the microphone to start dictating.'}, 5000);
+      else noteSpeech(value);
+    });
+    speechSetup.current = setup || null;
+    const learn = () => { if (setup) void API.speech.supported().then(ok => ok && API.speech.status()).catch(() => {}); };
+    learn();
+    window.addEventListener('vellum:speech-changed', learn); window.addEventListener('vellum:dictation-preferences', learn);
     const controller = API.voice.createDictation({
-      onChange:value => {setDictation(value);window.dispatchEvent(new CustomEvent('vellum:dictation-state',{detail:value.state}));},
+      immediate:true,
+      onEmpty:() => { clearTimeout(unheardTimer.current); setUnheard(true); unheardTimer.current = setTimeout(() => setUnheard(false), 2400); },
+      speech:!!setup,
+      onSetup:status => void setup?.start(status),
+      onNotice:message => noteSpeech({phase:'note', message}, 6000),
+      getContext:() => ({before:liveDraft.current?.before?.(draftNow.current) ?? draftNow.current}),
+      onChange:value => {
+        if (value.state === 'connecting') { noteSpeech(null); takeId.current++; clearTimeout(leaveTimer.current); setMoundLeaving(false); clearTimeout(unheardTimer.current); setUnheard(false); liveDraft.current = API.voice.createLiveDraft?.() || null; liveWords.current = ''; }
+        const listening = ['connecting','recording','paused'].includes(value.state);
+        if (wasListening.current && !listening) { setMoundLeaving(true); leaveTimer.current = setTimeout(() => setMoundLeaving(false), 360); }
+        wasListening.current = listening;
+        if (listening) heardSeconds.current = value.seconds || 0;
+        setDictation(value);window.dispatchEvent(new CustomEvent('vellum:dictation-state',{detail:value.state}));},
+      onPartial:partial => writeLive(partial),
+      onDiscard:() => writeLive('', true),
       onTranscript:transcript => {
-        draftSetterRef.current(current => API.voice.appendDictation(current,transcript));
+        if (liveDraft.current) writeLive(transcript);
+        else draftSetterRef.current(current => API.voice.appendDictation(current,transcript));
         taRef.current?.focus();
       },
     });
     dictationRef.current = controller;
-    return () => {dictationRef.current = null; void controller.cancel();};
+    return () => {
+      window.removeEventListener('vellum:speech-changed', learn); window.removeEventListener('vellum:dictation-preferences', learn);
+      clearTimeout(speechTimer.current); setup?.detach(); speechSetup.current = null;
+      dictationRef.current = null; void controller.cancel();
+    };
   }, []);
+  const fetchingModel = speechNote?.phase === 'downloading';
+  const warmSpeech = () => { if (!dictationActive) void API.speech?.prewarm?.(); };
   const toggleDictation = () => {
-    if (!['idle','error'].includes(voiceState)) return;
+    if (!['idle','error'].includes(voiceState) || speechSetup.current?.active()) return;
     if (['recording','paused'].includes(dictation.state)) void dictationRef.current?.done();
     else if (!dictationActive) void dictationRef.current?.start();
   };
@@ -6584,7 +6667,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
       if (e.detail === 'model') setModelOpen(true);
       else if (e.detail === 'addfiles') { if (fileRef.current) fileRef.current.click(); }
       else if (e.detail === 'dictation') toggleDictation();
-      else if (e.detail === 'dictation-start' && voiceState==='idle' && !dictationActive) void dictationRef.current?.start();
+      else if (e.detail === 'dictation-start' && voiceState==='idle' && !dictationActive && !speechSetup.current?.active()) void dictationRef.current?.start();
       else if (e.detail === 'dictation-stop') void dictationRef.current?.done();
     };
     window.addEventListener('vellum-composer', onCmd);
@@ -6620,8 +6703,9 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
   const references = React.useMemo(()=>composerRuntime?.referenceProviders({library,projects,chats,browserTabs,apps,skills,agents}) || [],[composerRuntime,library,projects,chats,browserTabs,apps,skills,agents]);
   const referenceLogo = reference => {
     if(!['plugin','app','mcp'].includes(reference.kind))return '';
-    const owner=apps.find(plugin=>String(plugin.id)===String(reference.owner_plugin_id || reference.id));
-    return connectorIconSource({id:reference.id,name:reference.label},{localOnly:true}) || (owner?connectorIconSource(owner,{localOnly:true}):'');
+    const owner=(apps || []).find(plugin=>String(plugin.id)===String(reference.owner_plugin_id || reference.id));
+    const extra=id=>Object.hasOwn(COMPOSER_EXTRA_LOGOS,String(id||''))?COMPOSER_EXTRA_LOGOS[id]:'';
+    return connectorIconSource({id:reference.id,name:reference.label},{localOnly:true}) || extra(reference.id) || (owner?connectorIconSource(owner,{localOnly:true}) || extra(owner.id):'');
   };
   const focusComposer = () => setTimeout(()=>taRef.current?.focus(),0);
   const stripSlash = () => {taRef.current?.replaceActiveToken('');focusComposer();};
@@ -6669,6 +6753,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
       return;
     }
     if (!text.trim()) return;
+    if (prediction) onDismissPrediction?.();
     const refs=composerRuntime?.referenceAttachments(taRef.current?.getReferences() || [],library) || [];
     const message = replyTo && !busy ? '> ' + replyExcerpt(replyTo.text) + '\n\n' + text.trim() : text.trim();
     if (!busy) setReplyTo(null);
@@ -6681,16 +6766,27 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
   const sendLabel = String(presentation.sendLabel || 'Send').trim().slice(0, 24) || 'Send';
   const sendSize = ['small','medium','large'].includes(presentation.sendSize) ? presentation.sendSize : 'medium';
   const showSendLabel = sendLabel !== 'Send';
-  const dictationUi = ((dictationActive || dictation.error) && <div className="dictation-strip" data-state={dictation.state}>
+  const mound = composerRuntime?.voiceInput;
+  const listening = ['connecting','recording','paused'].includes(dictation.state);
+  const settling = !!mound && dictation.state === 'processing';
+  const recordingUi = mound ? listening : dictationActive;
+  const stripLeaving = !!mound && moundLeaving && !listening && !dictation.error;
+  const shownSeconds = stripLeaving ? heardSeconds.current : dictation.seconds;
+  const dictationUi = ((dictationActive || dictation.error || stripLeaving) && <div className="dictation-strip" data-state={dictation.state} aria-hidden={stripLeaving || undefined}>
           <button className="dictation-control dictation-cancel" aria-label={dictation.error ? 'Dismiss dictation error' : 'Cancel dictation'} title={dictation.error ? 'Dismiss' : 'Discard recording'} onClick={() => void dictationRef.current?.cancel()}><IcX size={14}/></button>
           <div className="dictation-meter" aria-hidden="true" title={Math.floor(dictation.seconds/60)+':'+String(Math.floor(dictation.seconds)%60).padStart(2,'0')}>{Array.from({length:80},(_,index) => <i key={index} style={{height:(2+Math.round((dictation.levels[index-(80-dictation.levels.length)] || 0)*22))+'px'}}/>)}</div>
-          <span className="dictation-caption" role={dictation.error ? 'alert' : 'status'}>{dictation.error || ({connecting:'Connecting microphone…',recording:'Recording',paused:'Paused',processing:'Transcribing…'}[dictation.state])}</span>
-          {['recording','paused'].includes(dictation.state) && <>
-            <span className="dictation-time">{Math.floor(dictation.seconds/60)}:{String(Math.floor(dictation.seconds)%60).padStart(2,'0')}</span>
+          <span className="dictation-caption" role={dictation.error ? 'alert' : mound ? undefined : 'status'} aria-hidden={(mound && !dictation.error) || undefined}>{dictation.error || ({connecting:'Connecting microphone…',recording:'Recording',paused:'Paused',processing:'Transcribing…'}[dictation.state])}</span>
+          {/Voice settings/.test(dictation.error || '') && <button type="button" className="speech-float-act" onClick={openVoiceSettings}><T>Open settings</T></button>}
+          {(['recording','paused'].includes(dictation.state) || (mound && (dictation.state === 'connecting' || stripLeaving))) && <>
+            <span className="dictation-time">{Math.floor(shownSeconds/60)}:{String(Math.floor(shownSeconds)%60).padStart(2,'0')}</span>
             <button className="dictation-control" aria-label={dictation.state==='paused' ? 'Resume dictation' : 'Pause dictation'} title={dictation.state==='paused' ? 'Resume' : 'Pause'} onClick={() => dictation.state==='paused' ? dictationRef.current?.resume() : dictationRef.current?.pause()}>{dictation.state==='paused' ? <I d="m9 5 11 7-11 7Z" size={14}/> : <I d="M9 5v14M15 5v14" size={14}/>}</button>
             <button className="dictation-control dictation-done" aria-label={window.VellumI18n.t("Stop dictation")} title={window.VellumI18n.t("Stop and transcribe")} onClick={() => void dictationRef.current?.done()}><IcStop size={12}/></button>
           </>}
         </div>);
+  const moundOpen = !!mound && (listening || moundLeaving);
+  const dictationHint = !mound || text ? '' : listening ? (dictation.state === 'paused' ? 'Paused' : 'Listening…') : '';
+  const dictationStatus = !mound ? '' : ({connecting:'Starting dictation',recording:'Recording',paused:'Dictation paused',processing:'Finishing dictation'}[dictation.state] || (unheard ? 'No speech heard' : ''));
+  const suggested = !text && !busy && !searchMode && !dictationActive && voiceState === 'idle' ? prediction : '';
   // In the toolbar, or under the box beside the folder and environment pickers on a new session.
   const modelPillEl = searchMode
 
@@ -6698,7 +6794,7 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
 
             : <button ref={modelTriggerRef} className={'model-pill' + (modelOpen ? ' select-open' : '')} aria-haspopup="dialog" aria-expanded={modelOpen} data-command="model.open" data-tip="Model and effort" onClick={() => setModelOpen(true)}><ModelLogo model={models.find(item=>item.id===model) || {id:model}}/><span className="model-num">{modelLabel(model, models)}{isAccountModel(model) && reasoningMode ? ' ' + ((window.VellumUI.ProvidersSettings?.effortChoices(models.find(item=>item.id===model)) || []).find(([value])=>value===reasoningMode)?.[1] || '') : ''}</span><IcChevD size={12}/></button>;
   return (
-    <div ref={wrapRef} className={'composer-wrap composer-size-' + composerSize + (dictationActive ? ' dictation-active' : '')} data-ui-reference="composer">
+    <div ref={wrapRef} className={'composer-wrap composer-size-' + composerSize + (mound ? ' gmv-composer' : '') + (recordingUi ? (mound ? ' gmv-active' : ' dictation-active') : '') + (settling ? ' gmv-settling' : '') + (mound && moundLeaving ? ' gmv-leaving' : '')} data-ui-reference="composer">
       <FollowUpTray items={followUps} mode={followUpMode} onSteer={onSteerFollowUp} onDelete={onDeleteFollowUp}
         onEdit={item => { onDeleteFollowUp?.(item.id); setText(item.text); setTimeout(() => taRef.current?.focus(), 0); }}/>
       {replyTo && <div className="reply-strip" role="status">
@@ -6730,14 +6826,19 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
             ))}
           </div>
         )}
-        <div className="ta-wrap">
+        <div className={'ta-wrap' + (mound && listening ? ' ta-voice' : '')}>
           <RichComposerEditor editorRef={taRef} value={text} onChange={setText} commands={commands} providers={references}
-            referenceIcon={referenceLogo}
+            referenceIcon={referenceLogo} prediction={suggested} onDismissPrediction={onDismissPrediction}
             onCommand={runSlashItem} onSubmit={send} onPasteFiles={prepareComposerFiles} preferred={drop}
             onFocus={()=>{if(animated)setGlow(true);}} onBlur={()=>setGlow(false)}/>
-          {!text && (animated
+          {mound && <div className="gmv-room" aria-hidden="true"/>}
+          {moundOpen && <VoiceMound key={takeId.current} runtime={mound}
+            live={{state:listening ? 'listening' : 'done', transcript:liveWords.current, paused:dictation.state === 'paused', editor:() => taRef.current?.dom()}}/>}
+          {dictationHint ? <DictationHint key={dictationHint} editorRef={taRef}>{dictationHint}</DictationHint>
+          : (suggested ? <span className="ph-anim composer-prediction" data-i18n-skip=""><span aria-hidden="true">{suggested}</span><kbd role="button" aria-label={window.VellumI18n.t("Use suggested message")} onMouseDown={event => event.preventDefault()} onClick={() => taRef.current?.acceptPrediction?.()}>{composerRuntime?.nextPrompt?.touchFirst() ? 'Space' : 'Tab'}</kbd></span>
+          : !text && (animated
             ? <PerCharacterRise key={voiceState+':'+searchMode+':'+phIdx} className="ph-anim" text={voiceState !== 'idle'?'Type':searchMode?'Search the web':ph || LANDING_PLACEHOLDERS[phIdx]} speed={1.18}/>
-            : <span className="ph-anim" aria-hidden="true">{voiceState !== 'idle' ? 'Type a message' : searchMode ? 'Search the web' : ph || COMPOSER_PLACEHOLDER}</span>)}
+            : <span className="ph-anim" aria-hidden="true">{voiceState !== 'idle' ? 'Type a message' : searchMode ? 'Search the web' : ph || COMPOSER_PLACEHOLDER}</span>))}
         </div>
         {dictation.error && dictationUi}
         <div className="crow crow-rel">
@@ -6780,22 +6881,38 @@ const Composer = ({followUps = [], followUpMode = 'steer', onSteerFollowUp, onDe
             onClose={() => setPlusOpen(false)}/>}
           {toolsSlot}
           <div className="cspace"/>
-          {dictationActive && dictationUi}
+          {mound && <span className="gmv-sr" role="status">{dictationStatus}</span>}
+          {(recordingUi || stripLeaving) && dictationUi}
           {/* A new chat has no header yet: /context shows its (empty) card here instead. */}
           {!onOpenContext && contextSignal > 0 && window.VellumUI.ContextMeter && <window.VellumUI.ContextMeter threadId="" openSignal={contextSignal} model={model} hideButton/>}
           {modelPillEl}
-          <span className={'cc-mic' + (dictationActive ? ' on' : '') + (voiceMenu ? ' open' : '')}>
-            <button type="button" className={'cbtn cc-mic-main' + (dictationActive ? ' mic-on' : '')} disabled={!API.voice?.createDictation || !['idle','error'].includes(voiceState) || ['connecting','processing'].includes(dictation.state)} aria-label={dictationActive ? 'Finish dictation' : 'Start dictation'} aria-pressed={dictationActive} title={dictationActive ? 'Finish dictation' : 'Dictate'} onClick={toggleDictation}><IcMic size={17}/></button>
+          {(dictation.cleaning || (speechNote && !dictationActive)) && <div className="speech-float" data-phase={dictation.cleaning ? 'cleaning' : speechNote.phase}>
+            {dictation.cleaning ? <>
+              <span className="speech-float-text" role="status"><i className="speech-spinner" aria-hidden="true"/><T>Cleaning up…</T></span>
+              <button type="button" className="speech-float-act" onMouseDown={e => e.preventDefault()} onClick={() => dictationRef.current?.skip()}><T>Skip</T></button>
+            </> : fetchingModel ? <>
+              <button type="button" className="speech-float-x" aria-label={window.VellumI18n.t("Cancel model download")} title={window.VellumI18n.t("Cancel download")} onMouseDown={e => e.preventDefault()} onClick={() => void speechSetup.current?.cancel()}><IcX size={13}/></button>
+              <span className="speech-float-text" role="progressbar" aria-label={window.VellumI18n.t("Downloading speech model")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={speechNote.percent} title={speechNote.name}><i className="speech-spinner" aria-hidden="true"/><T>Downloading model</T> {speechNote.percent}%</span>
+            </> : <>
+              <span className="speech-float-text" role={speechNote.phase === 'error' ? 'alert' : 'status'}>{speechNote.message}</span>
+              {speechNote.phase === 'error' && <>
+                <button type="button" className="speech-float-act" onClick={openVoiceSettings}><T>Settings</T></button>
+                <button type="button" className="speech-float-x" aria-label={window.VellumI18n.t("Dismiss")} onClick={() => noteSpeech(null)}><IcX size={13}/></button>
+              </>}
+            </>}
+          </div>}
+          <span className={'cc-mic' + (recordingUi ? ' on' : '') + (voiceMenu ? ' open' : '')}>
+            <button type="button" className={'cbtn cc-mic-main' + (recordingUi ? ' mic-on' : '') + (fetchingModel ? ' fetching' : '')} disabled={!API.voice?.createDictation || !['idle','error'].includes(voiceState) || ['connecting','processing'].includes(dictation.state)} aria-disabled={fetchingModel || undefined} aria-busy={settling || fetchingModel || undefined} aria-label={fetchingModel ? 'Downloading speech model' : settling ? 'Finishing dictation' : dictationActive ? 'Finish dictation' : 'Start dictation'} aria-pressed={recordingUi} title={fetchingModel ? 'Downloading model' : settling ? 'Finishing dictation' : dictationActive ? 'Finish dictation' : 'Dictate'} onPointerEnter={warmSpeech} onFocus={warmSpeech} onClick={toggleDictation}>{fetchingModel ? <i className="speech-spinner" aria-hidden="true"/> : <IcMic size={17}/>}</button>
             <button type="button" className="cbtn cc-mic-caret" aria-label={window.VellumI18n.t("Voice options")} aria-haspopup="menu" aria-expanded={!!voiceMenu} title={window.VellumI18n.t("Voice options")} onClick={event => setVoiceMenu(voiceMenu ? null : event.currentTarget)}><CcIc.caret size={13}/></button>
           </span>
           {voiceMenu && <CcMenu anchor={voiceMenu} align="end" width={230} onClose={() => setVoiceMenu(null)} items={[
             {label:'Dictate', hint:'Speak; the words appear here', icon:<IcMic size={15}/>, disabled:!API.voice?.createDictation, onClick:toggleDictation},
             {label:'Voice mode', hint:'Talk with Vellum out loud', icon:<IcVoice size={15}/>, shortcut:'Ctrl Shift V', disabled:!voiceEnabled || !(voiceState === 'idle' || voiceState === 'error'), onClick:startVoice},
           ]}/>}
-          {!dictationActive && (voiceState === 'idle' || voiceState === 'error') && (busy && !text.trim()
+          {(!dictationActive || mound) && (voiceState === 'idle' || voiceState === 'error') && (busy && !text.trim()
             ? <button className="csend stop-btn" title={window.VellumI18n.t("Stop answering")} onClick={onStop}><IcStop size={15}/></button>
             : text.trim()
-              ? <button className={'csend send-size-' + sendSize + (showSendLabel ? ' has-label' : '')} title={busy ? 'Queue message' : sendLabel} aria-label={sendLabel} data-ui-reference="composer.send" onClick={send}><IcSend size={15}/>{showSendLabel && <span className="csend-label">{busy ? 'Queue' : sendLabel}</span>}</button>
+              ? <button className={'csend send-size-' + sendSize + (showSendLabel ? ' has-label' : '')} title={settling ? 'Finishing dictation' : busy ? 'Queue message' : sendLabel} disabled={settling} aria-label={sendLabel} data-ui-reference="composer.send" onClick={send}><IcSend size={15}/>{showSendLabel && <span className="csend-label">{busy ? 'Queue' : sendLabel}</span>}</button>
               : <button className="csend cc-send-idle" disabled aria-label={window.VellumI18n.t("Send")} title={window.VellumI18n.t("Type a message to send")}><IcSend size={15}/></button>)}
           {voiceState === 'connecting' && (
             <button className="voice-pill voice-pill-cancel" onClick={endVoice} title={window.VellumI18n.t("Cancel")}><span className="voice-spin"/><T>Cancel</T></button>)}
@@ -6969,6 +7086,7 @@ const MsgActions = ({msg, onRegen, onFork, onShare, onRate}) => {
     <div className="act-row">
       <button className="act-btn" title={window.VellumI18n.t("Copy")} onClick={copy}><IcCopy size={14}/></button>
       {copied && <span className="copied"><T>copied</T></span>}
+      {msg.text && !msg.streaming && window.VellumUI?.SpeechSettings?.ReadAloudButton && <window.VellumUI.SpeechSettings.ReadAloudButton id={msg.id} text={msg.text}/>}
       <button className={'act-btn' + (vote === 'up' ? ' on' : '')} title={window.VellumI18n.t("Good")} aria-pressed={vote === 'up'} onClick={() => { setAsking(false); rate(vote === 'up' ? 'none' : 'up'); }}><IcThumbUp size={14}/></button>
       <button className={'act-btn' + (vote === 'down' ? ' on' : '')} title={window.VellumI18n.t("Not right")} aria-pressed={vote === 'down'} onClick={down}><IcThumbDown size={14}/></button>
       {onFork && <button className="act-btn" title={window.VellumI18n.t("Fork chat from here")} onClick={onFork}><IcBranch size={14}/></button>}
@@ -8044,6 +8162,29 @@ const handoffBefore = (msgs, i) => {
 };
 const COMPOSER_DRAFTS_KEY = 'vellum.composer.drafts';
 const readComposerDrafts = () => { try { const value = JSON.parse(sessionStorage.getItem(COMPOSER_DRAFTS_KEY) || '{}'); return value && typeof value === 'object' ? value : {}; } catch { return {}; } };
+// Suggest next prompt: asks once when a turn seen here finishes.
+const useNextPrompt = (chat, enabled, held) => {
+  const [store, setStore] = useState(() => window.VellumComposer?.nextPrompt);
+  const [found, setFound] = useState({key:'', value:''});
+  useEffect(() => { const ready = () => setStore(window.VellumComposer?.nextPrompt); window.addEventListener('vellum:composer-ready', ready); ready(); return () => window.removeEventListener('vellum:composer-ready', ready); }, []);
+  const busy = !!chat?.messages?.some(m => m.streaming);
+  const turn = store && enabled ? store.finishedTurn(chat, {writer:window.VellumUI?.threadPrefs?.().titleWriter || 'model', modelOf:replyModelId}) : null;
+  useEffect(() => {
+    if (!store) return;
+    if (!enabled) { store.settle(chat); return; }
+    if (busy) { store.watch(chat); return; }
+    if (held) return;
+    if (!store.fresh(chat, turn)) { store.settle(chat); return; }
+    let live = true;
+    // A reply can stop streaming a moment before its final text arrives.
+    const timer = setTimeout(() => {
+      store.request(turn).then(() => { if (live) setFound({key:turn.key, value:store.peek(turn.key)}); });
+      store.settle(chat);
+    }, 300);
+    return () => { live = false; clearTimeout(timer); };
+  }, [store, enabled, busy, held, chat?.id, turn?.key]);
+  return {prediction: turn && found.key === turn.key ? found.value : '', onDismissPrediction: () => { if (turn) store.dismiss(turn.key); setFound({key:'', value:''}); }};
+};
 const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false, chat, project, model, setModel, models = MODELS, onSend, onStop, onRegen, onFork, onShare, composerExtras, onViewImage, filesOpen, onCloseFiles, onHeadMenu, onAnswerNow, onOpenActivity, activity, onCloseActivity, browserMode, onEditVoiceTranscript, onEditMessage, onRateMessage, sideChat=false, sideTitle='Side chat', ph, hidePreviewRail=false, githubBar=null}) => {
   // Each chat keeps its own unsent draft, including across a switch or reload.
   const draftId = chat?.id || (sideChat ? 'side' : 'new');
@@ -8061,6 +8202,7 @@ const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false
   const msgs = chat ? chat.messages : [];
   const busy = msgs.some(m => m.streaming);
   useConversationFollow(endRef, msgs, chat?.id);
+  const nextPrompt = useNextPrompt(chat, !!composerExtras?.suggestNextPrompt, !!composerExtras?.followUps?.length);
 
   // The sidebar list carries only summaries. While an existing chat's messages
   // load, keep the thread area quiet instead of flashing the new-chat landing.
@@ -8110,7 +8252,7 @@ const ChatView = ({chatBar=null, newThread=null, sessionBar=null, firstRun=false
       {githubBar}
       <div className="composer-dock">
         <div className="composer-stack">
-          <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} ph={ph} onViewImage={onViewImage} {...composerExtras}/>
+          <Composer text={text} setText={setText} model={model} setModel={setModel} models={models} onSend={onSend} onStop={onStop} busy={busy} ph={ph} onViewImage={onViewImage} {...composerExtras} {...nextPrompt}/>
           {chatBar && chatBar(text)}
         </div>
       </div>
@@ -9119,7 +9261,7 @@ const CONNECTOR_LOCAL_LOGOS = {
   youtube:'youtube.svg',discord:'discord.svg','agent-reach':'x.svg',x:'x.svg',
   'product-hunt':'producthunt.svg','app-69b7bed23a9481919d2378ab225cddeb':'producthunt.svg',
   figma:'figma.svg',jira:'jira.svg',cloudflare:'cloudflare.svg',supabase:'supabase.svg',
-  clickup:'clickup.png',vercel:'vercel.svg',mongodb:'mongodb.svg',district:'district.png',zomato:'zomato.png',swiggy:'swiggy.png',asana:'asana.svg',hubspot:'hubspot.svg',
+  clickup:'clickup.png',vercel:'vercel.svg',mongodb:'mongodb.svg',district:'district.png',zomato:'zomato.png',swiggy:'swiggy.png',instamart:'swiggy-instamart.png','swiggy-instamart':'swiggy-instamart.png',google:'google.png',asana:'asana.svg',hubspot:'hubspot.svg',
   shopify:'shopify.svg',postgres:'postgresql.svg',postgresql:'postgresql.svg',
   brave:'brave.svg',sentry:'sentry.svg',stripe:'stripe.svg',obsidian:'obsidian.svg',
   context7:'context7.png',gitmcp:'gitmcp.png',serpapi:'serpapi.png',exa:'exa.png',tavily:'tavily.png',apify:'apify.ico',firecrawl:'firecrawl.ico',todoist:'todoist.svg',puppeteer:'puppeteer.svg',slack:'slack.png'
@@ -9128,7 +9270,7 @@ const connectorIconSource = (c, {localOnly=false}={}) => {
   const id = String(c?.id || '').toLowerCase();
   const name = String(c?.name || '').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
   const local = CONNECTOR_LOCAL_LOGOS[id] || CONNECTOR_LOCAL_LOGOS[name];
-  if (local) return 'assets/plugins/' + local;
+  if (typeof local === 'string') return 'assets/plugins/' + local;
   if (localOnly) return '';
   if (CONNECTOR_ICON_SOURCES[id]) return CONNECTOR_ICON_SOURCES[id];
   const slug = CONNECTOR_ICON_SLUGS[id];
@@ -9923,7 +10065,7 @@ const SpotifyPlayer = ({musicNavigation,onMusicRouteChange,spotify, dockSide='to
   return <React.Fragment>{page}{renderDock ? renderDock(compact, open, () => setOpen(false)) : compact}</React.Fragment>;
 };
 
-const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, generalPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onOpenBrowserPage, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
+const SettingsModal = ({followUpMode="steer", suggestNextPrompt=false, onAutomationAction, onAutomationsChange, numberShortcuts="tabs", onTryPlugin, onCreatePlugin, pluginTarget, initialProvider, onAddPlugin, onConfirmPlugin, onCancelPlugin, onSkillAction, speechPreferences, appearancePreferences, faceColor='#06a3ff', streamingPreferences, generalPreferences, pluginCatalogState, onRetryPlugins, onPluginState, onCalendarAction, youtubeIntelligence, onBrowsePlugins, onOpenSkills, theme, onTheme, dockPosition='auto', onDockPosition, dockLocked=false, onDockLocked, previewRail, profile, onProfileSave, accent='default', personalization=DEFAULT_PERS, onDeviceSettings, feeds, onToggleFeed, model, models = MODELS, onModel, onModelProvider, backendSettings, chats = [], onRestoreChat, onDeleteChat, onDeleteArchivedChats, analyticsControl, onAnalyticsAction, apps = [], automations = [], memoryData = {facts: [], entries: []}, spotify, onSpotifyConnect, onSpotifyDisconnect, initialTab, onTabChange, onProviderKey, onMemorySettings, onMemoryAction, onOpenMemory, onDictationAction, onDictationConfirm, onDictationCancel, dictationShortcuts, onMemoryChanged, onStartAutomationChat, onOpenScheduled, onOpenBrowserPage, onBrowserSettings, onConfirmBrowserSettings, onCancelBrowserSettings, onRefreshBrowser, petManifest, petLoading, petError, petInstalled = [], petActive, petSize, petHidden, onPetToggleInstall, onPetSetActive, onPetSize, onPetHidden, botsMode=false, onConnectApps, onClose}) => {
   // Vellum mode has the full-screen Settings; Bots mode has its own window with bot pages only (settings-shell.jsx).
   const tab = ['Reflections','Saved','Feeds'].includes(initialTab) ? 'General' : initialTab === 'Accounts' ? 'Account' : initialTab === 'Configuration' ? 'Providers' : initialTab === 'Tools' ? 'Plugins' : ['Overview','Bots'].includes(initialTab) || !initialTab ? 'General' : initialTab;
   const setTab = onTabChange;
@@ -10067,7 +10209,7 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())||sectionLabel(section.k).toLowerCase().includes(settingsQuery.trim().toLowerCase())||(window.VellumI18n?.t ? window.VellumI18n.t(sectionLabel(section.k)) : sectionLabel(section.k)).toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status"><T>No settings found.</T></p>}</nav>
         </div>
         <div className="set-main">
-        {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)} generalChanged={window.VellumUI.T3Set.generalChanged?.(generalPreferences)} onRestoreGeneral={()=>onDeviceSettings?.({general:window.VellumUI.T3Set.GENERAL_DEFAULTS})}/>}
+        {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)} generalChanged={window.VellumUI.T3Set.generalChanged?.(generalPreferences)} onRestoreGeneral={()=>onDeviceSettings?.({general:window.VellumUI.T3Set.GENERAL_DEFAULTS})} onRestoreDevice={tab==='Labs' && suggestNextPrompt ? ()=>onDeviceSettings?.({suggest_next_prompt:false}) : null}/>}
         <div className="set-body">
           <div className="settings-content">
           {SECTIONS.filter(section=>section.record&&section.k===tab).map(section=><section.record.component key={section.k} app={{analyticsControl, onAnalyticsAction}} slotOptions={section.record.options}/>)}
@@ -10079,12 +10221,12 @@ const SettingsModal = ({followUpMode="steer", onAutomationAction, onAutomationsC
           {tab === 'Source control' && t3Pages.SourceControl && <t3Pages.SourceControl models={models}/>}
           {tab === 'Worktrees' && t3Pages.Worktrees && <t3Pages.Worktrees/>}
           {tab === 'Maintenance' && t3Pages.Maintenance && <t3Pages.Maintenance/>}
-          {tab === 'Labs' && t3Pages.Labs && <t3Pages.Labs/>}
+          {tab === 'Labs' && t3Pages.Labs && <t3Pages.Labs suggestNextPrompt={suggestNextPrompt} onDeviceSettings={onDeviceSettings}/>}
           {tab === 'About' && t3Pages.About && <t3Pages.About/>}
           {tab === 'Profile' && <window.VellumUI.Profile.Page key={profile.accountId} profile={profile} onSave={onProfileSave}/>}
           {tab === 'Account' && <window.VellumUI.Accounts.Settings details={<window.VellumUI.Profile.AccountDetails key={profile.accountId} profile={profile} onSave={onProfileSave}/>}/>}
 
-          {tab === 'Voice' && <window.VellumUI.Dictation.Settings onAction={onDictationAction} onConfirm={onDictationConfirm} onCancel={onDictationCancel}/>}
+          {tab === 'Voice' && <window.VellumUI.SpeechSettings.Settings onAction={onDictationAction} onConfirm={onDictationConfirm} onCancel={onDictationCancel}/>}
           {tab === 'Threads' && window.VellumUI.ThreadSettings && <window.VellumUI.ThreadSettings model={model} models={models} onModel={onModel} modelIcon={modelVendorIcon}/>}
           {tab === 'General' && t3Pages.General && <t3Pages.General general={generalPreferences} onDeviceSettings={onDeviceSettings}/>}
           {tab === 'General' && !t3Pages.General && <window.VellumUI.SettingsOverview.General followUpMode={followUpMode} theme={theme} onTheme={onTheme} dockPosition={dockPosition} onDockPosition={onDockPosition} dockLocked={dockLocked} onDockLocked={onDockLocked} previewRail={previewRail} onDeviceSettings={onDeviceSettings} onNavigate={setTab} model={models.find(item=>item.id===model)} ModelIcon={ModelLogo}/>}
@@ -11564,8 +11706,9 @@ const App = ({setupHandoff = null} = {}) => {
   }, []);
   useEffect(() => {
     const openUsage = () => { setSettingsTab('Providers'); dispatchSurfacePresentation('settings', {visible:true}); };
-    window.addEventListener('vellum:open-usage', openUsage);
-    return () => window.removeEventListener('vellum:open-usage', openUsage);
+    const openVoice = () => { setSettingsTab('Voice'); dispatchSurfacePresentation('settings', {visible:true}); };
+    window.addEventListener('vellum:open-usage', openUsage); window.addEventListener('vellum:open-voice-settings', openVoice);
+    return () => { window.removeEventListener('vellum:open-usage', openUsage); window.removeEventListener('vellum:open-voice-settings', openVoice); };
   }, []);
   useEffect(() => {
     if (!window.VellumDesktop) return;
@@ -14012,7 +14155,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     onAnswerNow={answerNow} onOpenActivity={message => { setActivityMsg(message); configureChatDetails({visible:true}, {notify:false,persistence:'session'}); }}
     onEditMessage={(messageId, value) => chat && editUserMessage(chat.id, messageId, value)}
     onRateMessage={(messageId, vote, reason) => chat && rateAnswer(chat.id, messageId, vote, reason)}
-    composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], apps, skills:slashSkills, agents:availableAgents, appSel:chat?.appIds || [], onToggleSel:toggleSel, onConnectApp:connectApp, onOpenAgent:openAgent, onOpenLibrary:() => nav('library'), onOpenProject:openProject, onOpenPlugins:() => nav('apps'), onOpenSkills:() => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, voiceEnabled:deviceSettings.values.personalization.voice !== false}}/>;
+    composerExtras={{library, projects, chats, browserTabs:browserState.tabs || [], apps, skills:slashSkills, agents:availableAgents, appSel:chat?.appIds || [], onToggleSel:toggleSel, onConnectApp:connectApp, onOpenAgent:openAgent, onOpenLibrary:() => nav('library'), onOpenProject:openProject, onOpenPlugins:() => nav('apps'), onOpenSkills:() => nav('skills'), onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, suggestNextPrompt:deviceSettings.values.suggest_next_prompt === true, voiceEnabled:deviceSettings.values.personalization.voice !== false}}/>;
 
   const sendInProject = projId => (text, attach, opts = {}) => {
     sendMessage(text, attach, {...opts, forceNew: true, projectId: projId});
@@ -14571,6 +14714,9 @@ const [slashSkills, setSlashSkills] = useState([]);
         ? (agentConversationId || (activeChat && (activeChat.thread_id || activeChat.id)) || activeChatId)
         : activeChatId);
       const outputChatId = activeChatId;
+      // Voice settings dispatch outside this runtime, so hand it the request being confirmed.
+      const speechRequest = window.VellumUI.SpeechSettings?.pendingRequest?.(receipt);
+      if (speechRequest) { conversationActionRuntimeRef.current.rememberRequest(speechRequest); conversationActionRuntimeRef.current.applyReceipt(receipt); }
       const confirmed = await conversationActionRuntimeRef.current.confirm(receipt, {conversationId:confirmationConversationId});
       if (terminalRun && confirmed && outputChatId) appendTerminalOutput(outputChatId, confirmed);
       return applyAppActionReceipt(confirmed);
@@ -14807,6 +14953,7 @@ const [slashSkills, setSlashSkills] = useState([]);
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     const link = event.target.closest?.('a[href]');
     if (!link || link.hasAttribute('download') || link.closest('.browser-settings')) return;
+    if (API.browser.isOwnPage(link.href)) return;
     let destination;
     try { destination = API.browser.linkDestination(link.href, browserState.preferences); } catch (_) { return; }
     if (destination !== 'vellum') return;
@@ -15298,7 +15445,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
                 composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
                   onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
-                  voiceEnabled:deviceSettings.values.personalization.voice !== false,
+                  voiceEnabled:deviceSettings.values.personalization.voice !== false, suggestNextPrompt:deviceSettings.values.suggest_next_prompt === true,
                   reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>;
   };
   const openWorkspaceResource=(row,replaceId)=>{
@@ -15568,7 +15715,7 @@ const [slashSkills, setSlashSkills] = useState([]);
               activity={null}
               onCloseActivity={() => { setActivityMsg(null); configureChatDetails( {visible:false}, {persistence:'session'}); }}
               onHeadMenu={e => setMenu({type: 'chathead', x: e.clientX, y: e.clientY})}
-              composerExtras={{followUps: followUps[activeChatId] || [], followUpMode, onSteerFollowUp: id => steerFollowUp(activeChatId, id), onDeleteFollowUp: id => removeFollowUp(activeChatId, id), pluginDraft, onPluginDraftConsumed:consumePluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), memoryEnabled:!activeChat || activeChat.store_to_memory !== false, onMemoryChange:setConversationMemory, onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider, onOpenContext:workspaceHasHeader && workspaceConversation ? () => setContextSignal(n => n + 1) : undefined}}/>}/>}
+              composerExtras={{followUps: followUps[activeChatId] || [], followUpMode, suggestNextPrompt:deviceSettings.values.suggest_next_prompt === true, onSteerFollowUp: id => steerFollowUp(activeChatId, id), onDeleteFollowUp: id => removeFollowUp(activeChatId, id), pluginDraft, onPluginDraftConsumed:consumePluginDraft, voiceEnabled:deviceSettings.values.personalization.voice !== false, library, projects, chats, browserTabs:browserState.tabs || [], onOpenLibrary: () => nav('library'), onOpenProject: openProject, apps, skills: slashSkills, agents: availableAgents, appSel: currentSel, onToggleSel: toggleSel, onConnectApp: connectApp, onOpenAgent: openAgent, onOpenPlugins: () => nav('apps'), onOpenSkills: () => nav('skills'), memoryEnabled:!activeChat || activeChat.store_to_memory !== false, onMemoryChange:setConversationMemory, onAppActionReceipt:applyAppActionReceipt, presentation:composerPresentation, reasoningMode:currentReasoningMode, onReasoningChange:selectReasoning, providerSources:composerSources, modelProvider:composerProvider, onProviderChange:selectComposerProvider, onOpenContext:workspaceHasHeader && workspaceConversation ? () => setContextSignal(n => n + 1) : undefined}}/>}/>}
             {view === 'library' && librarySection === 'books' && window.VellumUI.BooksView && <section className="library-books" aria-label={window.VellumI18n.t("Books")}><window.VellumUI.BooksView libraryOnly title={window.VellumI18n.t("Books")} agentProps={{onKnowledgeAction:dispatchKnowledgeAction, onAppActionReceipt:applyAppActionReceipt, onTheme:nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})}} onAddToChat={addBookToChat} icons={{Book:IcBook, Chat:IcChat, Upload:IcUpload, Refresh:IcRefresh, Search:IcSearch, Settings:IcSettings, Close:IcX, Back:p=><span style={{display:'inline-flex',transform:'rotate(180deg)'}}><IcChevR {...p}/></span>, Next:IcChevR}}/></section>}
             {view === 'library' && librarySection !== 'books' && <LibraryView projects={projects} items={libraryProjection} section={librarySection} onSection={setLibrarySection} onUpdate={updateLibraryItems} onUpload={uploadLibraryFiles} onOpenChat={openChat}/>}
             {view === 'projects' && <ProjectsView projects={projects} chats={chats} onNewProject={newProject} onOpenProject={openProject}/>}
@@ -15637,7 +15784,7 @@ const [slashSkills, setSlashSkills] = useState([]);
                 onRateMessage={(messageId,vote,reason)=>rateAnswer(chat.id,messageId,vote,reason)}
                 composerExtras={{library,projects,chats,browserTabs:browserState.tabs||[],apps,skills:slashSkills,agents:availableAgents,appSel:chat.appIds||[],onOpenLibrary:()=>nav('library'),onOpenProject:openProject,onOpenPlugins:()=>nav('apps'),onOpenSkills:()=>nav('skills'),presentation:composerPresentation,
                   onToggleSel:id=>setChats(previous=>previous.map(row=>{if(row.id!==chat.id)return row;const selected=row.appIds||[];return {...row,appIds:selected.includes(id)?selected.filter(value=>value!==id):[...selected,id]};})),onConnectApp:connectApp,onOpenAgent:openAgent,onAppActionReceipt:applyAppActionReceipt,
-                  voiceEnabled:deviceSettings.values.personalization.voice !== false,
+                  voiceEnabled:deviceSettings.values.personalization.voice !== false, suggestNextPrompt:deviceSettings.values.suggest_next_prompt === true,
                   reasoningMode:chat.reasoning_mode||'',onReasoningChange:mode=>updateSideSession(chat,{reasoning_mode:mode},'reasoning.set',{reasoning_mode:mode}),modelProvider:modelSource(chat.id,resolveModel(chat.model)),providerSources:composerSources,onProviderChange:provider=>selectComposerProvider(provider,chat.id,resolveModel(chat.model),id=>updateSideSession(chat,{model:id},'model.select',{model_id:id}))}}/>}/>
           </aside>}
           </window.VellumUI.BrowserSplitView>
@@ -15699,7 +15846,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           onPersonalization={() => { setMenu(null); setSettingsTab('Personalization'); dispatchSurfacePresentation('settings', {visible:true}); }}
           onAddAccount={() => { setMenu(null); accounts.add(); }}
           onClose={() => setMenu(null)}/>}
-        {settingsOpen && <SettingsModal botsMode={shellMode==='bots'} onConnectApps={()=>{dispatchSurfacePresentation('settings',{visible:false}); if (shellMode==='bots' && window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps');}} followUpMode={followUpMode} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} generalPreferences={deviceSettings.values.general} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
+        {settingsOpen && <SettingsModal botsMode={shellMode==='bots'} onConnectApps={()=>{dispatchSurfacePresentation('settings',{visible:false}); if (shellMode==='bots' && window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps');}} followUpMode={followUpMode} suggestNextPrompt={deviceSettings.values.suggest_next_prompt === true} profile={profile} onProfileSave={saveProfile} numberShortcuts={deviceSettings.values.number_shortcuts||'tabs'} onTryPlugin={tryPlugin} onCreatePlugin={createPlugin} pluginTarget={settingsPluginTarget} initialProvider={settingsProviderTarget} chats={chats} onRestoreChat={restoreChat} onDeleteChat={deleteChat} onDeleteArchivedChats={deleteArchivedChats} analyticsControl={observabilityControl} onAnalyticsAction={dispatchObservabilityAction} appearancePreferences={deviceSettings.values.appearance} faceColor={deviceSettings.values.face_color} streamingPreferences={deviceSettings.values.streaming} generalPreferences={deviceSettings.values.general} theme={theme} initialTab={settingsTab} onTabChange={setSettingsTab} onTheme={nextTheme => dispatchSurfacePresentation('workspace', {properties:{theme:nextTheme}}, {learn:true})} dockPosition={dockPosition} onDockPosition={setDockPosition} dockLocked={dockLocked} onDockLocked={setDockLocked} previewRail={previewRail} accent={deviceSettings.values.accent} personalization={deviceSettings.values.personalization} onDeviceSettings={dispatchDeviceSettings} model={defaultModel} models={models} onModel={selectDefaultModel} onModelProvider={selectModelProvider} onProviderKey={saveProviderKey} onMemorySettings={updateMemorySettings} onMemoryAction={dispatchMemoryAction} onOpenMemory={() => nav('memory')} onDictationAction={dispatchDictationAction} onDictationConfirm={confirmAppAction} onDictationCancel={cancelAppAction} dictationShortcuts={dictationShortcuts} backendSettings={backendSettings} apps={apps} automations={automations} memoryData={memoryData} spotify={spotify} onSpotifyConnect={() => setSpotifyConnectOpen(true)} onSpotifyDisconnect={disconnectSpotify}
           onBrowserSettings={async (actionId,args) => {
             const receipt = await dispatchConversationAction(actionId,args,{conversationId:activeChatId,notify:false});
             if (receipt?.status === 'applied' && args.operation === 'open_profile') { browserSuppressed.current=false; dispatchSurfacePresentation('right-panel',{visible:true,properties:{content:'browser'}},{notify:false,persistence:'session'}); }

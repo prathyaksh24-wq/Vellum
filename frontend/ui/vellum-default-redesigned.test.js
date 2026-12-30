@@ -24,11 +24,20 @@ const mcpSetup = readFileSync(
 );
 
 describe("Vellum default redesigned frontend", () => {
-  test('dictation keeps the text field and placeholder available above the recording toolbar', () => {
+  test('dictation keeps the text field available and draws live voice inside it', () => {
     expect(html).toContain("const dictationActive = !['idle','error'].includes(dictation.state);");
-    expect(html).toContain("{!text && (animated");
+    expect(html).toContain("!text && (animated");
     expect(html).toContain("COMPOSER_PLACEHOLDER");
-    expect(html).toContain('{dictationActive && dictationUi}');
+    const field = html.slice(html.indexOf("<div className={'ta-wrap' + (mound && listening ? ' ta-voice' : '')}>"));
+    expect(field.slice(0, field.indexOf('<div className="crow crow-rel">'))).toMatch(/<RichComposerEditor[\s\S]*<VoiceMound[\s\S]*<DictationHint/);
+    expect(html).toContain('const recordingUi = mound ? listening : dictationActive;');
+    expect(html).toContain('<span className="gmv-sr" role="status">');
+    expect(html).toMatch(/createDictation\(\{\s*immediate:true,\s*onEmpty:/);
+    expect(html).toContain('{(!dictationActive || mound) && (voiceState');
+    expect(html).toContain('onPartial:partial => writeLive(partial)');
+    expect(html).toContain("onDiscard:() => writeLive('', true)");
+    expect(html).toContain('{(recordingUi || stripLeaving) && dictationUi}');
+    expect(html).toContain('{dictation.error && dictationUi}');
     expect(html).not.toContain('.dictation-draft-empty');
   });
 

@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, Query
 
 from agent.account_api import local_client
 
-CALLBACK = re.compile(r"/|/api/accounts/callback/\w+|/api/(?:plugins/[\w-]+|x)/oauth/callback(?:/\w+)?")
+CALLBACK = re.compile(r"/|/api/accounts/callback/\w+|/api/voice/speech/sign-in/callback|/api/(?:plugins/[\w-]+|x)/oauth/callback(?:/\w+)?")
 _returned: OrderedDict[str, None] = OrderedDict()
 
 

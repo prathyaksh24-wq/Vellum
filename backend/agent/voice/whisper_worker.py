@@ -67,24 +67,33 @@ def main() -> int:
     emit("ready", device=device, model=os.getenv("VELLUM_DICTATION_MODEL_ID", "local/whisper"))
     for line in sys.stdin.buffer:
         request_id = ""
+        partial = False
         try:
             request = json.loads(line)
             request_id = str(request.get("request_id", ""))
+            partial = request.get("partial") is True
             if request.get("type") != "turn":
                 raise ValueError("Unknown dictation request.")
             audio = base64.b64decode(request["audio_b64"], validate=True)
             language=request.get('language')
             if language is not None and language not in model.supported_languages:
                 raise ValueError('The installed model does not support this language.')
+            # A live preview trades search depth for speed; the final pass keeps beam search.
+            decoding = {"beam_size": 1, "temperature": 0.0, "without_timestamps": True} if partial else {"beam_size": 5}
             with redirect_stdout(sys.stderr):
                 segments, info = model.transcribe(BytesIO(audio), task="transcribe", language=language,
                                                   hotwords=', '.join(request.get('dictionary') or []) or None,
-                                                  vad_filter=True, beam_size=5, condition_on_previous_text=False)
+                                                  vad_filter=True, condition_on_previous_text=False, **decoding)
                 text = " ".join(segment.text.strip() for segment in segments).strip()
             emit("transcript", request_id=request_id, text=text, language=info.language)
             emit("completed", request_id=request_id)
         except Exception:
             traceback.print_exc(file=sys.stderr)
+            if partial:
+                # An error event makes the owner kill this worker mid-recording.
+                emit("transcript", request_id=request_id, text="", language=None, failed=True)
+                emit("completed", request_id=request_id)
+                continue
             emit("error", request_id=request_id, message="Local transcription failed. Try recording again.")
     return 0
 

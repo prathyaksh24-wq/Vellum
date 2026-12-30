@@ -25,6 +25,19 @@ afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.restoreA
 test('settings projects installed plugins and protects required controls',async()=>{await render();expect(host.querySelector('[aria-label="Enable Linear"]')).toBeTruthy();expect(host.querySelector('[aria-label="Enable Demo"]')).toBeNull();expect(host.querySelector('[aria-label="Enable Core"]').disabled).toBe(true);expect(host.textContent).not.toContain('pr@example.com');});
 test('enablement follows applied receipts and failed changes keep their state',async()=>{await render();await click(host.querySelector('[aria-label="Enable Linear"]'));expect(onState).toHaveBeenCalledWith('linear',false);expect(host.querySelector('[aria-label="Enable Linear"]').getAttribute('aria-checked')).toBe('false');onState.mockResolvedValue({status:'failed',message:'Provider busy'});await click(host.querySelector('[aria-label="Enable Linear"]'));expect(host.querySelector('[role="alert"]').textContent).toContain('Provider busy');expect(host.querySelector('[aria-label="Enable Linear"]').getAttribute('aria-checked')).toBe('false');});
 test('directory searches actual catalog and offers installation for uninstalled plugins',async()=>{await render({mode:'directory'});expect(host.querySelector('[aria-label="Plugins sidebar"]')).toBeTruthy();expect(host.querySelector('[aria-label="Install Demo"]')).toBeTruthy();await fill(host.querySelector('input[type="search"]'),'no match');expect(host.querySelectorAll('.r')).toHaveLength(0);expect(host.textContent).toContain('No plugins match this search');});
+test('Skills under Plugins stays in the pane instead of opening as a link',async()=>{
+  const opened=[];
+  const steal=event=>{const link=event.target.closest?.('a[href]');if(!link)return;event.preventDefault();event.stopPropagation();opened.push(link.href);};
+  document.addEventListener('click',steal,true);
+  try{
+    await render({mode:'directory'});
+    const skills=[...host.querySelectorAll('.ni2')].find(node=>node.textContent.includes('Skills'));
+    expect(skills.tagName).toBe('BUTTON');
+    await click(skills);
+    expect(opened).toEqual([]);
+    expect(host.querySelector('h1').textContent).toBe('Skills');
+  }finally{document.removeEventListener('click',steal,true);}
+});
 test('MCP creation requires a backend review and never pretends connection success',async()=>{await render();await click(host.querySelector('.addb'));await click(button('Add custom MCP server'));await fill(host.querySelector('input[placeholder="Custom Tool"]'),'Demo tools');await fill(host.querySelector('input[aria-label="Server URL"]'),'https://example.com/mcp');await click(host.querySelector('input[type="checkbox"]'));await click(button('Create as a plugin'));expect(onAdd).toHaveBeenCalledWith('plugin.add',{kind:'mcp',name:'Demo tools',description:'',transport:'http',url:'https://example.com/mcp'});expect(onConfirm).not.toHaveBeenCalled();expect(host.querySelector('[aria-label="Review change"]')).toBeTruthy();await click(button('Confirm'));expect(onConfirm).toHaveBeenCalledOnce();});
 test('SKILL.md reader displays the actual backend file',async()=>{window.VellumApi.plugins.skillsCatalog.mockResolvedValue({items:[{name:'real-skill',description:'Actual description',is_external:true}],next_cursor:null});await render({initialRoute:{v:'settings',tab:'skills'}});await click(host.querySelector('.sr2'));expect(window.VellumApi.plugins.skillDetail).toHaveBeenCalledWith('real-skill',expect.anything());expect(host.querySelector('.md').textContent).toContain('# Actual source');// External skills can be switched on/off in Vellum without touching their files.
   expect(host.querySelector('[aria-label="Enable real-skill"]').disabled).toBe(false);});

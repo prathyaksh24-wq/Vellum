@@ -120,6 +120,7 @@ to{transform:rotate(360deg)}
 .vplug .sw.on{background:var(--ember,#3F9C92)}
 .vplug .psb{display:flex;align-items:center;gap:10px;height:44px;padding:0 14px;border-radius:999px;background:var(--active,#2A2A2A);color:var(--dim,#A8A8A8);margin-bottom:12px}
 .vplug .pg2{padding:18px 10px 8px;color:var(--dim2,#8E8E8E);font-size:13px}
+.vplug button.ni2,.vplug button.pi,.vplug button.sh,.vplug button.more,.vplug button.gr,.vplug .bc>button{appearance:none;border:0;background:none;font-family:inherit;text-align:left}
 .vplug .ni2{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;border-radius:10px;color:var(--txt,#E6E6E6);font-size:14px}
 .vplug .ni2.on{background:var(--active,#2C2C2C)}
 .vplug .ni2 svg:last-child:not(:first-child){margin-left:auto;color:var(--dim2,#8E8E8E)}

@@ -1,5 +1,13 @@
 (function () {
   var client = window.VellumApi.client;
+  var nextPromptRoute = null;
+  function findNextPromptRoute() {
+    if (!nextPromptRoute) nextPromptRoute = client.request("/api/capabilities").then(function (contract) {
+      var feature = contract && contract.features && contract.features.conversation_library;
+      return (feature && feature.enabled && feature.endpoints && feature.endpoints.next_prompt) || "";
+    }).catch(function (error) { nextPromptRoute = null; throw error; });
+    return nextPromptRoute;
+  }
   window.VellumApi.conversations = {
     list: function () { return client.request("/api/conversations"); },
     library: function (options) { return client.request("/api/conversations/library" + (options?.includeMessages === false ? "?include_messages=false" : "")); },
@@ -15,6 +23,12 @@
     suggestTitle: function (message, reply, options) {
       var extra = options || {};
       return client.request("/api/conversations/title-suggestion", client.jsonOptions("POST", { message: message, reply: reply || "", writer: extra.writer || "model", instructions: extra.instructions || "" }));
+    },
+    suggestNextPrompt: function (turn) {
+      return findNextPromptRoute().then(function (route) {
+        if (!route) return { suggestion: "", status: "unavailable" };
+        return client.request(route, client.jsonOptions("POST", turn, AbortSignal.timeout(45000)));
+      });
     },
     get: function (id) { return client.request("/api/conversations/" + encodeURIComponent(id)); },
     save: function (conversation) {

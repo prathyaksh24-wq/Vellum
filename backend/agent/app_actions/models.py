@@ -199,6 +199,7 @@ class DeviceSettingsValues(BaseModel):
     preview_rail_visibility: Literal["visible", "hover", "hidden"] = "visible"
     number_shortcuts: Literal["tabs", "chats"] = "tabs"
     follow_up_mode: Literal["queue", "steer"] = "steer"
+    suggest_next_prompt: bool = False
     computer_use_preview: bool | None = None
     streaming: DeviceStreamingSettings = Field(default_factory=DeviceStreamingSettings)
     personalization: DevicePersonalizationSettings = Field(default_factory=DevicePersonalizationSettings)

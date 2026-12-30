@@ -16,7 +16,7 @@ from uuid import uuid4
 import anyio
 
 from agent.config import REPO_ROOT, Settings, get_settings
-from agent.contracts.voice import DictationStatus, DictationTranscript, VoiceCapabilities, VoiceStatus
+from agent.contracts.voice import DictationPartial, DictationStatus, DictationTranscript, VoiceCapabilities, VoiceStatus
 from agent.voice.dictation_models import model_identity
 
 
@@ -142,7 +142,7 @@ class LfmVoiceSession:
                 self._detail = str(exc) if isinstance(exc, VoiceSessionError) else "The local voice model could not load."
                 _LOGGER.exception("Could not prepare the local voice worker")
 
-    async def stream_turn(self, audio: bytes, *, session_id: str, response_preferences: str = '', language: str | None = None, dictionary: list[str] | None = None) -> AsyncIterator[VoiceEvent]:
+    async def stream_turn(self, audio: bytes, *, session_id: str, response_preferences: str = '', language: str | None = None, dictionary: list[str] | None = None, partial: bool = False) -> AsyncIterator[VoiceEvent]:
         self.prepare()
         # A cancelled recording/upload must not cancel imports and checkpoint
         # loading. Only active generation needs a process reset in this preview.
@@ -172,6 +172,8 @@ class LfmVoiceSession:
                     request['language']=language
                 if dictionary:
                     request['dictionary']=dictionary
+                if partial:
+                    request['partial'] = True
                 process.stdin.write((json.dumps(request, separators=(",", ":")) + "\n").encode("utf-8"))
                 await process.stdin.drain()
                 deadline = asyncio.get_running_loop().time() + self.settings.voice_turn_timeout_seconds
@@ -475,10 +477,26 @@ class WhisperDictationSession(LfmVoiceSession):
 
     _idle_timer: asyncio.TimerHandle | None = None
     _idle_task: asyncio.Task[None] | None = None
+    # Set once this model is chosen in Voice settings, where Unload model decides.
+    keep_seconds: float | None = None
+    keep_forever = False
+    loop: asyncio.AbstractEventLoop | None = None
+
+    def keep_for(self, seconds: float | None) -> None:
+        self.loop = asyncio.get_running_loop()
+        self.keep_forever, self.keep_seconds = seconds is None, seconds
+
+    def unload_soon(self) -> None:
+        if self.loop is not None and not self.loop.is_closed():
+            self.loop.call_soon_threadsafe(self._start_unload)
 
     def _unload_when_idle(self, seconds: float | None = None) -> None:
         if self._idle_timer is not None:
             self._idle_timer.cancel()
+        if self.keep_forever:
+            return
+        if self.keep_seconds is not None:
+            seconds = self.keep_seconds if seconds is not None else max(self.keep_seconds, DICTATION_IDLE_SECONDS)
         self._idle_timer = asyncio.get_running_loop().call_later(
             DICTATION_IDLE_SECONDS if seconds is None else seconds, self._start_unload)
 
@@ -504,10 +522,44 @@ class WhisperDictationSession(LfmVoiceSession):
         await super().close()
 
     async def transcribe(self, audio: bytes, *, duration_seconds: float, language: str | None = None, dictionary: list[str] | None = None) -> DictationTranscript:
+        self._finals += 1
         try:
             return await self._transcribe(audio, duration_seconds=duration_seconds, language=language, dictionary=dictionary)
         finally:
+            self._finals -= 1
             self._unload_when_idle(DICTATION_DONE_SECONDS)
+
+    _finals = 0
+    _partial_task: asyncio.Task[DictationPartial] | None = None
+
+    async def transcribe_partial(self, audio: bytes, *, language: str | None = None, dictionary: list[str] | None = None) -> DictationPartial:
+        """Preview audio mid-recording. Previews never queue and never reset the worker."""
+        if self._finals or (self._partial_task is not None and not self._partial_task.done()):
+            return DictationPartial(status="busy")
+        state = self.status().state
+        if state == "cold":
+            self.prepare()  # unloaded during a long pause
+        if state in {"cold", "starting", "busy"} or self._lock.locked():
+            return DictationPartial(status="busy")
+        if state != "ready":
+            return DictationPartial(status="failed")
+        # Cancelling a turn kills the worker, so a dropped preview request lets it finish.
+        self._partial_task = asyncio.create_task(self._transcribe_partial(audio, language, dictionary))
+        return await asyncio.shield(self._partial_task)
+
+    async def _transcribe_partial(self, audio: bytes, language: str | None, dictionary: list[str] | None) -> DictationPartial:
+        result = DictationPartial(status="failed")
+        try:
+            async for event in self.stream_turn(audio, session_id="dictation", language=language, dictionary=dictionary, partial=True):
+                if event.type == "transcript" and not event.data.get("failed"):
+                    result = DictationPartial(status="ready", text=str(event.data.get("text", "")).strip(),
+                                              language=event.data.get("language"))
+        except VoiceSessionError:
+            return DictationPartial(status="failed")
+        finally:
+            if not self._finals:
+                self._unload_when_idle()
+        return result
 
     async def _transcribe(self, audio: bytes, *, duration_seconds: float, language: str | None = None, dictionary: list[str] | None = None) -> DictationTranscript:
         from agent.voice.dictation_models import validate_language
@@ -549,3 +601,5 @@ async def close_voice_session() -> None:
     _dictation_session = None
     if dictation is not None:
         await dictation.close()
+    from agent.voice.speech import close_speech_service
+    await asyncio.to_thread(close_speech_service)

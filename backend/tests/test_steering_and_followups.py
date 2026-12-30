@@ -41,6 +41,8 @@ def test_unread_steer_is_reclaimed_after_the_turn():
     ("gold rays", "", "god-rays"),
     ("Ember Clouds", "", "ember-clouds"),
     ("forest", "", "evergreen"),
+    ("Cloudbreaker", "", "cloudbreaker"),
+    ("mountains", "", "cloudbreaker"),
 ])
 def test_background_names_resolve_to_registered_backgrounds(request_text, current, expected):
     assert resolve_background(request_text, current)[0] == expected

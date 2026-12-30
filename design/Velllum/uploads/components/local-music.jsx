@@ -113,6 +113,7 @@
     const remove=args => perform(() => action('remove',args));
     const refreshSource=id => perform(() => action('refresh',{collection_id:id}));
     const manageJob=(id,operation) => perform(() => action('job',{job_id:id,operation}));
+    const cancelAllDownloads=() => perform(() => action('cancel_downloads',{}));
     const finishImport=async id => {
       const result=await perform(() => action('playlist',{pending_import_id:id}));
       if(result){setSelected(result.collection_id);setDownloadTarget('');onImported?.();}
@@ -140,7 +141,7 @@
     };
     return {library,catalog,selected,setSelected,collection,entries,state,current,busy,controlBusy,error,notice,available,refresh,perform,action,
       audioInput,manifestInput,folderInput,files,importManifest,chooseFile,chooseFolder,importLink,control,play,setError,
-      downloadTarget,setDownloadTarget,downloadCollection,manageJob,finishImport,remove,refreshSource};
+      downloadTarget,setDownloadTarget,downloadCollection,manageJob,cancelAllDownloads,finishImport,remove,refreshSource};
   }
 
   function LocalMusicContent({local,view='home',onNavigate=()=>{},Icon,Artwork}) {
@@ -158,6 +159,7 @@
     const active=targetRows.some(item => ['queued','running'].includes(jobs.get(item.id)?.status));
     const needsDownload=targetRows.some(item => !item.available && item.provider!=='local');
     const unfinished=downloads.filter(group => group.entries.some(entry => !entry.available));
+    const activeDownloads=(local.library?.jobs || []).some(job => job.status==='queued' || job.status==='running');
     const canConvert=!!local.library?.mp3_available;
     const rows=collection?.entries || local.entries;
     useEffect(() => setRowLimit(100),[local.selected,target?.id,view]);
@@ -181,6 +183,7 @@
         {local.busy?'Preparing…':'Convert to MP3'}
       </button>
       {local.library && !canConvert && <small><T>Install the optional music tools to enable MP3 conversion.</T></small>}
+      {local.library?.storage_path && <p className="mw-storage-note"><T>Audio is saved on this device at</T> <code>{local.library.storage_path}</code>.</p>}
     </form>;
     const showMore=count => count>rowLimit && <button className="music-button" onClick={() => setRowLimit(limit => limit+100)}><T>Show more songs</T></button>;
     const openDownloads=id => {
@@ -188,6 +191,13 @@
       onNavigate('import');
     };
     const groupCover=group => <LocalPlaylistCover group={group} Icon={Icon}/>;
+    const removePlaylist=async group=>{
+      const confirmed=window.confirm('Delete "'+group.name+'" from Local Music? Downloads for this playlist will stop. Audio still used by another playlist will stay; audio used only here will be deleted.');
+      if(!confirmed)return null;
+      const result=await local.remove({collection_id:group.id});
+      if(result?.changed && collection?.id===group.id)onNavigate('home');
+      return result;
+    };
     const playlistMenu=(group,pending=false)=><details className="mw-playlist-menu"
       onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}
       onKeyDown={event=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary').focus();}}}>
@@ -195,7 +205,7 @@
       <div>
         {group.source_url && <button disabled={local.busy || !local.available('refresh')} onClick={()=>local.refreshSource(group.id)}><T>Refresh song list</T></button>}
         {!pending && <a href={window.VellumApi.localMusic.exportUrl(group.id)} download><T>Export song list</T></a>}
-        <button className="mw-remove-action" disabled={local.busy || !local.available('remove')} onClick={()=>local.remove({collection_id:group.id})}><T>Remove playlist</T></button>
+        <button className="mw-remove-action" disabled={local.busy || !local.available('remove')} onClick={()=>removePlaylist(group)}><T>Delete playlist</T></button>
       </div>
     </details>;
     const completeness=group => group.completeness!=='complete' && <p className="mw-source-note">
@@ -226,8 +236,12 @@
     if(view==='import')return <div className="mw-content mw-import-page">
       <div className="mw-page-heading">
         <div><h1><T>Downloads</T></h1><p><T>Review your MP3s and import them when the queue finishes.</T></p></div>
-        <button className="music-button" onClick={() => onNavigate('home')}><T>Back to your music</T></button>
+        <div className="mw-actions">
+          {activeDownloads && <button className="music-button" type="button" disabled={local.busy || !local.available('cancel_downloads')} onClick={local.cancelAllDownloads}><T>Stop all downloads</T></button>}
+          <button className="music-button" onClick={() => onNavigate('home')}><T>Back to your music</T></button>
+        </div>
       </div>
+      {local.library?.storage_path && <p className="mw-storage-note"><T>Downloaded audio is stored on this device at</T> <code>{local.library.storage_path}</code>.</p>}
       {unfinished.length>0 && <div className="mw-download-groups" aria-label={window.VellumI18n.t("Download playlists")}>
         {unfinished.map(group=><button key={group.id} className="mw-download-group" aria-pressed={target?.id===group.id} onClick={()=>local.setDownloadTarget(group.id)}>
           {groupCover(group)}<span><b>{group.name}</b><small>{group.entries.filter(entry=>entry.available).length} <T>of</T> {group.entries.length} <T>ready</T></small></span>
@@ -310,7 +324,8 @@
         <button className="music-button primary" disabled={local.controlBusy || !rows.some(item=>item.available) || !local.available('playback')}
           onClick={()=>local.play(null,rows)}><Icon name="play"/><T>Play playlist</T></button>
         {rows.some(item=>item.provider!=='local'&&!item.available) && <button className="music-button" onClick={()=>openDownloads(collection.id)}><T>Download missing songs</T></button>}
-        <span className="mw-toolbar-spacer"/>{playlistMenu(collection)}
+        <span className="mw-toolbar-spacer"/>
+        <button className="music-button mw-remove-playlist" type="button" disabled={local.busy || !local.available('remove')} onClick={()=>removePlaylist(collection)}><T>Delete playlist</T></button>
       </div>
       <section aria-label={window.VellumI18n.t("Playlist songs")}>
         {rows.slice(0,rowLimit).map((item,index) => <div className={'mw-local-song'+(local.current?.id===item.id?' current':'')} key={item.id}>

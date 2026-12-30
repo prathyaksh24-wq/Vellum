@@ -120,3 +120,136 @@ test('releasing a shortcut during microphone connection releases late capture ev
   expect(onTranscript).not.toHaveBeenCalled();
   expect(tracks[0].stop).toHaveBeenCalledTimes(1);
 });
+
+function liveBackend(partial){
+  const routes={...endpoints,dictation_partial:'/partial'};
+  request.mockImplementation(async(path,init)=>path==='/api/capabilities'?{features:{voice:{enabled:true,endpoints:routes}}}:path==='/status'?{available:true}:path==='/partial'?partial(init):path==='/transcribe'?{text:'Final words.'}:{});
+}
+const speak=(seconds,value=0.1)=>{for(let i=0;i<seconds*10;i++)frame(value);};
+const partials=()=>request.mock.calls.filter(([path])=>path==='/partial');
+const settle=()=>new Promise(done=>setTimeout(done,0));
+
+test('live words arrive during recording, one request at a time, and the final pass still runs',async()=>{
+  const waiting=[];
+  liveBackend(()=>new Promise(done=>waiting.push(done)));
+  const onPartial=vi.fn(),onTranscript=vi.fn(),recorder=api.createDictation({onPartial,onTranscript,getLanguage:()=>'kn'});
+  await recorder.start();speak(2,0);
+  expect(partials()).toHaveLength(0);
+  speak(3);
+  expect(partials()).toHaveLength(1);
+  expect(partials()[0][1].body.get('language')).toBe('kn');
+  waiting[0]({status:'ready',text:'Live'});await settle();
+  expect(onPartial).toHaveBeenCalledWith('Live');
+  frame();expect(partials()).toHaveLength(2);
+  await recorder.done();
+  waiting[1]({status:'ready',text:'Too late'});await settle();
+  expect(onPartial).toHaveBeenCalledTimes(1);
+  expect(onTranscript).toHaveBeenCalledExactlyOnceWith('Final words.');
+});
+
+test('a long take settles earlier live words and reads bounded windows',async()=>{
+  let n=0;liveBackend(()=>({status:'ready',text:'w'+(++n),language:'en'}));
+  const onPartial=vi.fn(),recorder=api.createDictation({onPartial});
+  await recorder.start();
+  for(let i=0;i<30;i++){speak(1);await settle();}
+  expect(onPartial.mock.lastCall[0].split(' ')).toHaveLength(2);
+  expect(partials()[0][1].body.has('language')).toBe(false);
+  expect(partials().at(-1)[1].body.get('language')).toBe('en');
+  for(const [,init] of partials())expect(init.body.get('audio').size).toBeLessThan(44+48000*21);
+  await recorder.cancel();
+});
+
+test('pause finishes reading captured audio, and cancel discards live words',async()=>{
+  let late;
+  liveBackend(()=>partials().length<3?{status:'ready',text:'one'}:new Promise(done=>{late=done;}));
+  const onPartial=vi.fn(),onDiscard=vi.fn(),recorder=api.createDictation({onPartial,onDiscard});
+  await recorder.start();speak(0.8);await settle();
+  speak(0.3);expect(partials()).toHaveLength(1);
+  recorder.pause();await settle();
+  expect(partials()).toHaveLength(2);
+  speak(2);expect(partials()).toHaveLength(2);
+  recorder.resume();speak(1);
+  await recorder.cancel();
+  late({status:'ready',text:'gone'});await settle();
+  expect(onDiscard).toHaveBeenCalledTimes(1);
+  expect(onPartial).toHaveBeenCalledTimes(1);
+});
+
+test('failing previews stop quietly and callers that did not ask get none',async()=>{
+  liveBackend(()=>{throw new Error('down');});
+  const onTranscript=vi.fn();
+  let recorder=api.createDictation({onTranscript});
+  await recorder.start();speak(2);await recorder.done();
+  expect(partials()).toHaveLength(0);
+  recorder=api.createDictation({onTranscript,onPartial:vi.fn()});
+  await recorder.start();
+  for(let i=0;i<6;i++){speak(1);await settle();}
+  expect(partials()).toHaveLength(3);
+  await recorder.done();
+  expect(onTranscript).toHaveBeenCalledTimes(2);
+});
+
+test('live words follow the draft, are replaced once by the final text, and cancel removes them',()=>{
+  let live=api.createLiveDraft();
+  expect(live.update('Note:','hello')).toBe('Note: hello');
+  expect(live.update('Note:','hello')).toBe('Note: hello');
+  expect(live.update('Note: hello','Hello there.')).toBe('Note: Hello there.');
+  expect(live.trailingWords()).toBe(2);
+  expect(live.discard('Note: Hello there.')).toBe('Note:');
+  live=api.createLiveDraft();
+  expect(live.discard(live.update('','hello'))).toBe('');
+});
+
+test('edits made while dictating survive',()=>{
+  let live=api.createLiveDraft();
+  live.update('Note','hello');
+  expect(live.update('My note hello','hello world')).toBe('My note hello world');
+  expect(live.discard('My note hello world')).toBe('My note');
+  live=api.createLiveDraft();
+  live.update('','helo world');
+  expect(live.update('Hello world','helo world again')).toBe('Hello world again');
+  expect(live.discard('Hello world again')).toBe('Hello world');
+  live=api.createLiveDraft();
+  live.update('','one two');
+  expect(live.update('one two!','one two three')).toBe('one two! three');
+});
+
+test('immediate dictation opens the microphone before the backend answers',async()=>{
+  let answer;liveBackend(()=>({status:'ready',text:'early words'}));
+  const normal=request.getMockImplementation();
+  request.mockImplementation((path,init)=>path==='/status'?new Promise(done=>{answer=done;}):normal(path,init));
+  const onPartial=vi.fn(),recorder=api.createDictation({immediate:true,onPartial});
+  const starting=recorder.start();
+  expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+  await vi.waitFor(()=>expect(answer).toBeTypeOf('function'));
+  speak(1);answer({available:true});await starting;await settle();
+  expect(onPartial).toHaveBeenCalledWith('early words');
+  await recorder.cancel();
+});
+
+test('immediate dictation releases the microphone when the engine is unavailable or the take is cancelled',async()=>{
+  const onChange=vi.fn(),recorder=api.createDictation({immediate:true,onChange});
+  const normal=request.getMockImplementation();
+  request.mockImplementation((path,init)=>path==='/status'?Promise.resolve({available:false,detail:'Install local Whisper.'}):normal(path,init));
+  await recorder.start();await settle();
+  expect(onChange.mock.lastCall[0]).toMatchObject({state:'error',error:'Install local Whisper.'});
+  expect(tracks[0].stop).toHaveBeenCalledTimes(1);
+  request.mockImplementation(normal);
+  const starting=recorder.start();await recorder.cancel();await starting;await settle();
+  expect(tracks[0].stop).toHaveBeenCalledTimes(2);
+  expect(onChange.mock.lastCall[0].state).toBe('idle');
+});
+
+test('silence ends quietly for callers that handle it, and a blocked microphone is explained',async()=>{
+  const normal=request.getMockImplementation();
+  request.mockImplementation((path,init)=>path==='/transcribe'?Promise.resolve({text:''}):normal(path,init));
+  const onChange=vi.fn(),onEmpty=vi.fn(),recorder=api.createDictation({immediate:true,onChange,onEmpty});
+  await recorder.start();speak(1,0);await recorder.done();
+  await recorder.start();await recorder.done();
+  expect(onEmpty).toHaveBeenCalledTimes(2);
+  expect(request.mock.calls.filter(([path])=>path==='/transcribe')).toHaveLength(1);
+  expect(onChange.mock.calls.some(([value])=>value.state==='error')).toBe(false);
+  navigator.mediaDevices.getUserMedia.mockRejectedValue(Object.assign(new Error('Permission denied'),{name:'NotAllowedError'}));
+  await recorder.start();
+  expect(onChange.mock.lastCall[0]).toMatchObject({state:'error',error:'Allow microphone access to dictate.'});
+});
