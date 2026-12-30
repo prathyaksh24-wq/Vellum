@@ -39,8 +39,8 @@ def test_reasoning_composer_exposes_codex_style_categorized_slash_menu() -> None
     assert 'src="components/plugin-workspace.jsx"' in ui_source
     for key, label in [('plugins', 'Plugins'), ('apps', 'Apps'), ('mcps', 'MCPs'), ('skills', 'Skills')]:
         assert f"['{key}', '{label}']" in workspace
-    assert 'aria-label="MCP servers"' in workspace
-    assert 'aria-label="Plugin information"' in workspace
+    assert 'aria-label={window.VellumI18n.t("MCP servers")}' in workspace
+    assert 'aria-label={window.VellumI18n.t("Plugin information")}' in workspace
     assert "p.source" in workspace
     assert "p.mcp_connectors" in workspace
     assert "onOpenSkills={() => nav('skills')}" in ui_source
