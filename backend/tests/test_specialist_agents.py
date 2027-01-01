@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import get_args
 
@@ -276,7 +277,7 @@ def test_sports_agent_prioritizes_official_schedule_for_next_f1_race(tmp_path):
     response = agent.answer("what is the next f1 race")
 
     assert "official Formula 1 calendar" in seen["query"]
-    assert "2026" in seen["query"]
+    assert str(datetime.now(timezone.utc).year) in seen["query"]
     assert response.sources[0].path_or_url == "https://www.formula1.com/en/racing/2026"
     assert response.summary.startswith("Official Formula 1 calendar excerpt:")
     assert "Austria" in response.summary
