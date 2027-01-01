@@ -1223,12 +1223,27 @@
       mounted = useRef(true),
       pendingRef = useRef(null),
       scroll = useRef(null),
+      rootRef = useRef(null),
+      sidebarMotionRef = useRef(null),
       plugins = apps.map(p => ({
         ...p,
         apps: p.apps || [],
         skills: p.skills || [],
         mcp_connectors: p.mcp_connectors || []
       }));
+    React.useLayoutEffect(() => {
+      const node = rootRef.current;
+      if (!node || !window.VellumMotion) return;
+      const controller = window.VellumMotion.createSidebarMotion(node, {layout: 'margin', innerSelector: ':scope > .bd > .ct > .pn', width: 260});
+      sidebarMotionRef.current = controller;
+      return () => {
+        controller.destroy();
+        if (sidebarMotionRef.current === controller) sidebarMotionRef.current = null;
+      };
+    }, []);
+    React.useLayoutEffect(() => {
+      sidebarMotionRef.current?.update({open: mode === 'directory' && (sidebarVisible || sidebarPeeking), width: 260});
+    }, [mode, sidebarVisible, sidebarPeeking]);
     useEffect(() => {
       mounted.current = true;
       return () => {
@@ -1416,7 +1431,7 @@
       tryNow,
       createPlugin: onCreatePlugin,
       loading: catalogState?.loading
-    }}><div className="vplug" data-ui-reference="plugins" data-sidebar-layout={mode} data-variant="inset" data-collapsible="offcanvas" data-sidebar-state={sidebarVisible?'open':'closed'}><div className="bd"><div className="ct">{mode === 'directory' && <aside id="vellum-plugin-sidebar" data-ui-reference="plugin-sidebar" className="pn" aria-label={window.VellumI18n.t("Plugins sidebar")} data-shell-overlay={sidebarPeeking&&!sidebarVisible?'true':undefined} data-sidebar-preview={sidebarPeeking&&!sidebarVisible} onPointerEnter={onPreviewEnter} onPointerLeave={onPreviewLeave} inert={!sidebarVisible&&!sidebarPeeking} aria-hidden={!sidebarVisible&&!sidebarPeeking}><div className="pnh"><h2><T>Customize</T></h2>{onSidebarVisibility&&<button ref={sidebarHideRef} className="ib" aria-label={window.VellumI18n.t("Hide plugin sidebar")} aria-controls="vellum-plugin-sidebar" aria-expanded="true" disabled={busy} onClick={toggleSidebar}>{SidebarIcon?<SidebarIcon size={18}/>:<Ic n="window"/>}</button>}</div><ActionLink className={'ni2' + (r.v !== 'skills' ? ' on' : '')} onClick={() => go({
+    }}><div ref={rootRef} className="vplug" data-ui-reference="plugins" data-sidebar-layout={mode} data-variant="inset" data-collapsible="offcanvas" data-sidebar-state={sidebarVisible?'open':'closed'}><div className="bd"><div className="ct">{mode === 'directory' && <aside id="vellum-plugin-sidebar" data-ui-reference="plugin-sidebar" className="pn" aria-label={window.VellumI18n.t("Plugins sidebar")} data-shell-overlay={sidebarPeeking&&!sidebarVisible?'true':undefined} data-sidebar-preview={sidebarPeeking&&!sidebarVisible} onPointerEnter={onPreviewEnter} onPointerLeave={onPreviewLeave} inert={!sidebarVisible&&!sidebarPeeking} aria-hidden={!sidebarVisible&&!sidebarPeeking}><div className="pnh"><h2><T>Customize</T></h2>{onSidebarVisibility&&<button ref={sidebarHideRef} className="ib" aria-label={window.VellumI18n.t("Hide plugin sidebar")} aria-controls="vellum-plugin-sidebar" aria-expanded="true" disabled={busy} onClick={toggleSidebar}>{SidebarIcon?<SidebarIcon size={18}/>:<Ic n="window"/>}</button>}</div><ActionLink className={'ni2' + (r.v !== 'skills' ? ' on' : '')} onClick={() => go({
                 v: 'directory'
               })}><Ic n="plug" /><T>Plugins</T></ActionLink><ActionLink className={'ni2' + (r.v === 'skills' ? ' on' : '')} onClick={() => go({
                 v: 'skills'

@@ -9,7 +9,9 @@ test('the production entry loads the shared icon renderer before its consumers',
   const source='src="components/app-icons.js"';
   expect(html).toContain(source);
   for(const consumer of ['components/browser-panel.jsx','components/plugin-workspace.jsx']){
-    expect(html.indexOf(source)).toBeLessThan(html.indexOf('src="'+consumer+'"'));
+    const match=html.search(new RegExp('src="'+consumer.replace(/[.]/g,'\\.')+'(?:\\?[^"]*)?"'));
+    expect(html.indexOf(source)).toBeLessThan(match);
+    expect(match).toBeGreaterThan(-1);
   }
 });
 
