@@ -83,27 +83,47 @@ test('the next git step follows the state of the folder',()=>{
 test('committing leaves out a file that may hold a secret, and confirms once',async()=>{
   actions.dispatch.mockResolvedValue({status:'confirmation_required',message:'Commit and push?',confirmation:{token:'t'}});actions.confirm.mockResolvedValue({status:'applied',message:'Pushed.',result:{}});
   await details();expect(host.textContent).toContain('Laptop');expect(host.textContent).toContain('Uncommitted');
-  await click(button('Commit, push & PR'));await click(document.querySelector('.gh-pick-all input'));await click(document.querySelector('.gh-pick-all input'));
+  await click(button('Commit, push & PR'));
+  const menu=document.querySelector('.gh-pop');expect(menu).toBeTruthy();
+  expect([...menu.querySelectorAll('.gh-option')].map(node=>node.textContent)).toEqual(['Commit','Commit & push','Commit, push & PR','Pull']);
+  expect(document.querySelector('.gh-work-dialog')).toBeNull();
+  await click(option('Commit, push & PR'));await click(document.querySelector('.gh-pick-all input'));await click(document.querySelector('.gh-pick-all input'));
   await click(button('Commit, push & PR',document.querySelector('.gh-work-dialog')));
   expect(sent()[0].arguments).toMatchObject({commit:true,push:true,pull_request:true,files:['sum.py'],new_branch:false,conversation_id:'c'});
   expect(actions.confirm).toHaveBeenCalledTimes(1);expect(document.querySelector('[role=alertdialog]')).toBeNull();expect(document.querySelector('.gh-work-dialog')).toBeNull();
 });
 test('a pull request from the default branch gets a branch of its own',async()=>{
-  github.details.mockResolvedValue({...card,branch:'main'});await details();await click(button('Commit, push & PR'));
+  github.details.mockResolvedValue({...card,branch:'main'});await details();await click(button('Commit, push & PR'));await click(option('Commit, push & PR'));
   const dialog=document.querySelector('.gh-work-dialog');expect(dialog.textContent).toContain('needs its own branch');expect(button('Use a new branch',dialog)).toBeFalsy();
   await click(button('Commit, push & PR',dialog));expect(sent()[0].arguments.new_branch).toBe(true);
 });
 test('pushing without a dialog asks first',async()=>{
   github.details.mockResolvedValue({...card,changes:0,ahead:1,pull:{state:'open',repo:'me/app',number:7,title:'Fix'}});
   actions.dispatch.mockResolvedValue({status:'confirmation_required',message:'Push on fix-sum?',confirmation:{token:'t'}});
-  await details();await click(button('Push'));expect(document.querySelector('[role=alertdialog]').textContent).toContain('Push on fix-sum?');
+  await details();await click(button('Push'));await click(option('Push'));expect(document.querySelector('[role=alertdialog]').textContent).toContain('Push on fix-sum?');
   await click(button('Cancel',document.querySelector('[role=alertdialog]')));expect(actions.confirm).not.toHaveBeenCalled();
 });
 test('the branch menu holds the worktrees: switch, make or remove one',async()=>{
   await details();await click(named('Branch'));
-  expect(document.querySelector('.gh-pop').textContent).toContain('Current checkout');await click(option('New worktree'));
+  const menu=document.querySelector('.gh-pop');expect(menu.textContent).toContain('Current checkout');
+  const options=[...menu.querySelectorAll('.gh-option')].map(node=>node.textContent);
+  expect(options.findIndex(text=>text.startsWith('New worktree'))).toBeLessThan(options.findIndex(text=>text.startsWith('task')));
+  await click(option('New worktree'));
   await click(named('Branch'));await click(option('task'));await click(named('Branch'));await click(option('other'));
   expect(sent().map(row=>[row.action_id,row.arguments.path])).toEqual([['github.worktree.create','C:/code/app'],['github.worktree.attach','C:/w/task'],['github.branch.switch','C:/code/app']]);
+});
+test('branch menus open at once with the last known branches and refresh quietly',async()=>{
+  const branchMenu={branches:['fix-sum','main','other'],default_branch:'main',current:'fix-sum',worktrees:[{path:'C:/code/app',branch:'fix-sum',name:'app',main:true}]};
+  let release;const calls=[];
+  github.branchMenu=vi.fn(path=>{calls.push(path);return calls.length===1?Promise.resolve(branchMenu):new Promise(done=>{release=done;});});
+  await details();await settle();
+  expect(calls).toHaveLength(1);
+  await click(named('Branch'));
+  expect(document.querySelector('.gh-pop').textContent).not.toContain('Loading branches…');
+  expect(document.querySelector('.gh-pop').textContent).toContain('other');
+  expect(calls).toHaveLength(2);
+  await act(async()=>{release({...branchMenu,branches:['fix-sum','main','fresh'],worktrees:branchMenu.worktrees});});await settle();
+  expect(document.querySelector('.gh-pop').textContent).toContain('fresh');
 });
 test('a chat without a folder only asks for a project',async()=>{
   github.details.mockResolvedValue({...card,folder:'',home:''});await details();
@@ -245,6 +265,20 @@ test('the new-chat checkout buttons: a branch on the folder itself is switched a
   await click(named('Branch'));await click(option('fix-sum'));
   expect(onCheckout).toHaveBeenCalledWith('worktree:fix-sum');expect(sent().length).toBe(switches);
   await click(named('Where this chat works'));await click(option('Current checkout'));expect(onCheckout).toHaveBeenLastCalledWith('current');
+});
+test('the checkout branch menu opens with cached branches while refreshing quietly',async()=>{
+  const branchMenu={branches:['main','fix-sum']};
+  let release,calls=0;
+  github.branchMenu=vi.fn(()=>{calls++;return calls===1?Promise.resolve(branchMenu):new Promise(done=>{release=done;});});
+  github.projects.mockResolvedValue({projects:[{...project,branch:'main'}],machine:'Laptop',new_root:'C:/Vellum Projects'});
+  await show(React.createElement(window.VellumUI.CheckoutControls,{folder:{path:'C:/code/app',name:'app'},checkout:'current',onCheckout(){}}));
+  await settle();
+  await click(named('Branch'));
+  expect(document.querySelector('.gh-pop').textContent).not.toContain('Loading branches…');
+  expect(option('fix-sum')).toBeTruthy();
+  expect(calls).toBe(2);
+  await act(async()=>{release({branches:['main','fix-sum','new-one']});});await settle();
+  expect(option('new-one')).toBeTruthy();
 });
 test('the checkout buttons stay away for a folder that is not a repository',async()=>{
   await show(React.createElement(window.VellumUI.CheckoutControls,{folder:{path:'C:/notes',name:'notes'},checkout:'current',onCheckout(){}}));

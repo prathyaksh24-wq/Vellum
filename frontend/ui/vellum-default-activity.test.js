@@ -101,6 +101,20 @@ describe("Vellum default activity status", () => {
     expect(page).toContain('className="mp-origin"');
   });
 
+  test("chat options menu stays inside the chat column beside an open side panel", () => {
+    const html = fs.readFileSync(htmlPath, "utf8");
+    const menu = html.slice(html.indexOf("const ChatHeadMenu"), html.indexOf("const LibPickModal"));
+
+    expect(html).toContain("const chatColumnBounds");
+    expect(html).toContain("querySelector('.workspace-split > .main')");
+    expect(html).toContain("querySelector('.workspace-split > .workspace-side')");
+    expect(menu).toContain("chatColumnBounds()");
+    expect(menu).toContain("menuRef={menu}");
+    expect(menu).not.toContain("right: 14");
+    expect(html).toContain("window.VellumUI.useBranchMenu(gitPath)");
+    expect(html).toContain("window.VellumUI.loadBranchMenu?.(gitPath)");
+  });
+
   test("sidebar chat menus clamp to the viewport with off-canvas navigation", () => {
     const html = fs.readFileSync(htmlPath, "utf8");
 

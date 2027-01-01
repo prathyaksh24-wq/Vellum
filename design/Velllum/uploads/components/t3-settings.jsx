@@ -644,23 +644,14 @@
   }
 
   // ---- Labs ----
-  function Labs({suggestNextPrompt=false,onDeviceSettings}){
+  function Labs(){
     const {toggle,choose}=useBind();
-    const writer=(window.VellumUI.useThreadPrefs?.()||{}).titleWriter||'model';
-    const accept=window.VellumComposer?.nextPrompt?.touchFirst()?'Space':'Tab';
-    const save=on=>onDeviceSettings?.({suggest_next_prompt:on});
-    const cost=writer==='words'?'Suggestions stay off while the text generation model in Threads is set to Key words, no model.'
-      :writer==='local'?'Each one is an extra request to your local text generation model.'
-      :'Each one is an extra request to the text generation model chosen in Threads. A cloud model gets the recent exchange with personal details masked, and only under Protect for me.';
     return <div className="t3s-page">
       <Scope/>
       <Section title={window.VellumI18n.t("Beta")}>
         {toggle('labGroupSidebar','Boring sidebar (group by project)','Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.')}
         {toggle('labTwoLineRows','Two-line folder rows','Show folder threads on two lines: the title, then the details you choose under Appearance.')}
         {toggle('labWorkflows','Workflows','Run multi-step workflows from files in Vellum’s workflows folder. Open them from the command palette. While off, nothing in that folder runs.')}
-        <Row title={window.VellumI18n.t("Suggest next prompt")} note={'Show a predicted next message in the empty composer after a turn. '+accept+' uses it. '+cost} reset={window.VellumI18n.t("Reset suggest next prompt to default")} onReset={suggestNextPrompt?()=>save(false):null}>
-          <Switch on={suggestNextPrompt} label={window.VellumI18n.t("Suggest next prompt")} disabled={!onDeviceSettings} onChange={save}/>
-        </Row>
         {toggle('labFastCheckout','Fast worktree checkout','Make new worktrees from a cached checkout instead of writing every file. Turning it off deletes the cache.')}
         {choose('labAgentFeedback','Agent feedback','Agents send no feedback to the Vellum team.',[['off','Off'],['ask','Ask first'],['on','On']],180)}
       </Section>

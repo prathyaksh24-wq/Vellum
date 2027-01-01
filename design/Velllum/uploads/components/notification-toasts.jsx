@@ -9,6 +9,80 @@
   const queue = [];
   let nextId = 1;
 
+  // Notification sound: one shared AudioContext unlocked by the first gesture while a
+  // sound mode is on, a short two-tone chime, and a cooldown so notices never overlap.
+  const SOUND_SECONDS = 0.22;
+  let audio = null;
+  let soundUnlocked = false;
+  let soundReady = false;
+  let soundUntil = 0;
+
+  function soundEnabled() {
+    return window.VellumGeneral?.playSound ? window.VellumGeneral.playSound() : false;
+  }
+
+  function soundContext() {
+    if (audio) return audio;
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return null;
+    try { audio = new AudioContextClass(); } catch (_) { return null; }
+    return audio;
+  }
+
+  function unlockSound() {
+    if (!soundEnabled()) return;
+    const context = soundContext();
+    if (!context || context.state === 'running' || !context.resume) return;
+    try {
+      const resumed = context.resume();
+      if (resumed?.catch) resumed.catch(() => {});
+    } catch (_) {}
+  }
+
+  function syncSoundUnlock() {
+    const enabled = soundEnabled();
+    if (enabled === soundUnlocked) return;
+    soundUnlocked = enabled;
+    const method = enabled ? 'addEventListener' : 'removeEventListener';
+    document[method]('pointerdown', unlockSound, true);
+    document[method]('keydown', unlockSound, true);
+  }
+
+  function initSound() {
+    if (soundReady) return true;
+    if (!window.VellumGeneral) return false;
+    soundReady = true;
+    syncSoundUnlock();
+    window.VellumGeneral.subscribe?.(syncSoundUnlock);
+    return true;
+  }
+  if (!initSound()) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initSound, {once: true});
+    window.addEventListener('load', initSound, {once: true});
+  }
+
+  function playSound() {
+    if (!soundEnabled() || !audio || audio.state !== 'running') return;
+    const context = audio;
+    const now = context.currentTime;
+    if (now < soundUntil) return;
+    soundUntil = now + SOUND_SECONDS;
+    try {
+      [0, 0.09].forEach((delay, index) => {
+        const oscillator = context.createOscillator(), gain = context.createGain();
+        oscillator.type = 'sine';
+        oscillator.frequency.setValueAtTime(index ? 880 : 660, now + delay);
+        gain.gain.setValueAtTime(0.0001, now + delay);
+        gain.gain.exponentialRampToValueAtTime(0.055, now + delay + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + 0.12);
+        oscillator.connect(gain);
+        gain.connect(context.destination);
+        oscillator.start(now + delay);
+        oscillator.stop(now + delay + 0.13);
+      });
+    } catch (_) {}
+  }
+
   function away() {
     return document.visibilityState === 'hidden' || !document.hasFocus();
   }
@@ -16,13 +90,14 @@
   function nativeNotify(note) {
     const desktop = window.VellumDesktop?.notifications;
     if (desktop) {
-      desktop.show({title: note.title, body: note.body || '', target: note.target || '', silent: note.silent === true}).catch(() => {});
+      // The app plays its own chime for sound modes, so never let the OS double it.
+      desktop.show({title: note.title, body: note.body || '', target: note.target || '', silent: true}).catch(() => {});
       return true;
     }
     if (typeof Notification === 'undefined') return false;
     const show = () => {
       try {
-        const native = new Notification(note.title, {body: note.body || '', tag: note.tag || undefined});
+        const native = new Notification(note.title, {body: note.body || '', tag: note.tag || undefined, silent: true});
         native.onclick = () => {window.focus(); openTarget(note.target);};
       } catch (_) {}
     };
@@ -42,10 +117,11 @@
     if (!note.title) return null;
     const general = window.VellumGeneral;
     if (general?.allowNotice && !general.allowNotice(note)) return null;
-    if (general?.playSound && !general.playSound()) note.silent = true;
+    if (!soundEnabled() || note.silent === true) note.silent = true;
     if (general?.showNative && !general.showNative(note)) note.native = 'never';
     const isAway = away();
     if (note.native === 'always' || (note.native === 'away' && isAway)) nativeNotify(note);
+    if (!note.silent) playSound();
     const toastOk = general?.showInApp
       ? (isAway ? note.alsoInApp !== false : general.showInApp())
       : (!isAway || note.alsoInApp !== false);

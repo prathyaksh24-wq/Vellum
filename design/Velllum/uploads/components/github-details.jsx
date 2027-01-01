@@ -2,7 +2,7 @@
    Laid out after T3 Code's thread details. */
 (function(){
   const {useCallback,useEffect,useRef,useState}=React;
-  const {Icon,Popover,Option,Size,AddProject,useActions,useOverlay,useProjects,stateOf,problem,plural,ago,refreshPulls}=window.VellumUI.githubParts;
+  const {Icon,Popover,PopoverPanel,Option,Size,AddProject,useActions,useOverlay,useProjects,stateOf,problem,plural,ago,refreshPulls}=window.VellumUI.githubParts;
   const api=()=>window.VellumApi.github;
 
   // Each chat's card, kept so it shows at once and is refreshed behind the scenes.
@@ -22,6 +22,34 @@
     const card=React.useSyncExternalStore(tell=>{cardWatchers.add(tell);return()=>cardWatchers.delete(tell);},()=>id?cards.get(id)||null:null);
     useEffect(()=>{if(id)loadCard(id).catch(()=>{});},[id]);
     return card;
+  }
+
+  // Branches and worktrees are kept per folder so every branch menu opens with the last
+  // known list at once and refreshes quietly behind it.
+  const branchMenus=new Map(),branchLoads=new Map(),branchWatchers=new Set();
+  const branchKey=path=>String(path||'').replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase();
+  const tellBranches=()=>branchWatchers.forEach(tell=>tell());
+  function loadBranchMenu(path){
+    if(!path||!window.VellumApi?.github?.branchMenu)return Promise.resolve(null);
+    const key=branchKey(path);
+    if(branchLoads.has(key))return branchLoads.get(key);
+    const loading=api().branchMenu(path).then(value=>{
+      if(JSON.stringify(value)!==JSON.stringify(branchMenus.get(key))){branchMenus.set(key,value);tellBranches();}
+      return value;
+    }).finally(()=>branchLoads.delete(key));
+    branchLoads.set(key,loading);
+    return loading;
+  }
+  function useBranchMenu(path){
+    const key=branchKey(path),data=React.useSyncExternalStore(tell=>{branchWatchers.add(tell);return()=>branchWatchers.delete(tell);},()=>key?branchMenus.get(key)||null:null);
+    const [error,setError]=useState('');
+    useEffect(()=>{
+      if(!key)return;
+      let live=true;setError('');
+      loadBranchMenu(path).catch(failure=>{if(live)setError(problem(failure));});
+      return()=>{live=false;};
+    },[key]);
+    return {data,error};
   }
 
   // Which git step comes next, and the ones under its arrow.
@@ -90,9 +118,7 @@
 
   // Branches and worktrees of the chat's project.
   function BranchMenu({card,act,host,close}){
-    const [data,setData]=useState(null),[error,setError]=useState(''),[text,setText]=useState('');
-    const load=()=>api().branchMenu(card.folder).then(setData,failure=>setError(problem(failure)));
-    useEffect(()=>{load();},[]);
+    const {data,error}=useBranchMenu(card.folder),[text,setText]=useState('');
     const query=text.trim().toLowerCase(),fits=name=>name.toLowerCase().includes(query);
     if(!data)return <p className="gh-quiet gh-pop-note">{error||'Loading branches…'}</p>;
     const main=data.worktrees.find(tree=>tree.main),trees=data.worktrees.filter(tree=>!tree.main&&fits(tree.branch||tree.name)),taken=new Set(data.worktrees.map(tree=>tree.branch));
@@ -104,9 +130,9 @@
         {query&&!data.branches.includes(text.trim())&&<Option icon="plus" label={'Create branch '+text.trim()} onClick={()=>work('github.branch.switch',{path:card.folder,branch:text.trim(),create:true})}/>}
         {!query&&<p className="gh-pop-head"><T>Work in</T></p>}
         {main&&fits('current checkout '+main.branch)&&<Option icon="folder" label={window.VellumI18n.t("Current checkout")} hint={main.branch} on={!card.worktree} title={main.path} onClick={()=>work('attach',main)}/>}
+        {!query&&<Option icon="plus" label={window.VellumI18n.t("New worktree")} hint="A separate folder and branch for this chat" onClick={()=>work('worktree')}/>}
         {trees.map(tree=><Option key={tree.path} icon="branch" label={tree.branch||tree.name} hint={tree.missing?'Its folder is gone':'Worktree'+(note(tree)?' · '+note(tree):'')} title={tree.path} on={card.worktree&&tree.path===card.folder} disabled={tree.missing} onClick={()=>work('attach',tree)}
           end={!tree.locked&&<button type="button" className="gh-ghost" aria-label={'Remove worktree '+(tree.branch||tree.name)} title={window.VellumI18n.t("Remove this worktree")} onClick={()=>work('github.worktree.remove',{path:tree.path,discard_changes:tree.changes>0})}><Icon name="cross" size={12}/></button>}/>)}
-        {!query&&<Option icon="plus" label={window.VellumI18n.t("New worktree")} hint="A separate folder and branch for this chat" onClick={()=>work('worktree')}/>}
         {names.length>0&&<p className="gh-pop-head"><T>Switch branch</T></p>}
         {names.map(name=><Option key={name} icon="branch" label={name} onClick={()=>work('github.branch.switch',{path:card.folder,branch:name})}/>)}
       </div>
@@ -116,6 +142,8 @@
   function ChatDetails({chat,host,pinned,onPin,onOpen,onClose}){
     const id=chat.thread_id||chat.id,busyChat=!!chat.messages?.some(message=>message.streaming);
     const card=useChatCard(id),[error,setError]=useState(''),[dialog,setDialog]=useState(null),[adding,setAdding]=useState(false);
+    const [gitOpen,setGitOpen]=useState(false),gitRef=useRef(null);
+    useEffect(()=>{if(card?.folder)loadBranchMenu(card.folder).catch(()=>{});},[card?.folder]);
     const [app,setApp]=useState(()=>{try{return localStorage.getItem('vellum-github-open-in')||'files';}catch{return 'files';}});
     const {run,working,dialog:asking}=useActions(),{data:projects}=useProjects(),turn=useRef(0);
     const load=useCallback(async()=>{const mine=++turn.current;try{cardLoads.delete(id);await loadCard(id);if(mine===turn.current)setError('');}catch(failure){if(mine===turn.current)setError(problem(failure));}},[id]);
@@ -156,8 +184,11 @@
         <hr/>
         <Popover name="Branch" className="gh-card-row" align="end" width={284} title={card.folder} disabled={busy} label={<><Icon name="branch"/><span>{card.branch||'No branch'}</span><Icon name="down" size={13}/></>}>{close=><BranchMenu card={card} act={act} host={host} close={close}/>}</Popover>
         {tone&&<button type="button" className="gh-card-row" title={card.pull.title} onClick={()=>onOpen({kind:'pull',repo:card.pull.repo,number:card.pull.number})}><Icon name={tone[0]} className={'gh-'+tone[2]}/><span>#{card.pull.number} {card.pull.title}</span></button>}
-        <div className="gh-card-pair"><button type="button" className="gh-card-row" disabled={busy||git.primary.disabled} onClick={()=>step(git.primary.id)}><Icon name={busy?'ring':'mark'} spin={busy}/><span>{busy?'Working…':git.primary.label}</span></button>
-          <Popover name="More git actions" className="gh-card-more" width={200} disabled={busy} label={<Icon name="down" size={13}/>}>{close=>git.items.map(entry=><Option key={entry.id} label={entry.label} disabled={entry.disabled} onClick={()=>{close();step(entry.id);}}/>)}</Popover></div>
+        <div className="gh-card-pair" ref={gitRef}>
+          <button type="button" className="gh-card-row" disabled={busy||git.primary.disabled} aria-haspopup="dialog" aria-expanded={gitOpen} onClick={()=>setGitOpen(open=>!open)}><Icon name={busy?'ring':'mark'} spin={busy}/><span>{busy?'Working…':git.primary.label}</span></button>
+          <button type="button" className="gh-card-more" aria-label="More git actions" aria-haspopup="dialog" aria-expanded={gitOpen} disabled={busy} onClick={()=>setGitOpen(open=>!open)}><Icon name="down" size={13}/></button>
+          {gitOpen&&<PopoverPanel anchor={gitRef} width={200} align="end" label="More git actions" onClose={()=>setGitOpen(false)}>{close=>git.items.map(entry=><Option key={entry.id} label={entry.label} disabled={entry.disabled} onClick={()=>{close();step(entry.id);}}/>)}</PopoverPanel>}
+        </div>
         <button type="button" className="gh-card-row" onClick={()=>onOpen({kind:'changes',path:card.folder,branch:card.branch,base:card.compared,uncommitted:!card.compared})}><Icon name="file"/><span className="gh-card-label"><T>Changes</T></span><small>{card.changes?'Uncommitted':card.compared?'vs '+card.compared:'None'}</small><Size additions={card.additions} deletions={card.deletions}/></button>
       </>}
       {(error||card?.error)&&<p className="gh-problem" role="alert">{error||card.error}</p>}
@@ -182,6 +213,7 @@
   function NewThreadBar({folder,checkout,onCheckout}){
     const {data,load}=useProjects(),{run,dialog}=useActions(),project=data?.projects.find(entry=>entry.path===folder.path);
     const worktree=checkout.startsWith('worktree'),base=worktree?checkout.slice(9):'',bar=useRef(null),[problemText,setProblem]=useState('');
+    useEffect(()=>{if(folder?.path)loadBranchMenu(folder.path).catch(()=>{});},[folder?.path]);
     useEffect(()=>{
       const box=bar.current,composer=box?.previousElementSibling;if(!composer)return;
       const fit=()=>{box.style.maxWidth=composer.getBoundingClientRect().width+'px';};
@@ -209,6 +241,7 @@
   function CheckoutControls({folder,checkout,onCheckout,className='cc-bar-btn'}){
     const {data}=useProjects(),{run,dialog}=useActions(),[problemText,setProblem]=useState('');
     const project=folder?.path?data?.projects.find(entry=>!entry.error&&entry.path.toLowerCase()===folder.path.toLowerCase()):null;
+    useEffect(()=>{if(project?.path)loadBranchMenu(project.path).catch(()=>{});},[project?.path]);
     if(!project)return null;
     const worktree=checkout.startsWith('worktree'),base=worktree?checkout.slice(9):'';
     const switchTo=async(branch,create=false)=>{
@@ -227,8 +260,7 @@
     </>;
   }
   function BranchPicker({path,current,worktree,onPick}){
-    const [data,setData]=useState(null),[error,setError]=useState(''),[text,setText]=useState('');
-    useEffect(()=>{api().branchMenu(path).then(setData,failure=>setError(problem(failure)));},[path]);
+    const {data,error}=useBranchMenu(path),[text,setText]=useState('');
     if(!data)return <p className="gh-quiet gh-pop-note">{error||'Loading branches…'}</p>;
     const query=text.trim(),names=data.branches.filter(name=>name.toLowerCase().includes(query.toLowerCase())).slice(0,80);
     return <><label className="gh-search gh-pop-search"><Icon name="search" size={14}/><input autoFocus value={text} placeholder={window.VellumI18n.t("Search branches")} aria-label={window.VellumI18n.t("Search branches")} onChange={event=>setText(event.target.value)}/></label>
@@ -404,7 +436,7 @@
       </div>
     </SetRow>;
   }
-  function ThreadSettings({model,models=[],onModel,modelIcon}){
+  function ThreadSettings({model,models=[],onModel,modelIcon,suggestNextPrompt=false,onDeviceSettings}){
     const prefs=window.VellumUI.useThreadPrefs(),set=window.VellumUI.setThreadPrefs,{data}=useProjects();
     const [shared,setShared]=window.VellumUI.T3Set.usePrefs();
     const defaults=window.VellumUI.threadDefaults||{};
@@ -478,6 +510,9 @@
         <SetRow title={window.VellumI18n.t("Response streaming")} note={window.VellumI18n.t("Live shows a reply as it is written. Finished paragraphs shows each paragraph once it is complete.")}>
           <SetSelect label={window.VellumI18n.t("Response streaming")} value={prefs.streaming} options={[{value:'live',label:'Live'},{value:'paragraphs',label:'Show finished paragraphs'}]} onChange={value=>set({streaming:value})}/>
         </SetRow>
+        <SetRow title={window.VellumI18n.t("Suggest next prompt")} note={window.VellumI18n.t("Show a predicted next message in the empty composer after a turn, for providers that support it. Tab uses it on web and desktop, Space on mobile. Each is an extra cached request on your plan. Open threads may need a restart to pick up a change.")} reset={window.VellumI18n.t("Reset suggest next prompt to default")} onReset={suggestNextPrompt?()=>onDeviceSettings?.({suggest_next_prompt:false}):null}>
+          <SetSwitch on={suggestNextPrompt} label={window.VellumI18n.t("Suggest next prompt")} disabled={!onDeviceSettings} onChange={on=>onDeviceSettings?.({suggest_next_prompt:on})}/>
+        </SetRow>
         <button type="button" className="t3s-advanced" aria-expanded={advanced} onClick={()=>setAdvanced(!advanced)}><window.VellumUI.AppIcon name={advanced?'ChevronDown':'ChevronRight'} size={13}/><T>Advanced</T></button>
         {advanced&&<SetRow stack title={window.VellumI18n.t("Thread title instructions")} note={window.VellumI18n.t("Added to what the model is asked when it names a thread.")} reset={window.VellumI18n.t("Reset thread title instructions")} onReset={prefs.titleInstructions?()=>set({titleInstructions:''}):null}>
           <textarea className="t3s-input t3s-textarea" value={instructions} maxLength={300} rows={2} aria-label={window.VellumI18n.t("Thread title instructions")} placeholder={window.VellumI18n.t("Keep titles to a few words. Lead with the main subject.")} onChange={event=>setInstructions(event.target.value)} onBlur={()=>set({titleInstructions:instructions.trim()})}/>
@@ -502,5 +537,5 @@
     const snoozes=useSnoozes();
     return new Set(chats.filter(chat=>chat.id!==activeId&&(chat.id in snoozes||window.VellumUI.settledChat(chat,prefs,pulls[chat.thread_id]||pulls[chat.id]))).map(chat=>chat.id));
   }
-  window.VellumUI=Object.assign(window.VellumUI||{},{SnoozeItems,snoozeChat,unsnoozeChat,modelForNewThread,EmptyStart,ThreadSettings,LimitResumeNote,useLimitResume,SettledChats,useSettled,ThreadCrumb,NewThreadHero,NewThreadBar,CheckoutControls,NewThreadButton,startThreadIn,ChatDetails,gitSteps,useChatCard,loadChatCard:loadCard,chatCard:id=>cards.get(id)||null});
+  window.VellumUI=Object.assign(window.VellumUI||{},{SnoozeItems,snoozeChat,unsnoozeChat,modelForNewThread,EmptyStart,ThreadSettings,LimitResumeNote,useLimitResume,SettledChats,useSettled,ThreadCrumb,NewThreadHero,NewThreadBar,CheckoutControls,NewThreadButton,startThreadIn,ChatDetails,gitSteps,useChatCard,loadChatCard:loadCard,chatCard:id=>cards.get(id)||null,useBranchMenu,loadBranchMenu});
 })();

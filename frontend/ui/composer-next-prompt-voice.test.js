@@ -73,14 +73,29 @@ test('the adapter finds the route through capabilities',async()=>{
   expect((await window.VellumApi.conversations.suggestNextPrompt({message:'a',reply:'b'})).status).toBe('unavailable');
 });
 
-test('the Labs switch saves through device settings',async()=>{
-  const code=execFileSync(process.execPath,['-e',`const esbuild=require('node:module').createRequire(require.resolve('vite'))('esbuild');process.stdout.write(esbuild.transformSync(require('node:fs').readFileSync(process.argv[1],'utf8'),{loader:'jsx'}).code);`,resolve(ui+'components/t3-settings.jsx')],{encoding:'utf8',maxBuffer:8e6});
+test('the Suggest next prompt switch lives under Settings > Threads > Text generation and saves through device settings',async()=>{
+  const build=name=>execFileSync(process.execPath,['-e',`const esbuild=require('node:module').createRequire(require.resolve('vite'))('esbuild');process.stdout.write(esbuild.transformSync(require('node:fs').readFileSync(process.argv[1],'utf8'),{loader:'jsx'}).code);`,resolve(ui+'components/'+name)],{encoding:'utf8',maxBuffer:8e6});
   window.VellumUI={VSelect:()=>null};
-  Function('React','window',code)(React,window);
+  Function('React','window',build('t3-settings.jsx'))(React,window);
+  const prefs={scope:'',baseDirectory:'',titleInstructions:'',hostFolders:true,effort:'',fallbackModel:'',checkout:'current',snoozeOptions:[],resumeAfterLimits:false,snoozeAtLimits:false,settleOnMerge:false,settleAfterDays:0,keepPulls:false,titleWriter:'model',streaming:'live'};
+  window.VellumUI.useThreadPrefs=()=>prefs;
+  window.VellumUI.setThreadPrefs=vi.fn();
+  window.VellumUI.threadDefaults={};
+  window.VellumUI.AppIcon=()=>null;
+  window.VellumUI.githubParts={Icon:()=>null,Popover:()=>null,PopoverPanel:()=>null,Option:()=>null,Size:()=>null,AddProject:()=>null,useActions:()=>({}),useOverlay:()=>({}),useProjects:()=>({data:{projects:[]}}),stateOf:()=>null,problem:()=>null,plural:word=>word,ago:()=>'',refreshPulls:()=>{}};
+  window.VellumApi={terminal:{approval:()=>new Promise(()=>{})}};
+  Function('React','window',build('github-details.jsx'))(React,window);
   const save=vi.fn();
-  await render(React.createElement(window.VellumUI.T3Pages.Labs,{suggestNextPrompt:false,onDeviceSettings:save}));
-  await act(async()=>host.querySelector('[aria-label="Suggest next prompt"]').click());
+  await render(React.createElement(window.VellumUI.ThreadSettings,{suggestNextPrompt:false,onDeviceSettings:save}));
+  const toggle=host.querySelector('[aria-label="Suggest next prompt"]');
+  expect(toggle).not.toBeNull();
+  expect(toggle.getAttribute('role')).toBe('switch');
+  expect(host.textContent).toContain('Text generation');
+  expect(host.textContent).toContain('Show a predicted next message in the empty composer after a turn, for providers that support it. Tab uses it on web and desktop, Space on mobile. Each is an extra cached request on your plan. Open threads may need a restart to pick up a change.');
+  await act(async()=>toggle.click());
   expect(save).toHaveBeenCalledWith({suggest_next_prompt:true});
+  await render(React.createElement(window.VellumUI.T3Pages.Labs));
+  expect(host.querySelector('[aria-label="Suggest next prompt"]')).toBeNull();
 });
 
 test('Tab puts the suggestion in the draft without sending, and Escape dismisses it',async()=>{

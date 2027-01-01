@@ -1492,7 +1492,7 @@ def settings_runtime_action_definitions() -> list[AppActionDefinition]:
         'follow_up_mode':{'type':'string','enum':['queue','steer'],
             'description':'What a message sent while a reply runs does: steer adds it to the running reply without interrupting it; queue sends it after the reply ends.'},
         'suggest_next_prompt':{'type':'boolean',
-            'description':'After a turn, predict the next message and show it in the empty composer. Each prediction is one extra request to the text generation model.'},
+            'description':'After a turn, show a predicted next message in the empty composer for providers that support it. Tab uses it on web and desktop, Space on mobile. Each suggestion is an extra cached request on your plan. Open threads may need a restart to pick up a change.'},
         'dock_locked':{'type':'boolean'}, 'computer_use_preview':{'type':'boolean'},
         'personalization':personalization_schema,
         'profile':{'type':'object','additionalProperties':False,'minProperties':1,'properties':{'displayName':{'type':'string','minLength':1,'maxLength':120},'username':{'type':'string','maxLength':120},'email':{'type':'string','maxLength':254},'website':{'type':'string','maxLength':2048},'accountId':{'type':'string','maxLength':200}}},

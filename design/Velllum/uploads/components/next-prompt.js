@@ -1,4 +1,4 @@
-// Suggest next prompt (Settings > Labs): one prediction per finished turn, kept in memory only.
+// Suggest next prompt (Settings > Threads > Text generation): one prediction per finished turn, kept in memory only.
 const FAILED=new Set(['cancelled','interrupted','error','failed']);
 const textOf=message=>typeof message?.text==='string'?message.text.trim():'';
 const clip=(text,limit)=>text.length<=limit?text:text.slice(0,Math.floor(limit/3))+' … '+text.slice(-Math.floor(limit*2/3));

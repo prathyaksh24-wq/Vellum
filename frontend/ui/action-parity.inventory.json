@@ -7,7 +7,7 @@
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
       "count": 1533,
-      "sha256": "1b576f7b5d587e4fb90e6c3fa85b5d681e52c26f06fb60a6a2fbf0f56873d1a6"
+      "sha256": "480b2c419fdbbfc1e6d89b60fe65748ff8fcde729f6793d6e5d116ae48f4adde"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -406,16 +406,16 @@
       "sha256": "5650d1fa25a3f6baac52356d418e9f948693e4720d8e53790aebe51e03752a3f"
     },
     "design/Velllum/uploads/components/github-details.jsx": {
-      "count": 105,
-      "sha256": "1b6f65a1a8c7559e79d1d29e7c8ab2a8093c5b9b11ab09eda8d3307c382aed9e"
+      "count": 109,
+      "sha256": "b99eb00aee6d479882b9c3de9c3a238fbf9101e6dc3dcf91b73fe60bdabddf87"
     },
     "design/Velllum/uploads/components/welcome.jsx": {
       "count": 21,
       "sha256": "96631efa686fdbf1cd1e02210ab43e904d6b60903116d0c2f686e54b2c8c57e4"
     },
     "design/Velllum/uploads/components/t3-settings.jsx": {
-      "count": 139,
-      "sha256": "9653ef772007af2f6b3c6c901f1e03ebf0ed1f760bb8c69b3f048fff4123ccbc"
+      "count": 137,
+      "sha256": "1eb30b1aa94d05eef59a5b08e71885c5573d61a6ff349ae96ae84f0b627102a2"
     },
     "design/Velllum/uploads/components/bots-apps.jsx": {
       "count": 28,
@@ -1233,7 +1233,7 @@
       "name": "suggest next prompt",
       "actionId": "settings.device.update",
       "probe": {
-        "path": "design/Velllum/uploads/components/t3-settings.jsx",
+        "path": "design/Velllum/uploads/components/github-details.jsx",
         "text": "onDeviceSettings?.({suggest_next_prompt:on})"
       }
     },

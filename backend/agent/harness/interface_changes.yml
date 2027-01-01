@@ -8,6 +8,11 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2027-01-01
+  area: settings
+  summary: "Notifications with sound and Sound only play a short chime for notifications on web and desktop, while system notifications stay silent. Suggest next prompt moved under Threads > Text generation and notes that each suggestion is an extra cached request on your plan and open threads may need a restart."
+  where: Settings > General > Thread notifications; Settings > Threads > Text generation > Suggest next prompt
+  removed: Suggest next prompt under Settings > Labs
 - date: 2026-12-31
   area: navigation
   summary: "The main sidebar, the Scheduled, Library, Bots, Music and Plugins feature sidebars, and the workspace/browser side panel slide open and closed with a smooth critically damped spring, keep their inner content at a fixed width while animating, reverse smoothly mid-flight, and cross-fade without sliding when reduced motion is on."
@@ -16,6 +21,10 @@
   area: chat
   summary: "The context meter in a chat header opens the context-window dropdown, including per-turn history, instead of returning to Home."
   where: Chat header > context meter
+- date: 2026-12-30
+  area: chat
+  summary: "Branch menus open at once with the last known branches and refresh quietly in the background, and New worktree sits at the top of a chat's branch menu. The main git button in chat details opens its actions list just like its arrow. Chat options stays inside the chat column instead of covering an open side panel."
+  where: Chat details branch and git controls, composer branch picker, chat header > Chat options
 - date: 2026-12-29
   area: settings
   summary: "The Voice page has a Read aloud section below Advanced. Speech provider offers Off, System voices, this computer (downloadable local models), Grok TTS, OpenRouter and ElevenLabs, followed by Voice, Speed, Skip code blocks and Play preview. It is off by default. When it is on, a Read aloud button beside Copy under each reply plays, pauses and stops it. Provider menus show logos and this computer's name, Language is always a dropdown, and Test microphone uses a Record button."

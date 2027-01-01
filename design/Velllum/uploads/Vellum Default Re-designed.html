@@ -4053,15 +4053,16 @@ const GlobalDock = ({side, locked, onLockedChange, view, activeAgentId, settings
 };
 /* closes on a document-level outside mousedown ? no click-eating backdrop,
    so one click both dismisses the open menu and lands on the next target */
-const Popover = ({className, style, onClose, children, portal, role, label, onKeyDown, onMouseEnter, onMouseLeave, sidebarOverlay, anchor}) => {
-  const ref = useRef(null);
+const Popover = ({className, style, onClose, children, portal, role, label, onKeyDown, onMouseEnter, onMouseLeave, sidebarOverlay, anchor, menuRef}) => {
+  const ownRef = useRef(null);
+  const ref = menuRef || ownRef;
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => {
     const h = e => { if (ref.current && !ref.current.contains(e.target) && !anchor?.contains(e.target)) closeRef.current(); };
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
-  }, [anchor]);
+  }, [anchor, ref]);
   const node = <div ref={ref} className={className} style={style} role={role} aria-label={label} onKeyDown={onKeyDown} onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} data-sidebar-overlay={sidebarOverlay?'true':undefined}>{children}</div>;
   return portal ? ReactDOM.createPortal(node, document.body) : node;
 };
@@ -5532,12 +5533,13 @@ const CcUsageRing = ({engine, onSeeAll}) => {
 const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProviders}) => {
   const sidebar = useCcSidebar();
   const card = window.VellumUI.useChatCard ? window.VellumUI.useChatCard(chat.id) : null;
-  const [menu, setMenu] = useState(null), [branches, setBranches] = useState(null), [branchQ, setBranchQ] = useState('');
+  const [menu, setMenu] = useState(null), [branchQ, setBranchQ] = useState('');
   const folder = ccChatFolder(chat), env = chat.environment || 'local';
   const [addedNow, setAddedNow] = useState(null);
   useEffect(() => setAddedNow(null), [chat.id, (chat.folders || []).join('|')]);
   const added = addedNow || chat.folders || [];
   const gitPath = card?.folder ? card.folder : '';
+  const {data:branches, error:branchError} = window.VellumUI.useBranchMenu(gitPath);
   const branch = gitPath ? card.branch : '';
   const worktree = !!card?.worktree;
   const desktop = window.VellumDesktop?.invoke;
@@ -5594,14 +5596,12 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
       {label:'This computer', icon:<CcIc.laptop size={16}/>, onClick:() => onNewSession('local')},
       ...sidebar.machines.map(m => ({label:m.name, icon:<CcIc.machine size={16}/>, onClick:() => onNewSession('machine:' + m.id)}))]},
   ];
-  // Branches load with the bar so the menu opens with them; opening it refreshes the list quietly.
+  // The branch list opens from the shared cache and refreshes quietly behind it.
+  useEffect(() => { if (menu?.key === 'branch') setBranchQ(''); }, [menu?.key]);
   useEffect(() => {
-    if (!gitPath) { setBranches(null); return; }
-    let live = true;
-    if (menu?.key === 'branch') setBranchQ('');
-    window.VellumApi.github.branchMenu(gitPath).then(v => live && setBranches(v), e => live && setBranches(old => old?.branches?.length ? old : {branches:[], error:e.message}));
-    return () => { live = false; };
-  }, [menu?.key === 'branch', gitPath]);
+    if (menu?.key !== 'branch' || !gitPath) return;
+    window.VellumUI.loadBranchMenu?.(gitPath).catch(() => {});
+  }, [menu?.key, gitPath]);
   const pickBranch = async name => {
     setMenu(null);
     if (name === branch) return;
@@ -5612,7 +5612,7 @@ const CcChatBar = ({chat, draft, model, onToast, onNewSession, onAsk, onProvider
   };
   const bq = branchQ.trim().toLowerCase();
   const branchList = {render:() => <window.VellumUI.SharedRowBackground className="cc-menu-scroll tall" activeSelector=".cc-menu-item.checked" revealActive={true}>
-    {branches?.error ? <p className="cc-menu-note">{branches.error}</p> : !branches ? <p className="cc-menu-note"><T>Loading…</T></p>
+    {branches?.error ? <p className="cc-menu-note">{branches.error}</p> : branchError && !branches ? <p className="cc-menu-note">{branchError}</p> : !branches ? <p className="cc-menu-note"><T>Loading…</T></p>
       : (branches.branches || []).filter(n => !bq || n.toLowerCase().includes(bq)).map(n => <button key={n} type="button" role="menuitem" data-shared-row="" className={'cc-menu-item' + (n === branch ? ' checked' : '')} onClick={() => pickBranch(n)}>
         <span className="cc-menu-text"><span>{n}</span></span>{n === branch && <span className="cc-menu-check"><CcIc.check size={15}/></span>}</button>)}
   </window.VellumUI.SharedRowBackground>};
@@ -6360,10 +6360,38 @@ const DictationHint = ({editorRef, children}) => {
 };
 const COMPOSER_EXTRA_LOGOS = {'openai-system-skills':'provider-icons/openai.svg', openai:'provider-icons/openai.svg', 'vellum-harness':'assets/brand/vellum-icon-blue.png', 'memory-orchestrator':'assets/brand/vellum-icon-blue.png'};
 
+// The chat column's bounds, so menus open from chat controls stay off an open side panel.
+const chatColumnBounds = () => {
+  const box = document.querySelector('.workspace-split > .main')?.getBoundingClientRect();
+  const width = window.innerWidth || 0, height = window.innerHeight || 0;
+  if (!box || !box.width || !box.height) return {left: 0, right: width, top: 0, bottom: height};
+  const side = document.querySelector('.workspace-split > .workspace-side')?.getBoundingClientRect();
+  const right = side && side.width > 0 && side.height > 0 && side.left > box.left && side.left < box.right ? side.left : box.right;
+  return {left: Math.max(0, box.left), right: Math.min(width, right), top: Math.max(0, box.top), bottom: Math.min(height, box.bottom)};
+};
+
 const ChatHeadMenu = ({chat, projects, pos, onAction, onMove, onNewProject, onClose}) => {
   const [sub, setSub] = useState(false);
+  const menu = useRef(null);
+  const [place, setPlace] = useState({position: 'fixed', left: 0, top: 0, visibility: 'hidden'});
+  useLayoutEffect(() => {
+    const put = () => {
+      const node = menu.current; if (!node) return;
+      const pane = chatColumnBounds();
+      const gap = 8, available = Math.max(180, pane.right - pane.left - gap * 2);
+      const width = Math.min(node.offsetWidth || 210, available), height = node.offsetHeight || 280;
+      const anchorX = Number(pos && pos.x) || pane.right, anchorY = Number(pos && pos.y) || pane.top;
+      const minLeft = pane.left + gap, maxLeft = Math.max(minLeft, pane.right - width - gap);
+      const left = Math.min(Math.max(anchorX - width, minLeft), maxLeft);
+      const top = Math.max(pane.top + gap, Math.min(anchorY + 8, Math.min(pane.bottom, window.innerHeight) - height - gap));
+      setPlace({position: 'fixed', left: left + 'px', top: top + 'px', maxWidth: available + 'px', visibility: 'visible'});
+    };
+    put();
+    window.addEventListener('resize', put);
+    return () => window.removeEventListener('resize', put);
+  }, [pos && pos.x, pos && pos.y]);
   return (
-    <Popover portal className="ctx-menu" style={{right: 14, top: Math.min(pos.y + 8, window.innerHeight - 300), left: 'auto', position: 'fixed'}} onClose={onClose}>
+    <Popover portal menuRef={menu} className="ctx-menu chathead-menu" style={place} onClose={onClose}>
       <div className="ctx-item dim" title={window.VellumI18n.t("Not in this preview")} onMouseEnter={() => setSub(false)}><span className="sb-ic"><IcUserPlus size={14}/></span><T>Start a group chat</T></div>
       <div className="ctx-item" onMouseEnter={() => setSub(false)} onClick={() => onAction('files')}><span className="sb-ic"><IcLibrary size={14}/></span><T>View files in chat</T></div>
       <div className="ctx-item" onMouseEnter={() => setSub(false)} onClick={() => onAction('organize')}><span className="sb-ic"><IcFolder size={14}/></span><T>Change Space</T></div>
@@ -10208,7 +10236,7 @@ const SettingsModal = ({followUpMode="steer", suggestNextPrompt=false, onAutomat
           })}{settingsQuery && !SECTIONS.some(section=>section.k.toLowerCase().includes(settingsQuery.trim().toLowerCase())||sectionLabel(section.k).toLowerCase().includes(settingsQuery.trim().toLowerCase())||(window.VellumI18n?.t ? window.VellumI18n.t(sectionLabel(section.k)) : sectionLabel(section.k)).toLowerCase().includes(settingsQuery.trim().toLowerCase())) && <p className="settings-search-empty" role="status"><T>No settings found.</T></p>}</nav>
         </div>
         <div className="set-main">
-        {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)} generalChanged={window.VellumUI.T3Set.generalChanged?.(generalPreferences)} onRestoreGeneral={()=>onDeviceSettings?.({general:window.VellumUI.T3Set.GENERAL_DEFAULTS})} onRestoreDevice={tab==='Labs' && suggestNextPrompt ? ()=>onDeviceSettings?.({suggest_next_prompt:false}) : null}/>}
+        {tab !== 'Plugins' && <window.VellumUI.T3Set.TopBar page={sectionLabel(tab)} generalChanged={window.VellumUI.T3Set.generalChanged?.(generalPreferences)} onRestoreGeneral={()=>onDeviceSettings?.({general:window.VellumUI.T3Set.GENERAL_DEFAULTS})} onRestoreDevice={tab==='Threads' && suggestNextPrompt ? ()=>onDeviceSettings?.({suggest_next_prompt:false}) : null}/>}
         <div className="set-body">
           <div className="settings-content">
           {SECTIONS.filter(section=>section.record&&section.k===tab).map(section=><section.record.component key={section.k} app={{analyticsControl, onAnalyticsAction}} slotOptions={section.record.options}/>)}
@@ -10220,13 +10248,13 @@ const SettingsModal = ({followUpMode="steer", suggestNextPrompt=false, onAutomat
           {tab === 'Source control' && t3Pages.SourceControl && <t3Pages.SourceControl models={models}/>}
           {tab === 'Worktrees' && t3Pages.Worktrees && <t3Pages.Worktrees/>}
           {tab === 'Maintenance' && t3Pages.Maintenance && <t3Pages.Maintenance/>}
-          {tab === 'Labs' && t3Pages.Labs && <t3Pages.Labs suggestNextPrompt={suggestNextPrompt} onDeviceSettings={onDeviceSettings}/>}
+          {tab === 'Labs' && t3Pages.Labs && <t3Pages.Labs/>}
           {tab === 'About' && t3Pages.About && <t3Pages.About/>}
           {tab === 'Profile' && <window.VellumUI.Profile.Page key={profile.accountId} profile={profile} onSave={onProfileSave}/>}
           {tab === 'Account' && <window.VellumUI.Accounts.Settings details={<window.VellumUI.Profile.AccountDetails key={profile.accountId} profile={profile} onSave={onProfileSave}/>}/>}
 
           {tab === 'Voice' && <window.VellumUI.SpeechSettings.Settings onAction={onDictationAction} onConfirm={onDictationConfirm} onCancel={onDictationCancel}/>}
-          {tab === 'Threads' && window.VellumUI.ThreadSettings && <window.VellumUI.ThreadSettings model={model} models={models} onModel={onModel} modelIcon={modelVendorIcon}/>}
+          {tab === 'Threads' && window.VellumUI.ThreadSettings && <window.VellumUI.ThreadSettings model={model} models={models} onModel={onModel} modelIcon={modelVendorIcon} suggestNextPrompt={suggestNextPrompt} onDeviceSettings={onDeviceSettings}/>}
           {tab === 'General' && t3Pages.General && <t3Pages.General general={generalPreferences} onDeviceSettings={onDeviceSettings}/>}
           {tab === 'General' && !t3Pages.General && <window.VellumUI.SettingsOverview.General followUpMode={followUpMode} theme={theme} onTheme={onTheme} dockPosition={dockPosition} onDockPosition={onDockPosition} dockLocked={dockLocked} onDockLocked={onDockLocked} previewRail={previewRail} onDeviceSettings={onDeviceSettings} onNavigate={setTab} model={models.find(item=>item.id===model)} ModelIcon={ModelLogo}/>}
           {tab === 'Appearance' && (() => {

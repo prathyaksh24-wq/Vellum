@@ -1,6 +1,6 @@
 """Predict the message a user is likely to send after a finished turn.
 
-Settings > Labs > Suggest next prompt asks for one short prediction when a
+Settings > Threads > Text generation > Suggest next prompt asks for one short prediction when a
 reply ends. It uses the same text generation model as chat titles. A model on
 this computer reads the exchange as written. A cloud model is used only when
 privacy is "Protect for me" and the turn itself ran in the cloud; personal

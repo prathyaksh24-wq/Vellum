@@ -830,5 +830,5 @@
   // panel: beside the chat; otherwise the full page.
   const openGitHub=target=>{window.VellumUI.githubTarget=target;window.dispatchEvent(new CustomEvent('vellum:github-open',{detail:target}));};
   window.VellumUI=Object.assign(window.VellumUI||{},{useGitProjects:useProjects,loadGitRepos:loadRepos,GitHubPage,GitHubSurface,GitHubChatBar,useChatPullMap,threadPrefs,threadDefaults:THREAD_DEFAULTS,useThreadPrefs,setThreadPrefs,settledChat,ChatPullBadge,ChatPullCard,useChatPull,useChatPulls,useGitHubAutoFix,openGitHub,githubNewId:uid,GitHubIcon:Icon,
-    githubParts:{projectFolders:()=>projectData?.projects||[],Icon,Popover,Option,Size,AddProject,useActions,useOverlay,useProjects,stateOf,problem,plural,ago,refreshPulls}});
+    githubParts:{projectFolders:()=>projectData?.projects||[],Icon,Popover,PopoverPanel,Option,Size,AddProject,useActions,useOverlay,useProjects,stateOf,problem,plural,ago,refreshPulls}});
 })();
