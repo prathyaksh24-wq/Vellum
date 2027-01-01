@@ -38,35 +38,176 @@
     const [geometry,setGeometry]=useState(()=>splitGeometry(0,value));
     const [present,setPresent]=useState(active),[motion,setMotion]=useState(active?'open':'closed');
     const motionCallback=useRef(onMotionChange);motionCallback.current=onMotionChange;
-    useLayoutEffect(()=>{
-      const reduced=window.matchMedia?.('(prefers-reduced-motion:reduce)').matches;
-      if(active){setPresent(true);setMotion(reduced?'open':'entering');}
-      else if(present)setMotion(reduced?'closed':'leaving');
-      if(reduced){setPresent(active);motionCallback.current?.(false);return;}
-      if(!active&&!present)return;
-      motionCallback.current?.(true);
-      const timer=setTimeout(()=>{setPresent(active);setMotion(active?'open':'closed');motionCallback.current?.(false);},active?240:170);
-      return()=>clearTimeout(timer);
-    },[active]);
+    const Motion=window.VellumMotion;
     const shown=active||present;
+    const stateRef=useRef(null);
+    if(!stateRef.current) stateRef.current={
+      progress:active?1:0,velocity:0,target:active?1:0,
+      width:0,geometry:splitGeometry(0,value),mode,active,present:active,
+      spring:null,tween:null,animating:false,mounted:false,
+      reducedFade:null,reducedClosing:false,
+    };
+    const state=stateRef.current;
+    state.mode=mode;state.active=active;
+    const sideNode=()=>root.current?.querySelector(':scope > .workspace-side, :scope > .browser-panel')||null;
+    const handleNode=()=>root.current?.querySelector(':scope > .browser-splitter')||null;
+    const setMotionState=next=>setMotion(current=>current===next?current:next);
+    // The panel's width/offset/opacity are painted together from one spring
+    // progress. Split rows keep the panel's inner width fixed and clip it
+    // against the split boundary; drawers slide the fixed panel in from right.
+    const paint=()=>{
+      const node=root.current;if(!node)return;
+      const width=state.width,geometryNow=state.geometry;
+      if(!width||!geometryNow)return;
+      const p=Math.min(1,Math.max(0,state.progress));
+      const modeNow=state.mode==='full'?'full':geometryNow.mode;
+      node.dataset.splitMode=(state.present||state.active)?modeNow:'closed';
+      const side=sideNode(),handle=handleNode();
+      const footer=node.parentElement?.parentElement;
+      const reducedClosing=!!state.reducedClosing;
+      if(reducedClosing) node.dataset.panelReduced='closing';
+      else node.removeAttribute('data-panel-reduced');
+      const fade=state.reducedFade!=null ? state.reducedFade : (Motion?Motion.contentOpacity(p):(p>0?1:0));
+      const opacity=state.reducedFade!=null || p<1 ? String(fade) : '';
+      const right=geometryNow.right;
+      if(modeNow==='full'){
+        node.style.setProperty('--split-left-width',geometryNow.left+'px');
+        node.style.setProperty('--split-right-width',right+'px');
+        node.style.setProperty('--split-handle-width',SPLIT_HANDLE+'px');
+        footer?.style.setProperty('--workspace-chat-width',geometryNow.left+'px');
+        if(side){
+          side.style.transform=state.reducedFade!=null?'none':p<1?`translateX(${((1-p)*24).toFixed(2)}px)`:'';
+          side.style.opacity=opacity;
+        }
+      }else if(modeNow==='drawer'){
+        node.style.setProperty('--split-left-width',width+'px');
+        node.style.setProperty('--split-right-width',right+'px');
+        node.style.setProperty('--split-handle-width',SPLIT_HANDLE+'px');
+        footer?.style.setProperty('--workspace-chat-width',width+'px');
+        if(side){
+          side.style.transform=state.reducedFade!=null?'none':p<1?`translateX(${((1-p)*right).toFixed(2)}px)`:'';
+          side.style.opacity=opacity;
+        }
+      }else{
+        // Closing with reduced motion snaps the chat back to full width and
+        // cross-fades the panel as an overlay; otherwise both tracks share p.
+        const left=reducedClosing ? width : Math.max(0,width-(right+SPLIT_HANDLE)*p);
+        node.style.setProperty('--split-left-width',left.toFixed(2)+'px');
+        node.style.setProperty('--split-right-width',right+'px');
+        node.style.setProperty('--split-handle-width',SPLIT_HANDLE+'px');
+        footer?.style.setProperty('--workspace-chat-width',left.toFixed(2)+'px');
+        if(side){side.style.transform=state.reducedFade!=null?'none':'';side.style.opacity=opacity;}
+      }
+      if(handle){
+        handle.style.opacity=opacity;
+        handle.style.pointerEvents=p<1||state.reducedFade!=null?'none':'';
+      }
+    };
     const apply=(next=preference.current,source='input')=>{
       const node=root.current;if(!node)return;
       preference.current=splitPreference(next);
       const width=node.getBoundingClientRect().width;
       if(!width)return;
       const result=splitGeometry(width,preference.current);
-      node.dataset.splitMode=shown ? (mode==='full'?'full':result.mode) : 'closed';
-      node.parentElement?.parentElement?.style.setProperty('--workspace-chat-width',result.left+'px');
+      state.width=width;state.geometry=result;
       node.dataset.splitSizing=source;
-      node.style.setProperty('--split-left-width',result.left+'px');
-      node.style.setProperty('--split-right-width',result.right+'px');
-      node.style.setProperty('--split-handle-width',SPLIT_HANDLE+'px');
       cancelAnimationFrame(settleFrame.current);
       if(source==='container')settleFrame.current=requestAnimationFrame(()=>{
         settleFrame.current=requestAnimationFrame(()=>{if(root.current)root.current.dataset.splitSizing='steady';});
       });
       setGeometry(current=>Object.keys(result).every(key=>current[key]===result[key]) ? current : result);
+      paint();
       return result;
+    };
+    const complete=target=>{
+      state.progress=target;state.velocity=0;state.animating=false;state.spring=null;state.tween=null;
+      state.reducedFade=null;state.reducedClosing=false;
+      if(target===1){
+        state.present=true;state.target=1;
+        setPresent(true);setMotionState('open');
+        paint();
+      }else{
+        state.present=false;state.target=0;
+        root.current?.removeAttribute('data-panel-reduced');
+        setPresent(false);setMotionState('closed');
+      }
+      motionCallback.current?.(false);
+    };
+    const beginMotion=()=>{
+      const target=state.active?1:0;
+      const reduced=Motion?Motion.reducedMotion():true;
+      if(target===1&&!state.present){state.present=true;setPresent(true);}
+      if(state.spring){state.spring.cancel();state.spring=null;}
+      if(state.tween){state.tween.cancel();state.tween=null;}
+      state.reducedFade=null;state.reducedClosing=false;
+      apply(preference.current,'container');
+      if(!Motion){
+        state.progress=target;state.velocity=0;state.target=target;state.animating=false;
+        if(target===0){state.present=false;setPresent(false);}
+        setMotionState(target===1?'open':'closed');
+        paint();
+        motionCallback.current?.(false);
+        return;
+      }
+      if(reduced){
+        const side=sideNode(),handle=handleNode();
+        const priorOpacity=side?parseFloat(side.style.opacity):NaN;
+        state.target=target;state.velocity=0;state.animating=true;
+        setMotionState(target===1?'entering':'leaving');
+        motionCallback.current?.(true);
+        // No slide: the layout snaps and only the content cross-fades.
+        state.progress=target===1?1:0;
+        state.reducedClosing=target===0;
+        const startOpacity=Number.isFinite(priorOpacity)?priorOpacity:(target===1?0:1);
+        state.reducedFade=startOpacity;
+        paint();
+        const applyFade=fadeValue=>{
+          state.reducedFade=fadeValue;
+          if(side)side.style.opacity=String(fadeValue);
+          if(handle)handle.style.opacity=String(fadeValue);
+        };
+        if(!side){complete(target);return;}
+        const fadeHandle=Motion.tween({
+          from:startOpacity,to:target===1?1:0,duration:Motion.REDUCED_FADE,
+          onFrame:applyFade,
+          onDone:()=>{
+            if(state.tween!==fadeHandle)return;
+            state.tween=null;
+            if(target===1){
+              state.progress=1;state.velocity=0;state.target=1;state.animating=false;state.present=true;
+              state.reducedFade=null;state.reducedClosing=false;
+              paint();setPresent(true);setMotionState('open');
+              motionCallback.current?.(false);
+            }else{
+              state.progress=0;state.velocity=0;state.target=0;state.animating=false;
+              complete(0);
+            }
+          },
+        });
+        state.tween=fadeHandle;
+        return;
+      }
+      state.target=target;state.animating=true;
+      const spring=Motion.createSpring({
+        value:state.progress,velocity:state.velocity||0,target,
+        restDelta:0.001,restSpeed:0.01,
+        onFrame(progress,velocity){
+          if(state.spring!==spring)return;
+          state.progress=progress;state.velocity=velocity;
+          paint();
+        },
+        onSettle(){
+          if(state.spring!==spring)return;
+          state.spring=null;
+          state.progress=target;state.velocity=0;state.animating=false;
+          complete(target);
+        },
+      });
+      state.spring=spring;
+      setMotionState(target===1?'entering':'leaving');
+      motionCallback.current?.(true);
+      // Two-phase arm: paint the current (start) progress before the spring moves.
+      paint();
     };
     const controller=useRef(null);
     controller.current={
@@ -91,16 +232,41 @@
       root,
     };
     useLayoutEffect(()=>{
+      if(!state.mounted)return;
+      if(!active&&!state.present){
+        if(state.spring){state.spring.cancel();state.spring=null;}
+        if(state.tween){state.tween.cancel();state.tween=null;}
+        state.progress=0;state.velocity=0;state.target=0;state.animating=false;
+        setMotionState('closed');paint();return;
+      }
+      beginMotion();
+    },[active]);
+    useLayoutEffect(()=>{
       preference.current=splitPreference(value);
+      if(!state.mounted){
+        state.mounted=true;
+        state.progress=active?1:0;state.target=state.progress;state.velocity=0;state.present=active;
+        state.width=root.current?.getBoundingClientRect().width||0;
+        if(state.width)state.geometry=splitGeometry(state.width,preference.current);
+        if(root.current)root.current.dataset.splitSizing='steady';
+        setGeometry(current=>Object.keys(state.geometry).every(key=>current[key]===state.geometry[key])?current:state.geometry);
+        paint();
+        return;
+      }
       apply(preference.current,'container');
-    },[active,present,mode,value]);
+    },[value,mode,present]);
     useLayoutEffect(()=>{
       const node=root.current;if(!node)return;
       const measure=()=>controller.current.apply(preference.current,'container');
       const observer=typeof ResizeObserver==='function' ? new ResizeObserver(measure) : null;
       observer?.observe(node);
       if(!observer)window.addEventListener('resize',measure);
-      return ()=>{observer?.disconnect();window.removeEventListener('resize',measure);cancelAnimationFrame(settleFrame.current);};
+      return ()=>{
+        observer?.disconnect();window.removeEventListener('resize',measure);
+        cancelAnimationFrame(settleFrame.current);
+        if(state.spring){state.spring.cancel();state.spring=null;}
+        if(state.tween){state.tween.cancel();state.tween=null;}
+      };
     },[]);
     const panes=React.Children.toArray(children),drawer=shown && mode!=='full' && geometry.mode==='drawer';
     useLayoutEffect(()=>{

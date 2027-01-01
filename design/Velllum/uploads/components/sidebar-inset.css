@@ -1,8 +1,8 @@
 /* Shared inset surfaces; hidden navigation leaves the canvas instead of a rail. */
 html,body{overflow:clip}
 .win{overflow:clip}
-.main-sidebar-slot{position:relative;flex:0 0 auto;width:var(--workspace-sidebar-width,260px);min-height:0;transition:width .2s cubic-bezier(.22,1,.36,1);overflow:hidden}
-.main-sidebar-slot>.sidebar{position:absolute;inset:0;width:var(--workspace-sidebar-width,260px);height:100%;border-right:0;overflow:clip;transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.main-sidebar-slot{position:relative;flex:0 0 auto;width:var(--workspace-sidebar-width,260px);min-height:0;overflow:hidden}
+.main-sidebar-slot>.sidebar{position:absolute;inset:0;width:var(--workspace-sidebar-width,260px);height:100%;border-right:0;overflow:clip}
 .main-sidebar-slot[data-context=scheduled]{width:var(--scheduled-sidebar-drag-width,var(--scheduled-sidebar-width,260px))}
 .main-sidebar-slot[data-state=closed]{width:0}
 .main-sidebar-slot[data-state=closed]>.sidebar{transform:translateX(-100%);pointer-events:none}
@@ -16,18 +16,36 @@ html,body{overflow:clip}
 .main[data-variant=inset]>.music-page-mount{height:0;flex:1;min-height:0}
 .main[data-variant=inset]>.vplug{height:0;flex:1;min-height:0}
 .main-sidebar-backdrop,.mw-sidebar-backdrop,.plugin-sidebar-backdrop{display:none}
-.mw-workspace[data-variant=inset]{grid-template-columns:260px minmax(0,1fr);transition:grid-template-columns .2s cubic-bezier(.22,1,.36,1)}
+.mw-workspace[data-variant=inset]{grid-template-columns:260px minmax(0,1fr)}
 .mw-workspace[data-variant=inset].sidebar-collapsed,.mw-workspace[data-variant=inset].showing-queue{grid-template-columns:0 minmax(0,1fr)}
-.mw-workspace[data-variant=inset]>.mw-sidebar{width:260px;min-width:0;border:0;transition:transform .2s cubic-bezier(.22,1,.36,1),visibility 0s}
-.mw-workspace[data-variant=inset].sidebar-collapsed>.mw-sidebar{transform:translateX(-100%);visibility:hidden;pointer-events:none;transition:transform .2s cubic-bezier(.22,1,.36,1),visibility 0s .2s}
+.mw-workspace[data-variant=inset]>.mw-sidebar{width:260px;min-width:0;border:0}
+.mw-workspace[data-variant=inset].sidebar-collapsed>.mw-sidebar{transform:translateX(-100%);visibility:hidden;pointer-events:none}
 .mw-workspace[data-variant=inset]>.mw-main{grid-column:2;margin:8px;min-width:0;border:1px solid var(--mw-line);border-radius:12px;background:transparent}
 .mw-workspace[data-variant=inset]>.mw-player{grid-column:1/-1}
 .vplug[data-sidebar-layout=directory] .ct{background:transparent;border-radius:0}
-.vplug[data-sidebar-layout=directory] .pn{width:260px;min-width:260px;margin-left:0;border:0;transition:margin-left .2s cubic-bezier(.22,1,.36,1),visibility 0s}
-.vplug[data-sidebar-layout=directory][data-sidebar-state=closed] .pn{margin-left:-260px;visibility:hidden;pointer-events:none;transition:margin-left .2s cubic-bezier(.22,1,.36,1),visibility 0s .2s}
+.vplug[data-sidebar-layout=directory] .pn{width:260px;min-width:260px;margin-left:0;border:0}
+.vplug[data-sidebar-layout=directory][data-sidebar-state=closed] .pn{margin-left:-260px;visibility:hidden;pointer-events:none}
+.mw-workspace[data-motion]>.mw-sidebar,.vplug[data-motion] .pn{visibility:visible!important;transition:none!important}
+.mw-workspace[data-motion]>.mw-sidebar{will-change:transform,opacity}
+.vplug[data-motion] .pn{will-change:margin-left,transform,opacity}
+.mw-workspace[data-motion=closing]>.mw-sidebar,.vplug[data-motion=closing] .pn{pointer-events:none}
+.mw-workspace[data-motion=reduced-closing]>.mw-sidebar,
+.vplug[data-motion=reduced-closing] .pn{position:absolute;top:0;bottom:0;left:0;height:auto;margin-left:0!important;transform:none!important;visibility:visible!important;pointer-events:none;z-index:32}
 .vplug[data-sidebar-layout=directory] .mn{margin:8px;min-width:0;border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .vplug[data-sidebar-layout=directory] .plugin-sidebar-reveal{position:absolute;top:8px;left:14px;z-index:5}
 .main[data-main-sidebar=closed] .vplug[data-sidebar-layout=directory] .plugin-sidebar-reveal{left:48px}
+.main-sidebar-slot[data-motion]{will-change:width}
+.main-sidebar-slot[data-motion]:not([data-motion=reduced-closing]){overflow:hidden!important}
+.main-sidebar-slot[data-motion]>.sidebar,.main-sidebar-slot[data-motion]>.au-sidebar-host{will-change:transform,opacity}
+.main-sidebar-slot[data-motion=closing]{pointer-events:none}
+.main-sidebar-slot[data-motion=opening]>.sidebar,.main-sidebar-slot[data-motion=closing]>.sidebar,
+.main-sidebar-slot[data-motion=opening]>.au-sidebar-host,.main-sidebar-slot[data-motion=closing]>.au-sidebar-host,
+.main-sidebar-slot[data-motion=reduced-opening]>.sidebar,.main-sidebar-slot[data-motion=reduced-closing]>.sidebar,
+.main-sidebar-slot[data-motion=reduced-opening]>.au-sidebar-host,.main-sidebar-slot[data-motion=reduced-closing]>.au-sidebar-host,
+.body .main-sidebar-slot[data-motion][data-state=closed]>.sidebar,
+.body .main-sidebar-slot[data-motion][data-state=closed]>.au-sidebar-host{visibility:visible!important;transition:none!important}
+.main-sidebar-slot[data-motion=reduced-closing]{width:0!important;overflow:visible!important;z-index:85}
+.main-sidebar-slot[data-motion=reduced-closing]>.sidebar,.main-sidebar-slot[data-motion=reduced-closing]>.au-sidebar-host{transform:none!important;pointer-events:none}
 @media(max-width:760px){
  .main-sidebar-slot{width:0!important;overflow:visible;z-index:70}
  .main-sidebar-slot>.sidebar{width:min(280px,calc(100vw - 48px));background:var(--menu-solid,var(--bg));border-right:1px solid var(--line)}
@@ -37,8 +55,8 @@ html,body{overflow:clip}
  .mw-workspace[data-variant=inset]>.mw-sidebar{display:flex;position:absolute;top:0;bottom:0;left:0;width:min(280px,calc(100% - 44px));z-index:32;background:var(--menu-solid,var(--bg,#171615));background:rgb(from var(--menu-solid,#171615) r g b / 1)}
  .mw-workspace[data-variant=inset]>.mw-main{margin:6px}
  .mw-sidebar-backdrop{display:block;position:absolute;inset:0;border:0;background:rgba(0,0,0,.35);z-index:31}
- .vplug[data-sidebar-layout=directory] .pn{display:block;position:absolute;inset:0 auto 0 0;width:min(280px,calc(100% - 44px));min-width:0;z-index:32;background:var(--menu-solid,var(--bg));margin-left:0;transform:translateX(0);transition:transform .2s cubic-bezier(.22,1,.36,1),visibility 0s}
- .vplug[data-sidebar-layout=directory][data-sidebar-state=closed] .pn{margin-left:0;transform:translateX(-100%);visibility:hidden;transition:transform .2s cubic-bezier(.22,1,.36,1),visibility 0s .2s}
+ .vplug[data-sidebar-layout=directory] .pn{display:block;position:absolute;inset:0 auto 0 0;width:min(280px,calc(100% - 44px));min-width:0;z-index:32;background:var(--menu-solid,var(--bg));margin-left:0;transform:translateX(0)}
+ .vplug[data-sidebar-layout=directory][data-sidebar-state=closed] .pn{margin-left:0;transform:translateX(-100%);visibility:hidden}
  .plugin-sidebar-backdrop{display:block;position:absolute;inset:0;border:0;background:rgba(0,0,0,.35);z-index:31}
  .vplug[data-sidebar-layout=directory] .mn{margin:6px}
  .vplug[data-sidebar-layout=directory] .pn{background:var(--bg,#171615)}
@@ -73,6 +91,7 @@ html,body{overflow:clip}
 .sidebar-resizer:hover>span,.sidebar-resizer:focus-visible>span,.sidebar-resizing .sidebar-resizer>span{background:#3b82f6}
 .sidebar-resizing{cursor:col-resize;user-select:none}
 .sidebar-resizing.main-sidebar-slot,.sidebar-resizing>.main-sidebar-slot,.sidebar-resizing>.main-sidebar-slot>.sidebar{transition:none}
+.main-sidebar-slot[data-motion][data-state=closed]{overflow:hidden}
 @media(max-width:760px){.sidebar-resizer{display:none}}
 
 /* Flat workspace: no inset panel or gaps around the content, with the sidebar open or hidden. */
@@ -82,14 +101,13 @@ html,body{overflow:clip}
 /* A sidebar shown by hovering the rail while it is hidden takes its room back and moves the page over,
    instead of floating on top of the header: the main sidebar, Music's and a plugin's alike. */
 @media(min-width:761px){
- .body.app-shell>.main-sidebar-slot[data-peeking=true]{width:var(--workspace-sidebar-width,260px)!important;overflow:hidden;transition:width .2s cubic-bezier(.22,1,.36,1)}
+ .body.app-shell>.main-sidebar-slot[data-peeking=true]:not([data-motion]){width:var(--workspace-sidebar-width,260px)!important;overflow:hidden}
  .body.app-shell>.main-sidebar-slot[data-peeking=true]>.sidebar,.body.app-shell>.main-sidebar-slot[data-peeking=true] .au-sidebar{border-radius:0;box-shadow:none}
- .app-shell .mw-workspace.sidebar-collapsed:has(>.mw-sidebar[data-sidebar-preview=true]){grid-template-columns:260px minmax(0,1fr)!important}
- .app-shell .mw-workspace.sidebar-collapsed>.mw-sidebar[data-sidebar-preview=true]{position:relative!important;inset:auto!important;width:260px!important;height:auto!important;transform:none!important;border-radius:0!important;box-shadow:none!important;visibility:visible}
- .app-shell .vplug[data-sidebar-layout=directory][data-sidebar-state=closed] .pn[data-sidebar-preview=true]{position:relative!important;inset:auto!important;width:260px!important;min-width:260px!important;height:auto!important;margin-left:0!important;transform:none!important;border-radius:0!important;box-shadow:none!important;visibility:visible}
+ .app-shell .mw-workspace.sidebar-collapsed:has(>.mw-sidebar[data-sidebar-preview=true]){grid-template-columns:260px minmax(0,1fr)}
+ .app-shell .mw-workspace.sidebar-collapsed>.mw-sidebar[data-sidebar-preview=true]{position:relative!important;inset:auto!important;width:260px!important;height:auto!important;transform:none;border-radius:0!important;box-shadow:none!important;visibility:visible}
+ .app-shell .vplug[data-sidebar-layout=directory][data-sidebar-state=closed] .pn[data-sidebar-preview=true]{position:relative!important;inset:auto!important;width:260px!important;min-width:260px!important;height:auto!important;margin-left:0;transform:none;border-radius:0!important;box-shadow:none!important;visibility:visible}
  html:has(.main-sidebar-slot[data-peeking=true]) .morphic-tooltip,html:has([data-sidebar-preview=true]) .morphic-tooltip,html:has(.rail-context-preview) .morphic-tooltip{display:none!important}
  /* Hovering Music or Plugins on the rail from Home or a chat: the preview sits where the sidebar goes and the page moves over. */
- .body.app-shell>.workspace-content{transition:margin-left .2s cubic-bezier(.22,1,.36,1)}
  html:has(.rail-context-preview) .body.app-shell:has(>.main-sidebar-slot[data-state=closed])>.workspace-content{margin-left:var(--workspace-sidebar-width,260px)!important}
  html:has(.rail-context-preview) .body.app-shell:has(>.main-sidebar-slot[data-state=closed]) .rail-context-preview{bottom:0;border-radius:0;box-shadow:none}
 }

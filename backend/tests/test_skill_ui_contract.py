@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 
@@ -36,7 +37,7 @@ def test_reasoning_composer_exposes_codex_style_categorized_slash_menu() -> None
     assert "onOpenPlugins" in ui_source
     assert "plugin-manage" in ui_source
     workspace = (ROOT / "design" / "Velllum" / "uploads" / "components" / "plugin-workspace.jsx").read_text(encoding="utf-8")
-    assert 'src="components/plugin-workspace.jsx"' in ui_source
+    assert re.search(r'src="components/plugin-workspace\.jsx(?:\?[^"]*)?"', ui_source)
     for key, label in [('plugins', 'Plugins'), ('apps', 'Apps'), ('mcps', 'MCPs'), ('skills', 'Skills')]:
         assert f"['{key}', '{label}']" in workspace
     assert 'aria-label={window.VellumI18n.t("MCP servers")}' in workspace

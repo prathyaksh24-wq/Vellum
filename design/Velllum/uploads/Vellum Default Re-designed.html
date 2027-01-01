@@ -19,7 +19,7 @@
 <script type="text/babel" data-presets="react" src="components/app-theme-settings.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/v-select.jsx"></script>
 <link rel="stylesheet" href="components/workspace-controller.css"/>
-<link rel="stylesheet" href="components/workspace-views.css"/>
+<link rel="stylesheet" href="components/workspace-views.css?v=20261230-spring"/>
 <script src="components/workspace-resources.js"></script>
 <script type="text/babel" data-presets="react" src="components/workspace-controller.jsx?v=20261214-noactivity"></script>
 <script src="api/client.js?v=20260710-routing-actions"></script>
@@ -75,7 +75,7 @@
 <script type="text/babel" data-presets="react" src="components/zomato.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/district.jsx"></script>
 <script src="components/plugin-design-assets.js"></script>
-<script type="text/babel" data-presets="react" src="components/plugin-workspace.jsx"></script>
+<script type="text/babel" data-presets="react" src="components/plugin-workspace.jsx?v=20261231-spring"></script>
 <script type="text/babel" data-presets="react" src="components/vercel.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/supabase.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/exa.jsx"></script>
@@ -83,8 +83,9 @@
 <script type="text/babel" data-presets="react" src="components/firecrawl.jsx"></script>
 <script type="text/babel" data-presets="react" src="components/product-hunt.jsx"></script>
 <script src="api/browser.js"></script>
-<link rel="stylesheet" href="components/browser-panel.css?v=20261030-vellum-polish"/>
-<script type="text/babel" data-presets="react" src="components/browser-panel.jsx"></script>
+<link rel="stylesheet" href="components/browser-panel.css?v=20261230-spring"/>
+<script src="components/motion-spring.js?v=20261230-spring"></script>
+<script type="text/babel" data-presets="react" src="components/browser-panel.jsx?v=20261230-spring"></script>
 <link rel="stylesheet" href="components/browser-settings.css?v=20261030-vellum-polish"/>
 <script type="text/babel" data-presets="react" src="components/browser-settings.jsx"></script>
 <script src="api/conversations.js"></script>
@@ -97,13 +98,13 @@
 <script type="text/babel" data-presets="react" src="components/local-music.jsx?v=20261107-mp3"></script>
 <script src="components/spotify-playback.js"></script>
 <link rel="stylesheet" href="components/music-page.css?v=20261208-liked"/>
-<script type="text/babel" data-presets="react" src="components/music-page.jsx?v=20261208-liked"></script>
+<script type="text/babel" data-presets="react" src="components/music-page.jsx?v=20261231-spring"></script>
 <script src="components/vendor/hls/hls.min.js?v=1.6.19"></script>
 <script src="api/youtube-player.js?v=20261208-yt14"></script>
 <link rel="stylesheet" href="components/youtube-page.css?v=20261208-yt14"/>
 <script type="text/babel" data-presets="react" src="components/youtube-page.jsx?v=20261208-yt14"></script>
 <link rel="stylesheet" href="components/analytics.css?v=20261119-av1"/>
-<script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261228-audit1"></script>
+<script type="text/babel" data-presets="react" src="components/analytics-components.jsx?v=20261231-context"></script>
 <script type="text/babel" data-presets="react" src="components/analytics-page.jsx?v=20261119-av1"></script>
 <link rel="stylesheet" href="components/memory-page.css?v=20261210-handoff1"/>
 <script type="text/babel" data-presets="react" src="components/memory-page.jsx?v=20261210-handoff1"></script>
@@ -251,7 +252,7 @@ body{background:#050404;color:var(--txt);font-family:var(--font-ui);font-size:13
 .body{z-index:1;flex:1;display:flex;min-height:0;position:relative}
 /* sidebar ? expanded */
 .sidebar{width:260px;background:var(--glass-side);border-right:1px solid var(--line);display:flex;flex-direction:column;flex-shrink:0;padding:10px 8px 8px;overflow:hidden}
-.sidebar.overlay{position:absolute;top:0;left:0;height:100%;z-index:120;transform:translateX(-102%);transition:transform .24s cubic-bezier(.4,0,.2,1);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(28px) saturate(1.5);-webkit-backdrop-filter:blur(28px) saturate(1.5);box-shadow:0 30px 70px rgba(0,0,0,.55)}
+.sidebar.overlay{position:absolute;top:0;left:0;height:100%;z-index:120;transform:translateX(-102%);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(28px) saturate(1.5);-webkit-backdrop-filter:blur(28px) saturate(1.5);box-shadow:0 30px 70px rgba(0,0,0,.55)}
 .sidebar.overlay.open{transform:translateX(0)}
 .sb-trigger{position:absolute;top:0;left:0;width:16px;height:100%;z-index:80}
 .tbtn.on{background:var(--active);color:var(--ember)}
@@ -2138,11 +2139,9 @@ body{font-size:14px;font-family:var(--font-ui)}
 @media(max-width:420px){.dock:not(.vertical) .dock-item{width:28px}}
 @media(prefers-reduced-motion:reduce){.spotify-wait::before{animation:none}}
 /* Scheduled uses the same contextual slot as Library, with a separate work pane. */
-.au-sidebar-host{position:absolute;inset:0;width:var(--scheduled-sidebar-drag-width,var(--scheduled-sidebar-width,260px));height:100%;transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.au-sidebar-host{position:absolute;inset:0;width:var(--scheduled-sidebar-drag-width,var(--scheduled-sidebar-width,260px));height:100%}
 .main-sidebar-slot[data-state=closed] .au-sidebar-host{transform:translateX(-100%);pointer-events:none}
-.main-sidebar-slot[data-peeking=true] .au-sidebar-host{transform:none;transition:none}
-.sidebar-resizing .au-sidebar-host{transition:none}
-@media(prefers-reduced-motion:reduce){.au-sidebar-host{transition:none}}
+.main-sidebar-slot[data-peeking=true] .au-sidebar-host{transform:none}
 .au-sidebar-host>.au-sidebar{width:100%;height:100%;padding:12px 10px 8px;background:var(--glass-side);border-right:1px solid var(--line)}
 .main-sidebar-slot[data-peeking=true] .au-sidebar{background:var(--menu-solid);border-radius:0 12px 12px 0;box-shadow:8px 0 24px rgba(0,0,0,.18)}
 .au-sidebar-head{position:relative;display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:44px;padding-inline:8px 2px}
@@ -2389,7 +2388,7 @@ body{font-size:14px;font-family:var(--font-ui)}
 @media(max-width:760px){.sidebar .sb-row{min-height:44px}}
 </style>
 <link rel="stylesheet" href="components/agent-composer.css?v=20261030-morphic-3"/>
-<link rel="stylesheet" href="components/sidebar-inset.css?v=20261214-railpush"/>
+<link rel="stylesheet" href="components/sidebar-inset.css?v=20261230-spring"/>
 <link rel="stylesheet" href="components/navigation-shell.css?v=20261208-drag"/>
 <script type="text/babel" data-presets="react" src="components/navigation-shell.jsx?v=20261214-reorder3"></script>
 <link rel="preload" href="assets/fonts/GeistSerifVF.woff2" as="font" type="font/woff2" crossorigin/>
@@ -11756,6 +11755,10 @@ const App = ({setupHandoff = null} = {}) => {
   const [pluginNavigation,setPluginNavigation]=useState(null),[musicNavigation,setMusicNavigation]=useState(null);
   const [musicRoute,setMusicRoute]=useState(null);
   const sidebarPeekTimer=useRef(null);
+  const mainSidebarRef=useRef(null);
+  const sidebarMotionRef=useRef(null);
+  const workspaceContentRef=useRef(null);
+  const railPreviewMotionRef=useRef(null);
   const sidebarHoverSuppressed=useRef(false);
   const desktopSidebarHover=()=>window.matchMedia('(hover:hover) and (pointer:fine) and (min-width:761px)').matches;
   const dismissSidebarPreview=()=>{clearTimeout(sidebarPeekTimer.current);setSidebarPeeking(false);setRailPreview(null);};
@@ -15189,6 +15192,27 @@ const [slashSkills, setSlashSkills] = useState([]);
   const shellSidebarPinned=!featureOwnsSidebar&&(shellMode!=='bots'&&scheduledContext?scheduledSidebarOpen:sidebarPinned);
   const shellSidebarVisible=shellSidebarPinned||sidebarPeeking;
   const activeSidebarWidth=mainSidebarContext==='scheduled'?scheduledSidebarWidth:sidebarWidth;
+  useLayoutEffect(()=>{
+    const node=mainSidebarRef.current;
+    if(!node||!window.VellumMotion)return;
+    const controller=window.VellumMotion.createSidebarMotion(node);
+    sidebarMotionRef.current=controller;
+    return()=>{controller.destroy();if(sidebarMotionRef.current===controller)sidebarMotionRef.current=null;};
+  },[]);
+  useLayoutEffect(()=>{
+    sidebarMotionRef.current?.update({open:shellSidebarVisible,width:activeSidebarWidth});
+  },[shellSidebarVisible,activeSidebarWidth,mainSidebarContext,sidebarPinned,sidebarPeeking]);
+  const railPreviewShift=!!railPreview&&railPreview!==view&&['apps','music'].includes(railPreview)&&!shellSidebarVisible;
+  useLayoutEffect(()=>{
+    const node=workspaceContentRef.current;
+    if(!node||!window.VellumMotion)return;
+    const controller=window.VellumMotion.createSidebarMotion(node,{layout:'shift',width:sidebarWidth});
+    railPreviewMotionRef.current=controller;
+    return()=>{controller.destroy();if(railPreviewMotionRef.current===controller)railPreviewMotionRef.current=null;};
+  },[]);
+  useLayoutEffect(()=>{
+    railPreviewMotionRef.current?.update({open:railPreviewShift,width:sidebarWidth});
+  },[railPreviewShift,sidebarWidth]);
   const [musicSidebarVisible,setMusicSidebarVisible]=useState(()=>sidebarPinned);
   // Bots mode has one sidebar, the bots list: Vellum's last page (Music, YouTube, Plugins, Scheduled) doesn't take the toggle.
   const vellumPageSidebar=shellMode!=='bots';
@@ -15621,7 +15645,7 @@ const [slashSkills, setSlashSkills] = useState([]);
             {id:'issues', label:'Issues', current:view==='issues', icon:<window.VellumUI.GitHubIcon name="issue" size={20}/>, onClick:()=>nav(view==='issues'?'chat':'issues')},
           ].filter(item => window.VellumGeneral?.navVisible ? window.VellumGeneral.navVisible(item.id) : true)} onToggleSidebar={toggleContextualSidebar} onSettings={()=>{setSettingsTab('General');dispatchSurfacePresentation('settings',{visible:true});}}/>
 
-          <div className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} onTemplates={()=>setNewBotOpen(true)} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={openCommands} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>{ if (window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps'); }} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats.filter(c=>!isProjectCoordinator(c))} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects.filter(project=>!project.archived)} activeChatId={activeChatId} view={view}
+          <div ref={mainSidebarRef} className="main-sidebar-slot" id="main-sidebar" data-shell-overlay={sidebarPeeking?'true':undefined} data-state={shellSidebarVisible?'open':'closed'} data-pinned={shellSidebarPinned} data-peeking={sidebarPeeking&&!shellSidebarPinned} data-context={mainSidebarContext} style={{"--scheduled-sidebar-width":scheduledSidebarWidth+"px"}} data-variant="inset" data-collapsible="offcanvas" onPointerEnter={revealSidebar} onPointerLeave={hideSidebarPeek} inert={!shellSidebarVisible} aria-hidden={!shellSidebarVisible}>{mainSidebarContext==='scheduled'?<div className='au-sidebar-host' ref={setScheduledSidebarTarget}/>:mainSidebarContext==='library'?<window.VellumUI.LibrarySidebar section={librarySection} onSection={section=>{setLibrarySection(section);if(view!=='library'){dismissSidebarPreview();nav('library');}}} items={libraryProjection} projects={projects}/>:shellMode==='bots'?<><BotsUI.Sidebar rows={botRosterRows} chiefId={botRoster.chief} activeBotId={activeAgentId} page={botsHome?botsPage:'bot'} advanced={botsAdvanced} mode={shellMode} onMode={switchShellMode} onOpenBot={openBotFromRoster} onNewThread={botNewThread} onTemplates={()=>setNewBotOpen(true)} menuFor={botMenuFor} onNewBot={startNewBot} onNewChat={()=>botNewThread(activeAgentId||botRoster.chief||'vellum')} onSearch={openCommands} inboxOpen={botsInboxOpen} onInbox={()=>setBotsInboxOpen(value=>!value)} onAutomations={()=>openBotsPage('triggers')} onPage={openBotsPage} onOpenGroup={id=>openBotsPage('group:'+id)} onSettings={()=>{setSettingsTab('Bots');dispatchSurfacePresentation('settings',{visible:true},{notify:false});}} onConnectApps={()=>{ if (window.VellumBotApps) window.VellumBotApps.open(); else railNav('apps'); }} onToggleAdvanced={()=>setBotsAdvanced(value=>!value)} profileName={profile?.displayName||'You'}/>{newBotOpen&&<BotsUI.NewBotDialog roles={botRoster.roles} hasChief={!!botRoster.chief} onCreate={createBotAndOpen} onClose={()=>setNewBotOpen(false)}/>}{botConfirm&&<BotsUI.Confirm {...botConfirm} onCancel={()=>setBotConfirm(null)}/>}</>:<Sidebar onNewThread={newThreadIn} onPickThread={()=>setCommandScope('new')} shellMode={shellMode} onShellMode={switchShellMode} hoverEnabled={!settingsOpen&&shellSidebarVisible} notificationState={notificationState} chats={chats.filter(c=>!isProjectCoordinator(c))} automations={automations} onOpenTask={openScheduledTask} conversationLibrary={conversationLibrary} projects={projects.filter(project=>!project.archived)} activeChatId={activeChatId} view={view}
                 renamingId={renamingId} projRenamingId={projRenamingId} profile={profile}
                 secOpen={secOpen} expandedProj={expandedProj} onToggleSec={toggleSec} onToggleProj={toggleProj}
                 onTogglePin={() => {sidebarHoverSuppressed.current=sidebarPinned;setSidebarPeeking(false);dispatchSidebarVisibility(!sidebarPinned, {learn:true});}} pinned={sidebarPinned} onNewChat={newChat} onSearch={openCommands}
@@ -15641,7 +15665,7 @@ const [slashSkills, setSlashSkills] = useState([]);
           {!shellSidebarVisible && !scheduledContext && mainSidebarContext!=='library' && shellMode!=='bots' && window.VellumUI.SidebarEdgeOpener && <window.VellumUI.SidebarEdgeOpener onOpen={toggleContextualSidebar} onWidth={(width,save)=>{document.querySelector('.body')?.style.setProperty('--workspace-sidebar-width',width+'px');if(save)dispatchSurfacePresentation('sidebar',{properties:{width}},{notify:false});}}/>}
           {shellSidebarPinned && <button type="button" className="main-sidebar-backdrop" aria-label={window.VellumI18n.t("Close sidebar")} onClick={toggleContextualSidebar}/>}
           {railPreview&&railPreview!==view&&['apps','music'].includes(railPreview)&&<window.VellumUI.RailContextPreview kind={railPreview} apps={apps} Logo={ConnLogo} onEnter={revealSidebar} onLeave={hideSidebarPeek} onChoose={(kind,section,id)=>{dismissSidebarPreview();if(kind==='apps'){setPluginNavigation({v:section,p:id,nonce:Date.now()});nav('apps');}else{setMusicNavigation({screen:section,nonce:Date.now()});nav('music');}}}/>}
-          <div className="workspace-content" data-toolbar={workspaceHasHeader} data-panel-open={workspacePanelVisible} data-layout={workspaceMode}>
+          <div ref={workspaceContentRef} className="workspace-content" data-toolbar={workspaceHasHeader} data-panel-open={workspacePanelVisible} data-layout={workspaceMode}>
           {workspaceHasHeader && shellMode!=='bots' && <window.VellumUI.WorkspaceToolbar controller={workspaceController} workspace={workspaceViews}
 
             title={workspaceConversation?.title || (view==='agent'?activeAgent?.name:'') || (view==='chat'&&!activeScheduledTask?'New thread':'')}

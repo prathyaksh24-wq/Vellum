@@ -277,7 +277,7 @@
           <span className="av-ctx-pct">{fmtPct(row.value / window, 1)}</span>
         </li>)}
       </ul>
-      {history && history.length > 1 && <ContextHistory history={history} window={window}/>}
+      {history && history.length > 1 && <ContextHistory history={history} limit={window}/>}
       <footer className="av-ctx-foot">
         <span className={left < window * 0.1 ? 'warn' : ''}>{fmtTokens(left)} <T>left before compaction</T></span>
         {shape.compacted ? <span><T>Compacted ·</T> {shape.removed_messages} <T>earlier</T> {shape.removed_messages === 1 ? 'message' : 'messages'} <T>summarised</T></span>
@@ -287,8 +287,8 @@
   }
 
   // Fill per turn in this chat; a notch marks turns where Vellum compacted.
-  function ContextHistory({history, window}) {
-    const max = Math.max(window, ...history.map(p => p.input_limit || 0));
+  function ContextHistory({history, limit}) {
+    const max = Math.max(limit, ...history.map(p => p.input_limit || 0));
     return <div className="av-ctx-hist" aria-label={window.VellumI18n.t("Context fill per turn")}>
       <div className="av-ctx-hist-bars">{history.map((point, i) => <i key={point.response_id} className={'av-grow-y' + (point.compacted ? ' compacted' : '')}
         style={{height: Math.max(6, point.input_used / max * 100) + '%', '--slot': i, '--step': '.03s'}} title={`${fmtTokens(point.input_used)} · ${relTime(point.ts)}${point.compacted ? ' · compacted' : ''}`}/>)}</div>

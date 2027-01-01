@@ -69,13 +69,11 @@
 .workspace-terminal .terminal-status{font-size:10px;padding:5px 12px;color:var(--dim);border-top:1px solid var(--line)}
 .workspace-summary-outline{padding-left:20px;margin:0}.workspace-summary-outline li{padding:5px 0;color:var(--dim)}.workspace-summary-outline button{font:inherit;color:var(--txt);background:transparent;border:0;text-align:left;cursor:pointer;line-height:1.6;padding:0}
 .workspace-details{animation:workspace-detail-enter .24s cubic-bezier(.16,1,.3,1)}
-.workspace-split[data-panel-motion=entering]>.workspace-side{animation:workspace-panel-enter .24s cubic-bezier(.16,1,.3,1) both}
-.workspace-split[data-panel-motion=leaving]>.workspace-side{animation:workspace-panel-leave .17s cubic-bezier(.4,0,1,1) both;pointer-events:none}
-@keyframes workspace-panel-enter{from{transform:translateX(72px);opacity:.35;clip-path:inset(0 0 0 9%)}to{transform:none;opacity:1;clip-path:inset(0)}}
-@keyframes workspace-panel-leave{to{transform:translateX(72px);opacity:0;clip-path:inset(0 0 0 12%)}}
+.workspace-split[data-panel-motion=leaving]>.workspace-side{pointer-events:none}
+.workspace-split[data-panel-reduced=closing]:not([data-split-mode=full])>.workspace-side{position:absolute;inset:0 0 0 auto;flex:none;width:var(--split-right-width);max-width:100%;z-index:125;transform:none!important;box-shadow:-12px 0 28px #0004}
 @keyframes workspace-detail-enter{from{transform:translateX(32px);opacity:.3}to{transform:none;opacity:1}}
 @media(max-width:760px){.workspace-content>.workspace-header{inset:5px 8px auto}.workspace-header .workspace-title{max-width:120px}.workspace-content[data-panel-open=true][data-layout=split]>.workspace-header{width:calc(100% - 16px)}.workspace-view-tab,.workspace-chat-tab{max-width:155px}.workspace-view-tabs{overflow:auto}}
-@media(prefers-reduced-motion:reduce){.workspace-split>.workspace-side,.workspace-details{animation:none!important}}
+@media(prefers-reduced-motion:reduce){.workspace-details{animation:none!important}}
 /* Task resources use one 300px surface, independent of content-tab presentation. */
 .workspace-summary-toggle[aria-pressed=true]{background:var(--active)!important;color:var(--txt)!important}
 .workspace-new-tab{position:relative}.workspace-tab-count{position:absolute;inset:8px 0 auto;text-align:center;font-size:8px;line-height:12px;font-weight:600;pointer-events:none}

@@ -79,16 +79,15 @@
 .workspace-split{position:relative;display:flex;flex:1 1 0;min-width:0;min-height:0;overflow:clip;isolation:isolate}
 .workspace-split>.main{min-width:0;min-height:0}
  .body.browser-active .workspace-split.browser-layout>.main[data-variant=inset]{margin:0;border:0;border-radius:0}
-.workspace-split.browser-layout>.main,.workspace-split.browser-layout>.browser-panel{transition:flex-basis .16s ease-out,width .16s ease-out,transform .16s ease-out,opacity .16s ease-out}
 .workspace-split[data-split-mode=split]>.main{flex:0 0 var(--split-left-width);width:var(--split-left-width);min-width:0;max-width:none}
 .workspace-split[data-split-mode=split]>.browser-panel{position:relative;inset:auto;flex:0 0 var(--split-right-width);width:var(--split-right-width);min-width:0;max-width:none;z-index:10}
 .workspace-split>.browser-splitter{flex:0 0 var(--split-handle-width,1px)}
 .workspace-split[data-split-mode=drawer]>.main{flex:1 1 0;width:100%;min-width:0}
 .workspace-split[data-split-mode=drawer]>.browser-panel{position:absolute;inset:0 0 0 auto;flex:none;width:var(--split-right-width);min-width:0;max-width:100%;z-index:125;box-shadow:-12px 0 28px rgba(0,0,0,.2)}
 .workspace-split[data-split-mode=drawer]>.browser-splitter{display:none}
+.workspace-split[data-panel-reduced=closing]:not([data-split-mode=full])>.browser-panel{position:absolute;inset:0 0 0 auto;flex:none;width:var(--split-right-width);min-width:0;max-width:100%;z-index:125;transform:none!important;box-shadow:-12px 0 28px rgba(0,0,0,.2)}
 .browser-drawer-backdrop{position:absolute;inset:0;border:0;padding:0;background:rgba(0,0,0,.25);z-index:120;cursor:default}
-.workspace-split.browser-resizing>.main,.workspace-split.browser-resizing>.browser-panel,.workspace-split[data-split-sizing=container]>.main,.workspace-split[data-split-sizing=container]>.browser-panel{transition:none}
-@media(prefers-reduced-motion:reduce){.workspace-split.browser-layout>.main,.workspace-split.browser-layout>.browser-panel{transition:none}}
+.workspace-split[data-panel-motion=leaving]>.browser-panel{pointer-events:none}
 @media(prefers-reduced-motion:reduce){.browser-more-arrow{transition:none}}
 @media(max-width:900px){body:has(.browser-active) .shared-layout-pill{display:none}}
 

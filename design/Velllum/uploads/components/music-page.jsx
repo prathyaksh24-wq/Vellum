@@ -116,6 +116,18 @@
     useEffect(()=>{if(sidebarChanged.current)(sidebarVisible?sidebarHide:sidebarToggle).current?.focus();},[sidebarVisible]);
     useEffect(()=>{const media=window.matchMedia('(max-width:760px)');const close=()=>{if(media.matches)setSidebar(false,{persist:false});};close();media.addEventListener('change',close);return()=>media.removeEventListener('change',close);},[]);
     const [screen,setScreen]=useState('home'),[themeMatch,setThemeMatch]=useState(true),[themeChoice,setThemeChoice]=useState('Midnight');
+    const rootRef=useRef(null),sidebarMotionRef=useRef(null);
+    React.useLayoutEffect(()=>{
+      const node=rootRef.current;
+      if(!node||!window.VellumMotion)return;
+      const controller=window.VellumMotion.createSidebarMotion(node,{layout:'grid',innerSelector:':scope > .mw-sidebar',width:260});
+      sidebarMotionRef.current=controller;
+      return()=>{controller.destroy();if(sidebarMotionRef.current===controller)sidebarMotionRef.current=null;};
+    },[]);
+    React.useLayoutEffect(()=>{
+      const queue=screen==='queue';
+      sidebarMotionRef.current?.update({open:(sidebarVisible||sidebarPeeking)&&!queue,width:260,animate:!queue});
+    },[sidebarVisible,sidebarPeeking,screen]);
     const [playlists,setPlaylists]=useState([]),[albums,setAlbums]=useState([]),[recent,setRecent]=useState([]),[saveSelection,setSaveSelection]=useState([]),[askDraft,setAskDraft]=useState(''),[playlistLinks,setPlaylistLinks]=useState(''),[linkBusy,setLinkBusy]=useState(false);
     const linkGuard=useRef(false);
     const local=window.VellumUI.useLocalMusic({active:provider==='local',onImported:next=>setScreen(next||'home')});
@@ -600,7 +612,7 @@
     const progressGroups=[...stagedDownloads,...(local.library?.collections || []).filter(group=>group.entries.some(entry=>downloadEntryIds.has(entry.id)))];
     const progressEntries=progressGroups.flatMap(group=>group.entries);
     const downloadReady=progressEntries.filter(entry=>entry.available).length;
-    return <section className={'music-page mw-workspace'+(!footerVisible?' no-player':'')+(screen==='queue'?' showing-queue':'')+(!sidebarVisible?' sidebar-collapsed':'')} aria-label={window.VellumI18n.t("Music")} data-control-busy={String(controlBusy)} data-playback-available={String(canPlay)} aria-busy={controlBusy} data-ui-reference="music.page" data-variant="inset" data-collapsible="offcanvas" data-sidebar-state={sidebarVisible?'open':'closed'} data-music-theme={theme}>
+    return <section ref={rootRef} className={'music-page mw-workspace'+(!footerVisible?' no-player':'')+(screen==='queue'?' showing-queue':'')+(!sidebarVisible?' sidebar-collapsed':'')} aria-label={window.VellumI18n.t("Music")} data-control-busy={String(controlBusy)} data-playback-available={String(canPlay)} aria-busy={controlBusy} data-ui-reference="music.page" data-variant="inset" data-collapsible="offcanvas" data-sidebar-state={sidebarVisible?'open':'closed'} data-music-theme={theme}>
       <input className="mw-sr-only" ref={local.audioInput} type="file" multiple accept=".mp3,.flac,.m4a,.aac,.ogg,.opus,.wav,.webm,.aif,.aiff,.wma,.ape,.wv,.mp4,.m4b,.alac" aria-label={window.VellumI18n.t("Choose local audio files")} onChange={local.files}/>
       <input className="mw-sr-only" ref={local.folderInput} type="file" multiple webkitdirectory="" aria-label={window.VellumI18n.t("Choose local music folder")} onChange={local.files}/>
       <input className="mw-sr-only" ref={local.manifestInput} type="file" accept=".json" aria-label={window.VellumI18n.t("Choose playlist manifest")} onChange={local.importManifest}/>

@@ -76,6 +76,19 @@ test('the composer meter reads this chat and opens on /context',async()=>{
   expect(host.querySelector('.av-meter-pop .av-ctx')).toBeTruthy();
 });
 
+test('clicking the meter opens the popup with per-turn history without crashing',async()=>{
+  window.VellumApi.observability.threadContext=vi.fn(async()=>({thread_id:'t1',latest:shape,history:[
+    {...shape,response_id:'resp_1',input_used:6000,input_limit:27000},
+    {...shape,response_id:'resp_2',input_used:9100,input_limit:27000},
+  ],compactions:0}));
+  await render(React.createElement(A().ContextMeter,{threadId:'t1',refreshKey:'idle'}));
+  await act(async()=>host.querySelector('.av-meter-btn').click());
+  expect(host.querySelector('.av-meter-pop .av-ctx')).toBeTruthy();
+  expect(host.querySelectorAll('.av-ctx-hist .av-ctx-hist-bars i')).toHaveLength(2);
+  expect(host.querySelector('.av-ctx-hist').getAttribute('aria-label')).toBe('Context fill per turn');
+  expect(host.querySelector('.av-meter-btn').getAttribute('aria-expanded')).toBe('true');
+});
+
 test('switching models shows the new model\'s window at once',async()=>{
   // Vellum knows a local model's real window (what the GPU holds), not its listed maximum.
   window.VellumApi.observability.threadContext=vi.fn(async(thread,model)=>({thread_id:'t1',latest:shape,history:[],compactions:0,
