@@ -28,9 +28,9 @@
   const usageFill = used => window.VellumGeneral?.usageFill ? window.VellumGeneral.usageFill(used) : used;
   const usageLabel = used => window.VellumGeneral?.usageLabel ? window.VellumGeneral.usageLabel(used) : Math.round(used) + '% used';
 
-  function Usage({engine}) {
+  function Usage({engine, fetchUsage}) {
     const [data, setData] = useState(null);
-    const load = useCallback(fresh => api().usage(engine, fresh).then(setData).catch(err => setData({ok:false, error:errText(err)})), [engine]);
+    const load = useCallback(fresh => (fetchUsage ? fetchUsage(fresh) : api().usage(engine, fresh)).then(setData).catch(err => setData({ok:false, error:errText(err)})), [engine, fetchUsage]);
     useEffect(() => { load(false); }, [load]);
     if (!data) return <p className="eg-dim"><T>Checking usage…</T></p>;
     if (!data.ok) return <p className="eg-dim">{data.error}</p>;

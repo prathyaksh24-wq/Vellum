@@ -5492,8 +5492,8 @@ const CcTray = ({view, items}) => {
 
 // Under the new-session composer: which folder, where it runs, and the model.
 // The bar under a chat's message box, as in Claude Code: the chat's folder, where it runs, its branch, and
-// (for Claude Code and Codex chats) how much of that app's plan limits is used.
-const ccUsageEngine = model => /^cli[:/](claude|codex)/.exec(String(model || ''))?.[1] || '';
+// (for Claude Code, Codex, and Antigravity chats) how much of that app's plan limits is used.
+const ccUsageEngine = model => /^cli[:/]([^/]+)/.exec(String(model || ''))?.[1] || '';
 const ccResets = iso => {
   if (!iso) return '';
   const at = new Date(iso), ms = at - Date.now();
@@ -5507,7 +5507,7 @@ const CcUsageRing = ({engine, onSeeAll}) => {
   const [data, setData] = useState(null), [open, setOpen] = useState(null);
   useEffect(() => {
     let live = true;
-    const load = () => window.VellumApi?.engines?.usage?.(engine, false).then(v => live && setData(v)).catch(() => {});
+    const load = () => (window.VellumApi?.providers?.usage ? window.VellumApi.providers.usage(engine, false) : window.VellumApi?.engines?.usage?.(engine, false))?.then(v => live && setData(v)).catch(() => {});
     load(); const t = setInterval(() => { if (!document.hidden) load(); }, 60000);
     return () => { live = false; clearInterval(t); };
   }, [engine]);

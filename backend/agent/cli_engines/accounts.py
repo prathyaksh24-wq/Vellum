@@ -19,6 +19,9 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
+import urllib.request
+import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,7 +31,7 @@ from agent.cli_engines import acp_registry, detect, protocols
 from agent.cli_engines.device import device_info
 from agent.cli_engines.process import child_env
 from agent.cli_engines.protocols import App
-from agent.contracts.ai_providers import AccountAuth, AccountEnvVar, AccountInstance, AccountModel, ConfigField, DriverInfo, ProvidersView
+from agent.contracts.ai_providers import AccountAuth, AccountEnvVar, AccountInstance, AccountModel, ConfigField, DriverInfo, EffortOption, ProvidersView
 
 _LOG = logging.getLogger(__name__)
 MODEL_PREFIX = "cli/"
@@ -70,9 +73,25 @@ def _fields(binary: str, home: ConfigField | None, launch: str, example: str = "
     return tuple(rows)
 
 
+_ANTIGRAVITY_AUTH_OPTIONS = (
+    EffortOption(id="oauth-personal", label="Google account"),
+    EffortOption(id="oauth-business", label="Gemini Enterprise"),
+    EffortOption(id="gemini-api-key", label="Gemini API key"),
+    EffortOption(id="agent-platform", label="Agent Platform"),
+)
+_ANTIGRAVITY_AUTH_IDS = frozenset(o.id for o in _ANTIGRAVITY_AUTH_OPTIONS)
+_ANTIGRAVITY_FIELDS = (
+    ConfigField(key="auth_method", label="Authentication", help="How this Antigravity instance signs in.", placeholder="oauth-personal", options=list(_ANTIGRAVITY_AUTH_OPTIONS)),
+    ConfigField(key="gcp_project", label="Google Cloud project", help="Required for Gemini Enterprise; optional for Agent Platform.", placeholder="my-gcp-project"),
+    ConfigField(key="gcp_location", label="Google Cloud region", help="Required for Gemini Enterprise; optional for Agent Platform.", placeholder="us-central1"),
+    *_fields("agy", None, "Additional arguments passed to Antigravity when it starts."),
+)
+
+
 def _acp(id: str, name: str, icon: str, registry: str, bins: tuple[str, ...], args: tuple[str, ...], docs: str, **extra: Any) -> Driver:
+    fields = extra.pop("fields", _fields(bins[0], None, f"Additional arguments passed to {name} when it starts."))
     return Driver(id=id, name=name, icon=icon, protocol="acp", registry=registry, bins=bins, args=args, docs=docs,
-                  fields=_fields(bins[0], None, f"Additional arguments passed to {name} when it starts."), **extra)
+                  fields=fields, **extra)
 
 
 DRIVERS: dict[str, Driver] = {d.id: d for d in (
@@ -88,7 +107,7 @@ DRIVERS: dict[str, Driver] = {d.id: d for d in (
                           "Additional CLI arguments passed on session start.", "e.g. --chrome")),
     _acp("grok", "Grok Build", "grok.svg", "grok-build", ("grok",), ("agent", "stdio"), "https://x.ai/cli"),
     _acp("opencode", "OpenCode", "opencode.svg", "opencode", ("opencode",), ("acp",), "https://opencode.ai"),
-    _acp("antigravity", "Antigravity", "antigravity-color.svg", "antigravity-acp", ("agy_acp_server",), (), "https://antigravity.google"),
+    _acp("antigravity", "Antigravity", "antigravity-color.svg", "antigravity-acp", ("agy", "antigravity", "agy_acp_server"), ("acp",), "https://antigravity.google", fields=_ANTIGRAVITY_FIELDS),
     _acp("muse", "Muse Code", "meta-color.svg", "muse-code", ("muse",), ("acp",), "https://agentclientprotocol.com"),
     _acp("pi", "Pi", "", "pi-acp", ("pi-acp",), (), "https://pi.dev"),
     _acp("kiro", "Kiro", "kiro-color.svg", "kiro", ("kiro-cli",), ("acp",), "https://kiro.dev/cli", badge="Early Access", more=True),
@@ -101,6 +120,8 @@ _FIXED = ("claude", "codex")  # always listed, one instance each, on by default
 _lock = threading.RLock()
 _checks: dict[str, dict[str, Any]] | None = None
 _checking: set[str] = set()
+_installs: dict[str, dict[str, Any]] = {}
+_auth_urls: dict[str, str] = {}
 
 
 def driver_for(record: dict[str, Any]) -> Driver:
@@ -215,6 +236,8 @@ def forget_cache() -> None:
     with _lock:
         _checks = None
         _checking.clear()
+        _installs.clear()
+        _auth_urls.clear()
 
 
 # ---------------------------------------------------------------- the program for an account
@@ -245,7 +268,26 @@ def split_args(text: str) -> list[str]:
 
 
 def _program(name: str) -> str | None:
-    return shutil.which(name) or next((str(p) for p in (detect.home() / ".local" / "bin" / f"{name}.exe", detect.home() / ".local" / "bin" / name) if p.is_file()), None)
+    found = shutil.which(name)
+    if found:
+        return found
+    candidates = [detect.home() / ".local" / "bin" / f"{name}.exe", detect.home() / ".local" / "bin" / name]
+    if sys.platform == "win32" and name == "agy":
+        local = Path(os.environ.get("LOCALAPPDATA") or detect.home() / "AppData" / "Local")
+        candidates.insert(0, local / "agy" / "bin" / "agy.exe")
+    return next((str(p) for p in candidates if p.is_file()), None)
+
+
+def _driver_args(driver: Driver, binary: str) -> list[str]:
+    if driver.id == "antigravity" and Path(binary).stem.casefold() == "agy_acp_server":
+        return []
+    return list(driver.args)
+
+
+def _antigravity_profile(instance_id: str) -> Path:
+    folder = acp_registry.data_dir() / "providers" / "antigravity" / instance_id
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def find_program(instance_id: str, rec: dict[str, Any]) -> tuple[list[str], dict[str, str]]:
@@ -256,7 +298,7 @@ def find_program(instance_id: str, rec: dict[str, Any]) -> tuple[list[str], dict
         found = str(Path(custom).expanduser()) if Path(custom).expanduser().is_file() else shutil.which(custom)
         if not found:
             raise AccountError(f"There's no program at {custom}.")
-        return [found, *driver.args], {}
+        return [found, *_driver_args(driver, found)], {}
     if driver.protocol in detect.ENGINES:
         found = detect.find_binary(driver.id)
         if not found:
@@ -270,7 +312,7 @@ def find_program(instance_id: str, rec: dict[str, Any]) -> tuple[list[str], dict
         return [found, *argv[1:]], {}
     own = next((p for name in driver.bins if (p := _program(name))), None)
     if own:
-        return [own, *driver.args], {}
+        return [own, *_driver_args(driver, own)], {}
     agent = rec.get("agent") or {}
     if not agent.get("distribution"):
         raise AccountError(f"{driver.name} isn't installed on this computer.")
@@ -280,10 +322,57 @@ def find_program(instance_id: str, rec: dict[str, Any]) -> tuple[list[str], dict
         raise AccountError(str(exc)) from exc
 
 
+def _antigravity_auth_method(rec: dict[str, Any]) -> str:
+    chosen = str((rec.get("config") or {}).get("auth_method") or "oauth-personal").strip()
+    return chosen if chosen in _ANTIGRAVITY_AUTH_IDS else "oauth-personal"
+
+
+def _antigravity_config_issue(instance_id: str, rec: dict[str, Any]) -> str | None:
+    method = _antigravity_auth_method(rec)
+    config = rec.get("config") or {}
+    project = str(config.get("gcp_project") or "").strip()
+    location = str(config.get("gcp_location") or "").strip()
+    env_names = {str(e.get("name") or "").upper() for e in rec.get("env") or []
+                 if (e.get("sensitive") and _secret(instance_id, e["name"])) or (not e.get("sensitive") and str(e.get("value") or "").strip())}
+    if method == "oauth-business" and not (project and location):
+        return "Gemini Enterprise needs a Google Cloud project and region in Runtime settings."
+    if method == "gemini-api-key" and "GEMINI_API_KEY" not in env_names:
+        return "Add a GEMINI_API_KEY variable under Environment."
+    if method == "agent-platform" and "GOOGLE_API_KEY" not in env_names and not (project and location):
+        return "Agent Platform needs a GOOGLE_API_KEY variable under Environment, or a Google Cloud project and region."
+    return None
+
+
+def _write_antigravity_settings(profile: Path, rec: dict[str, Any]) -> None:
+    method = _antigravity_auth_method(rec)
+    config = rec.get("config") or {}
+    gcp = {k: v for k, v in (("project", str(config.get("gcp_project") or "").strip()), ("location", str(config.get("gcp_location") or "").strip())) if v}
+    payload: dict[str, Any] = {"auth": {"type": method}}
+    if gcp:
+        payload["gcp"] = gcp
+    path = profile / "settings.json"
+    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
 def app_for(instance_id: str, rec: dict[str, Any], cwd: str) -> App:
     driver, config = driver_for(rec), rec.get("config") or {}
     command, extra = find_program(instance_id, rec)
     env = dict(extra)
+    auth_method = ""
+    if driver.id == "antigravity":
+        auth_method = _antigravity_auth_method(rec)
+        profile = _antigravity_profile(instance_id)
+        _write_antigravity_settings(profile, rec)
+        env.setdefault("GEMINI_HOME", str(profile))
+        env.setdefault("AGY_ACP_FORCE_FILE_STORAGE", "1")
+        if auth_method in ("oauth-personal", "oauth-business"):
+            env.setdefault("AGY_CLI_FORCE_FILE_TOKEN_STORAGE", "1")
+        env.setdefault("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
+        env.setdefault("PYTHONUNBUFFERED", "1")
+        env.setdefault("ELECTRON_RUN_AS_NODE", "1")
+        command = [arg for arg in command if arg != "--process-per-session"]
+        if len(command) >= 2 and command[1] == "acp" and "--gemini-dir" not in command:
+            command = [*command, "--gemini-dir", str(profile), "--app-data-dir", "antigravity-acp"]
     home = str(config.get("home_path") or "").strip()
     if driver.home_env and home:
         folder = Path(home).expanduser()
@@ -293,7 +382,8 @@ def app_for(instance_id: str, rec: dict[str, Any], cwd: str) -> App:
         value = _secret(instance_id, item["name"]) if item.get("sensitive") else str(item.get("value") or "")
         if value:
             env[item["name"]] = value
-    return App(command=command, env=child_env(env), cwd=cwd, launch_args=split_args(str(config.get("launch_args") or "")))
+    return App(command=command, env=child_env(env), cwd=cwd, launch_args=split_args(str(config.get("launch_args") or "")),
+               driver=driver.id, auth_method=auth_method)
 
 
 # ---------------------------------------------------------------- checking
@@ -314,6 +404,10 @@ async def _check(instance_id: str, rec: dict[str, Any], *, latest: bool = True) 
     except (AccountError, OSError) as exc:
         return out | {"message": str(exc), "models": []}
     out["installed"] = True
+    if driver.id == "antigravity":
+        issue = _antigravity_config_issue(instance_id, rec)
+        if issue:
+            return out | {"status": "warning", "message": issue, "auth": AccountAuth(status="unauthenticated", label=protocols._antigravity_auth_label(_antigravity_auth_method(rec))).model_dump(), "models": []}
     if driver.protocol in detect.ENGINES:
         out["version"] = await asyncio.to_thread(lambda: detect.parse_version(detect._run([app.command[0], "--version"]))) or ""
         out["latest"] = (await asyncio.to_thread(detect.latest_version, driver.id) or "") if latest else ""
@@ -334,9 +428,14 @@ async def _check(instance_id: str, rec: dict[str, Any], *, latest: bool = True) 
     return out | {"status": "ready", "message": probe.message}
 
 
+def _installing_now(instance_id: str) -> bool:
+    with _lock:
+        return (_installs.get(instance_id) or {}).get("state") in ("downloading", "verifying")
+
+
 def check_now(ids: list[str] | None = None, *, latest: bool = True) -> None:
     """Check these accounts (or every enabled one) and wait. Each runs on its own thread and event loop."""
-    wanted = {i: r for i, r in records().items() if (ids is None or i in ids) and r.get("enabled", True)}
+    wanted = {i: r for i, r in records().items() if (ids is None or i in ids) and r.get("enabled", True) and not _installing_now(i)}
     if not wanted:
         return
 
@@ -407,6 +506,15 @@ def _models(instance_id: str, rec: dict[str, Any], status: dict[str, Any], name:
     return sorted(models, key=lambda m: rank.get(m.slug, len(rank)))
 
 
+def _can_download(rec: dict[str, Any], driver: Driver) -> bool:
+    if (rec.get("config") or {}).get("binary_path"):
+        return False
+    agent = rec.get("agent")
+    if isinstance(agent, dict) and agent.get("distribution"):
+        return acp_registry.how(agent) == "download"
+    return driver.id == "antigravity"
+
+
 def public(instance_id: str, rec: dict[str, Any] | None = None) -> AccountInstance:
     rec = record(instance_id) if rec is None else rec
     driver, status = driver_for(rec), _status().get(instance_id) or {}
@@ -418,13 +526,42 @@ def public(instance_id: str, rec: dict[str, Any] | None = None) -> AccountInstan
     version, latest = str(status.get("version") or ""), str(status.get("latest") or "")
     signed_in = (status.get("auth") or {}).get("status") == "authenticated"
     fixed = driver.protocol in detect.ENGINES
+    with _lock:
+        inst = dict(_installs.get(instance_id) or {})
+        auth_url = _auth_urls.get(instance_id, "")
+    inst_state = str(inst.get("state") or "")
+    downloaded = inst.get("downloaded")
+    total = inst.get("total")
+    progress = min(100, round(downloaded / total * 100)) if inst_state == "downloading" and isinstance(downloaded, int) and isinstance(total, int) and total > 0 else None
+    dl_mb = round(downloaded / 1e6, 1) if inst_state in ("downloading", "verifying") and isinstance(downloaded, int) else None
+    tot_mb = round(total / 1e6, 1) if inst_state in ("downloading", "verifying") and isinstance(total, int) and total > 0 else None
+    inst_msg = str(inst.get("message") or "")
+    if not enabled:
+        effective_status = "disabled"
+        effective_message = str(status.get("message") or "")
+    elif inst_state == "downloading":
+        effective_status = "checking"
+        effective_message = f"Downloading {name} ({dl_mb:.1f} MB of {tot_mb:.1f} MB)…" if dl_mb is not None and tot_mb is not None else f"Downloading {name}…"
+    elif inst_state == "verifying":
+        effective_status = "checking"
+        effective_message = f"Verifying {name}…"
+    elif inst_state == "failed":
+        effective_status = "error"
+        effective_message = inst_msg or f"{name} couldn't be downloaded."
+    else:
+        effective_status = status.get("status") or "checking"
+        effective_message = str(status.get("message") or "")
+    can_install = _can_download(rec, driver) and not bool(status.get("installed"))
+    ag_browser_auth = driver.id == "antigravity" and _antigravity_auth_method(rec) in ("oauth-personal", "oauth-business")
     return AccountInstance(
         id=instance_id, driver=driver.id, driver_name=driver_name, name=name, icon=icon, accent=str(rec.get("accent") or ""), enabled=enabled,
         default=instance_id in _FIXED, installed=bool(status.get("installed")), version=version, latest=latest,
         update_available=bool(version and latest and version != latest and (not fixed or detect.version_tuple(latest) > detect.version_tuple(version))),
-        status="disabled" if not enabled else status.get("status") or "checking", message=str(status.get("message") or ""),
-        auth=AccountAuth(**(status.get("auth") or {})), can_sign_in=bool(status.get("installed") and (driver.sign_in or status.get("sign_in"))),
-        can_sign_out=bool(driver.sign_out and signed_in), install_command="" if status.get("installed") else driver.install, docs=driver.docs,
+        status=effective_status, message=effective_message,
+        auth=AccountAuth(**(status.get("auth") or {})), can_sign_in=bool(status.get("installed") and (driver.sign_in or ag_browser_auth or (driver.id != "antigravity" and status.get("sign_in")))),
+        can_sign_out=bool(driver.sign_out and signed_in), can_install=can_install,
+        install_state=inst_state, install_progress=progress, install_downloaded_mb=dl_mb, install_total_mb=tot_mb, install_message=inst_msg,
+        auth_url=auth_url, install_command="" if status.get("installed") else driver.install, docs=driver.docs,
         usage_access=rec.get("usage_access", True), vellum_tools=rec.get("vellum_tools", True), config={k: str(v) for k, v in (rec.get("config") or {}).items()},
         fields=list(REGISTRY_FIELDS if driver is ACP and agent else driver.fields),
         env=[AccountEnvVar(name=e["name"], value="" if e.get("sensitive") else str(e.get("value") or ""), sensitive=bool(e.get("sensitive"))) for e in rec.get("env") or []],
@@ -623,6 +760,57 @@ def add_target(arguments: dict[str, Any]) -> tuple[str, str]:
     return driver_id, f"Add {DRIVERS[driver_id].name}? It runs on this computer with your own account."
 
 
+def install_soon(instance_id: str, agent: dict[str, Any] | None = None) -> bool:
+    """Download a registry agent's runtime in the background, reporting progress on the instance."""
+    with _lock:
+        if (_installs.get(instance_id) or {}).get("state") in ("downloading", "verifying"):
+            return False
+        _installs[instance_id] = {"state": "downloading", "downloaded": 0, "total": None, "message": ""}
+
+    def run() -> None:
+        last_update = 0.0
+
+        def progress(phase: str, downloaded: int, total: int | None) -> None:
+            nonlocal last_update
+            now = time.monotonic()
+            if phase == "downloading" and downloaded > 0 and now - last_update < 0.2:
+                return
+            last_update = now
+            with _lock:
+                if instance_id in _installs:
+                    _installs[instance_id] = {"state": phase, "downloaded": downloaded, "total": total, "message": ""}
+
+        try:
+            rec = records().get(instance_id)
+            if rec is None:
+                return
+            driver = driver_for(rec)
+            target = agent or rec.get("agent")
+            if not target:
+                agent_id = driver.registry
+                target = acp_registry.find(agent_id) if agent_id else None
+            if not target:
+                raise acp_registry.RegistryError(f"{driver.name} isn't in the ACP Registry right now. Check your internet connection and try again.")
+            acp_registry.install(target, on_progress=progress)
+            with _lock:
+                current = records().get(instance_id)
+                if current is not None:
+                    _save(instance_id, {**current, "agent": target})
+                _installs.pop(instance_id, None)
+            if instance_id in records():
+                check_now([instance_id], latest=False)
+        except Exception as exc:  # noqa: BLE001 - surface download failure on the instance
+            _LOG.warning("Downloading runtime for %s failed: %s", instance_id, exc)
+            with _lock:
+                if instance_id in records():
+                    _installs[instance_id] = {"state": "failed", "downloaded": 0, "total": None, "message": str(exc) or "The runtime couldn't be downloaded."}
+                else:
+                    _installs.pop(instance_id, None)
+
+    threading.Thread(target=run, daemon=True, name=f"account-install-{instance_id}").start()
+    return True
+
+
 def add(arguments: dict[str, Any]) -> AccountInstance:
     what, _question = add_target(arguments)
     agent_id = _text(arguments.get("agent"), 60)
@@ -630,13 +818,20 @@ def add(arguments: dict[str, Any]) -> AccountInstance:
     agent = acp_registry.find(agent_id or driver.registry) if agent_id or driver.registry else None
     config = _clean_config(driver, arguments.get("config") or {}, bool(agent_id))
     rec: dict[str, Any] = {"driver": driver.id, "enabled": True, "config": config}
+    deferred_download = False
     if agent is not None:
-        if not config.get("binary_path") and not any(_program(name) for name in driver.bins):
-            try:
-                acp_registry.install(agent)
-            except (acp_registry.RegistryError, OSError) as exc:
-                raise AccountError(str(exc) or "The agent couldn't be downloaded.") from exc
         rec["agent"] = agent
+        if not config.get("binary_path") and not any(_program(name) for name in driver.bins):
+            if acp_registry.how(agent) == "download":
+                try:
+                    acp_registry.installed_command(agent)
+                except acp_registry.RegistryError:
+                    deferred_download = True
+            else:
+                try:
+                    acp_registry.install(agent)
+                except (acp_registry.RegistryError, OSError) as exc:
+                    raise AccountError(str(exc) or "The agent couldn't be downloaded.") from exc
     with _lock:
         taken = set(records())
         instance_id = _text(arguments.get("id"), 41) or _next_id(agent_id or ("agent" if driver is ACP else driver.id), taken)
@@ -646,9 +841,13 @@ def add(arguments: dict[str, Any]) -> AccountInstance:
             raise AccountError(f"{instance_id} is already in use.")
         rec["name"], accent = _text(arguments.get("name"), 60), _text(arguments.get("accent"), 7)
         rec["accent"] = accent if _COLOR.match(accent) else ""
-        find_program(instance_id, rec)  # says now, not later, that it can't start
+        if not deferred_download:
+            find_program(instance_id, rec)  # says now, not later, that it can't start
         _save(instance_id, rec)
-    check_soon(instance_id)
+    if deferred_download:
+        install_soon(instance_id, agent)
+    else:
+        check_soon(instance_id)
     return public(instance_id)
 
 
@@ -659,6 +858,9 @@ def remove(instance_id: str) -> None:
     for item in rec.get("env") or []:
         if item.get("sensitive"):
             _forget_secret(instance_id, item["name"])
+    with _lock:
+        _installs.pop(instance_id, None)
+        _auth_urls.pop(instance_id, None)
     _save(instance_id, None)
     _set_status(instance_id, None)
 
@@ -681,7 +883,8 @@ def _open_console(argv: list[str], env: dict[str, str], *, popen: Callable[..., 
     popen([terminal, "--", *argv] if terminal.endswith("gnome-terminal") else [terminal, "-e", *argv], env=env)
 
 
-def sign_in(instance_id: str, *, popen: Callable[..., Any] = subprocess.Popen) -> str:
+def sign_in(instance_id: str, *, popen: Callable[..., Any] = subprocess.Popen,
+            open_browser: Callable[[str], Any] = webbrowser.open) -> str:
     rec = record(instance_id)
     driver, app = driver_for(rec), app_for(instance_id, rec, _scratch())
     name = public(instance_id, rec).name
@@ -689,22 +892,92 @@ def sign_in(instance_id: str, *, popen: Callable[..., Any] = subprocess.Popen) -
         _open_console([*app.command, *driver.sign_in], app.env, popen=popen)
         return f"Finish signing in to {name} in the window that opened."
     methods = (_status().get(instance_id) or {}).get("sign_in") or []
+    if driver.id == "antigravity":
+        wanted_auth = _antigravity_auth_method(rec)
+        if wanted_auth not in ("oauth-personal", "oauth-business"):
+            raise AccountError(f"{name} is set to {protocols._antigravity_auth_label(wanted_auth)}. Add its key under Environment instead of signing in.")
+        if not methods:
+            methods = [{"id": wanted_auth, "name": protocols._antigravity_auth_label(wanted_auth), "type": "agent", "args": [], "env": {}}]
     if not methods:
         raise AccountError(f"{name} has no sign-in here. Add its API key under Environment.")
-    method = methods[0]
+    if driver.id == "antigravity":
+        wanted_auth = _antigravity_auth_method(rec)
+        method = next((m for m in methods if m.get("id") == wanted_auth), next((m for m in methods if m.get("id") == "oauth-personal"), methods[0]))
+    else:
+        method = methods[0]
     if method.get("type") == "terminal" or method.get("args"):
         _open_console([*app.command, *method.get("args", [])], {**app.env, **method.get("env", {})}, popen=popen)
         return f"Finish signing in to {name} in the window that opened."
 
+    with _lock:
+        _auth_urls.pop(instance_id, None)
+
+    def on_auth_url(url: str) -> None:
+        with _lock:
+            _auth_urls[instance_id] = url
+        try:
+            open_browser(url)
+        except Exception:  # noqa: BLE001 - user can still click the link in Settings
+            pass
+
     def run() -> None:
         try:
-            asyncio.run(protocols.acp_sign_in(app, method["id"]))
+            asyncio.run(protocols.acp_sign_in(app, method["id"], on_auth_url=on_auth_url))
         except Exception:  # noqa: BLE001 - the check below says whether it worked
             _LOG.info("Signing in to %s didn't finish.", instance_id, exc_info=True)
+        finally:
+            with _lock:
+                _auth_urls.pop(instance_id, None)
         check_now([instance_id])
 
     threading.Thread(target=run, daemon=True, name="account-sign-in").start()
     return f"Finish signing in to {name} in your browser."
+
+
+_RAW_CODE = re.compile(r"^[\w./~-]{1,2048}$")
+
+
+def _validated_callback_url(auth_url: str, response: str) -> str:
+    """Validate a pasted redirect URL or raw authorization code against the pending loopback OAuth request."""
+    text = str(response or "").strip()
+    if not text or len(text) > 16384 or any(ch.isspace() for ch in text):
+        raise AccountError("Paste the full redirect URL or the code from the Google sign-in page.")
+    parsed_auth = urllib.parse.urlparse(auth_url)
+    auth_qs = urllib.parse.parse_qs(parsed_auth.query, keep_blank_values=False)
+    expected_state = (auth_qs.get("state") or [""])[0]
+    expected_redirect = (auth_qs.get("redirect_uri") or [""])[0]
+    parsed_redirect = urllib.parse.urlparse(expected_redirect)
+    if parsed_redirect.scheme != "http" or parsed_redirect.hostname != "127.0.0.1" or not parsed_redirect.port or parsed_redirect.port < 1024 or not expected_state:
+        raise AccountError("This sign-in flow cannot accept a pasted callback URL.")
+    if _RAW_CODE.match(text):
+        query = urllib.parse.urlencode({"state": expected_state, "code": text})
+        return f"{expected_redirect}?{query}"
+    pasted = urllib.parse.urlparse(text)
+    base = f"{pasted.scheme}://{pasted.netloc}{pasted.path}"
+    qs = urllib.parse.parse_qs(pasted.query, keep_blank_values=False)
+    if base != expected_redirect or qs.get("state") != [expected_state] or len(qs.get("code") or []) != 1 or not qs["code"][0]:
+        raise AccountError("That redirect URL doesn't match the current Google sign-in request.")
+    return text
+
+
+def submit_auth_callback(instance_id: str, value: str, *, fetch: Callable[[str], Any] | None = None) -> AccountInstance:
+    """Deliver a pasted OAuth redirect URL or code to the waiting local loopback sign-in listener."""
+    record(instance_id)
+    with _lock:
+        auth_url = _auth_urls.get(instance_id, "")
+    if not auth_url:
+        raise AccountError("Start Sign in first before pasting a callback URL or code.")
+    target = _validated_callback_url(auth_url, value)
+    try:
+        if fetch is not None:
+            fetch(target)
+        else:
+            request = urllib.request.Request(target, headers={"User-Agent": "vellum-desktop"})
+            with urllib.request.urlopen(request, timeout=15):  # noqa: S310 - validated 127.0.0.1 loopback URL
+                pass
+    except Exception as exc:  # noqa: BLE001 - loopback listener may have closed or timed out
+        raise AccountError("Couldn't reach the local sign-in listener. Try clicking Sign in again.") from exc
+    return public(instance_id)
 
 
 def sign_out(instance_id: str, *, run: Callable[..., Any] = subprocess.run) -> str:
@@ -737,6 +1010,9 @@ def update_app(instance_id: str) -> str:
         agent = next((a for a in acp_registry.agents(fresh=True)[0] if a["id"] == agent_id), None)
         if agent is None:
             raise AccountError(f"{name} updates itself.")
+        if acp_registry.how(agent) == "download":
+            install_soon(instance_id, agent)
+            return f"Downloading {name}…"
         try:
             acp_registry.install(agent)
         except (acp_registry.RegistryError, OSError) as exc:

@@ -38,6 +38,8 @@ class App:
     env: dict[str, str]
     cwd: str
     launch_args: list[str] = field(default_factory=list)
+    driver: str = ""
+    auth_method: str = ""
 
 
 @dataclass
@@ -967,11 +969,66 @@ async def _codex_request(peer: RpcPeer, turn: Turn, ident: Any, method: str, par
 AUTH_REQUIRED = -32000
 _ACP_KINDS = {"read": "read", "search": "read", "fetch": "read", "think": "read", "edit": "edit", "move": "edit"}
 _PROMPT_DONE = "$/vellum/prompt_done"
+_ANTIGRAVITY_AUTH_PREFIX = "Open the following link to authenticate the ACP server: "
+
+
+_GENERIC_AUTH_URL = re.compile(r"https://[^\s\"'<>]+")
+
+
+def _antigravity_auth_url(line: str) -> str | None:
+    if not line.startswith(_ANTIGRAVITY_AUTH_PREFIX):
+        return None
+    url = line[len(_ANTIGRAVITY_AUTH_PREFIX):].strip()
+    if url.startswith("https://accounts.google.com/o/oauth2/") and not any(ch.isspace() for ch in url) and len(url) <= 16384:
+        return url
+    return None
+
+
+def _acp_auth_url(line: str, driver: str) -> str | None:
+    if driver == "antigravity":
+        return _antigravity_auth_url(line)
+    lower = line.casefold()
+    if any(word in lower for word in ("http", "auth", "login", "sign in", "browser", "open")):
+        match = _GENERIC_AUTH_URL.search(line)
+        if match and len(match.group(0)) <= 16384:
+            return match.group(0).rstrip(".,);")
+    return None
+
+
+def _antigravity_auth_method(hello: dict[str, Any], preferred: str = "") -> str:
+    methods = [str(m.get("id") or "") for m in hello.get("authMethods") or [] if isinstance(m, dict) and m.get("id")]
+    wanted = preferred or "oauth-personal"
+    if wanted == "oauth-business" and methods and wanted not in methods and "oauth-personal" in methods:
+        return "oauth-personal"
+    if wanted in methods or not methods:
+        return wanted
+    return "oauth-personal" if "oauth-personal" in methods else methods[0]
+
+
+def _antigravity_auth_label(method: str) -> str:
+    return {
+        "oauth-personal": "Google account",
+        "oauth-business": "Gemini Enterprise",
+        "gemini-api-key": "Gemini API key",
+        "agent-platform": "Agent Platform",
+    }.get(method or "oauth-personal", "Google account")
+
+
+def _acp_env(app: App, *, interactive: bool = False) -> dict[str, str]:
+    env = dict(app.env)
+    if app.driver == "antigravity" and (app.auth_method or "oauth-personal") in ("oauth-personal", "oauth-business"):
+        if interactive:
+            # Interactive sign-in must allow Antigravity to launch the local browser directly.
+            env.pop("SSH_CONNECTION", None)
+        else:
+            # Non-interactive probes and turns must never pop a browser window when signed out.
+            env.setdefault("SSH_CONNECTION", "127.0.0.1 0 127.0.0.1 0")
+    return env
 
 
 @contextlib.asynccontextmanager
-async def _acp(app: App):
-    peer = RpcPeer(LineProcess([*app.command, *app.launch_args], cwd=app.cwd, env=app.env))
+async def _acp(app: App, *, on_line: Callable[[str], None] | None = None, interactive: bool = False):
+    peer = RpcPeer(LineProcess([*app.command, *app.launch_args], cwd=app.cwd, env=_acp_env(app, interactive=interactive), on_line=on_line))
     try:
         # A first npx run downloads the agent, so starting gets longer than a normal answer.
         hello = await peer.call("initialize", {"protocolVersion": 1, "clientInfo": CLIENT,
@@ -1011,7 +1068,7 @@ def acp_models(session: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str,
 
 
 def _needs_sign_in(exc: RpcError) -> bool:
-    return exc.code == AUTH_REQUIRED or any(word in str(exc).casefold() for word in ("auth", "sign in", "log in", "login", "api key"))
+    return exc.code == AUTH_REQUIRED or any(word in str(exc).casefold() for word in ("auth", "sign in", "log in", "login", "api key", "no browser is available", "unauthenticated"))
 
 
 def _sign_in_method(entry: dict[str, Any]) -> dict[str, Any]:
@@ -1022,21 +1079,54 @@ def _sign_in_method(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 async def acp_probe(app: App) -> Probe:
-    async with _acp(app) as (peer, hello):
+    loop = asyncio.get_running_loop()
+    auth_prompted = asyncio.Event()
+
+    def watch(line: str) -> None:
+        if app.driver == "antigravity" and _antigravity_auth_url(line):
+            loop.call_soon_threadsafe(auth_prompted.set)
+
+    async with _acp(app, on_line=watch if app.driver == "antigravity" else None) as (peer, hello):
         methods = [_sign_in_method(m) for m in hello.get("authMethods") or [] if isinstance(m, dict)]
         version = str((hello.get("agentInfo") or {}).get("version") or "")
+        label = _antigravity_auth_label(app.auth_method) if app.driver == "antigravity" else ""
+        if app.driver == "antigravity":
+            auth_task = asyncio.create_task(peer.call("authenticate", {"methodId": _antigravity_auth_method(hello, app.auth_method)}, PROBE_SECONDS))
+            wait_task = asyncio.create_task(auth_prompted.wait())
+            done, pending = await asyncio.wait({auth_task, wait_task}, return_when=asyncio.FIRST_COMPLETED)
+            for task in pending:
+                task.cancel()
+            if wait_task in done and auth_prompted.is_set():
+                return Probe(AccountAuth(status="unauthenticated", label=label), message="Not signed in.", version=version, sign_in=methods)
+            try:
+                await auth_task
+            except RpcError as exc:
+                if _needs_sign_in(exc):
+                    return Probe(AccountAuth(status="unauthenticated", label=label), message=str(exc)[:200], version=version, sign_in=methods)
+                raise
         try:
             session = await peer.call("session/new", {"cwd": app.cwd, "mcpServers": []}, PROBE_SECONDS)
         except RpcError as exc:
             if _needs_sign_in(exc):
-                return Probe(AccountAuth(status="unauthenticated"), message=str(exc)[:200], version=version, sign_in=methods)
+                return Probe(AccountAuth(status="unauthenticated", label=label), message=str(exc)[:200], version=version, sign_in=methods)
             raise
         models, _config = acp_models(session)
-        return Probe(AccountAuth(status="authenticated"), models, version=version, sign_in=methods)
+        return Probe(AccountAuth(status="authenticated", label=label), models, version=version, sign_in=methods)
 
 
-async def acp_sign_in(app: App, method: str) -> None:
-    async with _acp(app) as (peer, _hello):
+async def acp_sign_in(app: App, method: str, *, on_auth_url: Callable[[str], None] | None = None) -> None:
+    seen = False
+
+    def watch(line: str) -> None:
+        nonlocal seen
+        if seen or on_auth_url is None:
+            return
+        url = _acp_auth_url(line, app.driver)
+        if url:
+            seen = True
+            on_auth_url(url)
+
+    async with _acp(app, on_line=watch, interactive=True) as (peer, _hello):
         await peer.call("authenticate", {"methodId": method}, 600)
 
 
@@ -1091,8 +1181,16 @@ async def acp_turn(turn: Turn) -> AsyncIterator[Event]:
     signature = _acp_signature(turn)
     held = await _take(turn, "acp", signature)
     fresh = held is None
+    loop = asyncio.get_running_loop()
+    auth_prompted = asyncio.Event()
+
+    def watch(line: str) -> None:
+        if turn.app.driver == "antigravity" and _antigravity_auth_url(line):
+            loop.call_soon_threadsafe(auth_prompted.set)
+
     if held is None:
-        held = _Held(RpcPeer(LineProcess([*turn.app.command, *turn.app.launch_args], cwd=turn.app.cwd, env=turn.app.env)),
+        held = _Held(RpcPeer(LineProcess([*turn.app.command, *turn.app.launch_args], cwd=turn.app.cwd, env=_acp_env(turn.app),
+                                         on_line=watch if turn.app.driver == "antigravity" else None)),
                      signature, contextlib.ExitStack(), turn, protocol="acp")
     _keep(turn, held)
     peer, finished, resumed = held.link, False, True
@@ -1101,6 +1199,15 @@ async def acp_turn(turn: Turn) -> AsyncIterator[Event]:
             # A first npx run downloads the agent, so starting gets longer than a normal answer.
             hello = await peer.call("initialize", {"protocolVersion": 1, "clientInfo": CLIENT,
                                                    "clientCapabilities": {"fs": {"readTextFile": False, "writeTextFile": False}, "terminal": False}}, 180)
+            if turn.app.driver == "antigravity":
+                auth_task = asyncio.create_task(peer.call("authenticate", {"methodId": _antigravity_auth_method(hello, turn.app.auth_method)}, 60))
+                wait_task = asyncio.create_task(auth_prompted.wait())
+                done, pending = await asyncio.wait({auth_task, wait_task}, return_when=asyncio.FIRST_COMPLETED)
+                for task in pending:
+                    task.cancel()
+                if wait_task in done and auth_prompted.is_set():
+                    raise RpcError(AUTH_REQUIRED, "Sign in to Antigravity in Settings, Providers.")
+                await auth_task
             able = hello.get("agentCapabilities") or {}
             place = {"cwd": turn.app.cwd, "mcpServers": _acp_tools_servers(turn, able, held.cleanup)}
             session, resumed, opened = turn.session, False, {}

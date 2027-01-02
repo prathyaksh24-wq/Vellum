@@ -8,6 +8,10 @@
 # where (how to reach it) and removed (what is gone). Runtime changes that Vellum makes
 # to itself (plugins installed, turned off, removed) are journaled automatically.
 
+- date: 2027-01-02
+  area: settings
+  summary: "Adding Antigravity (or another downloadable ACP provider) now adds the instance right away and downloads its runtime in the background with a progress bar and Retry/Install button under Setup > Runtime. Antigravity also supports choosing an Authentication mode (Google account, Gemini Enterprise, Gemini API key, or Agent Platform) with optional Google Cloud project/region fields, a Usage access quota meter, and a clickable Open sign-in link plus redirect URL/code paste-back form during Google sign-in."
+  where: Settings > Providers > Setup > Runtime, Account, Usage access, and Runtime config
 - date: 2027-01-01
   area: settings
   summary: "Notifications with sound and Sound only play a short chime for notifications on web and desktop, while system notifications stay silent. Suggest next prompt moved under Threads > Text generation and notes that each suggestion is an extra cached request on your plan and open threads may need a restart."

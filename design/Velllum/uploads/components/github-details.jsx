@@ -350,19 +350,20 @@
   // Whether a model's own account is out of usage now (for the fallback model). Refreshed every few minutes.
   const usageOut=new Map();
   async function refreshUsage(engine){
-    try{const windows=(await window.VellumApi.engines.usage(engine,false)).windows||[];usageOut.set(engine,windows.some(row=>Number(row.used_percent)>=99&&(!row.resets_at||Date.parse(row.resets_at)>Date.now())));}catch{}
+    try{const fetchUsage=window.VellumApi?.providers?.usage||window.VellumApi?.engines?.usage;const windows=((await fetchUsage?.(engine,false))||{}).windows||[];usageOut.set(engine,windows.some(row=>Number(row.used_percent)>=99&&(!row.resets_at||Date.parse(row.resets_at)>Date.now())));}catch{}
   }
-  const engineOf=model=>/^cli[:/](claude|codex)/.exec(String(model||''))?.[1]||'';
+  const engineOf=model=>/^cli[:/]([^/]+)/.exec(String(model||''))?.[1]||'';
   function modelForNewThread(model){
     const prefs=window.VellumUI.threadPrefs(),engine=engineOf(model);
     if(engine)refreshUsage(engine);
     return prefs.fallbackModel&&engine&&usageOut.get(engine)?prefs.fallbackModel:model;
   }
   async function limitResetAt(model){
-    const engine=/^cli[:/](claude|codex)/.exec(String(model||''))?.[1];
+    const engine=engineOf(model);
     if(engine){
       try{
-        const windows=((await window.VellumApi.engines.usage(engine,true)).windows||[]).filter(row=>row.resets_at&&Date.parse(row.resets_at)>Date.now());
+        const fetchUsage=window.VellumApi?.providers?.usage||window.VellumApi?.engines?.usage;
+        const windows=(((await fetchUsage?.(engine,true))||{}).windows||[]).filter(row=>row.resets_at&&Date.parse(row.resets_at)>Date.now());
         const full=windows.filter(row=>Number(row.used_percent)>=99),pick=full.length?Math.max(...full.map(row=>Date.parse(row.resets_at))):windows.length?Math.min(...windows.map(row=>Date.parse(row.resets_at))):0;
         if(pick)return pick+30000;
       }catch{}

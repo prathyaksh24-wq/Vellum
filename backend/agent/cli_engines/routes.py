@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from agent.cli_engines import accounts, acp_registry, vellum_tools
+from agent.cli_engines import accounts, acp_registry, usage as engine_usage, vellum_tools
 from agent.contracts.ai_providers import AccountInstance, ProvidersView, RegistryView
 
 router = APIRouter(prefix="/ai-providers", tags=["ai-providers"])
@@ -38,6 +38,35 @@ class SecretValue(BaseModel):
 async def secret(instance_id: str, payload: SecretValue) -> AccountInstance:
     try:
         return await asyncio.to_thread(accounts.set_secret, instance_id, payload.name, payload.value)
+    except accounts.AccountError as exc:
+        raise HTTPException(status_code=400, detail={"code": "PROVIDER_FAILED", "message": str(exc)}) from exc
+
+
+class AuthCallbackPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: str = Field(min_length=1, max_length=16384)
+
+
+@router.post("/{instance_id}/auth-callback", response_model=AccountInstance)
+async def auth_callback(instance_id: str, payload: AuthCallbackPayload) -> AccountInstance:
+    try:
+        return await asyncio.to_thread(accounts.submit_auth_callback, instance_id, payload.value)
+    except accounts.AccountError as exc:
+        raise HTTPException(status_code=400, detail={"code": "PROVIDER_FAILED", "message": str(exc)}) from exc
+
+
+@router.get("/{instance_id}/usage")
+async def provider_usage(instance_id: str, fresh: bool = Query(default=False)) -> dict[str, Any]:
+    def read() -> dict[str, Any]:
+        rec = accounts.record(instance_id)
+        driver = accounts.driver_for(rec).id
+        if driver in ("claude", "codex"):
+            return engine_usage.usage(driver, fresh=fresh)
+        if driver == "antigravity":
+            return engine_usage.antigravity_usage(instance_id, fresh=fresh)
+        raise accounts.AccountError("Usage isn't available for this provider.")
+    try:
+        return await asyncio.to_thread(read)
     except accounts.AccountError as exc:
         raise HTTPException(status_code=400, detail={"code": "PROVIDER_FAILED", "message": str(exc)}) from exc
 
