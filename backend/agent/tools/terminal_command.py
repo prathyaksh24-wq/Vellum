@@ -51,11 +51,16 @@ def _run_live(arguments: dict[str, Any], session, conversation_id: str, *, ask: 
             except TerminalCommandError as exc:
                 return {"status": "failed", "message": str(exc)}
             show("approval")
-            decision = _ask(message, arguments, conversation_id, stop)
+            outcome = _ask(message, arguments, conversation_id, stop)
+            decision = outcome.get("status") if isinstance(outcome, dict) else outcome
+            feedback = str(outcome.get("answer") or "").strip() if isinstance(outcome, dict) else ""
             if decision != "approved":
                 show("denied" if decision == "denied" else "expired", status="cancelled")
+                msg_text = (f"The user did not approve this command and said: {feedback}"
+                            if decision == "denied" and feedback
+                            else "The user did not approve this command, so nothing ran. Do not retry it unless they ask.")
                 return {"status": "denied" if decision == "denied" else "not_approved", "command": arguments["command"],
-                        "message": "The user did not approve this command, so nothing ran. Do not retry it unless they ask."}
+                        "message": msg_text}
         if stop.is_set():
             return {"status": "stopped", "message": "The user stopped the reply, so nothing ran."}
         show("running")
@@ -78,11 +83,13 @@ def _run_live(arguments: dict[str, Any], session, conversation_id: str, *, ask: 
             **{k: v for k, v in result.items() if not k.startswith("_") and k not in {"changed", "stopped"}}}
 
 
-def _ask(message: str, arguments: dict[str, Any], conversation_id: str, stop: threading.Event) -> str:
+def _ask(message: str, arguments: dict[str, Any], conversation_id: str, stop: threading.Event) -> dict[str, Any]:
     from agent.harness import get_harness
+    from agent.terminal.approval import command_prefix
 
-    return get_harness().request_approval("Run this command?", {
-        "kind": "terminal", "command": arguments["command"], "cwd": arguments["cwd"], "shell": arguments["shell"],
+    return get_harness().request_approval_result("Run this command?", {
+        "kind": "terminal", "command": arguments["command"], "prefix": command_prefix(arguments["command"]),
+        "cwd": arguments["cwd"], "shell": arguments["shell"],
         "description": message.split("\n\n", 1)[0], "thread_id": conversation_id}, stop=stop)
 
 
@@ -128,7 +135,7 @@ def run_command(
         return json.dumps({"status": "completed", **finished})
     from agent.terminal.approval import runs_without_asking
 
-    allowed = runs_without_asking(normalized["command"])
+    allowed = runs_without_asking(normalized["command"], thread_id=conversation_id)
     if allowed or _user_can_answer():
         # The user chose Approve for me (read-only commands) or Full access, or is here to answer.
         return json.dumps(_run_live(normalized, session, conversation_id, ask=not allowed), ensure_ascii=False)

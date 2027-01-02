@@ -139,6 +139,12 @@
       var merged = changed ? Object.assign({}, state, {tabs:tabs}) : state;
       // A report naming the selected tab is the whole tab strip; without one it is only changes.
       if (!state.running || !reported.has(event.active_target_id)) return merged;
+      // When scoped to a specific chat, never inject another session's native tabs into this chat's strip.
+      var scopedChat = window.VellumApi && window.VellumApi.browser && window.VellumApi.browser.chat;
+      if (scopedChat && Array.isArray(state.chats) && state.chats.length > 0) {
+        if (!state.chats.includes(scopedChat)) return merged;
+        if (state.chats.length > 1) return merged;
+      }
       var known = new Map(tabs.map(function (tab) { return [tab.native_target_id, tab]; }));
       tabs = event.tabs.map(function (live, index) {
         var tab = known.get(live.target_id) || {id:live.target_id, native_target_id:live.target_id, incognito:!!live.incognito, pending_url:live.pending_url || '', favicon:live.favicon || '', url:live.url, title:live.url === 'about:blank' ? pendingTitle(live) : live.title || 'New tab', loading:!!live.loading, error:live.error || '', can_go_back:!!live.can_go_back, can_go_forward:!!live.can_go_forward};

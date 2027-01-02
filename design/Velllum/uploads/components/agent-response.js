@@ -360,6 +360,213 @@
     const command=given && typeof given==='object'?(given.command ?? given.cmd ?? given.arguments?.command):'';
     return String(Array.isArray(command)?command.join(' '):command || '').trim();
   }
+  // OpenCode-style smooth disclosure fold. Uses VellumMotion's critically damped
+  // spring (zero bounce, momentum-preserving on mid-flight reversal) when available
+  // and height is measurable; falls back to a CSS grid transition otherwise.
+  const FOLD_DURATION = 0.22;
+  const FOLD_OMEGA = (2 * Math.PI) / FOLD_DURATION;
+  const FOLD_FALLBACK_MS = 220;
+  const foldFrame = callback => typeof window.requestAnimationFrame === 'function'
+    ? window.requestAnimationFrame(callback) : setTimeout(() => callback(Date.now()), 16);
+  const cancelFoldFrame = handle => typeof window.cancelAnimationFrame === 'function'
+    ? window.cancelAnimationFrame(handle) : clearTimeout(handle);
+  function clearFoldStyles(el) {
+    if (!el) return;
+    el.style.removeProperty('height');
+    el.style.removeProperty('opacity');
+    el.style.removeProperty('overflow');
+    el.style.removeProperty('mask-image');
+    el.style.removeProperty('-webkit-mask-image');
+  }
+  function paintFoldFrame(el, progress, targetHeight) {
+    if (!el) return;
+    const p = Math.min(1, Math.max(0, progress));
+    const px = Math.max(0, targetHeight * p);
+    el.style.height = px.toFixed(2) + 'px';
+    el.style.opacity = Math.min(1, p / 0.45).toFixed(3);
+    el.style.overflow = 'hidden';
+    if (px > 4 && p < 0.995) {
+      const feather = Math.min(24, Math.max(6, Math.round(px * 0.35)));
+      const mask = `linear-gradient(to bottom, #000 calc(100% - ${feather}px), transparent 100%)`;
+      el.style.maskImage = mask;
+      el.style.webkitMaskImage = mask;
+    } else {
+      el.style.removeProperty('mask-image');
+      el.style.removeProperty('-webkit-mask-image');
+    }
+  }
+  function Fold({open, id, className='', children, ...rest}) {
+    const reduced = window.React.useMemo(() => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches, []);
+    const [mounted, setMounted] = window.React.useState(!!open);
+    const [shown, setShown] = window.React.useState(!!open);
+    const [folding, setFolding] = window.React.useState(false);
+    const [cssFallback, setCssFallback] = window.React.useState(false);
+    const mountedRef = window.React.useRef(!!open);
+    const progressRef = window.React.useRef(open ? 1 : 0);
+    const heightRef = window.React.useRef(0);
+    const springRef = window.React.useRef(null);
+    const timer = window.React.useRef(null);
+    const frame = window.React.useRef(null);
+    const root = window.React.useRef(null);
+    const inner = window.React.useRef(null);
+
+    const stopAll = () => {
+      if (springRef.current) { springRef.current.cancel(); springRef.current = null; }
+      if (timer.current !== null) { clearTimeout(timer.current); timer.current = null; }
+      if (frame.current !== null) { cancelFoldFrame(frame.current); frame.current = null; }
+    };
+
+    // Mount immediately when opening so layout effect can measure and arm at 0px before paint.
+    if (open && !mountedRef.current) {
+      mountedRef.current = true;
+      setMounted(true);
+    }
+
+    window.React.useLayoutEffect(() => {
+      if (!mounted) return;
+      const el = root.current;
+      const Motion = window.VellumMotion;
+      const canSpring = !reduced && !!Motion?.createSpring && !!el && el.scrollHeight > 0;
+
+      if (open) {
+        if (reduced) {
+          stopAll();
+          progressRef.current = 1;
+          clearFoldStyles(el);
+          setCssFallback(false);
+          setShown(true);
+          setFolding(false);
+          return;
+        }
+        if (progressRef.current >= 0.999 && !springRef.current) {
+          clearFoldStyles(el);
+          setShown(true);
+          setFolding(false);
+          return;
+        }
+        if (canSpring) {
+          setCssFallback(false);
+          setShown(true);
+          setFolding(true);
+          heightRef.current = Math.max(heightRef.current, el.scrollHeight);
+          if (springRef.current) {
+            springRef.current.retarget(1);
+            return;
+          }
+          paintFoldFrame(el, progressRef.current, heightRef.current);
+          springRef.current = Motion.createSpring({
+            value: progressRef.current,
+            target: 1,
+            omega: FOLD_OMEGA,
+            restDelta: 0.002,
+            restSpeed: 0.01,
+            onFrame(value) {
+              progressRef.current = value;
+              const liveHeight = el.scrollHeight > heightRef.current ? el.scrollHeight : heightRef.current;
+              heightRef.current = liveHeight;
+              paintFoldFrame(el, value, liveHeight);
+            },
+            onSettle() {
+              springRef.current = null;
+              progressRef.current = 1;
+              clearFoldStyles(el);
+              setFolding(false);
+            },
+          });
+          return;
+        }
+        // Fallback when VellumMotion isn't loaded or element has 0 height (e.g. jsdom).
+        stopAll();
+        setCssFallback(true);
+        setFolding(true);
+        frame.current = foldFrame(() => {
+          frame.current = null;
+          progressRef.current = 1;
+          setShown(true);
+          timer.current = setTimeout(() => {
+            timer.current = null;
+            setFolding(false);
+          }, FOLD_FALLBACK_MS);
+        });
+      } else {
+        if (reduced) {
+          stopAll();
+          progressRef.current = 0;
+          mountedRef.current = false;
+          clearFoldStyles(el);
+          setShown(false);
+          setFolding(false);
+          setMounted(false);
+          return;
+        }
+        if (canSpring) {
+          setCssFallback(false);
+          setShown(false);
+          setFolding(true);
+          if (springRef.current) {
+            springRef.current.retarget(0);
+            return;
+          }
+          heightRef.current = el.offsetHeight || el.scrollHeight;
+          paintFoldFrame(el, progressRef.current, heightRef.current);
+          springRef.current = Motion.createSpring({
+            value: progressRef.current,
+            target: 0,
+            omega: FOLD_OMEGA,
+            restDelta: 0.002,
+            restSpeed: 0.01,
+            onFrame(value) {
+              progressRef.current = value;
+              paintFoldFrame(el, value, heightRef.current);
+            },
+            onSettle() {
+              springRef.current = null;
+              progressRef.current = 0;
+              mountedRef.current = false;
+              // Keep collapsed geometry until React unmounts the node so it never
+              // flashes back to natural height for a frame before disappearing.
+              el.style.height = '0px';
+              el.style.opacity = '0';
+              el.style.overflow = 'hidden';
+              setFolding(false);
+              setMounted(false);
+            },
+          });
+          return;
+        }
+        // Fallback close.
+        stopAll();
+        setCssFallback(true);
+        setShown(false);
+        setFolding(true);
+        timer.current = setTimeout(() => {
+          timer.current = null;
+          progressRef.current = 0;
+          mountedRef.current = false;
+          setFolding(false);
+          setMounted(false);
+        }, FOLD_FALLBACK_MS);
+      }
+    }, [open, mounted, reduced]);
+
+    window.React.useEffect(() => () => stopAll(), []);
+    window.React.useEffect(() => {
+      // Closed content must not keep focus or be read by assistive tech while it finishes closing.
+      if (inner.current) inner.current.inert = !open;
+    }, [open, mounted]);
+    if (!mounted) return null;
+    return h('div', {
+      ref: root,
+      id,
+      className: 'agent-fold' + (className ? ' ' + className : ''),
+      'data-open': shown ? 'true' : 'false',
+      'data-folding': folding ? 'true' : undefined,
+      'data-css-fold': cssFallback ? 'true' : undefined,
+      'aria-hidden': open ? undefined : true,
+      ...rest,
+    }, h('div', {ref: inner, className: 'agent-fold-inner'}, children));
+  }
+
   function TerminalCard({item,live}) {
     const meta=item.metadata || {}, running=live && !terminal(item.status);
     const [choice,setChoice]=window.React.useState(null);
@@ -377,12 +584,13 @@
         h('code',null,String(meta.command || '').split('\n')[0]),
         h('span',{className:'agent-terminal-status',role:'status'},status),
         h('span',{className:'agent-terminal-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:12}))),
-      open && h('div',{id:region,className:'agent-terminal-body'},
-        h('div',{className:'agent-terminal-cwd'},h('span',null,meta.cwd || ''),meta.command && h(CopyButton,{text:meta.command})),
-        String(meta.command || '').includes('\n') && h('pre',{className:'agent-terminal-command'},meta.command),
-        h('pre',{ref:screen,className:'agent-terminal-output',tabIndex:0,'aria-label':'Command output',
-          onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
-          output || (running?'':'No output'),running && h('span',{className:'agent-terminal-cursor','aria-hidden':true}))));
+      h(Fold,{open,id:region,className:'agent-terminal-body'},
+        h('div',{className:'agent-terminal-surface'},
+          h('div',{className:'agent-terminal-cwd'},h('span',null,meta.cwd || ''),meta.command && h(CopyButton,{text:meta.command})),
+          String(meta.command || '').includes('\n') && h('pre',{className:'agent-terminal-command'},meta.command),
+          h('pre',{ref:screen,className:'agent-terminal-output',tabIndex:0,'aria-label':'Command output',
+            onScroll:event=>{const el=event.currentTarget;following.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
+            output || (running?'':'No output'),running && h('span',{className:'agent-terminal-cursor','aria-hidden':true})))));
   }
 
   // The live phase line (Gathering context, Thinking, Reviewing results...) holds
@@ -425,9 +633,11 @@
   }
   // "Ran 3 commands, read 2 files": what a run of steps did, in plain words.
   function stepsSummary(items) {
-    if(items.length===1)return window.VellumUI.workLabel(items[0]);
+    const work=items.filter(item=>!isReasoning(item));
+    if(!work.length)return 'Thinking';
+    if(work.length===1)return window.VellumUI.workLabel(work[0]);
     const count={},apps=[];
-    for(const item of items){
+    for(const item of work){
       const kind=stepKind(item);count[kind]=(count[kind] || 0)+1;
       const app=kind==='app' && window.VellumUI.appTool(item.name==='tool_call'?(item.metadata?.input?.name || item.metadata?.input?.tool_name):item.name)?.app;
       if(app && !apps.includes(app))apps.push(app);
@@ -454,6 +664,19 @@
     const [open,setOpen]=window.React.useState(false);
     const region='step-'+window.React.useId().replace(/:/g,'');
     if(item.type==='terminal_command')return h('li',{className:'agent-step agent-step-terminal'},h(TerminalCard,{item,live}));
+    if(isReasoning(item)){
+      const detail=String(item.detail || '').trim();
+      const start=time(item.at), end=time(item.completedAt ?? item.updatedAt ?? item.at);
+      const sec=start!==null && end!==null && end>start?(end-start)/1000:0;
+      const label=item.type==='reasoning_summary'?'Reasoning summary':sec>=1?'Thought for '+duration(sec):'Thought';
+      return h('li',{className:'agent-step agent-step-thought','data-status':live && item.status!=='completed'?'running':'done'},
+        h('div',{className:'agent-step-line'},
+          h('button',{type:'button',className:'agent-step-trigger','aria-expanded':detail?open:undefined,'aria-controls':detail?region:undefined,disabled:!detail,onClick:()=>setOpen(!open)},
+            h('span',{className:'agent-step-label'},label),
+            detail && h('span',{className:'agent-step-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:11})))),
+        detail && h(Fold,{open,id:region,className:'agent-step-detail'},
+          h('div',{className:'agent-step-detail-inner'},h(window.VellumUI.AnswerMarkdown,{text:detail}))));
+    }
     const meta=item.metadata || {}, failed=failedStatus(item.status), running=live && !terminal(item.status);
     const link=safeUrl(item.source?.url);
     const opens=[meta.input ?? item.input,item.detail,meta.output].some(hasValue) || !!item.source;
@@ -468,19 +691,21 @@
         link && h('a',{href:link,target:'_blank',rel:'noopener noreferrer',className:'agent-step-link','aria-label':'Open source'},h(Icon,{kind:'external',size:11})),
         command && h(CopyButton,{text:command}),
         at>=0 && onPreview && h(StepThumb,{previews,index:at,onOpen:onPreview})),
-      open && h('div',{id:region,className:'agent-step-detail'},
-        command ? h('div',{className:'agent-step-command'},h('pre',null,command),h(CopyButton,{text:command}))
-          : h(Preview,{label:'Input',value:meta.input ?? item.input}),
-        // The same text as the input again adds nothing.
-        !isMemoryItem(item) && !sameText(item.detail,meta.input ?? item.input) && !(command && String(item.detail || '').includes(command.slice(0,60))) && h(Preview,{label:'Details',value:item.detail}),
-        h(Preview,{label:'Result',value:meta.output}),
-        item.source && h(SourceDetails,{source:item.source})));
+      h(Fold,{open,id:region,className:'agent-step-detail'},
+        h('div',{className:'agent-step-detail-inner'},
+          command ? h('div',{className:'agent-step-command'},h('pre',null,command),h(CopyButton,{text:command}))
+            : h(Preview,{label:'Input',value:meta.input ?? item.input}),
+          // The same text as the input again adds nothing.
+          !isMemoryItem(item) && !sameText(item.detail,meta.input ?? item.input) && !(command && String(item.detail || '').includes(command.slice(0,60))) && h(Preview,{label:'Details',value:item.detail}),
+          h(Preview,{label:'Result',value:meta.output}),
+          item.source && h(SourceDetails,{source:item.source}))));
   }
   const commandFailed=item=>item.type==='terminal_command' && terminal(item.status) && (item.metadata?.timed_out || typeof item.metadata?.exit_code==='number' && item.metadata.exit_code!==0);
   function StepGroup({items,live,previews,onPreview}) {
     const [choice,setChoice]=window.React.useState(null);
     const region='steps-'+window.React.useId().replace(/:/g,'');
-    const current=items.filter(item=>live && !terminal(item.status)).at(-1);
+    const work=items.filter(item=>!isReasoning(item));
+    const current=work.filter(item=>live && !terminal(item.status)).at(-1) || items.filter(item=>live && !terminal(item.status)).at(-1);
     // A command waiting for the user's yes is the one thing worth opening unasked.
     const waiting=items.some(item=>item.type==='terminal_command' && item.metadata?.phase==='approval' && !terminal(item.status));
     const open=choice ?? waiting;
@@ -488,27 +713,29 @@
     const label=current?window.VellumUI.workLabel(current):stepsSummary(items);
     const started=time(items[0].at), ended=Math.max(...items.map(item=>time(item.updatedAt ?? item.at) ?? 0));
     const seconds=!current && started!==null && ended>started?(ended-started)/1000:0;
+    const stepCount=work.length || items.length;
     return h('section',{className:'agent-steps','data-running':current?'true':undefined},
       h('button',{type:'button',className:'agent-steps-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setChoice(!open)},
         current && h('span',{className:'agent-steps-dot','aria-hidden':true}),
         h('span',{key:label,className:'agent-steps-label'+(current?' agent-shimmer':''),'data-text':current?label:undefined},label),
-        current && items.length>1 && h('span',{className:'agent-steps-meta'},plural(items.length,'step','steps')),
+        current && stepCount>1 && h('span',{className:'agent-steps-meta'},plural(stepCount,'step','steps')),
         !current && seconds>=1 && h('span',{className:'agent-steps-meta'},duration(seconds)),
         !current && failed>0 && h('span',{className:'agent-steps-meta agent-steps-failed'},failed+' failed'),
         h('span',{className:'agent-steps-chevron','aria-hidden':true},h(Icon,{kind:'chevron',size:12}))),
-      open && h('ol',{id:region,className:'agent-steps-list'},items.map(item=>h(StepRow,{key:item.id,item,live,previews,onPreview}))));
+      h(Fold,{open,id:region},h('ol',{className:'agent-steps-list'},items.map(item=>h(StepRow,{key:item.id,item,live,previews,onPreview})))));
   }
-  // The pieces of one reply in order: text, thinking, runs of steps, and the
-  // task list where it first appeared.
-  function replySegments(msg,prefs) {
+  // The pieces of one reply in order: text, thinking, and runs of steps.
+  // Contiguous interleaved thought + step runs with no spoken text between them
+  // and 2+ step runs coalesce into one summary row (with thoughts inspectable
+  // inside), while an actively streaming thought stays visible outside the fold.
+  // The task list is anchored separately so it stays in view while the reply runs.
+  function replySegments(msg,prefs,live=false) {
     const text=String(msg.text || '');
     const all=window.VellumUI.workItems(msg);
     const steps=msg.voice?[]:visibleSteps(all.filter(item=>!isReasoning(item)),prefs);
     const thoughts=prefs.thinking?all.filter(item=>isReasoning(item) && String(item.detail || '').trim()):[];
-    const plans=[...(msg.trace?.steps || []),...(msg.activity || [])].filter(item=>item?.type==='task_plan');
-    const firstPlan=plans.length && window.VellumUI.taskPlan(msg)?plans.reduce((first,item)=>(item.textOffset || 0)<(first.textOffset || 0)?item:first):null;
     const steers=(msg.steers || []).map(item=>({kind:'steer',item}));
-    const events=[...steps.map(item=>({kind:'steps',item})),...thoughts.map(item=>({kind:'thought',item})),...(firstPlan?[{kind:'plan',item:firstPlan}]:[]),...steers]
+    const events=[...steps.map(item=>({kind:'steps',item})),...thoughts.map(item=>({kind:'thought',item})),...steers]
       .map((event,order)=>({...event,offset:Math.min(text.length,Math.max(0,event.item.textOffset || 0)),at:time(event.item.at) ?? 0,order}))
       .sort((a,b)=>a.offset-b.offset || a.at-b.at || a.order-b.order);
     const segments=[];
@@ -516,11 +743,26 @@
     for(const event of events) {
       if(event.offset>position){segments.push({kind:'text',from:position,to:event.offset});position=event.offset;}
       const last=segments.at(-1);
-      if(last && last.kind===event.kind && event.kind!=='plan' && event.kind!=='steer')last.items.push(event.item);
+      if(last && last.kind===event.kind && event.kind!=='steer')last.items.push(event.item);
       else segments.push({kind:event.kind,items:[event.item]});
     }
     if(text.length>position || !segments.length)segments.push({kind:'text',from:position,to:Infinity});
-    return segments;
+    const coalesced=[];
+    for(let i=0;i<segments.length;) {
+      if(segments[i].kind!=='steps' && segments[i].kind!=='thought') { coalesced.push(segments[i++]); continue; }
+      let j=i;
+      while(j<segments.length && (segments[j].kind==='steps' || segments[j].kind==='thought')) j++;
+      let end=j;
+      // Keep an actively streaming thought at the tail open and readable live.
+      if(live && end>i && segments[end-1].kind==='thought' && segments[end-1].items.some(item=>item.status!=='completed')) end--;
+      const slice=segments.slice(i,end);
+      const stepRuns=slice.filter(segment=>segment.kind==='steps').length;
+      if(stepRuns>=2) coalesced.push({kind:'steps',items:slice.flatMap(segment=>segment.items)});
+      else coalesced.push(...slice);
+      if(end<j) coalesced.push(...segments.slice(end,j));
+      i=j;
+    }
+    return coalesced;
   }
   // What this task is doing right now, in its own words: the step that is running,
   // else the item on its task list it is working on, else the heading of its latest
@@ -557,7 +799,7 @@
     return h('section',{className:'agent-worked'+(open?' is-open':'')},
       h('button',{type:'button',className:'agent-worked-heading','aria-expanded':open,'aria-controls':region,onClick:()=>setOpen(!open)},
         h('span',null,seconds>=1?verb+' for '+duration(seconds):verb),h(Icon,{kind:'chevron',size:12})),
-      open && h('div',{id:region,className:'agent-worked-body'},children));
+      h(Fold,{open,id:region,className:'agent-worked-body'},children));
   }
   function LiveLine({msg}) {
     const [now,setNow]=window.React.useState(Date.now());
@@ -587,6 +829,147 @@
     return (Array.isArray(details.options)?details.options:[]).map(option=>typeof option==='string'?{label:option}:option)
       .filter(option=>option && String(option.label || '').trim()).slice(0,8);
   }
+  // --- Antigravity-style 4-option permission card ------------------------------
+  // 1: Yes, allow this time
+  // 2: Yes, and always allow '<prefix>' in this conversation (session scope)
+  // 3: Yes, and always allow '<prefix>' (persistent allowlist / full scope)
+  // 4: No (tell the agent what to do instead)
+  function commandPrefixLabel(command) {
+    const text = String(command || '').trim().replace(/\s+/g, ' ');
+    if (!text) return '';
+    if (/(?:&&|\|\||[;|\n]|`|\$\()/.test(text)) return text;
+    const parts = text.split(' ');
+    if (parts.length <= 2) return text;
+    const head = parts[0].toLowerCase().replace(/\.(?:exe|cmd)$/i, '');
+    if (['python', 'py', 'python3'].includes(head) && parts[1] === '-m' && parts.length >= 3) return parts.slice(0, 3).join(' ');
+    if (!parts[1].startsWith('-')) return parts.slice(0, 2).join(' ');
+    return parts[0];
+  }
+  function clipText(value, max = 140) {
+    const s = String(value || '').trim();
+    return s.length > max ? s.slice(0, max - 1) + '…' : s;
+  }
+  function PermissionPrompt({item, onAllowAll}) {
+    const details = item.details || {};
+    const terminal = details.kind === 'terminal', computer = details.kind === 'computer_use', provider = details.kind === 'provider', send = details.kind === 'bot_send';
+    const [selected, setSelected] = window.React.useState(1);
+    const [feedback, setFeedback] = window.React.useState('');
+    const [busy, setBusy] = window.React.useState(false);
+    const [error, setError] = window.React.useState('');
+    const inputRef = window.React.useRef(null);
+    const prefix = terminal ? (details.prefix || commandPrefixLabel(details.command)) : '';
+    const shortPrefix = clipText(prefix || details.command || item.title, 120);
+    const codePreview = terminal ? details.command
+      : details.patch ? details.patch
+      : computer && details.command ? ['agent-desktop', details.headed ? '--headed' : '', details.command, ...(details.args || [])].filter(Boolean).join(' ')
+      : send && Array.isArray(details.calls) ? details.calls.map(c => `${c.tool}\n${c.arguments || ''}`).join('\n\n')
+      : '';
+    const subtitle = terminal
+      ? (details.description && details.description.startsWith('Install') ? details.description : `Runs in ${details.cwd || 'workspace'} with ${details.shell || 'shell'}.`)
+      : (details.description || (send ? `Asked because ${details.bot_name || 'this bot'}'s Sending on your behalf is set to Ask every time.`
+        : provider ? 'Asked because of the approval setting under the message box.'
+        : computer ? 'Stand it down any time in Settings › Computer use.'
+        : 'Applies to every chat and stays after restart.'));
+    const options = [
+      {num: 1, label: 'Yes, allow this time'},
+      {num: 2, label: terminal ? `Yes, and always allow '${shortPrefix}' in this conversation`
+        : send && Array.isArray(details.allow_keys) && details.allow_keys.length ? `Yes, and always allow ${details.allow_keys.join(', ')}`
+        : 'Yes, and always allow in this conversation'},
+      {num: 3, label: terminal ? `Yes, and always allow '${shortPrefix}'`
+        : computer ? 'Yes, and allow computer use without asking'
+        : provider ? 'Yes, and allow all commands without asking'
+        : 'Yes, and always allow'},
+      {num: 4, label: 'No (tell the agent what to do instead)'},
+    ];
+    const submit = async (choice = selected) => {
+      if (busy) return;
+      setBusy(true); setError('');
+      try {
+        if (choice === 1) {
+          await window.VellumHarness.decide(item.id, true);
+        } else if (choice === 2) {
+          if (terminal) await window.VellumHarness.decide(item.id, true, null, {scope: 'session', prefix});
+          else if (send && window.VellumBotSends) await window.VellumBotSends.alwaysAllow(item);
+          else await window.VellumHarness.decide(item.id, true, null, {scope: 'session'});
+        } else if (choice === 3) {
+          if (terminal) await window.VellumHarness.decide(item.id, true, null, {scope: 'always', prefix});
+          else if (typeof onAllowAll === 'function') await onAllowAll();
+          else await window.VellumHarness.decide(item.id, true, null, {scope: 'always'});
+        } else {
+          await window.VellumHarness.decide(item.id, false, feedback.trim() || null);
+        }
+      } catch (_) {
+        setBusy(false);
+        setError('That did not reach the agent. Try again.');
+      }
+    };
+    const skip = () => {
+      if (busy) return;
+      setBusy(true); setError('');
+      window.VellumHarness.decide(item.id, false).catch(() => { setBusy(false); setError('That did not reach the agent. Try again.'); });
+    };
+    window.React.useEffect(() => {
+      if (selected === 4 && inputRef.current) inputRef.current.focus();
+    }, [selected]);
+    window.React.useEffect(() => {
+      const onKey = event => {
+        const inInput = event.target && (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA');
+        if (event.key === 'Escape') { event.preventDefault(); skip(); return; }
+        if (!inInput && ['1', '2', '3', '4'].includes(event.key)) {
+          event.preventDefault();
+          setSelected(Number(event.key));
+          return;
+        }
+        if (event.key === 'Enter' && !event.shiftKey) {
+          event.preventDefault();
+          submit(selected);
+        }
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }, [selected, feedback, busy]);
+    return h('section', {className: 'agent-perm', role: 'dialog', 'aria-label': item.title, 'data-approval-id': item.id},
+      h('div', {className: 'agent-perm-head'},
+        h('span', {className: 'agent-perm-icon', 'aria-hidden': true}, h(Icon, {kind: terminal ? 'tool' : 'step', size: 15})),
+        h('h3', {className: 'agent-perm-title'}, item.title || 'Allow this action?')),
+      subtitle && h('p', {className: 'agent-perm-desc'}, subtitle),
+      details.runsHostCode && h('p', {className: 'agent-perm-warn'}, "This plugin includes code that runs in Vellum's backend with full access."),
+      codePreview && h('pre', {className: 'agent-perm-code'}, codePreview),
+      Array.isArray(details.files) && details.files.length > 0 && h('p', {className: 'agent-perm-files'}, details.files.join(' · ')),
+      h('div', {className: 'agent-perm-options', role: 'radiogroup', 'aria-label': 'Permission options'},
+        options.map(opt => {
+          const active = selected === opt.num;
+          return h('div', {
+            key: opt.num,
+            role: 'radio',
+            tabIndex: 0,
+            'aria-checked': active,
+            className: 'agent-perm-opt' + (active ? ' is-selected' : ''),
+            onClick: () => setSelected(opt.num),
+            onDoubleClick: () => { if (opt.num !== 4) submit(opt.num); },
+            onKeyDown: e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); setSelected(opt.num); } },
+          },
+            h('span', {className: 'agent-perm-num'}, String(opt.num)),
+            opt.num === 4 && active
+              ? h('input', {
+                  ref: inputRef,
+                  type: 'text',
+                  className: 'agent-perm-input',
+                  value: feedback,
+                  disabled: busy,
+                  placeholder: 'Tell the agent what to do instead…',
+                  'aria-label': 'Tell the agent what to do instead',
+                  onClick: e => e.stopPropagation(),
+                  onChange: e => setFeedback(e.target.value),
+                })
+              : h('span', {className: 'agent-perm-label'}, opt.label));
+        })),
+      error && h('p', {className: 'agent-question-error', role: 'alert'}, error),
+      h('div', {className: 'agent-perm-foot'},
+        h('button', {type: 'button', className: 'agent-perm-skip', disabled: busy, onClick: skip}, 'Skip'),
+        h('button', {type: 'button', className: 'agent-perm-submit', disabled: busy, onClick: () => submit(selected)}, 'Submit ↵')));
+  }
+
   function QuestionPrompt({item}) {
     const details=item.details || {};
     const [busy,setBusy]=window.React.useState(false),[other,setOther]=window.React.useState(''),[error,setError]=window.React.useState('');
@@ -695,8 +1078,18 @@
     window.React.useEffect(()=>{if(!thinking)return;const timer=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(timer);},[thinking]);
     // Follow the live text while it streams, like watching it think.
     const follow=window.React.useRef(true);
-    const detail=items.map(item=>item.detail || '').join('');
-    window.React.useEffect(()=>{if(open && thinking && follow.current && textRef.current)textRef.current.scrollTop=textRef.current.scrollHeight;},[open,thinking,detail]);
+    const detail=items.map(item=>item.detail || '').join('\n\n');
+    // The thought is real streamed text; reveal it smoothly as it arrives, like the reply.
+    const reveal = (window.VellumUI.useStreamingText || (value=>({text:value})))(detail,thinking,prefs.speed);
+    const shown=String(reveal.text || '');
+    let cursor=0;
+    const parts=items.map(item=>{
+      const value=String(item.detail || '');
+      const piece=shown.slice(cursor,cursor+value.length);
+      cursor+=value.length+2; // joined with a blank line below
+      return piece.trim() ? h(window.VellumUI.AnswerMarkdown,{key:item.id,text:piece,animate:thinking && reveal.animated}) : null;
+    });
+    window.React.useEffect(()=>{if(open && thinking && follow.current && textRef.current)textRef.current.scrollTop=textRef.current.scrollHeight;},[open,thinking,shown]);
     if(!items.length || !prefs.thinking)return null;
     const seconds=Number.isFinite(first)?Math.max(1,Math.round(((thinking?now:(last||now))-first)/1000)):0;
     const summaryOnly=!items.some(item=>item.type==='model_reasoning');
@@ -707,11 +1100,11 @@
         h(Icon,{kind:'reasoning'}),
         thinking && window.VellumUI.AnimatedStatus ? h(window.VellumUI.AnimatedStatus,{text:label+(seconds?` · ${seconds}s`:''),variant:prefs.loading || 'cascade'}) : label,
         h(Icon,{kind:'chevron',size:12})),
-      open && h('div',{id:region,ref:textRef,className:'agent-thought-text','aria-live':thinking?'polite':undefined,
+      h(Fold,{open,id:region,className:'agent-thought-text'},h('div',{ref:textRef,className:'agent-thought-text-inner','aria-live':thinking?'polite':undefined,
         onScroll:event=>{const el=event.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;},
         onPointerEnter:()=>{follow.current=false;},
         onPointerLeave:event=>{const el=event.currentTarget;follow.current=el.scrollHeight-el.scrollTop-el.clientHeight<24;}},
-        items.map(item=>h(window.VellumUI.AnswerMarkdown,{key:item.id,text:item.detail || ''}))));
+        parts)));
   }
   function Citations({sources=[],idPrefix,activeId,onActivate}) {
     const [open,setOpen]=window.React.useState(false);
@@ -754,11 +1147,11 @@
     return h('section',{className:'task-plan'+(live?' is-live':''),'aria-label':'Task list'},
       h('button',{type:'button',className:'task-plan-head','aria-expanded':open,onClick:()=>setFolded(open)},h('strong',null,plan.intro || (done===plan.steps.length?'Done':'Working through it')),
         h('span',{className:'task-plan-count'},done+' of '+plan.steps.length)),
-      open && h('ol',null,plan.steps.map((step,index)=>{
+      h(Fold,{open},h('ol',null,plan.steps.map((step,index)=>{
         const status=index===current?(live?'in_progress':'stopped'):step.status==='in_progress'?'pending':step.status;
         return h('li',{key:index,style:{'--i':index},'data-status':status,'aria-current':status==='in_progress'?'step':undefined},mark(status),h('span',null,step.content),
           h('span',{className:'agent-sr-only'},status==='completed'?' (done)':status==='in_progress'?' (working on it)':''));
-      })));
+      }))));
   }
   function StreamingResponse({msg,actions,onOpenActivity,latest}) {
     const prefs=window.VellumUI.useResponsePreferences();
@@ -785,10 +1178,10 @@
     const live=!!msg.streaming && !ended;
     // Everything in the order it happened: what the agent said, what it thought,
     // and the steps it took in between, each run of steps folded to one line.
-    const segments=replySegments(msg,prefs);
+    const segments=replySegments(msg,prefs,live);
     const lastText=segments.findLastIndex(segment=>segment.kind==='text');
     let body=segments.map((segment,index)=>{
-      if(segment.kind==='text')return textBlock(reveal.text.slice(segment.from,segment.to),'text-'+segment.from,reveal.animated && index===lastText);
+      if(segment.kind==='text')return textBlock(reveal.text.slice(segment.from,segment.to),'text-'+segment.from,(live || reveal.pending) && reveal.animated && index===lastText);
       const key=segment.kind+'-'+segment.items[0].id;
       if(segment.kind==='thought')return h(ThoughtProcess,{key,msg,items:segment.items});
       if(segment.kind==='plan')return h(TaskPlan,{key,msg});
@@ -798,6 +1191,7 @@
       // The page itself shows in the floating browser preview, so the steps stay text, as in T3 Code.
       return h(StepGroup,{key,items:segment.items,live,previews:[],onPreview:setViewer});
     });
+    const hasPlan=!!window.VellumUI.taskPlan(msg);
     // Done: the work folds, as in T3 Code. Each stretch before a message you sent mid-reply
     // folds whole under "Worked for …"; the last folds up to its answer, "Continued for …" after a steer.
     if(!live){
@@ -816,12 +1210,16 @@
         const began=n===0?time(msg.trace?.startedAt):steerAt(cuts[n-1]);
         const ended=final?time(msg.trace?.completedAt):steerAt(cuts[n]);
         const seconds=n===0 && final?undefined:(began!==null && ended!==null && ended>began?(ended-began)/1000:0);
+        const planNode=final && hasPlan ? h(TaskPlan,{key:'plan',msg}) : null;
         if(answer>0 && kinds.slice(0,answer).some(segment=>segment.kind!=='text'))
-          folded.push(h(WorkedFor,{key:'worked-'+n,msg,seconds,continued:n>0},body.slice(start,start+answer)),...body.slice(start+answer,end));
-        else folded.push(...body.slice(start,end));
+          folded.push(h(WorkedFor,{key:'worked-'+n,msg,seconds,continued:n>0},[...body.slice(start,start+answer),...(planNode?[planNode]:[])]),...body.slice(start+answer,end));
+        else folded.push(...body.slice(start,end),...(planNode?[planNode]:[]));
         if(!final)folded.push(body[end]);
       });
       body=folded;
+    } else if(hasPlan) {
+      // Keep the live task list anchored below the activity stream and narration, right above the composer.
+      body.push(h(TaskPlan,{key:'plan',msg}));
     }
     // The live line shows only when nothing else on screen is visibly moving.
     const last=segments.at(-1);
@@ -853,5 +1251,5 @@
     return h('div',{className:'agent-response'},h(AgentActivity,{msg,defaultOpen:true}),
       h(Citations,{sources:msg.sources || msg.trace?.sources || [],idPrefix:prefix,activeId,onActivate:setActiveId}));
   }
-  window.VellumUI={...window.VellumUI,QuestionPrompt,stepsSummary,TaskPlan,AgentActivity,StreamingResponse,Citations,ActivityInspector,MemoryRecall,HandoffChips,SkillUseChips,activityItems,responseSources,recalledMemories,responsePreviews};
+  window.VellumUI={...window.VellumUI,QuestionPrompt,PermissionPrompt,stepsSummary,TaskPlan,AgentActivity,StreamingResponse,Citations,ActivityInspector,MemoryRecall,HandoffChips,SkillUseChips,activityItems,responseSources,recalledMemories,responsePreviews};
 })();

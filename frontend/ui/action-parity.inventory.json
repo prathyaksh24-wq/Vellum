@@ -6,8 +6,8 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     "design/Velllum/uploads/Vellum Default Re-designed.html": {
-      "count": 1533,
-      "sha256": "480b2c419fdbbfc1e6d89b60fe65748ff8fcde729f6793d6e5d116ae48f4adde"
+      "count": 1537,
+      "sha256": "40dfae1a18149928cb51547f77770a72ceacc8098bc0dbf762ae49a9dcc8cfd9"
     },
     "design/Velllum/uploads/components/v-select.jsx": {
       "count": 5,
@@ -238,8 +238,8 @@
       "sha256": "8a4cc4089ca492df5c5a7e19fa1598671ceb201649cefcad1c36cd74e9a6cbad"
     },
     "design/Velllum/uploads/components/agent-response.js": {
-      "count": 60,
-      "sha256": "bf5975c9c4f2833c38f2620ad2caa75fd4ab08acce41a3350d55f094ffe501a3"
+      "count": 69,
+      "sha256": "fd313e07f8e19129a9f1886c198566a1756829ef6115af0d8b5032941da755c3"
     },
     "design/Velllum/uploads/components/streaming-text.js": {
       "count": 0,
@@ -398,8 +398,8 @@
       "sha256": "f5c9c0122842d4e56c408ce62d8a117452b40845ca0b9adb87a85d834dc9b871"
     },
     "design/Velllum/uploads/components/providers-settings.jsx": {
-      "count": 72,
-      "sha256": "5c333bfa8fde121527a84df9b60c7b6b46439a2dc66b63b6508998c0c9653f00"
+      "count": 80,
+      "sha256": "ed0ff86932e57f1795e3c82f0141e683931b18422a89c7c8954ffd0c447f0220"
     },
     "design/Velllum/uploads/components/github-workspace.jsx": {
       "count": 93,
@@ -3183,11 +3183,11 @@
     },
     {
       "surface": "Settings: Providers",
-      "name": "Update and Update all",
+      "name": "Install, Retry installation, Update and Update all",
       "actionId": "providers.update_app",
       "probe": {
         "path": "design/Velllum/uploads/components/providers-settings.jsx",
-        "text": "run('providers.update_app', {})"
+        "text": "run('providers.update_app', {provider:p.id})"
       }
     },
     {
@@ -3780,8 +3780,8 @@
       "reason": "These act on the page's own <video> element and layout, which must respond without a network round trip; the page reports position, pause state, speed and theater mode to the youtube session every 5 seconds and on pause, and Vellum reads it with youtube.player.now_playing and drives the same controls through youtube.player. Volume, captions-on and theater are device presentation preferences in localStorage. The feed refresh and cache are backend-owned (test_youtube_feed.py); share only writes the public video link to the clipboard. Page changes go through youtube.navigate; suggestions, filters, tabs, chips and continuations are read-only catalog requests (test_youtube_browse.py) and the back button replays the page's own history. Comments, previews and prefetch are read-only catalog requests (test_youtube_watch.py). The queue and the Up next countdown are page state: what plays next is reported to the youtube session (queue ids, up_next) and read with youtube.player.now_playing, and playing from the queue or a playlist reports youtube.player open/next. SponsorBlock, DeArrow, dislikes, live chat and the Shorts feed are read-only lookups with page-local playback preferences (test_youtube_extras.py). Starting a download is youtube.download; cancelling, removing from the list and opening the folder only manage local files the user already downloaded, through the /downloads routes."
     },
     {
-      "scope": "Settings: Providers: choosing which provider to look at, the Add provider dialog's steps and search, and typing a sensitive variable's value",
-      "reason": "The first three are presentation. A sensitive value goes straight to this computer's credential store (POST /api/ai-providers/{id}/secret) so it never appears in an App Action's arguments or receipt; adding and removing the variable is providers.update, which only the user may use for variables (test_ai_accounts.py)."
+      "scope": "Settings: Providers: choosing which provider to look at, the Add provider dialog's steps and search, typing a sensitive variable's value, and pasting an OAuth redirect URL or code",
+      "reason": "The first three are presentation. A sensitive value goes straight to this computer's credential store (POST /api/ai-providers/{id}/secret) and a pasted OAuth callback code goes straight to the local loopback sign-in listener (POST /api/ai-providers/{id}/auth-callback) so secrets and OAuth codes never appear in an App Action's arguments or receipt; adding and removing the variable is providers.update, which only the user may use for variables (test_ai_accounts.py)."
     },
     {
       "scope": "GitHub page tabs, filters, selection, diff layout, Viewed marks, check logs, hiding the chat bar, and folding the reply checklist, and opening a chat’s pull request from the sidebar",

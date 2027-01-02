@@ -426,9 +426,13 @@
       return client.request('/api/harness/permissions', client.jsonOptions('PUT', { full_access: !!enabled }))
         .then(function (result) { setFullAccessState(result.full_access); return result; });
     },
-    decide: function (id, approved, answer) {
+    decide: function (id, approved, answer, options) {
       var client = api();
-      return client.request('/api/harness/approvals/' + encodeURIComponent(id), client.jsonOptions('POST', answer == null ? { approved: approved } : { approved: approved, answer: String(answer) }))
+      var body = { approved: approved };
+      if (answer != null) body.answer = String(answer);
+      if (options && options.scope) body.scope = String(options.scope);
+      if (options && options.prefix) body.prefix = String(options.prefix);
+      return client.request('/api/harness/approvals/' + encodeURIComponent(id), client.jsonOptions('POST', body))
         .then(function (result) { onApproval(result); return result; });
     },
     start: function () {

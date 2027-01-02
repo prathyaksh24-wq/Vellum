@@ -34,25 +34,40 @@
     const size = fit(preferred, column.width - GAP * 2, floor - column.top - GAP);
     return {left: right - size.width, top: Math.max(column.top + GAP, floor - size.height), ...size};
   }
-  function BrowserFloat({state, onDock, onClose}) {
+  function BrowserFloat({state, fallbackPreview, onDock, onClose}) {
     const React = window.React;
     const [frame, setFrame] = React.useState(null);
     const [box, setBox] = React.useState(null);
-    const tab = (state.tabs || []).find(item => item.active) || (state.tabs || [])[0] || {};
+    const tabList = state.tabs || [];
+    const tab = tabList.find(item => item.active) || tabList[0] || {};
     const agent = state.control === 'agent';
+    const nativeTarget = tab.native_target_id || state.native_target_id || '';
+    const tabId = tab.id || state.active_tab_id || '';
+    React.useEffect(() => { setFrame(null); }, [tabId, nativeTarget]);
     React.useEffect(() => {
       let alive = true, timer, busy = false;
       const read = async () => {
         if (!busy && !document.hidden) {
           busy = true;
-          try { const next = await window.VellumApi.browser.frame(); if (alive && next?.data_url) setFrame(next); } catch (_) {}
+          try {
+            const nativeBrowser = window.VellumDesktop?.browser;
+            if (nativeBrowser?.mount && nativeTarget) {
+              // Desktop Electron browser renders natively; capture a live preview frame via IPC
+              // instead of polling /api/browser/frame (which returns 409 for native views).
+              const next = await nativeBrowser.mount({preview_only: true, target_id: nativeTarget, max_age_ms: agent ? 500 : 1500});
+              if (alive && next?.preview) setFrame({data_url: next.preview, tab_id: tabId, width: 16, height: 10});
+            } else {
+              const next = await window.VellumApi.browser.frame();
+              if (alive && next?.data_url) setFrame(next);
+            }
+          } catch (_) {}
           busy = false;
         }
         if (alive) timer = setTimeout(read, agent ? 700 : 2000);
       };
       read();
       return () => { alive = false; clearTimeout(timer); };
-    }, [agent]);
+    }, [agent, nativeTarget, tabId]);
     const aspect = frame?.width && frame?.height ? frame.width / frame.height : 16 / 10;
     // Follow the chat's layout: window size, side panels, the input box growing as you type.
     React.useLayoutEffect(() => {
@@ -73,13 +88,16 @@
       const settle = setInterval(place, 1000);  // a chat switch swaps the column without resizing it
       return () => { cancelAnimationFrame(raf); observer.disconnect(); window.removeEventListener('resize', place); clearInterval(settle); };
     }, [aspect]);
-    if (!box) return null;
+    if (!box || !tabList.length) return null;
     const title = tab.title || hostOf(tab.url) || 'Browser';
+    const previewSrc = (frame?.data_url && (!frame.tab_id || (state.tabs || []).some(item => item.id === frame.tab_id)))
+      ? frame.data_url
+      : (fallbackPreview || '');
     return h('aside', {className: 'browser-float', 'aria-label': 'Browser preview',
         style: {left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px'}},
       h('button', {type: 'button', className: 'browser-float-view', onClick: onDock, 'aria-label': 'Open the browser beside the chat'},
         // Only a picture of one of this chat's tabs; another chat's page never shows here.
-        frame?.data_url && (!frame.tab_id || (state.tabs || []).some(tab => tab.id === frame.tab_id)) ? h('img', {src: frame.data_url, alt: ''}) : h('span', {className: 'browser-float-empty'}, 'Loading page…')),
+        previewSrc ? h('img', {src: previewSrc, alt: ''}) : h('span', {className: 'browser-float-empty'}, 'Loading page…')),
       h('div', {className: 'browser-float-pill'},
         agent && h('span', {className: 'browser-float-live', title: 'Vellum is using the browser'}),
         h('span', {className: 'browser-float-title', title: tab.url || ''}, title),

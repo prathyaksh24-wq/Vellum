@@ -18,6 +18,7 @@ import threading
 MODES = ("ask", "auto", "full")
 DEFAULT_MODE = "ask"
 _LOCK = threading.Lock()
+_SESSION_ALLOW: dict[str, set[str]] = {}
 
 
 def _path() -> Path:
@@ -26,11 +27,22 @@ def _path() -> Path:
     return Path(REPO_ROOT) / "data" / "terminal-approval.json"
 
 
-def get_mode() -> str:
+def _read_config() -> dict:
     try:
-        mode = json.loads(_path().read_text(encoding="utf-8")).get("mode")
+        data = json.loads(_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
     except (OSError, ValueError, AttributeError):
-        return DEFAULT_MODE
+        return {}
+
+
+def _write_config(data: dict) -> None:
+    path = _path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def get_mode() -> str:
+    mode = _read_config().get("mode")
     return mode if mode in MODES else DEFAULT_MODE
 
 
@@ -38,10 +50,72 @@ def set_mode(mode: str) -> str:
     if mode not in MODES:
         raise ValueError(f"mode must be one of {', '.join(MODES)}")
     with _LOCK:
-        path = _path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"mode": mode}), encoding="utf-8")
+        data = _read_config()
+        data["mode"] = mode
+        _write_config(data)
     return mode
+
+
+_CHAIN_TOKENS = re.compile(r"(?:&&|\|\||[;|\n]|`|\$\()")
+
+
+def command_prefix(command: str) -> str:
+    """Short, safe prefix for 'always allow' matching (binary + subcommand when simple)."""
+    text = " ".join(str(command or "").strip().split())
+    if not text:
+        return ""
+    if _CHAIN_TOKENS.search(text):
+        return text
+    parts = text.split(" ")
+    if len(parts) <= 2:
+        return text
+    head = parts[0].casefold().removesuffix(".exe").removesuffix(".cmd")
+    # Preserve `python -m <mod>` or `<tool> <subcommand>` when subcommand is a plain word.
+    if head in {"python", "py", "python3"} and parts[1] == "-m" and len(parts) >= 3:
+        return " ".join(parts[:3])
+    if not parts[1].startswith("-"):
+        return " ".join(parts[:2])
+    return parts[0]
+
+
+def get_always_allow() -> list[str]:
+    raw = _read_config().get("always_allow")
+    if not isinstance(raw, list):
+        return []
+    return [str(item).strip() for item in raw if isinstance(item, str) and item.strip()]
+
+
+def allow_prefix(prefix: str, *, scope: str = "always", thread_id: str | None = None) -> str:
+    cleaned = " ".join(str(prefix or "").strip().split())
+    if not cleaned:
+        return ""
+    if scope == "session":
+        key = str(thread_id or "*")
+        with _LOCK:
+            _SESSION_ALLOW.setdefault(key, set()).add(cleaned)
+        return cleaned
+    with _LOCK:
+        data = _read_config()
+        existing = [str(item).strip() for item in (data.get("always_allow") or []) if isinstance(item, str) and item.strip()]
+        if cleaned not in existing:
+            existing.append(cleaned)
+        data["always_allow"] = existing
+        if "mode" not in data:
+            data["mode"] = DEFAULT_MODE
+        _write_config(data)
+    return cleaned
+
+
+def _matches_allowed(command: str, allowed: str) -> bool:
+    cmd = " ".join(str(command or "").strip().split())
+    pref = " ".join(str(allowed or "").strip().split())
+    if not cmd or not pref:
+        return False
+    if cmd == pref:
+        return True
+    if _CHAIN_TOKENS.search(pref) or _CHAIN_TOKENS.search(cmd):
+        return False
+    return cmd.startswith(pref + " ")
 
 
 # Commands that only read. Anything else (or any of these with redirection,
@@ -100,9 +174,15 @@ def is_read_only(command: str) -> bool:
     return True
 
 
-def runs_without_asking(command: str, *, mode: str | None = None) -> bool:
+def runs_without_asking(command: str, *, mode: str | None = None, thread_id: str | None = None) -> bool:
     mode = mode or get_mode()
     if mode == "full":
+        return True
+    with _LOCK:
+        session_prefixes = set(_SESSION_ALLOW.get(str(thread_id or "*"), ())) | set(_SESSION_ALLOW.get("*", ()))
+    if any(_matches_allowed(command, pref) for pref in session_prefixes):
+        return True
+    if any(_matches_allowed(command, pref) for pref in get_always_allow()):
         return True
     if mode == "auto":
         from agent.app_actions.skill_install_commands import SkillInstallCommandError, skill_install_identifier
