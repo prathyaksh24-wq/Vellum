@@ -70,6 +70,8 @@
 .pv-link{border:0;background:none;color:inherit;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .pv-link:hover{color:var(--txt2)}
 .pv-input{height:32px;width:190px;padding:0 10px;border:1px solid var(--pv-line);border-radius:8px;background:var(--input);color:var(--txt2);outline:none;min-width:0}
+.pv-select{min-width:190px}
+.pv-form .pv-select{width:100%}
 .pv-row.stack .pv-input{width:100%}
 :is(.pv-page,.pv-dialog) .pv-input:focus-visible{border-color:var(--pv-blue);outline:1px solid var(--pv-blue);outline-offset:0}
 .pv-input[aria-invalid=true]{border-color:var(--danger)}

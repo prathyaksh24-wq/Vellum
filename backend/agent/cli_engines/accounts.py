@@ -370,6 +370,7 @@ def app_for(instance_id: str, rec: dict[str, Any], cwd: str) -> App:
         env.setdefault("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
         env.setdefault("PYTHONUNBUFFERED", "1")
         env.setdefault("ELECTRON_RUN_AS_NODE", "1")
+        command = [arg for arg in command if arg != "--process-per-session"]
         if len(command) >= 2 and command[1] == "acp" and "--gemini-dir" not in command:
             command = [*command, "--gemini-dir", str(profile), "--app-data-dir", "antigravity-acp"]
     home = str(config.get("home_path") or "").strip()

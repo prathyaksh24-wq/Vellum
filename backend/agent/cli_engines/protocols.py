@@ -972,12 +972,26 @@ _PROMPT_DONE = "$/vellum/prompt_done"
 _ANTIGRAVITY_AUTH_PREFIX = "Open the following link to authenticate the ACP server: "
 
 
+_GENERIC_AUTH_URL = re.compile(r"https://[^\s\"'<>]+")
+
+
 def _antigravity_auth_url(line: str) -> str | None:
     if not line.startswith(_ANTIGRAVITY_AUTH_PREFIX):
         return None
     url = line[len(_ANTIGRAVITY_AUTH_PREFIX):].strip()
     if url.startswith("https://accounts.google.com/o/oauth2/") and not any(ch.isspace() for ch in url) and len(url) <= 16384:
         return url
+    return None
+
+
+def _acp_auth_url(line: str, driver: str) -> str | None:
+    if driver == "antigravity":
+        return _antigravity_auth_url(line)
+    lower = line.casefold()
+    if any(word in lower for word in ("http", "auth", "login", "sign in", "browser", "open")):
+        match = _GENERIC_AUTH_URL.search(line)
+        if match and len(match.group(0)) <= 16384:
+            return match.group(0).rstrip(".,);")
     return None
 
 
@@ -1000,17 +1014,21 @@ def _antigravity_auth_label(method: str) -> str:
     }.get(method or "oauth-personal", "Google account")
 
 
-def _acp_env(app: App) -> dict[str, str]:
+def _acp_env(app: App, *, interactive: bool = False) -> dict[str, str]:
     env = dict(app.env)
     if app.driver == "antigravity" and (app.auth_method or "oauth-personal") in ("oauth-personal", "oauth-business"):
-        # With SSH_CONNECTION set, Antigravity prints the OAuth URL instead of popping a browser during background checks.
-        env.setdefault("SSH_CONNECTION", "127.0.0.1 0 127.0.0.1 0")
+        if interactive:
+            # Interactive sign-in must allow Antigravity to launch the local browser directly.
+            env.pop("SSH_CONNECTION", None)
+        else:
+            # Non-interactive probes and turns must never pop a browser window when signed out.
+            env.setdefault("SSH_CONNECTION", "127.0.0.1 0 127.0.0.1 0")
     return env
 
 
 @contextlib.asynccontextmanager
-async def _acp(app: App, *, on_line: Callable[[str], None] | None = None):
-    peer = RpcPeer(LineProcess([*app.command, *app.launch_args], cwd=app.cwd, env=_acp_env(app), on_line=on_line))
+async def _acp(app: App, *, on_line: Callable[[str], None] | None = None, interactive: bool = False):
+    peer = RpcPeer(LineProcess([*app.command, *app.launch_args], cwd=app.cwd, env=_acp_env(app, interactive=interactive), on_line=on_line))
     try:
         # A first npx run downloads the agent, so starting gets longer than a normal answer.
         hello = await peer.call("initialize", {"protocolVersion": 1, "clientInfo": CLIENT,
@@ -1050,7 +1068,7 @@ def acp_models(session: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str,
 
 
 def _needs_sign_in(exc: RpcError) -> bool:
-    return exc.code == AUTH_REQUIRED or any(word in str(exc).casefold() for word in ("auth", "sign in", "log in", "login", "api key"))
+    return exc.code == AUTH_REQUIRED or any(word in str(exc).casefold() for word in ("auth", "sign in", "log in", "login", "api key", "no browser is available", "unauthenticated"))
 
 
 def _sign_in_method(entry: dict[str, Any]) -> dict[str, Any]:
@@ -1103,12 +1121,12 @@ async def acp_sign_in(app: App, method: str, *, on_auth_url: Callable[[str], Non
         nonlocal seen
         if seen or on_auth_url is None:
             return
-        url = _antigravity_auth_url(line)
+        url = _acp_auth_url(line, app.driver)
         if url:
             seen = True
             on_auth_url(url)
 
-    async with _acp(app, on_line=watch if app.driver == "antigravity" else None) as (peer, _hello):
+    async with _acp(app, on_line=watch, interactive=True) as (peer, _hello):
         await peer.call("authenticate", {"methodId": method}, 600)
 
 

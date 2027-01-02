@@ -69,6 +69,14 @@
       onKeyDown={event => { if (event.key === 'Escape') event.stopPropagation(); }}>{children}</dialog>;
   }
 
+  function SelectField({value, options, label, onChange}) {
+    const VSelect = window.VellumUI?.VSelect;
+    if (VSelect) {
+      return <VSelect value={value} onValueChange={onChange} ariaLabel={label} className="pv-select"
+        options={options.map(o => ({value:o.id, label:o.label}))}/>;
+    }
+    return <select className="pv-input" aria-label={label} value={value} onChange={e => onChange(e.target.value)}>{options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select>;
+  }
   // Saves when you leave the field or press Enter.
   function Field({value, onSave, label, placeholder, mono, numeric}) {
     const [draft, setDraft] = useState(value || '');
@@ -189,7 +197,7 @@
         </form>}
       </Section>
       {visibleFields.length > 0 && <Section title={window.VellumI18n.t("Runtime")}>{visibleFields.map(f => <Row key={f.key} stack={!f.options?.length} title={f.label} help={f.help}>
-        {f.options?.length ? <select className="pv-input" aria-label={f.label} value={p.config[f.key] || f.placeholder || f.options[0].id} onChange={e => save({config:{[f.key]:e.target.value}})}>{f.options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
+        {f.options?.length ? <SelectField label={f.label} value={p.config[f.key] || f.placeholder || f.options[0].id} options={f.options} onChange={value => save({config:{[f.key]:value}})}/>
           : <Field label={f.label} value={p.config[f.key]} placeholder={f.placeholder} mono onSave={value => save({config:{[f.key]:value}})}/>}
       </Row>)}</Section>}
       <Section title={window.VellumI18n.t("Environment")}><Variables provider={p} save={save} onError={onError}/></Section>
@@ -263,7 +271,7 @@
         </div>}
         {step === 2 && <div className="pv-form">
           {fields.filter(f => !(driver === 'antigravity' && ['gcp_project', 'gcp_location'].includes(f.key) && !['oauth-business', 'agent-platform'].includes(config.auth_method || 'oauth-personal'))).map((f, i) => <label key={f.key}><b>{f.label}</b>
-            {f.options?.length ? <select className="pv-input" value={config[f.key] || f.placeholder || f.options[0].id} onChange={e => setConfig({...config, [f.key]:e.target.value})}>{f.options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
+            {f.options?.length ? <SelectField label={f.label} value={config[f.key] || f.placeholder || f.options[0].id} options={f.options} onChange={value => setConfig({...config, [f.key]:value})}/>
               : <input className="pv-input mono" autoFocus={i === 0} placeholder={f.placeholder} value={config[f.key] || ''} spellCheck={false} onChange={e => setConfig({...config, [f.key]:e.target.value})}/>}
             <small>{f.help}</small></label>)}
           {agent && <p className="pv-note"><T>Vellum downloads</T> {agent.name}<T>’s</T> {agent.install === 'download' ? 'program' : 'package'} <T>and runs it on this computer.</T></p>}

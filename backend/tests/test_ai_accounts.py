@@ -667,12 +667,14 @@ def test_antigravity_probe_detects_auth_url_without_hanging_and_authenticates_ea
 
 def test_antigravity_sign_in_opens_captured_google_auth_url(tmp_path):
     script = """
+import os
 while True:
     m = take()
     method = m.get("method")
     if method == "initialize":
         send(jsonrpc="2.0", id=m["id"], result={"protocolVersion": 1, "authMethods": [{"id": "oauth-personal"}]})
     elif method == "authenticate":
+        assert "SSH_CONNECTION" not in os.environ, "interactive sign-in must not force SSH_CONNECTION"
         print("Open the following link to authenticate the ACP server: https://accounts.google.com/o/oauth2/v2/auth?state=xyz&redirect_uri=http://127.0.0.1:9999/", flush=True)
         send(jsonrpc="2.0", id=m["id"], result={})
 """
@@ -681,6 +683,23 @@ while True:
     seen: list[str] = []
     asyncio.run(protocols.acp_sign_in(app, "oauth-personal", on_auth_url=seen.append))
     assert seen == ["https://accounts.google.com/o/oauth2/v2/auth?state=xyz&redirect_uri=http://127.0.0.1:9999/"]
+
+    # Non-Antigravity ACP providers also surface printed sign-in URLs.
+    other_script = """
+while True:
+    m = take()
+    method = m.get("method")
+    if method == "initialize":
+        send(jsonrpc="2.0", id=m["id"], result={"protocolVersion": 1, "authMethods": [{"id": "oauth"}]})
+    elif method == "authenticate":
+        print("Open browser to sign in: https://example.com/oauth/authorize?code=1", flush=True)
+        send(jsonrpc="2.0", id=m["id"], result={})
+"""
+    other_app = _turn(tmp_path, other_script)[0].app
+    other_app.driver = "kiro"
+    other_seen: list[str] = []
+    asyncio.run(protocols.acp_sign_in(other_app, "oauth", on_auth_url=other_seen.append))
+    assert other_seen == ["https://example.com/oauth/authorize?code=1"]
 
 
 def test_antigravity_auth_modes_and_oauth_callback_paste_back(store, tmp_path):
