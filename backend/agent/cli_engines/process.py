@@ -39,13 +39,15 @@ class RpcError(RuntimeError):
 
 
 class LineProcess:
-    def __init__(self, argv: list[str], *, cwd: str, env: dict[str, str], popen: Callable[..., Any] = subprocess.Popen) -> None:
+    def __init__(self, argv: list[str], *, cwd: str, env: dict[str, str], popen: Callable[..., Any] = subprocess.Popen,
+                 on_line: Callable[[str], None] | None = None) -> None:
         self._loop = asyncio.get_running_loop()
         self._queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
         self._errors: deque[str] = deque(maxlen=40)
         self._back: deque[dict[str, Any] | None] = deque()
         self._write_lock = threading.Lock()
         self._closed = False
+        self._on_line = on_line
         try:
             self.proc = popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               text=True, encoding="utf-8", errors="replace", start_new_session=os.name != "nt",
@@ -55,6 +57,14 @@ class LineProcess:
         self._err_thread = threading.Thread(target=self._read_errors, daemon=True, name="account-app-err")
         self._err_thread.start()
         threading.Thread(target=self._read, daemon=True, name="account-app-out").start()
+
+    def _emit_line(self, line: str) -> None:
+        if self._on_line is None:
+            return
+        try:
+            self._on_line(line)
+        except Exception:  # noqa: BLE001 - observer errors never stop pipe reads
+            pass
 
     def _post(self, message: dict[str, Any] | None) -> None:
         try:
@@ -68,6 +78,8 @@ class LineProcess:
                 try:
                     message = json.loads(line)
                 except ValueError:
+                    if line.strip():
+                        self._emit_line(line.strip())
                     continue
                 if isinstance(message, dict):
                     self._post(message)
@@ -79,8 +91,10 @@ class LineProcess:
     def _read_errors(self) -> None:
         try:
             for line in self.proc.stderr:
-                if line.strip():
-                    self._errors.append(line.strip())
+                stripped = line.strip()
+                if stripped:
+                    self._errors.append(stripped)
+                    self._emit_line(stripped)
         except (OSError, ValueError):
             pass
 

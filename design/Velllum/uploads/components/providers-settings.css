@@ -63,6 +63,10 @@
 .pv-row.stack{flex-direction:column;align-items:stretch;gap:8px}
 .pv-row.stack .pv-row-v{width:100%}
 .pv-dim{color:var(--dim);font-size:12.5px;display:inline-flex;gap:8px}
+.pv-install{display:inline-flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:140px}
+.pv-progress{width:140px;height:5px;border-radius:999px;background:var(--line2);overflow:hidden;display:block}
+.pv-progress>span{display:block;height:100%;background:var(--pv-blue);border-radius:999px;transition:width .2s}
+.pv-progress>span.indet{opacity:.65}
 .pv-link{border:0;background:none;color:inherit;padding:0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .pv-link:hover{color:var(--txt2)}
 .pv-input{height:32px;width:190px;padding:0 10px;border:1px solid var(--pv-line);border-radius:8px;background:var(--input);color:var(--txt2);outline:none;min-width:0}
@@ -92,6 +96,7 @@
 .pv-accent-menu .none{background:none;border:1px solid var(--pv-line);color:var(--dim)}
 .pv-var{display:flex;align-items:center;gap:8px;padding:5px 0}
 .pv-var .pv-input{flex:1;width:auto}
+.pv-callback{padding:0 0 10px}
 .pv-end{display:flex;justify-content:flex-end;gap:8px;padding-top:14px}
 .pv-note{color:var(--dim);font-size:12px;line-height:1.6;margin:4px 0 8px}
 .pv-usage{padding:2px 0 14px}

@@ -52,6 +52,7 @@ class ConfigField(BaseModel):
     label: str
     help: str = ""
     placeholder: str = ""
+    options: list[EffortOption] = Field(default_factory=list)
 
 
 class AccountInstance(BaseModel):
@@ -72,6 +73,13 @@ class AccountInstance(BaseModel):
     auth: AccountAuth = Field(default_factory=AccountAuth)
     can_sign_in: bool = False
     can_sign_out: bool = False
+    can_install: bool = False
+    install_state: Literal["", "downloading", "verifying", "failed"] = ""
+    install_progress: int | None = None
+    install_downloaded_mb: float | None = None
+    install_total_mb: float | None = None
+    install_message: str = ""
+    auth_url: str = ""
     install_command: str = ""
     docs: str = ""
     usage_access: bool = True

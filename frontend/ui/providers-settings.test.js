@@ -24,7 +24,7 @@ beforeEach(()=>{
   view={device:{name:'LAPTOP-1',kind:'laptop'},instances:[provider('claude',{status:'warning',auth:{status:'unauthenticated',email:'',label:''},can_sign_out:false,models:[]}),provider('codex')],
     drivers:[{id:'codex',name:'Codex',icon:'openai.svg',badge:'',more:false,fields:[],next_id:'codex_2'},{id:'acp',name:'ACP agent',icon:'',badge:'',more:true,fields:[],next_id:'agent'}],health_interval:300,checked_at:1};
   dispatch=vi.fn(async()=>({status:'applied',message:'Done.',result:{}}));
-  window.VellumApi={providers:{view:vi.fn(async()=>view),registry:vi.fn(async()=>({agents:[],source:'',error:''})),setSecret:vi.fn()},appActions:{dispatch,confirm:vi.fn(async()=>({status:'applied',message:'Done.',result:{}})),cancel:vi.fn(async()=>({}))}};
+  window.VellumApi={providers:{view:vi.fn(async()=>view),registry:vi.fn(async()=>({agents:[],source:'',error:''})),setSecret:vi.fn(),submitAuthCallback:vi.fn(async()=>({})),usage:vi.fn(async()=>({ok:true,windows:[]}))},appActions:{dispatch,confirm:vi.fn(async()=>({status:'applied',message:'Done.',result:{}})),cancel:vi.fn(async()=>({}))}};
   Function('React','window',compiled)(React,window);
   host=document.body.appendChild(document.createElement('div'));root=createRoot(host);
 });
@@ -61,6 +61,40 @@ describe('Settings, Providers',()=>{
     await open();
     await act(async()=>button('Use Codex').click());await flush();
     expect(host.querySelector('[role="alert"]').textContent).toBe('Codex couldn’t be updated.');
+  });
+  test('antigravity shows download progress, retry install, and Google sign-in link',async()=>{
+    view.instances=[provider('antigravity',{driver:'antigravity',driver_name:'Antigravity',name:'Antigravity',default:false,installed:false,status:'checking',
+      auth:{status:'unknown',email:'',label:''},can_sign_in:false,can_sign_out:false,can_install:true,install_state:'downloading',install_progress:42,
+      install_downloaded_mb:140.0,install_total_mb:333.0,models:[]})];
+    await open();
+    expect(host.textContent).toContain('Downloading… 42%');
+    expect(host.textContent).toContain('140 / 333 MB');
+    expect(host.querySelector('[role="progressbar"]').getAttribute('aria-valuenow')).toBe('42');
+
+    view.instances=[provider('antigravity',{driver:'antigravity',driver_name:'Antigravity',name:'Antigravity',default:false,installed:false,status:'error',
+      message:'Download interrupted.',auth:{status:'unknown',email:'',label:''},can_sign_in:false,can_sign_out:false,can_install:true,install_state:'failed',models:[]})];
+    await act(async()=>root.render(React.createElement(window.VellumUI.ProvidersSettings.Page)));await flush();
+    await act(async()=>button('Retry installation').click());await flush();
+    expect(dispatch).toHaveBeenCalledWith({action_id:'providers.update_app',arguments:{provider:'antigravity'}},{source:'ui'});
+
+    view.instances=[provider('antigravity',{driver:'antigravity',driver_name:'Antigravity',name:'Antigravity',default:false,installed:true,status:'warning',
+      auth:{status:'unauthenticated',email:'',label:'Google account'},can_sign_in:true,can_sign_out:false,auth_url:'https://accounts.google.com/o/oauth2/v2/auth?state=1',
+      fields:[{key:'auth_method',label:'Authentication',placeholder:'oauth-personal',options:[{id:'oauth-personal',label:'Google account'},{id:'oauth-business',label:'Gemini Enterprise'}]},
+              {key:'gcp_project',label:'Google Cloud project',placeholder:'my-gcp-project'}],models:[]})];
+    await act(async()=>root.render(React.createElement(window.VellumUI.ProvidersSettings.Page)));await flush();
+    const link=[...host.querySelectorAll('a')].find(a=>a.textContent.includes('Open sign-in link'));
+    expect(link?.getAttribute('href')).toBe('https://accounts.google.com/o/oauth2/v2/auth?state=1');
+    expect(host.querySelector('input[aria-label="Google Cloud project"]')).toBeNull();
+    const select=host.querySelector('select[aria-label="Authentication"]');
+    expect(select?.value).toBe('oauth-personal');
+    const cbInput=host.querySelector('input[aria-label="Redirect URL or sign-in code"]');
+    expect(cbInput).not.toBeNull();
+    await act(async()=>{
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(cbInput,'code_123');
+      cbInput.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await act(async()=>button('Complete').click());await flush();
+    expect(window.VellumApi.providers.submitAuthCallback).toHaveBeenCalledWith('antigravity','code_123');
   });
 });
 

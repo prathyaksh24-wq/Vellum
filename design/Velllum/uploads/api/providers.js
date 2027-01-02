@@ -8,5 +8,11 @@
     setSecret: function (id, name, value) {
       return client.request("/api/ai-providers/" + encodeURIComponent(id) + "/secret", client.jsonOptions("POST", {name: name, value: value}));
     },
+    submitAuthCallback: function (id, value) {
+      return client.request("/api/ai-providers/" + encodeURIComponent(id) + "/auth-callback", client.jsonOptions("POST", {value: value}));
+    },
+    usage: function (id, fresh) {
+      return client.request("/api/ai-providers/" + encodeURIComponent(id) + "/usage" + (fresh ? "?fresh=true" : ""), {cache: "no-store"});
+    },
   };
 })();

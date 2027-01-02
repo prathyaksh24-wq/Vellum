@@ -3,6 +3,8 @@ change what, the three protocols against a pretend app, Vellum's tools over MCP,
 import asyncio
 import json
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -541,3 +543,195 @@ def test_a_reply_that_changed_nothing_says_nothing_about_files(store, monkeypatc
         yield ("text", "Nothing to change.")
 
     assert all(event.kind != "changes" for event in _stream(store, monkeypatch, script))
+
+
+# ---------------------------------------------------------------- Antigravity ACP
+
+def test_adding_antigravity_downloads_runtime_in_background_with_progress(store, monkeypatch, tmp_path):
+    agent = {
+        "id": "antigravity-acp",
+        "name": "Google Antigravity",
+        "version": "1.6.2",
+        "distribution": {"binary": {acp_registry.platform_key(): {
+            "archive": "https://example.com/cli.exe", "cmd": "./cli.exe", "args": ["acp", "--process-per-session"],
+        }}},
+    }
+    monkeypatch.setattr(acp_registry, "find", lambda wanted: agent if wanted == "antigravity-acp" else None)
+    monkeypatch.setattr(accounts, "_program", lambda name: None)
+    started, release = threading.Event(), threading.Event()
+    checked: list[list[str]] = []
+
+    def fake_install(target, *, fetch=None, on_progress=None):
+        if on_progress:
+            on_progress("downloading", 50_000_000, 200_000_000)
+        started.set()
+        release.wait(5)
+        exe = acp_registry._executable(target, target["distribution"]["binary"][acp_registry.platform_key()])
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        exe.write_bytes(b"bin")
+
+    monkeypatch.setattr(acp_registry, "install", fake_install)
+    monkeypatch.setattr(accounts, "check_now", lambda ids=None, **kw: checked.append(list(ids or [])))
+
+    added = accounts.add({"driver": "antigravity", "id": "antigravity"})
+    assert added.id == "antigravity"
+    assert started.wait(5)
+    mid = accounts.public("antigravity")
+    assert mid.install_state == "downloading" and mid.install_progress == 25
+    assert mid.install_downloaded_mb == 50.0 and mid.install_total_mb == 200.0
+    assert mid.can_install is True
+    release.set()
+    deadline = time.time() + 5
+    while time.time() < deadline and not checked:
+        time.sleep(0.02)
+    assert checked == [["antigravity"]]
+    app = accounts.app_for("antigravity", accounts.record("antigravity"), str(tmp_path))
+    assert app.driver == "antigravity"
+    assert "acp" in app.command and "--gemini-dir" in app.command and "--app-data-dir" in app.command
+    assert app.env["AGY_ACP_FORCE_FILE_STORAGE"] == "1"
+    assert app.env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] == "1"
+    assert app.env["AGY_CLI_DISABLE_AUTO_UPDATE"] == "true"
+
+
+def test_antigravity_local_agy_adds_acp_subcommand_while_legacy_server_does_not(store, tmp_path):
+    agy = tmp_path / "agy.exe"
+    agy.write_bytes(b"")
+    legacy = tmp_path / "agy_acp_server.exe"
+    legacy.write_bytes(b"")
+    cmd_agy, _ = accounts.find_program("ag1", {"driver": "antigravity", "config": {"binary_path": str(agy)}})
+    cmd_legacy, _ = accounts.find_program("ag2", {"driver": "antigravity", "config": {"binary_path": str(legacy)}})
+    assert cmd_agy == [str(agy), "acp"]
+    assert cmd_legacy == [str(legacy)]
+
+
+ANTIGRAVITY_UNAUTH = """
+import sys, time
+while True:
+    m = take()
+    method = m.get("method")
+    if method == "initialize":
+        send(jsonrpc="2.0", id=m["id"], result={"protocolVersion": 1, "agentInfo": {"version": "1.6.2"},
+             "authMethods": [{"id": "oauth-personal", "name": "Google account"}]})
+    elif method == "authenticate":
+        print("Open the following link to authenticate the ACP server: https://accounts.google.com/o/oauth2/v2/auth?state=abc&redirect_uri=http://127.0.0.1:9999/", flush=True)
+        time.sleep(5)
+"""
+
+ANTIGRAVITY_READY = """
+authed = False
+while True:
+    m = take()
+    method = m.get("method")
+    if method == "initialize":
+        send(jsonrpc="2.0", id=m["id"], result={"protocolVersion": 1, "agentInfo": {"version": "1.6.2"},
+             "authMethods": [{"id": "oauth-personal", "name": "Google account"}], "agentCapabilities": {}})
+    elif method == "authenticate":
+        authed = m["params"].get("methodId") == "oauth-personal"
+        send(jsonrpc="2.0", id=m["id"], result={})
+    elif method == "session/new":
+        if not authed:
+            send(jsonrpc="2.0", id=m["id"], error={"code": -32000, "message": "Authentication required"})
+        else:
+            send(jsonrpc="2.0", id=m["id"], result={"sessionId": "ag1", "configOptions": [
+                {"id": "model", "type": "select", "category": "model", "currentValue": "gemini-3-pro",
+                 "options": [{"value": "gemini-3-pro", "name": "Gemini 3 Pro"}]}]})
+    elif method == "session/prompt":
+        send(jsonrpc="2.0", method="session/update", params={"sessionId": "ag1", "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": "Hello from AGY"}}})
+        send(jsonrpc="2.0", id=m["id"], result={"stopReason": "end_turn"})
+    elif "id" in m and method:
+        send(jsonrpc="2.0", id=m["id"], result={})
+"""
+
+
+def test_antigravity_probe_detects_auth_url_without_hanging_and_authenticates_eagerly(tmp_path):
+    unauth_app = _turn(tmp_path, ANTIGRAVITY_UNAUTH)[0].app
+    unauth_app.driver = "antigravity"
+    probe = asyncio.run(protocols.acp_probe(unauth_app))
+    assert probe.auth.status == "unauthenticated"
+    assert probe.version == "1.6.2"
+    assert probe.sign_in and probe.sign_in[0]["id"] == "oauth-personal"
+
+    ready_app = _turn(tmp_path, ANTIGRAVITY_READY)[0].app
+    ready_app.driver = "antigravity"
+    ready = asyncio.run(protocols.acp_probe(ready_app))
+    assert ready.auth.status == "authenticated"
+    assert ready.auth.label == "Google account"
+    assert [m["slug"] for m in ready.models] == ["gemini-3-pro"]
+
+    turn, _ = _turn(tmp_path, ANTIGRAVITY_READY)
+    turn.app.driver = "antigravity"
+    turn.model = "gemini-3-pro"
+    events = _run(protocols.acp_turn(turn))
+    assert "".join(value for kind, value in events if kind == "text") == "Hello from AGY"
+
+
+def test_antigravity_sign_in_opens_captured_google_auth_url(tmp_path):
+    script = """
+while True:
+    m = take()
+    method = m.get("method")
+    if method == "initialize":
+        send(jsonrpc="2.0", id=m["id"], result={"protocolVersion": 1, "authMethods": [{"id": "oauth-personal"}]})
+    elif method == "authenticate":
+        print("Open the following link to authenticate the ACP server: https://accounts.google.com/o/oauth2/v2/auth?state=xyz&redirect_uri=http://127.0.0.1:9999/", flush=True)
+        send(jsonrpc="2.0", id=m["id"], result={})
+"""
+    app = _turn(tmp_path, script)[0].app
+    app.driver = "antigravity"
+    seen: list[str] = []
+    asyncio.run(protocols.acp_sign_in(app, "oauth-personal", on_auth_url=seen.append))
+    assert seen == ["https://accounts.google.com/o/oauth2/v2/auth?state=xyz&redirect_uri=http://127.0.0.1:9999/"]
+
+
+def test_antigravity_auth_modes_and_oauth_callback_paste_back(store, tmp_path):
+    agy = tmp_path / "agy.exe"
+    agy.write_bytes(b"")
+    accounts._save("ag", {"driver": "antigravity", "enabled": True, "config": {"binary_path": str(agy), "auth_method": "oauth-business"}})
+    assert "Google Cloud project and region" in (accounts._antigravity_config_issue("ag", accounts.record("ag")) or "")
+    accounts.update("ag", {"config": {"gcp_project": "proj-1", "gcp_location": "us-central1"}})
+    assert accounts._antigravity_config_issue("ag", accounts.record("ag")) is None
+    app = accounts.app_for("ag", accounts.record("ag"), str(tmp_path))
+    assert app.auth_method == "oauth-business"
+    settings = json.loads((accounts._antigravity_profile("ag") / "settings.json").read_text(encoding="utf-8"))
+    assert settings == {"auth": {"type": "oauth-business"}, "gcp": {"project": "proj-1", "location": "us-central1"}}
+
+    # Pasting a raw code or full matching loopback redirect URL delivers it to the local listener; mismatched state is rejected.
+    accounts._auth_urls["ag"] = "https://accounts.google.com/o/oauth2/v2/auth?state=st123&redirect_uri=http%3A%2F%2F127.0.0.1%3A4567%2F"
+    delivered: list[str] = []
+    accounts.submit_auth_callback("ag", "code_abc", fetch=delivered.append)
+    assert delivered == ["http://127.0.0.1:4567/?state=st123&code=code_abc"]
+    accounts.submit_auth_callback("ag", "http://127.0.0.1:4567/?state=st123&code=full_xyz", fetch=delivered.append)
+    assert delivered[-1] == "http://127.0.0.1:4567/?state=st123&code=full_xyz"
+    with pytest.raises(accounts.AccountError):
+        accounts.submit_auth_callback("ag", "http://127.0.0.1:4567/?state=wrong&code=bad", fetch=delivered.append)
+
+
+def test_antigravity_usage_parses_cli_json_and_runs_in_isolated_home(store, tmp_path):
+    from agent.cli_engines import usage as engine_usage
+
+    agy = tmp_path / "agy.exe"
+    agy.write_bytes(b"")
+    accounts._save("ag_u", {"driver": "antigravity", "enabled": True, "config": {"binary_path": str(agy)}})
+    acp_dir = accounts._antigravity_profile("ag_u") / "antigravity-acp"
+    acp_dir.mkdir(parents=True, exist_ok=True)
+    (acp_dir / "antigravity-oauth-token").write_text('{"access_token":"tok"}', encoding="utf-8")
+
+    payload = json.dumps({
+        "status": "SUCCESS",
+        "command": {"data": {"groups": [
+            {"name": "Gemini models", "buckets": [{"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.75, "reset_time": "2027-01-02T16:00:00Z"}]},
+            {"name": "Claude and GPT models", "buckets": [{"id": "3p-weekly", "window": "weekly", "remaining_fraction": 0.4, "reset_time": "2027-01-09T00:00:00Z"}]},
+        ]}},
+    })
+    seen_env: dict[str, str] = {}
+
+    def fake_run(argv, *, env, **kw):
+        seen_env.update(env)
+        assert argv == [str(agy), "usage", "--json"]
+        assert (Path(env["HOME"]) / ".gemini" / "antigravity-cli" / "antigravity-oauth-token").is_file()
+        return SimpleNamespace(returncode=0, stdout=payload, stderr="")
+
+    result = engine_usage.antigravity_usage("ag_u", run=fake_run, fresh=True)
+    assert result["ok"] is True
+    assert [(w["label"], w["used_percent"]) for w in result["windows"]] == [("5-hour window", 25.0), ("Claude and GPT weekly", 60.0)]
+    assert seen_env["AGY_CLI_FORCE_FILE_TOKEN_STORAGE"] == "1"

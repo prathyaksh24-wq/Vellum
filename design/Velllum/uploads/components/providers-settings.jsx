@@ -33,6 +33,9 @@
   }
   function subtitle(p) {
     if (!p.enabled) return 'Disabled';
+    if (p.install_state === 'downloading') return p.install_progress != null ? `Downloading… ${p.install_progress}%` : 'Downloading…';
+    if (p.install_state === 'verifying') return 'Verifying…';
+    if (p.install_state === 'failed') return 'Install failed';
     if (p.status === 'checking') return 'Checking…';
     if (!p.installed) return 'Not installed';
     if (p.auth.status === 'unauthenticated') return 'Not signed in';
@@ -137,12 +140,25 @@
     </Section>;
   }
 
-  function Detail({provider:p, device, run, busy, onError}) {
-    const [shown, setShown] = useState(false);
+  function Detail({provider:p, device, run, busy, onError, onReload}) {
+    const [shown, setShown] = useState(false), [callbackDraft, setCallbackDraft] = useState(''), [submittingCb, setSubmittingCb] = useState(false);
+    useEffect(() => { if (!p.auth_url) setCallbackDraft(''); }, [p.auth_url]);
     const save = patch => run('providers.update', {provider:p.id, ...patch});
-    const signedIn = p.auth.status === 'authenticated', engine = ['claude', 'codex'].includes(p.id) ? p.id : null;
+    const signedIn = p.auth.status === 'authenticated';
+    const authMethod = p.config?.auth_method || 'oauth-personal';
+    const hasUsage = ['claude', 'codex'].includes(p.driver) || (p.driver === 'antigravity' && ['oauth-personal', 'oauth-business'].includes(authMethod));
+    const fetchUsage = useCallback(fresh => window.VellumApi.providers.usage(p.id, fresh), [p.id]);
     const email = p.auth.email && <button type="button" className={'pv-email' + (shown ? ' shown' : '')} aria-label={shown ? 'Hide email' : 'Show email'} onClick={() => setShown(!shown)}>{shown ? p.auth.email : p.auth.email.replace(/[^@.]/g, '•')}</button>;
     const Usage = window.VellumUI.EnginesSettings?.Usage;
+    const submitCallback = async () => {
+      const value = callbackDraft.trim();
+      if (!value || submittingCb) return;
+      setSubmittingCb(true);
+      try { await window.VellumApi.providers.submitAuthCallback(p.id, value); setCallbackDraft(''); onReload?.(); }
+      catch (err) { onError(errorText(err)); }
+      finally { setSubmittingCb(false); }
+    };
+    const visibleFields = p.fields.filter(f => !(p.driver === 'antigravity' && ['gcp_project', 'gcp_location'].includes(f.key) && !['oauth-business', 'agent-platform'].includes(authMethod)));
     return <div className="pv-detail">
       <header className="pv-detail-head"><Logo icon={p.icon} name={p.name} size={22}/><h2>{p.name}</h2>{p.version && <code>v{p.version}</code>}
         {p.update_available && <button type="button" className="pv-btn" disabled={!!busy} onClick={() => run('providers.update_app', {provider:p.id})}><Ic n="up" s={13}/>{busy === 'providers.update_app' ? 'Updating…' : 'Update to ' + p.latest}</button>}</header>
@@ -150,19 +166,32 @@
         {signedIn && p.enabled ? <><T>Authenticated</T>{email && <> <T>as</T> {email}</>}{p.auth.label && <> · {p.auth.label}</>}</> : <>{p.enabled && p.message || subtitle(p)}{!p.installed && p.install_command && <> <T>Install it with</T> <code>{p.install_command}</code>, then check again.</>}</>}
       </span></div></Section>
       <Row title={window.VellumI18n.t("Display name")} help="Shown in the provider list and the model picker."><Accent value={p.accent} onChange={accent => save({accent})}/><Field label={window.VellumI18n.t("Display name")} value={p.name} placeholder={p.driver_name} onSave={name => save({name})}/></Row>
-      {engine && <><Row title={window.VellumI18n.t("Usage access")} help="Reads how much of the plan is used."><Toggle on={p.usage_access} label={window.VellumI18n.t("Usage access")} onChange={usage_access => save({usage_access})}/></Row>
-        {p.usage_access && signedIn && p.enabled && Usage && <div className="pv-usage"><Usage engine={engine}/></div>}</>}
+      {hasUsage && <><Row title={window.VellumI18n.t("Usage access")} help="Reads how much of the plan is used."><Toggle on={p.usage_access} label={window.VellumI18n.t("Usage access")} onChange={usage_access => save({usage_access})}/></Row>
+        {p.usage_access && signedIn && p.enabled && Usage && <div className="pv-usage"><Usage engine={p.driver} fetchUsage={fetchUsage}/></div>}</>}
       <Row title={window.VellumI18n.t("Vellum tools")} help="Lets it use your apps, chats, schedule and settings in Vellum."><Toggle on={p.vellum_tools} label={window.VellumI18n.t("Vellum tools")} onChange={vellum_tools => save({vellum_tools})}/></Row>
       <Section title={window.VellumI18n.t("Setup")}>
         <Row title={window.VellumI18n.t("Environment")} help="Device that runs this provider."><Device device={device}/></Row>
-        <Row title={window.VellumI18n.t("Runtime")} help={'Install and manage ' + p.driver_name + '.'}>{p.installed ? <span className="pv-dim"><T>Installed.</T></span> : <span className="pv-dim">{p.status === 'checking' ? 'Checking…' : 'Not installed.'}{p.docs && <a className="pv-link" href={p.docs} target="_blank" rel="noreferrer"><T>Get it</T></a>}</span>}</Row>
-        <Row title={window.VellumI18n.t("Account")} help={signedIn ? <><T>Signed in</T>{email && <> <T>as</T> {email}</>}.</> : 'Sign in with your own account.'}>
-          {p.can_sign_in && <button type="button" className={'pv-btn' + (signedIn ? '' : ' primary')} disabled={!!busy} onClick={() => run('providers.sign_in', {provider:p.id})}>{signedIn ? 'Change account' : 'Sign in'}</button>}
-          {p.can_sign_out && <button type="button" className="pv-btn" disabled={!!busy} onClick={() => run('providers.sign_out', {provider:p.id}, true)}><T>Sign out</T></button>}
-          {!p.can_sign_in && !p.can_sign_out && <span className="pv-dim">{signedIn ? 'Managed by its own app.' : '—'}</span>}
+        <Row title={window.VellumI18n.t("Runtime")} help={'Install and manage ' + p.driver_name + '.'}>
+          {p.install_state === 'downloading' || p.install_state === 'verifying' ? <span className="pv-install">
+            <span className="pv-dim">{p.install_state === 'verifying' ? 'Verifying…' : p.install_downloaded_mb != null && p.install_total_mb != null ? `${p.install_downloaded_mb} / ${p.install_total_mb} MB` : 'Downloading…'}</span>
+            <span className="pv-progress" role="progressbar" aria-valuenow={p.install_progress ?? undefined} aria-valuemin={0} aria-valuemax={100}><span style={{width:(p.install_progress ?? 100) + '%'}} className={p.install_progress == null ? 'indet' : ''}/></span>
+          </span> : p.installed ? <span className="pv-dim"><T>Installed.</T></span> : p.can_install ? <button type="button" className="pv-btn primary" disabled={!!busy} onClick={() => run('providers.update_app', {provider:p.id})}>{p.install_state === 'failed' ? 'Retry installation' : 'Install ' + p.driver_name}</button> : <span className="pv-dim">{p.status === 'checking' ? 'Checking…' : 'Not installed.'}{p.docs && <a className="pv-link" href={p.docs} target="_blank" rel="noreferrer"><T>Get it</T></a>}</span>}
         </Row>
+        <Row title={window.VellumI18n.t("Account")} help={signedIn ? <><T>Signed in</T>{email && <> <T>as</T> {email}</>}.</> : p.auth_url ? 'Open the Google sign-in link, or paste the redirect URL or code below.' : 'Sign in with your own account.'}>
+          {p.auth_url && !signedIn && <a className="pv-btn primary" href={p.auth_url} target="_blank" rel="noreferrer"><Ic n="link" s={13}/><T>Open sign-in link</T></a>}
+          {p.can_sign_in && !p.auth_url && <button type="button" className={'pv-btn' + (signedIn ? '' : ' primary')} disabled={!!busy} onClick={() => run('providers.sign_in', {provider:p.id})}>{signedIn ? 'Change account' : 'Sign in'}</button>}
+          {p.can_sign_out && <button type="button" className="pv-btn" disabled={!!busy} onClick={() => run('providers.sign_out', {provider:p.id}, true)}><T>Sign out</T></button>}
+          {!p.can_sign_in && !p.can_sign_out && !p.auth_url && <span className="pv-dim">{signedIn ? 'Managed by its own app.' : '—'}</span>}
+        </Row>
+        {p.auth_url && !signedIn && <form className="pv-var pv-callback" onSubmit={e => { e.preventDefault(); submitCallback(); }}>
+          <input className="pv-input mono" aria-label="Redirect URL or sign-in code" placeholder="Paste redirect URL or code…" value={callbackDraft} spellCheck={false} onChange={e => setCallbackDraft(e.target.value)}/>
+          <button type="submit" className="pv-btn" disabled={!callbackDraft.trim() || submittingCb}>{submittingCb ? 'Sending…' : 'Complete'}</button>
+        </form>}
       </Section>
-      {p.fields.length > 0 && <Section title={window.VellumI18n.t("Runtime")}>{p.fields.map(f => <Row key={f.key} stack title={f.label} help={f.help}><Field label={f.label} value={p.config[f.key]} placeholder={f.placeholder} mono onSave={value => save({config:{[f.key]:value}})}/></Row>)}</Section>}
+      {visibleFields.length > 0 && <Section title={window.VellumI18n.t("Runtime")}>{visibleFields.map(f => <Row key={f.key} stack={!f.options?.length} title={f.label} help={f.help}>
+        {f.options?.length ? <select className="pv-input" aria-label={f.label} value={p.config[f.key] || f.placeholder || f.options[0].id} onChange={e => save({config:{[f.key]:e.target.value}})}>{f.options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
+          : <Field label={f.label} value={p.config[f.key]} placeholder={f.placeholder} mono onSave={value => save({config:{[f.key]:value}})}/>}
+      </Row>)}</Section>}
       <Section title={window.VellumI18n.t("Environment")}><Variables provider={p} save={save} onError={onError}/></Section>
       <Models provider={p} save={save}/>
       {!p.default && <div className="pv-end"><button type="button" className="pv-btn danger" disabled={!!busy} onClick={() => run('providers.remove', {provider:p.id}, true)}><Ic n="trash" s={13}/><T>Remove provider</T></button></div>}
@@ -233,7 +262,10 @@
           <div className="pv-form-l"><b><T>Accent color</T></b><span className="pv-colors">{ACCENTS.map(c => <button type="button" key={c} style={{background:c}} aria-label={c} aria-pressed={accent === c} onClick={() => setAccent(accent === c ? '' : c)}/>)}</span><small><T>Optional marker shown in the picker.</T></small></div>
         </div>}
         {step === 2 && <div className="pv-form">
-          {fields.map((f, i) => <label key={f.key}><b>{f.label}</b><input className="pv-input mono" autoFocus={i === 0} placeholder={f.placeholder} value={config[f.key] || ''} spellCheck={false} onChange={e => setConfig({...config, [f.key]:e.target.value})}/><small>{f.help}</small></label>)}
+          {fields.filter(f => !(driver === 'antigravity' && ['gcp_project', 'gcp_location'].includes(f.key) && !['oauth-business', 'agent-platform'].includes(config.auth_method || 'oauth-personal'))).map((f, i) => <label key={f.key}><b>{f.label}</b>
+            {f.options?.length ? <select className="pv-input" value={config[f.key] || f.placeholder || f.options[0].id} onChange={e => setConfig({...config, [f.key]:e.target.value})}>{f.options.map(o => <option key={o.id} value={o.id}>{o.label}</option>)}</select>
+              : <input className="pv-input mono" autoFocus={i === 0} placeholder={f.placeholder} value={config[f.key] || ''} spellCheck={false} onChange={e => setConfig({...config, [f.key]:e.target.value})}/>}
+            <small>{f.help}</small></label>)}
           {agent && <p className="pv-note"><T>Vellum downloads</T> {agent.name}<T>’s</T> {agent.install === 'download' ? 'program' : 'package'} <T>and runs it on this computer.</T></p>}
         </div>}
         {error && <p className="pv-error" role="alert">{error}</p>}
@@ -261,8 +293,8 @@
       return next;
     }).catch(err => setError(errorText(err))), []);
     useEffect(() => { load(); }, [load]);
-    const checking = !!view?.instances.some(p => p.status === 'checking');
-    useEffect(() => { const timer = setInterval(load, checking ? 1500 : 20000); return () => clearInterval(timer); }, [checking, load]);
+    const checking = !!view?.instances.some(p => p.status === 'checking' || p.install_state === 'downloading' || p.install_state === 'verifying');
+    useEffect(() => { const timer = setInterval(load, checking || signingIn ? 1500 : 20000); return () => clearInterval(timer); }, [checking, signingIn, load]);
     const ask = message => new Promise(resolve => setQuestion({message, answer:yes => { setQuestion(null); resolve(yes); }}));
     const run = useCallback(async (actionId, args, confirm) => {
       setBusy(actionId); setError(''); if (actionId !== 'providers.update') setNote('');
@@ -297,7 +329,7 @@
           </div>)}
           <button type="button" className="pv-item pv-item-add" onClick={() => setAdding(true)}><Ic n="plus" s={15}/><T>Add provider</T></button>
         </div>
-        <Detail key={current.id} provider={current} device={view.device} run={run} busy={busy} onError={setError}/>
+        <Detail key={current.id} provider={current} device={view.device} run={run} busy={busy} onError={setError} onReload={load}/>
       </div>
       <section className="pv-advanced" aria-label={window.VellumI18n.t("Advanced")}><h3><T>Advanced</T></h3><div className="pv-adv-card"><Row title={window.VellumI18n.t("Health check interval")} help="Refresh provider status, versions, and models in the background. Set to 0 to disable.">
         <span className="pv-stepper"><button type="button" aria-label={window.VellumI18n.t("Less")} disabled={view.health_interval <= 0} onClick={() => run('providers.interval', {seconds:Math.max(0, view.health_interval - 30)})}>−</button>

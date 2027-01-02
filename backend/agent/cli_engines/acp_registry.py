@@ -179,7 +179,53 @@ def _unpack(data: bytes, url: str, folder: Path, executable: Path) -> None:
         executable.write_bytes(data)
 
 
-def install(agent: dict[str, Any], *, fetch: Callable[..., bytes] = _fetch) -> None:
+def _unpack_file(source: Path, url: str, folder: Path, executable: Path) -> None:
+    root = folder.resolve()
+    name = url.split("?", 1)[0].casefold()
+    if zipfile.is_zipfile(source):
+        with zipfile.ZipFile(source) as archive:
+            for member in archive.namelist():
+                if not (root / member).resolve().is_relative_to(root):
+                    raise RegistryError("That download has files outside its own folder.")
+            archive.extractall(root)
+    elif name.endswith((".tar.gz", ".tgz", ".tar.bz2", ".tar.xz")):
+        with tarfile.open(source) as archive:
+            archive.extractall(root, filter="data")
+    else:  # a bare executable
+        executable.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(source, executable)
+
+
+def _download_file(url: str, destination: Path, *, limit: int = MAX_DOWNLOAD, timeout: float = 60,
+                   on_progress: Callable[[str, int, int | None], None] | None = None) -> str:
+    """Stream an https download to disk, returning its sha256 hex digest."""
+    if not url.startswith("https://"):
+        raise RegistryError("Only https downloads are allowed.")
+    request = urllib.request.Request(url, headers={"User-Agent": "vellum-desktop"})
+    digest, downloaded = hashlib.sha256(), 0
+    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 - https checked above
+        raw_length = response.headers.get("Content-Length")
+        total = int(raw_length) if raw_length and raw_length.isdigit() else None
+        if total is not None and total > limit:
+            raise RegistryError("That download is larger than Vellum allows.")
+        if on_progress:
+            on_progress("downloading", 0, total)
+        with destination.open("wb") as handle:
+            while chunk := response.read(256 * 1024):
+                downloaded += len(chunk)
+                if downloaded > limit:
+                    raise RegistryError("That download is larger than Vellum allows.")
+                handle.write(chunk)
+                digest.update(chunk)
+                if on_progress:
+                    on_progress("downloading", downloaded, total)
+    if on_progress:
+        on_progress("verifying", downloaded, total)
+    return digest.hexdigest()
+
+
+def install(agent: dict[str, Any], *, fetch: Callable[..., bytes] | None = None,
+            on_progress: Callable[[str, int, int | None], None] | None = None) -> None:
     """Fetch a download agent's published build and check it. npx and uvx agents need nothing here but the tool."""
     kind = how(agent)
     if kind in ("npx", "uvx"):
@@ -191,16 +237,26 @@ def install(agent: dict[str, Any], *, fetch: Callable[..., bytes] = _fetch) -> N
     executable = _executable(agent, entry)
     if executable.is_file():
         return
-    data = fetch(str(entry["archive"]), MAX_DOWNLOAD, 600)
+    url = str(entry["archive"])
     expected = str(entry.get("sha256") or "").casefold()
-    if expected and hashlib.sha256(data).hexdigest() != expected:
-        raise RegistryError("The download doesn't match the registry's checksum, so Vellum didn't install it.")
     folder = _folder(agent)
     staging = folder.with_name(folder.name + ".part")
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
     try:
-        _unpack(data, str(entry["archive"]), staging, staging / executable.relative_to(folder.resolve()))
+        if fetch is not None:
+            data = fetch(url, MAX_DOWNLOAD, 600)
+            if expected and hashlib.sha256(data).hexdigest() != expected:
+                raise RegistryError("The download doesn't match the registry's checksum, so Vellum didn't install it.")
+            _unpack(data, url, staging, staging / executable.relative_to(folder.resolve()))
+        else:
+            archive_path = staging / ".download.tmp"
+            actual = _download_file(url, archive_path, limit=MAX_DOWNLOAD, timeout=60, on_progress=on_progress)
+            if expected and actual != expected:
+                raise RegistryError("The download doesn't match the registry's checksum, so Vellum didn't install it.")
+            _unpack_file(archive_path, url, staging, staging / executable.relative_to(folder.resolve()))
+            if archive_path.exists():
+                archive_path.unlink()
         shutil.rmtree(folder, ignore_errors=True)
         os.replace(staging, folder)
     finally:
