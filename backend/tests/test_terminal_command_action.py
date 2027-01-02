@@ -246,3 +246,57 @@ def test_terminal_text_is_cleaned_of_colours_and_redrawn_lines() -> None:
     from agent.app_actions.terminal_commands import _display
 
     assert _display("\x1b[32mok\x1b[0m\r\n 10%\r 50%\r100%\r\ndone\r\n") == "ok\n100%\ndone\n"
+
+
+def test_command_prefix_and_session_and_persistent_allowlists():
+    import agent.terminal.approval as approval
+
+    assert approval.command_prefix("git diff --stat") == "git diff"
+    assert approval.command_prefix("python -m pytest -q tests/") == "python -m pytest"
+    assert approval.command_prefix("git status && echo ok") == "git status && echo ok"
+
+    approval._SESSION_ALLOW.clear()
+    try:
+        assert not approval.runs_without_asking("git diff --stat", mode="ask", thread_id="t1")
+        approval.allow_prefix("git diff", scope="session", thread_id="t1")
+        assert approval.runs_without_asking("git diff --stat", mode="ask", thread_id="t1")
+        assert not approval.runs_without_asking("git diff --stat", mode="ask", thread_id="t2")
+        # Chained commands are never auto-approved by a simple prefix.
+        assert not approval.runs_without_asking("git diff && rm -rf /", mode="ask", thread_id="t1")
+
+        approval.allow_prefix("npm test", scope="always")
+        assert approval.runs_without_asking("npm test -- --run", mode="ask", thread_id="t2")
+    finally:
+        approval._SESSION_ALLOW.clear()
+
+
+def test_harness_resolve_approval_preserves_decline_feedback_and_applies_session_scope():
+    import threading
+    import agent.terminal.approval as approval
+    from agent.harness import get_harness
+
+    harness = get_harness()
+    approval._SESSION_ALLOW.clear()
+    try:
+        result = {}
+        def waiter():
+            result["out"] = harness.request_approval_result(
+                "Run this command?",
+                {"kind": "terminal", "command": "git push origin main", "prefix": "git push", "thread_id": "conv-fb"},
+                timeout=5,
+            )
+        t = threading.Thread(target=waiter)
+        t.start()
+        pending = None
+        for _ in range(50):
+            items = harness.pending_approvals()
+            if items:
+                pending = items[0]
+                break
+            threading.Event().wait(0.02)
+        assert pending is not None
+        harness.resolve_approval(pending["id"], False, "Use git status instead")
+        t.join(timeout=5)
+        assert result["out"] == {"status": "denied", "answer": "Use git status instead"}
+    finally:
+        approval._SESSION_ALLOW.clear()

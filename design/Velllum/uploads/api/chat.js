@@ -225,7 +225,7 @@
       // chunk. Treat that as a snapshot, not another increment, or the reply
       // grows in a loop until the turn finally stops.
       if (text && value.startsWith(text)) text = value;
-      else if (text && text.startsWith(value)) return;
+      else if (text && value.length >= 24 && text.startsWith(value)) return;
       else text += value;
       emitTrace('answering');
       if (handlers.delta) handlers.delta(text, value);

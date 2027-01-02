@@ -553,6 +553,17 @@ class Harness:
                 self.unsubscribe(queue)
 
     # ------------------------------------------------------------------ approvals
+    def request_approval_result(self, title: str, details: dict[str, Any], *, timeout: float = APPROVAL_TIMEOUT_SECONDS,
+                                stop: threading.Event | None = None) -> dict[str, Any]:
+        """Like ``request_approval``, returning ``{status, answer}`` so decline feedback reaches the tool."""
+        from agent.terminal.approval import get_mode
+
+        if get_mode() == "full":
+            log.info("Approved without asking (Bypass permissions): %s", title[:120])
+            return {"status": "approved", "answer": None}
+        record = self._wait_for_user(title, details, timeout=timeout, stop=stop)
+        return {"status": record["status"], "answer": record.get("answer")}
+
     def request_approval(self, title: str, details: dict[str, Any], *, timeout: float = APPROVAL_TIMEOUT_SECONDS,
                          stop: threading.Event | None = None) -> str:
         """Block the calling tool until the user approves or denies this one call.
@@ -561,12 +572,7 @@ class Harness:
         (the composer's "full" mode, chosen only by the user) nothing waits: every call is approved, as in
         Claude Code. Questions the agent asks (ask_question) still show.
         """
-        from agent.terminal.approval import get_mode
-
-        if get_mode() == "full":
-            log.info("Approved without asking (Bypass permissions): %s", title[:120])
-            return "approved"
-        return self._wait_for_user(title, details, timeout=timeout, stop=stop)["status"]
+        return self.request_approval_result(title, details, timeout=timeout, stop=stop)["status"]
 
     def ask_question(self, details: dict[str, Any], *, timeout: float = APPROVAL_TIMEOUT_SECONDS,
                      stop: threading.Event | None = None) -> str | None:
@@ -598,13 +604,22 @@ class Harness:
         finally:
             self._approvals.pop(approval_id, None)
 
-    def resolve_approval(self, approval_id: str, approved: bool, answer: str | None = None) -> dict[str, Any]:
-        """``answer``: what the user picked or typed, for a question."""
+    def resolve_approval(self, approval_id: str, approved: bool, answer: str | None = None, *,
+                         scope: str | None = None, prefix: str | None = None) -> dict[str, Any]:
+        """``answer``: what the user picked or typed (for questions or decline instructions).
+        ``scope``: optional ``'session'`` or ``'always'`` allowlist persistence for terminal approvals."""
         record = self._approvals.get(approval_id)
         if record is None or record["status"] != "pending":
             raise HarnessError("APPROVAL_NOT_PENDING", "That approval is no longer pending.")
-        if approved and answer is not None:
+        if answer is not None:
             record["answer"] = str(answer)[:2000]
+        if approved and scope in {"session", "always"}:
+            details = record.get("details") or {}
+            if details.get("kind") == "terminal":
+                from agent.terminal.approval import allow_prefix, command_prefix
+                chosen_prefix = str(prefix or "").strip() or command_prefix(str(details.get("command") or ""))
+                if chosen_prefix:
+                    allow_prefix(chosen_prefix, scope=scope, thread_id=details.get("thread_id"))
         record["status"] = "approved" if approved else "denied"
         record["event"].set()
         public = self.public_approval(record)

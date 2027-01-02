@@ -89,15 +89,15 @@
 .agent-response-error{display:flex;align-items:flex-start;gap:8px;padding:12px 0;font-size:13px;color:var(--t1,inherit)}.agent-response-error svg{flex-shrink:0;margin-top:3px}
 .agent-activity-row[data-status=failed],.agent-activity-row[data-status=error],.agent-activity-row[data-status=blocked]{color:var(--t1,inherit)}
 .agent-response-announcement{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.agent-word{display:inline-block;white-space:pre-wrap;animation:agent-word-classic .18s ease-out both}
+.agent-word{display:inline;animation:agent-word-classic .16s cubic-bezier(.22,1,.36,1) both}
 .agent-thought-process{margin:0 0 12px;color:var(--agent-muted);font-size:13px}
 .agent-thought-heading{display:flex;align-items:center;gap:8px;min-height:34px;font:inherit;color:inherit;background:none;border:0;padding:3px 0;cursor:pointer}
 .agent-thought-heading:focus-visible,.agent-show-full:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:3px}
-.agent-thought-text{border-left:1px solid var(--agent-border);padding:2px 0 2px 18px;margin:8px 0 14px 7px;font-size:14px;line-height:1.75;max-height:340px;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin}
+.agent-thought-text-inner{border-left:0;padding:2px 0 2px 24px;margin:8px 0 14px 7px;font-size:12.5px;line-height:1.6;color:var(--dim,var(--agent-muted));max-height:340px;overflow:auto;overflow-wrap:anywhere;scrollbar-width:thin}
 .agent-thought-text .answer-markdown>p{margin:0 0 10px}.agent-thought-live{font-size:11px;animation:agent-attending 1.8s ease-in-out infinite}
-.agent-text-ink .agent-word{animation:agent-word-ink .7s ease-out both}
-@keyframes agent-word-classic{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
-@keyframes agent-word-ink{from{opacity:.2;filter:blur(2px);color:var(--accent,#b59877)}to{opacity:1;filter:blur(0);color:inherit}}
+.agent-text-ink .agent-word{animation:agent-word-ink .32s cubic-bezier(.22,1,.36,1) both}
+@keyframes agent-word-classic{from{opacity:0}to{opacity:1}}
+@keyframes agent-word-ink{from{opacity:.15;color:var(--accent,#b59877)}to{opacity:1;color:inherit}}
 .agent-inferred{color:var(--t2,#aaa);font-style:italic}
 .agent-loading-text{display:inline-block;min-width:0;overflow-wrap:anywhere}
 .agent-loading-character{display:inline-block;white-space:pre;animation:agent-loading-cascade .3s ease-out both}
@@ -184,7 +184,6 @@
 .agent-note-dot{width:5px;height:5px;margin:6px 0 0 4px;border-radius:50%;background:var(--dim,var(--agent-muted));opacity:.7}
 .agent-work-steps .agent-work-thought{padding:4px 0}
 .agent-thought-heading{font-size:13px}
-.agent-thought-text{border-left:0;padding-left:24px;font-size:12.5px;line-height:1.6;color:var(--dim,var(--agent-muted))}
 @media(prefers-reduced-motion:reduce){.agent-shimmer::after{animation:none;opacity:0}}
 .agent-work-note .answer-markdown,.agent-work-note .answer-markdown *{color:var(--dim,var(--agent-muted));font-weight:400}
 .agent-work-step[data-current=true] .agent-work-marker{color:var(--txt2,inherit)}
@@ -256,7 +255,7 @@
 .agent-terminal[data-failed] .agent-terminal-status{color:var(--danger,#e5534b)}
 .agent-terminal-chevron{display:flex;color:var(--dim,var(--agent-muted));transition:transform .16s ease-out}
 .agent-terminal-heading[aria-expanded=true] .agent-terminal-chevron{transform:rotate(180deg)}
-.agent-terminal-body{border:0;border-radius:8px;margin:2px 0 4px;background:rgba(0,0,0,.14)}
+.agent-terminal-surface{border:0;border-radius:8px;margin:2px 0 4px;background:rgba(0,0,0,.14);overflow:hidden}
 .agent-terminal-cwd{padding:8px 12px 0;font:11px/1.4 var(--font-m,monospace);color:var(--dim,var(--agent-muted));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .agent-terminal-body pre{margin:0;padding:8px 12px 10px;border:0;background:none;font:12px/1.55 var(--font-m,monospace);color:var(--txt2,inherit);white-space:pre-wrap;overflow-wrap:anywhere}
 .agent-terminal-output{max-height:280px;min-height:20px;overflow:auto;scrollbar-width:thin}
@@ -338,7 +337,7 @@ button.agent-handoff-chip:focus-visible,.agent-handoff-rate button:focus-visible
 .agent-step-trigger[aria-expanded=true] .agent-step-chevron{transform:none}
 .agent-step-link{display:inline-flex;color:inherit;opacity:.7}
 .agent-step-link:hover{opacity:1}
-.agent-step-detail{margin:2px 0 8px;padding:8px 10px;border-radius:8px;background:var(--hover,rgba(127,127,127,.06));font-size:12px;color:var(--txt2,inherit);overflow-wrap:anywhere;max-height:320px;overflow:auto}
+.agent-step-detail-inner{margin:2px 0 8px;padding:8px 10px;border-radius:8px;background:var(--hover,rgba(127,127,127,.06));font-size:12px;color:var(--txt2,inherit);overflow-wrap:anywhere;max-height:320px;overflow:auto}
 .agent-step-terminal .agent-terminal-heading{padding-left:0;min-height:26px}
 .agent-response .agent-thought-process{margin:4px 0 8px}
 
@@ -403,15 +402,11 @@ button.agent-handoff-chip:focus-visible,.agent-handoff-rate button:focus-visible
   100%{border-radius:2px;transform:rotate(360deg) scale(.85);opacity:.85}}
 @media(prefers-reduced-motion:reduce){.agent-steps-dot{animation:none;border-radius:50%}}
 
-/* Streaming text glimmers as it lands: each new word comes in with a soft light that fades. */
-.agent-response-content[aria-busy=true] .agent-word{animation:agent-word-glimmer .9s ease-out both}
-@keyframes agent-word-glimmer{0%{opacity:0;transform:translateY(3px);color:var(--accent,#d9a77a);text-shadow:0 0 10px color-mix(in srgb,var(--accent,#d9a77a) 70%,transparent)}
-  35%{opacity:1;transform:translateY(0)}100%{opacity:1;color:inherit;text-shadow:0 0 0 transparent}}
 /* The app's own mark while it opens ("Starting Claude"), in place of the working shape. */
 .agent-live-logo{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center;animation:agent-live-logo 1.6s ease-in-out infinite}
 .agent-live-logo .model-vendor-icon{width:16px;height:16px}
 @keyframes agent-live-logo{0%,100%{opacity:.7;transform:scale(.92) rotate(0)}50%{opacity:1;transform:scale(1.05) rotate(18deg)}}
-@media(prefers-reduced-motion:reduce){.agent-response-content[aria-busy=true] .agent-word,.agent-live-logo{animation:none}}
+@media(prefers-reduced-motion:reduce){.agent-live-logo{animation:none}}
 
 /* "Worked for 1m 21s": a finished reply's notes and steps, folded above its answer. */
 .agent-worked{margin:0 0 14px;border-bottom:1px solid color-mix(in srgb,currentColor 9%,transparent);padding-bottom:6px}
@@ -419,7 +414,7 @@ button.agent-handoff-chip:focus-visible,.agent-handoff-rate button:focus-visible
 .agent-worked-heading:hover{color:var(--t1,inherit)}
 .agent-worked-heading svg{transition:transform .15s ease;transform:rotate(-90deg)}.agent-worked.is-open .agent-worked-heading svg{transform:none}
 .agent-worked-heading:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:3px}
-.agent-worked-body{padding:6px 0 4px;opacity:.92}
+.agent-worked-body>.agent-fold-inner{padding:6px 0 4px;opacity:.92}
 
 /* Copy what the agent ran: on a step's line (on hover) and beside the command itself. */
 .agent-copy{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;flex:none;padding:0;border:0;border-radius:6px;background:none;color:var(--agent-muted);cursor:pointer;opacity:0;transition:opacity .12s ease,background .12s ease}
@@ -441,8 +436,6 @@ button.agent-handoff-chip:focus-visible,.agent-handoff-rate button:focus-visible
    (a green theme, a light one, a photo). Glows come from that same colour. */
 .agent-response{--agent-live:var(--txt,currentColor)}
 .agent-steps-dot{background:var(--agent-live);box-shadow:0 0 8px color-mix(in srgb,var(--agent-live) 40%,transparent)}
-@keyframes agent-word-glimmer{0%{opacity:0;transform:translateY(3px);text-shadow:0 0 12px color-mix(in srgb,var(--agent-live) 85%,transparent)}
-  35%{opacity:1;transform:translateY(0)}100%{opacity:1;text-shadow:0 0 0 transparent}}
 
 /* The page after a run of browser steps, full width in the reply, as Claude Code shows it. */
 .agent-shot{margin:6px 0 14px;max-width:560px}
@@ -486,3 +479,44 @@ button.agent-handoff-chip:focus-visible,.agent-handoff-rate button:focus-visible
 .agent-next-action[aria-pressed=true]{opacity:1}
 .agent-next[data-chosen=true] .agent-next-ask{color:var(--agent-muted,var(--txt3))}
 .agent-next-action:focus-visible{outline:2px solid var(--accent,#b59877);outline-offset:2px}
+
+/* OpenCode-style smooth disclosure fold: driven by VellumMotion's critically
+   damped spring when available; falls back to a 0.22s ease-out grid fold when
+   height isn't measurable. */
+.agent-fold{will-change:height,opacity}
+.agent-fold:not([data-folding=true]){will-change:auto}
+.agent-fold[data-css-fold=true]{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .22s cubic-bezier(.22,1,.36,1),opacity .16s ease-out}
+.agent-fold[data-css-fold=true][data-open=true]{grid-template-rows:1fr;opacity:1}
+.agent-fold[data-css-fold=true]>.agent-fold-inner{min-height:0;overflow:hidden}
+.agent-fold[data-css-fold=true][data-folding=true]{mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent 100%);-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 24px),transparent 100%)}
+@media(prefers-reduced-motion:reduce){.agent-fold[data-css-fold=true]{transition:none}.agent-fold[data-css-fold=true][data-folding=true]{mask-image:none;-webkit-mask-image:none}}
+
+/* Keep the live task list visually grounded below the activity stream. */
+.task-plan.is-live{margin:10px 0 8px;padding-top:10px;border-top:1px solid color-mix(in srgb,currentColor 8%,transparent)}
+
+/* Antigravity-style 4-option permission card, docked cleanly above the composer. */
+.agent-perm-dock{position:fixed;z-index:980;left:50%;bottom:112px;transform:translateX(-50%);width:min(760px,calc(100vw - 32px));pointer-events:auto;animation:popIn .16s cubic-bezier(.22,1,.36,1)}
+.agent-perm{background:var(--modal,#17181c);border:1px solid var(--line2,rgba(255,255,255,.12));border-radius:14px;padding:16px 18px 14px;color:var(--txt,#eceef2);box-shadow:0 18px 48px rgba(0,0,0,.48);display:flex;flex-direction:column;gap:10px;font-size:13.5px;line-height:1.45}
+.agent-perm-head{display:flex;align-items:center;gap:8px}
+.agent-perm-icon{display:inline-flex;align-items:center;justify-content:center;color:var(--txt2,#a4aab8);flex-shrink:0}
+.agent-perm-title{margin:0;font-size:14.5px;font-weight:600;color:var(--txt,#f2f4f8)}
+.agent-perm-desc{margin:0;font-size:12.5px;color:var(--dim,#969cab)}
+.agent-perm-warn{margin:0;font-size:12.5px;color:#f28b82}
+.agent-perm-files{margin:0;font-size:12px;color:var(--dim,#969cab);overflow-wrap:anywhere}
+.agent-perm-code{margin:0;padding:10px 12px;border-radius:9px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.07);font:12.5px/1.55 var(--font-m,ui-monospace,Consolas,monospace);color:#d7e4b5;white-space:pre-wrap;overflow-wrap:anywhere;max-height:160px;overflow:auto;scrollbar-width:thin}
+.agent-perm-options{display:flex;flex-direction:column;gap:4px}
+.agent-perm-opt{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;border:1px solid transparent;cursor:pointer;color:var(--txt2,#c8cdd8);transition:background-color .12s ease,border-color .12s ease,color .12s ease}
+.agent-perm-opt:hover{background:rgba(255,255,255,.05);color:var(--txt,#f2f4f8)}
+.agent-perm-opt.is-selected{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.12);color:var(--txt,#fff)}
+.agent-perm-opt:focus-visible{outline:2px solid var(--accent,#4c8bf5);outline-offset:1px}
+.agent-perm-num{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:5px;background:rgba(255,255,255,.08);color:var(--txt2,#b8beca);font-size:11.5px;font-weight:600;flex-shrink:0;font-variant-numeric:tabular-nums}
+.agent-perm-opt.is-selected .agent-perm-num{background:rgba(255,255,255,.16);color:#fff}
+.agent-perm-label{flex:1;min-width:0;overflow-wrap:anywhere;font-size:13.5px}
+.agent-perm-input{flex:1;min-width:0;border:0;background:transparent;color:var(--txt,#fff);font:inherit;font-size:13.5px;outline:none;padding:0}
+.agent-perm-input::placeholder{color:var(--dim,#8f95a3)}
+.agent-perm-foot{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:2px}
+.agent-perm-skip{height:30px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--dim,#9ca2b0);font:inherit;font-size:13px;cursor:pointer}
+.agent-perm-skip:hover:not(:disabled){color:var(--txt,#fff);background:rgba(255,255,255,.06)}
+.agent-perm-submit{height:30px;padding:0 14px;border:0;border-radius:8px;background:#3b82f6;color:#fff;font:inherit;font-size:13px;font-weight:500;cursor:pointer;transition:filter .12s ease}
+.agent-perm-submit:hover:not(:disabled){filter:brightness(1.1)}
+.agent-perm-skip:disabled,.agent-perm-submit:disabled{opacity:.5;cursor:default}

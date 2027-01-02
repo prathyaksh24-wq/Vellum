@@ -8,6 +8,7 @@
   const listeners = new Set();
   const queue = [];
   let nextId = 1;
+  let activeTarget = '';
 
   // Notification sound: one shared AudioContext unlocked by the first gesture while a
   // sound mode is on, a short two-tone chime, and a cooldown so notices never overlap.
@@ -115,11 +116,13 @@
   function push(input) {
     const note = {id: nextId++, kind: 'info', native: 'away', duration: 7000, ...input, createdAt: Date.now()};
     if (!note.title) return null;
+    const isAway = away();
+    // Never pop a toast or chime for the exact session the user is already viewing in focus.
+    if (!isAway && note.target && activeTarget && String(note.target) === String(activeTarget) && note.forceWhenViewing !== true) return null;
     const general = window.VellumGeneral;
     if (general?.allowNotice && !general.allowNotice(note)) return null;
     if (!soundEnabled() || note.silent === true) note.silent = true;
     if (general?.showNative && !general.showNative(note)) note.native = 'never';
-    const isAway = away();
     if (note.native === 'always' || (note.native === 'away' && isAway)) nativeNotify(note);
     if (!note.silent) playSound();
     const toastOk = general?.showInApp
@@ -206,5 +209,7 @@
     </section>, document.body);
   }
 
-  window.VellumNotify = {push, dismiss, away, NotificationToasts};
+  function setActiveTarget(target) { activeTarget = String(target || ''); }
+
+  window.VellumNotify = {push, dismiss, away, setActiveTarget, NotificationToasts};
 })();

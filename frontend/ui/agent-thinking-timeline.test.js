@@ -32,7 +32,7 @@ const show=msg=>act(async()=>root.render(React.createElement(window.VellumUI.Str
 // Renders a reply, with a finished one's "Worked for" fold opened so its steps can be read.
 const render=async msg=>{await show(msg);const fold=host.querySelector('.agent-worked-heading');if(fold && fold.getAttribute('aria-expanded')==='false')await act(async()=>fold.click());};
 // The reply's pieces as they read top to bottom (inside the opened fold too).
-const pieces=()=>[...host.querySelector('.agent-response').children].flatMap(node=>node.classList.contains('agent-worked')?[...node.querySelector('.agent-worked-body').children]:[node]).map(node=>
+const pieces=()=>[...host.querySelector('.agent-response').children].flatMap(node=>node.classList.contains('agent-worked')?[...(node.querySelector('.agent-worked-body .agent-fold-inner') || node.querySelector('.agent-worked-body')).children]:[node]).map(node=>
   node.classList.contains('agent-response-content')?'text:'+node.textContent
   :node.classList.contains('agent-steps')?'steps:'+node.querySelector('.agent-steps-label').textContent
   :node.classList.contains('agent-thought-process')?'thought'
@@ -81,7 +81,8 @@ test('while it works: running steps say what is happening now, and live thinking
   const label=host.querySelector('.agent-steps-heading .agent-steps-label');
   expect(label.textContent).toBe('Running · git status');
   expect(label.classList.contains('agent-shimmer')).toBe(true);
-  expect(host.querySelector('.agent-thought-text')).toBeNull(); // folded once the thinking finished
+  expect(host.querySelector('.agent-thought-heading').getAttribute('aria-expanded')).toBe('false'); // folds smoothly once the thinking finished
+  expect(host.querySelector('.agent-thought-text').getAttribute('data-open')).toBe('false');
   expect(host.querySelector('.agent-live-line')).toBeNull(); // the running step already says it
 });
 
@@ -214,4 +215,204 @@ test('the final answer stays outside Continued when later work or empty text fol
   expect([...host.querySelectorAll('.agent-worked-heading')].map(node=>node.textContent)).toEqual(['Worked for 40s','Continued for 20s']);
   expect([...host.querySelectorAll('.agent-response-content')].map(node=>node.textContent)).toEqual([answer]);
   expect(host.querySelector('.agent-response-content').closest('.agent-worked')).toBeNull();
+});
+
+test('live task list sits below activity steps and narration text',async()=>{
+  const said='Checking the project files.';
+  const plan={id:'p1',type:'task_plan',status:'in_progress',at:at(0),textOffset:0,metadata:{intro:'Plan',steps:[
+    {content:'Inspect files',status:'completed'},{content:'Fix animations',status:'in_progress'}]}};
+  const step={id:'c1',type:'terminal_command',name:'run_command',status:'completed',at:at(1),textOffset:said.length,metadata:{command:'git status',exit_code:0}};
+  await show({...reply,text:said,streaming:true,responseStatus:'answering',activity:[plan,step]});
+  const nodes=[...host.querySelector('.agent-response').children].map(node=>node.className);
+  const textAt=nodes.findIndex(name=>name.includes('agent-response-content'));
+  const stepsAt=nodes.findIndex(name=>name.includes('agent-steps'));
+  const planAt=nodes.findIndex(name=>name.includes('task-plan'));
+  expect(planAt).toBeGreaterThan(textAt);
+  expect(planAt).toBeGreaterThan(stepsAt);
+});
+
+test('interleaved multi-step thought and tool runs coalesce into one summary row',async()=>{
+  const activity=[
+    {id:'r1',type:'model_reasoning',status:'completed',detail:'Check files first.',at:at(1),completedAt:at(2),textOffset:0},
+    {id:'c1',type:'terminal_command',name:'run_command',status:'completed',at:at(3),updatedAt:at(4),textOffset:0,metadata:{command:'dir',exit_code:0}},
+    {id:'r2',type:'model_reasoning',status:'completed',detail:'Run tests next.',at:at(5),completedAt:at(6),textOffset:0},
+    {id:'c2',type:'terminal_command',name:'run_command',status:'completed',at:at(7),updatedAt:at(8),textOffset:0,metadata:{command:'npm test',exit_code:0}},
+    {id:'r3',type:'model_reasoning',status:'completed',detail:'Read the result file.',at:at(9),completedAt:at(10),textOffset:0},
+    {id:'f1',type:'tool_call_completed',name:'Read',status:'completed',at:at(11),updatedAt:at(12),textOffset:0,metadata:{input:{file_path:'C:/app/main.js'}}},
+  ];
+  await render({...reply,text:'All done.',activity});
+  const groups=[...host.querySelectorAll('.agent-steps-heading')];
+  expect(groups).toHaveLength(1);
+  expect(groups[0].textContent).toContain('Ran 2 commands, read 1 file');
+  expect(host.querySelector('.agent-response > .agent-thought-process')).toBeNull();
+  await act(async()=>groups[0].click());
+  const rows=[...host.querySelectorAll('.agent-steps-list > li')];
+  expect(rows).toHaveLength(6);
+  expect(rows[0].textContent).toContain('Thought for 1s');
+  await act(async()=>rows[0].querySelector('.agent-step-trigger').click());
+  expect(rows[0].textContent).toContain('Check files first.');
+});
+
+test('actively streaming thought stays visible outside a coalesced step group while live',async()=>{
+  const activity=[
+    {id:'r1',type:'model_reasoning',status:'completed',detail:'Check files first.',at:at(1),completedAt:at(2),textOffset:0},
+    {id:'c1',type:'terminal_command',name:'run_command',status:'completed',at:at(3),updatedAt:at(4),textOffset:0,metadata:{command:'dir',exit_code:0}},
+    {id:'r2',type:'model_reasoning',status:'completed',detail:'Run tests next.',at:at(5),completedAt:at(6),textOffset:0},
+    {id:'c2',type:'terminal_command',name:'run_command',status:'completed',at:at(7),updatedAt:at(8),textOffset:0,metadata:{command:'npm test',exit_code:0}},
+    {id:'r3',type:'model_reasoning',status:'in_progress',detail:'Analyzing the test output now.',at:at(9),textOffset:0},
+  ];
+  await show({...reply,text:'',streaming:true,responseStatus:'answering',activity});
+  expect(host.querySelectorAll('.agent-steps-heading')).toHaveLength(1);
+  expect(host.querySelector('.agent-thought-text').textContent).toContain('Analyzing the test output now.');
+});
+
+test('smooth fold keeps content mounted while closing and unmounts after settle',async()=>{
+  vi.useFakeTimers();
+  try {
+    await show({...reply,text:'Done.',activity:[
+      {id:'c1',type:'terminal_command',name:'run_command',status:'completed',at:at(1),textOffset:0,metadata:{command:'echo ok',exit_code:0}},
+      {id:'c2',type:'terminal_command',name:'run_command',status:'completed',at:at(2),textOffset:0,metadata:{command:'echo hi',exit_code:0}},
+    ]});
+    const fold=host.querySelector('.agent-worked-heading');
+    await act(async()=>fold.click());
+    await act(async()=>{vi.advanceTimersByTime(20);});
+    expect(host.querySelector('.agent-worked-body').getAttribute('data-open')).toBe('true');
+    await act(async()=>fold.click());
+    expect(host.querySelector('.agent-worked-body').getAttribute('data-open')).toBe('false');
+    expect(host.querySelector('.agent-worked-body').getAttribute('data-folding')).toBe('true');
+    await act(async()=>{vi.advanceTimersByTime(250);});
+    expect(host.querySelector('.agent-worked-body')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('spring-driven fold animates height with VellumMotion and clears inline styles on settle',async()=>{
+  load('motion-spring.js');
+  const frames=[];
+  let now=0;
+  const origRaf=window.requestAnimationFrame, origCancel=window.cancelAnimationFrame;
+  const origScrollHeight=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'scrollHeight');
+  const origOffsetHeight=Object.getOwnPropertyDescriptor(HTMLElement.prototype,'offsetHeight');
+  Object.defineProperty(HTMLElement.prototype,'scrollHeight',{configurable:true,get(){return 160;}});
+  Object.defineProperty(HTMLElement.prototype,'offsetHeight',{configurable:true,get(){return 160;}});
+  window.requestAnimationFrame=cb=>{frames.push(cb);return frames.length;};
+  window.cancelAnimationFrame=()=>{};
+  try {
+    await show({...reply,text:'Done.',activity:[
+      {id:'c1',type:'terminal_command',name:'run_command',status:'completed',at:at(1),textOffset:0,metadata:{command:'echo ok',exit_code:0}},
+      {id:'c2',type:'terminal_command',name:'run_command',status:'completed',at:at(2),textOffset:0,metadata:{command:'echo hi',exit_code:0}},
+    ]});
+    const fold=host.querySelector('.agent-worked-heading');
+    await act(async()=>fold.click());
+    const body=host.querySelector('.agent-worked-body');
+    expect(body.getAttribute('data-folding')).toBe('true');
+    expect(parseFloat(body.style.height)).toBe(0);
+    // Advance frames until spring settles.
+    for(let i=0;i<60 && frames.length;i++){
+      now+=16;
+      const cb=frames.shift();
+      await act(async()=>cb(now));
+    }
+    expect(body.getAttribute('data-folding')).toBeNull();
+    expect(body.style.height).toBe('');
+    // Close smoothly and unmount on settle without flashing back to natural height.
+    let settledHeight=null;
+    const origSetTimeout=window.setTimeout;
+    await act(async()=>fold.click());
+    expect(host.querySelector('.agent-worked-body').getAttribute('data-folding')).toBe('true');
+    for(let i=0;i<60 && frames.length;i++){
+      now+=16;
+      const cb=frames.shift();
+      await act(async()=>cb(now));
+      const still=host.querySelector('.agent-worked-body');
+      if(still)settledHeight=still.style.height;
+    }
+    expect(host.querySelector('.agent-worked-body')).toBeNull();
+    expect(settledHeight).not.toBe('');
+  } finally {
+    window.requestAnimationFrame=origRaf;
+    window.cancelAnimationFrame=origCancel;
+    if(origScrollHeight)Object.defineProperty(HTMLElement.prototype,'scrollHeight',origScrollHeight);
+    else delete HTMLElement.prototype.scrollHeight;
+    if(origOffsetHeight)Object.defineProperty(HTMLElement.prototype,'offsetHeight',origOffsetHeight);
+    else delete HTMLElement.prototype.offsetHeight;
+    delete window.VellumMotion;
+  }
+});
+
+test('streaming text glides smoothly even after the stream ends instead of dumping all at once',async()=>{
+  load('streaming-text.js');
+  const frames=[];
+  let now=0;
+  const origRaf=window.requestAnimationFrame, origCancel=window.cancelAnimationFrame;
+  window.requestAnimationFrame=cb=>{frames.push(cb);return frames.length;};
+  window.cancelAnimationFrame=()=>{};
+  const sentence='One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen.';
+  let latestReveal=null;
+  function Harness({text,streaming}){
+    latestReveal=window.VellumUI.useStreamingText(text,streaming,12);
+    return React.createElement('div',null,latestReveal.text);
+  }
+  try {
+    // Starts live with empty text, then receives a fast burst and stream ends immediately.
+    await act(async()=>root.render(React.createElement(Harness,{text:'',streaming:true})));
+    await act(async()=>root.render(React.createElement(Harness,{text:sentence,streaming:false})));
+    // Should NOT dump the whole sentence at once when streaming flips to false.
+    expect(latestReveal.pending).toBe(true);
+    expect(latestReveal.text.length).toBeLessThan(sentence.length);
+    // Advance one frame: reveals gradually, not the full burst.
+    now+=16;
+    const first=frames.shift();
+    await act(async()=>first(now));
+    expect(latestReveal.text.length).toBeGreaterThan(0);
+    expect(latestReveal.text.length).toBeLessThan(sentence.length);
+    // Advance remaining frames until fully revealed.
+    for(let i=0;i<120 && frames.length;i++){
+      now+=16;
+      const cb=frames.shift();
+      await act(async()=>cb(now));
+    }
+    expect(latestReveal.text).toBe(sentence);
+    expect(latestReveal.pending).toBe(false);
+  } finally {
+    window.requestAnimationFrame=origRaf;
+    window.cancelAnimationFrame=origCancel;
+  }
+});
+
+test('PermissionPrompt offers 4 numbered Antigravity-style options with session/always scopes and decline feedback',async()=>{
+  const decide=vi.fn(()=>Promise.resolve({}));
+  window.VellumHarness={decide};
+  const item={id:'perm-1',title:'Allow run command?',status:'pending',details:{
+    kind:'terminal',command:'git diff --stat',prefix:'git diff',cwd:'C:/repo',shell:'powershell',description:'Check working tree diff.'}};
+  try {
+    await act(async()=>root.render(React.createElement(window.VellumUI.PermissionPrompt,{item})));
+    const opts=[...host.querySelectorAll('.agent-perm-opt')];
+    expect(opts).toHaveLength(4);
+    expect(opts[0].textContent).toContain('Yes, allow this time');
+    expect(opts[1].textContent).toContain("Yes, and always allow 'git diff' in this conversation");
+    expect(opts[2].textContent).toContain("Yes, and always allow 'git diff'");
+    expect(opts[3].textContent).toContain('No (tell the agent what to do instead)');
+    // Option 2 -> session allowlist scope
+    await act(async()=>opts[1].click());
+    await act(async()=>host.querySelector('.agent-perm-submit').click());
+    expect(decide).toHaveBeenCalledWith('perm-1',true,null,{scope:'session',prefix:'git diff'});
+    // Option 4 -> decline with user instructions
+    decide.mockClear();
+    await act(async()=>root.render(React.createElement(window.VellumUI.PermissionPrompt,{key:'p2',item:{...item,id:'perm-2'}})));
+    const opts2=[...host.querySelectorAll('.agent-perm-opt')];
+    await act(async()=>opts2[3].click());
+    const input=host.querySelector('.agent-perm-input');
+    expect(input).not.toBeNull();
+    await act(async()=>{
+      const setter=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;
+      setter.call(input,'Use git status instead');
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    });
+    await act(async()=>host.querySelector('.agent-perm-submit').click());
+    expect(decide).toHaveBeenCalledWith('perm-2',false,'Use git status instead');
+  } finally {
+    delete window.VellumHarness;
+  }
 });

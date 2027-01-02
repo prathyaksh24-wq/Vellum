@@ -497,9 +497,10 @@ class DedicatedBrowser(BrowserSettingsMixin):
         target = self.context.target_for_page(page) if self._native is not None and self.context is not None else ''
         key = target or uuid4().hex
         self._pages[key] = page
-        if self._call_owner:
-            self._owners[key] = self._call_owner
-            if self._agent_call:  # Opened by the agent for its task, not by the person in the panel.
+        owner = self._call_owner or self._view_chat
+        if owner:
+            self._owners[key] = owner
+            if self._agent_call and self._call_owner:  # Opened by the agent for its task, not by the person in the panel.
                 self._turn_tabs.setdefault(self._call_owner, set()).add(key)
         if not isinstance(page, DesktopTab):
             self._watch_page(page)
@@ -1117,6 +1118,10 @@ class DedicatedBrowser(BrowserSettingsMixin):
                 if home is None:
                     home = await self.context.new_page()
                 self.active_page = home
+                if self._call_owner:
+                    key = self._page_id(home)
+                    if key:
+                        self._owners[key] = self._call_owner
                 for page in previous:
                     if page is not home:
                         await self._cancel_tab_load(page)

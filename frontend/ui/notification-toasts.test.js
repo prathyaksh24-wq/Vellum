@@ -168,3 +168,18 @@ test('web notifications are silent and the app plays the chime',()=>{
   expect(shown[0]).toMatchObject({title:'Finished',options:{silent:true}});
   expect(contexts[0].oscillators).toHaveLength(2);
 });
+
+test('notifications are suppressed for the session currently open in focus, but still fire for other sessions',()=>{
+  vi.spyOn(document,'hasFocus').mockReturnValue(true);
+  Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});
+  loadGeneral('notifications-and-sound');
+  const notify=loadToasts();
+  notify.setActiveTarget('chat:c-active');
+  // Same session while focused -> suppressed (returns null).
+  expect(notify.push({title:'Finished same session',kind:'done',target:'chat:c-active',native:'never'})).toBeNull();
+  // Different session -> still notifies.
+  expect(notify.push({title:'Finished other session',kind:'done',target:'chat:c-other',native:'never'})).not.toBeNull();
+  // Same session while window is unfocused/away -> still notifies.
+  document.hasFocus.mockReturnValue(false);
+  expect(notify.push({title:'Finished while away',kind:'done',target:'chat:c-active',native:'never'})).not.toBeNull();
+});
